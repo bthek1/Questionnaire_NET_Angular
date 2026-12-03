@@ -1,0 +1,150 @@
+<div class="flex gap-6">
+  <aside class="w-52 shrink-0">
+    <h2
+      class="mb-3 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]"
+    >
+      Form Types
+    </h2>
+    <nav class="space-y-1">
+      <button
+        type="button"
+        (click)="selectedTypeId.set(null)"
+        class="w-full rounded-md px-3 py-2 text-left text-sm transition-colors"
+        [class]="
+          selectedTypeId() === null
+            ? 'bg-[var(--color-primary)] text-[var(--color-primary-foreground)]'
+            : 'text-[var(--color-foreground)] hover:bg-[var(--color-muted)]'
+        "
+      >
+        All types
+      </button>
+      @for (type of types(); track type.id) {
+        @let active = selectedTypeId() === type.id;
+        <button
+          type="button"
+          (click)="selectedTypeId.set(type.id)"
+          class="w-full rounded-md px-3 py-2 text-left text-sm transition-colors"
+          [class]="
+            active
+              ? 'bg-[var(--color-primary)] text-[var(--color-primary-foreground)]'
+              : 'text-[var(--color-foreground)] hover:bg-[var(--color-muted)]'
+          "
+        >
+          <span class="flex items-center justify-between gap-2">
+            <span class="truncate">{{ type.title }}</span>
+            <span
+              class="shrink-0 rounded-full px-1.5 py-0.5 text-xs"
+              [class]="
+                active
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[var(--color-muted)] text-[var(--color-muted-foreground)]'
+              "
+              >{{ countFor(type.id) }}</span
+            >
+          </span>
+        </button>
+      }
+    </nav>
+  </aside>
+
+  <div class="min-w-0 flex-1 space-y-6">
+    <div class="flex items-center justify-between">
+      <h1 class="text-2xl font-semibold">{{ heading() }}</h1>
+      <a appButton routerLink="/forms/new">+ New Deployment</a>
+    </div>
+
+    @if (instances.isLoading() && !instances.hasValue()) {
+      <app-skeleton />
+    } @else if (filtered().length === 0) {
+      <div
+        class="rounded-lg border border-dashed p-12 text-center text-[var(--color-muted-foreground)]"
+      >
+        <p class="mb-4">No forms deployed yet.</p>
+        <a appButton variant="outline" routerLink="/forms/new">Deploy one</a>
+      </div>
+    } @else {
+      <div class="overflow-hidden rounded-lg border">
+        <table class="w-full text-sm">
+          <thead
+            class="bg-[var(--color-muted)] text-left text-xs font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]"
+          >
+            <tr>
+              @if (!selectedTypeId()) {
+                <th class="px-4 py-3">Type</th>
+              }
+              <th class="px-4 py-3">Name</th>
+              <th class="px-4 py-3">Status</th>
+              <th class="px-4 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y">
+            @for (inst of filtered(); track inst.id) {
+              <tr class="bg-[var(--color-card)] hover:bg-[var(--color-muted)]">
+                @if (!selectedTypeId()) {
+                  <td class="px-4 py-3 font-medium">
+                    {{ inst.formType?.title ?? inst.formTypeId }}
+                  </td>
+                }
+                <td class="px-4 py-3 text-[var(--color-muted-foreground)]">
+                  @if (inst.name) {
+                    {{ inst.name }}
+                  } @else {
+                    <span class="italic opacity-50">—</span>
+                  }
+                </td>
+                <td class="px-4 py-3">
+                  <app-status-badge [done]="!!inst.submittedAt">{{
+                    inst.submittedAt ? 'Submitted' : 'Pending'
+                  }}</app-status-badge>
+                </td>
+                <td class="px-4 py-3">
+                  <div class="flex items-center justify-end gap-2">
+                    <a
+                      appButton
+                      size="sm"
+                      variant="outline"
+                      [routerLink]="['/forms', inst.id, 'view']"
+                      >View</a
+                    >
+                    <app-copy-button
+                      [id]="inst.shareToken"
+                      label="Copy Link"
+                      [shareUrl]="origin + '/take/' + inst.shareToken"
+                    />
+                    @if (hasMetrics(inst)) {
+                      <a
+                        appButton
+                        size="sm"
+                        variant="outline"
+                        [routerLink]="['/forms', inst.id, 'results']"
+                        >Results</a
+                      >
+                    }
+                    <button
+                      appButton
+                      size="sm"
+                      variant="destructive"
+                      type="button"
+                      (click)="pendingDelete.set(inst.id)"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (pendingDelete(); as id) {
+      <app-confirm-dialog
+        title="Delete deployment?"
+        [pending]="remove.pending()"
+        (cancelled)="pendingDelete.set(null)"
+        (confirmed)="confirmDelete(id)"
+      />
+    }
+  </div>
+</div>

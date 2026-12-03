@@ -7,10 +7,10 @@ import { routes } from './app.routes'
 import { NewBatteryPage } from './pages/batteries/new.page'
 import { NewBatteryTypePage } from './pages/battery-types/new.page'
 import { NotFoundPage } from './pages/not-found.page'
-import { NewQuestionnaireTypePage } from './pages/questionnaire-types/new.page'
-import { ShareLinksPage } from './pages/questionnaire-types/share.page'
-import { NewQuestionnairePage } from './pages/questionnaires/new.page'
-import { QuestionnaireViewPage } from './pages/questionnaires/view.page'
+import { NewFormTypePage } from './pages/form-types/new.page'
+import { ShareLinksPage } from './pages/form-types/share.page'
+import { NewFormPage } from './pages/forms/new.page'
+import { FormViewPage } from './pages/forms/view.page'
 
 // Pages request data when they load. Those requests stay unanswered, because these tests
 // check only where the router ends up.
@@ -33,19 +33,19 @@ async function landOn(url: string) {
 
 describe('app routes', () => {
   it.each([
-    ['/', '/questionnaire-types'],
-    ['/questionnaires/q1', '/questionnaires/q1/results'],
-    ['/questionnaires/q1/r9', '/questionnaires/q1/results'],
+    ['/', '/form-types'],
+    ['/forms/q1', '/forms/q1/results'],
+    ['/forms/q1/r9', '/forms/q1/results'],
   ])('redirects %s to %s', async (from, to) => {
     expect((await landOn(from)).url).toBe(to)
   })
 
   // A literal segment must win over the :id route next to it.
   it.each([
-    ['/questionnaire-types/new', NewQuestionnaireTypePage],
-    ['/questionnaire-types/share', ShareLinksPage],
-    ['/questionnaires/new', NewQuestionnairePage],
-    ['/questionnaires/q1/view', QuestionnaireViewPage],
+    ['/form-types/new', NewFormTypePage],
+    ['/form-types/share', ShareLinksPage],
+    ['/forms/new', NewFormPage],
+    ['/forms/q1/view', FormViewPage],
     ['/battery-types/new', NewBatteryTypePage],
     ['/batteries/new', NewBatteryPage],
   ])('opens %s on its own page', async (url, page) => {

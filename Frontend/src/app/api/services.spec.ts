@@ -2,8 +2,8 @@ import { TestBed } from '@angular/core/testing'
 import type { HttpTestingController } from '@angular/common/http/testing'
 import { BatteriesService } from './batteries.service'
 import { BatteryTypesService } from './battery-types.service'
-import { QuestionnaireTypesService } from './questionnaire-types.service'
-import { QuestionnairesService } from './questionnaires.service'
+import { FormTypesService } from './form-types.service'
+import { FormsService } from './forms.service'
 import { expectRequest, setupHttp } from './testing'
 
 let http: HttpTestingController
@@ -12,9 +12,9 @@ beforeEach(() => {
 })
 afterEach(() => http.verify())
 
-describe('QuestionnaireTypesService', () => {
-  const api = () => TestBed.inject(QuestionnaireTypesService)
-  const base = '/api/questionnaire-types/'
+describe('FormTypesService', () => {
+  const api = () => TestBed.inject(FormTypesService)
+  const base = '/api/form-types/'
 
   it('lists, unwrapping pagination', async () => {
     const { result } = await expectRequest(http, api().list(), 'GET', base, { results: [{ id: '1' }] })
@@ -27,7 +27,7 @@ describe('QuestionnaireTypesService', () => {
   })
 
   it('creates', async () => {
-    const payload = { title: 'T', questionnaireJson: { pages: [] } }
+    const payload = { title: 'T', formJson: { pages: [] } }
     const { req } = await expectRequest(http, api().create(payload), 'POST', base, { id: '1' })
     expect(req.body).toEqual(payload)
   })
@@ -42,9 +42,9 @@ describe('QuestionnaireTypesService', () => {
   })
 })
 
-describe('QuestionnairesService', () => {
-  const api = () => TestBed.inject(QuestionnairesService)
-  const base = '/api/questionnaires/'
+describe('FormsService', () => {
+  const api = () => TestBed.inject(FormsService)
+  const base = '/api/forms/'
 
   it('lists plain arrays', async () => {
     const { result } = await expectRequest(http, api().list(), 'GET', base, [{ id: 'a' }])
@@ -59,12 +59,12 @@ describe('QuestionnairesService', () => {
   it('creates and renames', async () => {
     const created = await expectRequest(
       http,
-      api().create({ questionnaireTypeId: 't', name: 'n' }),
+      api().create({ formTypeId: 't', name: 'n' }),
       'POST',
       base,
       {},
     )
-    expect(created.req.body).toEqual({ questionnaireTypeId: 't', name: 'n' })
+    expect(created.req.body).toEqual({ formTypeId: 't', name: 'n' })
     const renamed = await expectRequest(http, api().update('a', { name: 'm' }), 'PATCH', `${base}a/`, {})
     expect(renamed.req.body).toEqual({ name: 'm' })
   })
@@ -119,20 +119,20 @@ describe('BatteryTypesService', () => {
   it('creates and updates', async () => {
     const created = await expectRequest(
       http,
-      api().create({ title: 'B', questionnaireTypeIds: ['x'] }),
+      api().create({ title: 'B', formTypeIds: ['x'] }),
       'POST',
       base,
       {},
     )
-    expect(created.req.body).toEqual({ title: 'B', questionnaireTypeIds: ['x'] })
+    expect(created.req.body).toEqual({ title: 'B', formTypeIds: ['x'] })
     const updated = await expectRequest(
       http,
-      api().update('b', { questionnaireTypeIds: ['y', 'x'] }),
+      api().update('b', { formTypeIds: ['y', 'x'] }),
       'PATCH',
       `${base}b/`,
       {},
     )
-    expect(updated.req.body).toEqual({ questionnaireTypeIds: ['y', 'x'] })
+    expect(updated.req.body).toEqual({ formTypeIds: ['y', 'x'] })
   })
 
   it('deletes', async () => {

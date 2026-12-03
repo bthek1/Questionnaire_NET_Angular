@@ -46,7 +46,7 @@ import { Skeleton } from '@/ui/skeleton'
                   <tr class="bg-[var(--color-card)] hover:bg-[var(--color-muted)]">
                     <td class="px-4 py-3 font-medium">{{ bt.title }}</td>
                     <td class="px-4 py-3 text-[var(--color-muted-foreground)]">
-                      {{ bt.questionnaireTypeIds.length }}
+                      {{ bt.formTypeIds.length }}
                     </td>
                     <td class="px-4 py-3 text-[var(--color-muted-foreground)]">
                       {{ localDate(bt.createdAt) }}

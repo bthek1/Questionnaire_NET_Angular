@@ -34,7 +34,7 @@ export class SurveyRenderer {
   /** Named theme key from SURVEY_THEMES. */
   readonly theme = input(DEFAULT_THEME_KEY)
   /**
-   * Prior answers from the respondent's last submission of this questionnaire type.
+   * Prior answers from the respondent's last submission of this form type.
    * Each key becomes a survey variable `prior_<key>` for use in defaultValueExpression.
    */
   readonly priorAnswers = input<Record<string, unknown> | undefined>(undefined)

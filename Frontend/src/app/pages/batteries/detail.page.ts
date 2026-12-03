@@ -51,10 +51,10 @@ const PENDING = 'bg-yellow-100 text-yellow-700'
               </tr>
             </thead>
             <tbody class="divide-y">
-              @for (slot of b.questionnaires; track slot.questionnaireId) {
+              @for (slot of b.forms; track slot.formId) {
                 <tr class="bg-[var(--color-card)]">
                   <td class="px-4 py-3 text-[var(--color-muted-foreground)]">{{ slot.order + 1 }}</td>
-                  <td class="px-4 py-3 font-medium">{{ slot.questionnaireTypeName }}</td>
+                  <td class="px-4 py-3 font-medium">{{ slot.formTypeName }}</td>
                   <td class="px-4 py-3">
                     <span
                       class="rounded px-2 py-0.5 text-xs font-medium"
@@ -71,7 +71,7 @@ const PENDING = 'bg-yellow-100 text-yellow-700'
                         appButton
                         size="sm"
                         variant="outline"
-                        [routerLink]="['/questionnaires', slot.questionnaireId, 'results']"
+                        [routerLink]="['/forms', slot.formId, 'results']"
                         >Results</a
                       >
                     }

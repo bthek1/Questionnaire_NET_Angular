@@ -104,9 +104,9 @@ describe('BatteryDetailPage', () => {
       '/batteries/b1/',
       makeBattery({
         name: 'Cohort A',
-        questionnaires: [
-          makeSlot({ order: 0, questionnaireId: 'q1', questionnaireTypeName: 'Alpha', submittedAt: '2026-01-03T00:00:00Z' }),
-          makeSlot({ order: 1, questionnaireId: 'q2', questionnaireTypeName: 'Beta' }),
+        forms: [
+          makeSlot({ order: 0, formId: 'q1', formTypeName: 'Alpha', submittedAt: '2026-01-03T00:00:00Z' }),
+          makeSlot({ order: 1, formId: 'q2', formTypeName: 'Beta' }),
         ],
       }),
     )
@@ -117,7 +117,7 @@ describe('BatteryDetailPage', () => {
     expect(text()).toContain('Beta')
     const results = button('Results')
     expect(results).toHaveLength(1)
-    expect(results[0].getAttribute('href')).toBe('/questionnaires/q1/results')
+    expect(results[0].getAttribute('href')).toBe('/forms/q1/results')
   })
 
   it('falls back to the type name when the battery has no name', async () => {

@@ -2,41 +2,41 @@ import type { Routes } from '@angular/router'
 
 // The e2e suite (Frontend/e2e/) depends on these URLs.
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'questionnaire-types' },
+  { path: '', pathMatch: 'full', redirectTo: 'form-types' },
   {
-    path: 'questionnaire-types',
-    loadComponent: () => import('./pages/questionnaire-types/list.page').then((m) => m.QuestionnaireTypesListPage),
+    path: 'form-types',
+    loadComponent: () => import('./pages/form-types/list.page').then((m) => m.FormTypesListPage),
   },
   {
-    path: 'questionnaire-types/new',
-    loadComponent: () => import('./pages/questionnaire-types/new.page').then((m) => m.NewQuestionnaireTypePage),
+    path: 'form-types/new',
+    loadComponent: () => import('./pages/form-types/new.page').then((m) => m.NewFormTypePage),
   },
   {
-    path: 'questionnaire-types/share',
-    loadComponent: () => import('./pages/questionnaire-types/share.page').then((m) => m.ShareLinksPage),
+    path: 'form-types/share',
+    loadComponent: () => import('./pages/form-types/share.page').then((m) => m.ShareLinksPage),
   },
   {
-    path: 'questionnaire-types/:id/json',
-    loadComponent: () => import('./pages/questionnaire-types/builder.page').then((m) => m.BuilderPage),
+    path: 'form-types/:id/json',
+    loadComponent: () => import('./pages/form-types/builder.page').then((m) => m.BuilderPage),
   },
   {
-    path: 'questionnaires',
-    loadComponent: () => import('./pages/questionnaires/list.page').then((m) => m.QuestionnairesListPage),
+    path: 'forms',
+    loadComponent: () => import('./pages/forms/list.page').then((m) => m.FormsListPage),
   },
   {
-    path: 'questionnaires/new',
-    loadComponent: () => import('./pages/questionnaires/new.page').then((m) => m.NewQuestionnairePage),
+    path: 'forms/new',
+    loadComponent: () => import('./pages/forms/new.page').then((m) => m.NewFormPage),
   },
-  { path: 'questionnaires/:id', pathMatch: 'full', redirectTo: '/questionnaires/:id/results' },
+  { path: 'forms/:id', pathMatch: 'full', redirectTo: '/forms/:id/results' },
   {
-    path: 'questionnaires/:id/results',
-    loadComponent: () => import('./pages/questionnaires/results.page').then((m) => m.ResultsPage),
+    path: 'forms/:id/results',
+    loadComponent: () => import('./pages/forms/results.page').then((m) => m.ResultsPage),
   },
   {
-    path: 'questionnaires/:id/view',
-    loadComponent: () => import('./pages/questionnaires/view.page').then((m) => m.QuestionnaireViewPage),
+    path: 'forms/:id/view',
+    loadComponent: () => import('./pages/forms/view.page').then((m) => m.FormViewPage),
   },
-  { path: 'questionnaires/:id/:responseId', redirectTo: '/questionnaires/:id/results' },
+  { path: 'forms/:id/:responseId', redirectTo: '/forms/:id/results' },
   {
     path: 'take/:id',
     loadComponent: () => import('./pages/take/take.page').then((m) => m.TakePage),

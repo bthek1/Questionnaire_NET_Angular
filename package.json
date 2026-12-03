@@ -1,16 +1,16 @@
 {
-  "name": "questionnaire-builder-root",
+  "name": "form-builder-root",
   "private": true,
   "packageManager": "pnpm@10.33.2",
   "scripts": {
-    "dev": "pnpm --filter questionnaire-builder dev",
-    "build": "pnpm --filter questionnaire-builder build",
-    "lint": "pnpm --filter questionnaire-builder lint",
-    "lint:fix": "pnpm --filter questionnaire-builder lint:fix",
-    "format": "pnpm --filter questionnaire-builder format",
-    "test": "pnpm --filter questionnaire-builder test",
-    "test:watch": "pnpm --filter questionnaire-builder test:watch",
-    "coverage": "pnpm --filter questionnaire-builder coverage",
-    "test:e2e": "pnpm --filter questionnaire-builder test:e2e"
+    "dev": "pnpm --filter form-builder dev",
+    "build": "pnpm --filter form-builder build",
+    "lint": "pnpm --filter form-builder lint",
+    "lint:fix": "pnpm --filter form-builder lint:fix",
+    "format": "pnpm --filter form-builder format",
+    "test": "pnpm --filter form-builder test",
+    "test:watch": "pnpm --filter form-builder test:watch",
+    "coverage": "pnpm --filter form-builder coverage",
+    "test:e2e": "pnpm --filter form-builder test:e2e"
   }
 }

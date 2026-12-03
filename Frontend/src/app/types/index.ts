@@ -1,15 +1,15 @@
-export interface QuestionnaireType {
+export interface FormType {
   id: string
   title: string
-  questionnaireJson?: object
+  formJson?: object
   createdAt: string
   updatedAt: string
 }
 
-export interface Questionnaire {
+export interface Form {
   id: string
-  questionnaireTypeId: string
-  questionnaireType?: QuestionnaireType
+  formTypeId: string
+  formType?: FormType
   name: string
   shareToken: string
   answers: Record<string, unknown>
@@ -24,16 +24,16 @@ export interface BatteryType {
   id: string
   title: string
   description?: string
-  questionnaireTypeIds: string[]
+  formTypeIds: string[]
   createdAt: string
   updatedAt: string
 }
 
 export interface BatterySlot {
   order: number
-  questionnaireId: string
+  formId: string
   shareToken: string
-  questionnaireTypeName: string
+  formTypeName: string
   submittedAt: string | null
 }
 
@@ -43,7 +43,7 @@ export interface Battery {
   batteryTypeName: string
   name: string
   shareToken: string
-  questionnaires: BatterySlot[]
+  forms: BatterySlot[]
   isComplete: boolean
   createdAt: string
   updatedAt: string

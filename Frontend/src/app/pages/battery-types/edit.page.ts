@@ -2,7 +2,7 @@ import { Component, computed, inject, input, linkedSignal } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { Router } from '@angular/router'
 import { BatteryTypesService } from '@/api/battery-types.service'
-import { QuestionnaireTypesService } from '@/api/questionnaire-types.service'
+import { FormTypesService } from '@/api/form-types.service'
 import { mutation } from '@/lib/mutation'
 import { ButtonDirective } from '@/ui/button'
 import { FORM_FIELDS } from '@/ui/fields'
@@ -40,7 +40,7 @@ import { FORM_FIELDS } from '@/ui/fields'
           </div>
 
           <div class="space-y-2">
-            <label appLabel for="add-type-select">Questionnaire Types (in order)</label>
+            <label appLabel for="add-type-select">Form Types (in order)</label>
             @if (selectedIds().length === 0) {
               <p class="text-sm text-[var(--color-muted-foreground)]">No surveys added yet.</p>
             } @else {
@@ -103,7 +103,7 @@ import { FORM_FIELDS } from '@/ui/fields'
 export class BatteryTypeEditPage {
   readonly id = input.required<string>()
   private api = inject(BatteryTypesService)
-  private typesApi = inject(QuestionnaireTypesService)
+  private typesApi = inject(FormTypesService)
   private router = inject(Router)
 
   protected readonly batteryType = rxResource({
@@ -121,13 +121,13 @@ export class BatteryTypeEditPage {
   // Editable copies that reset when the loaded battery type changes.
   protected readonly title = linkedSignal(() => this.loaded()?.title ?? '')
   protected readonly description = linkedSignal(() => this.loaded()?.description ?? '')
-  protected readonly selectedIds = linkedSignal(() => this.loaded()?.questionnaireTypeIds ?? [])
+  protected readonly selectedIds = linkedSignal(() => this.loaded()?.formTypeIds ?? [])
 
   protected readonly availableToAdd = computed(() =>
     this.allTypes().filter((t) => !this.selectedIds().includes(t.id)),
   )
   protected readonly update = mutation(
-    (payload: { title: string; description?: string; questionnaireTypeIds: string[] }) =>
+    (payload: { title: string; description?: string; formTypeIds: string[] }) =>
       this.api.update(this.id(), payload),
   )
 
@@ -163,7 +163,7 @@ export class BatteryTypeEditPage {
       .run({
         title: this.title().trim(),
         description: this.description().trim() || undefined,
-        questionnaireTypeIds: this.selectedIds(),
+        formTypeIds: this.selectedIds(),
       })
       .then(() => true)
       .catch(() => false)

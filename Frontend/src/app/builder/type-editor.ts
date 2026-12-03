@@ -13,11 +13,11 @@ import {
   viewChild,
 } from '@angular/core'
 import { RouterLink } from '@angular/router'
-import { QuestionnaireTypesService } from '@/api/questionnaire-types.service'
+import { FormTypesService } from '@/api/form-types.service'
 import { mutation } from '@/lib/mutation'
 import type { Json } from '@/lib/visualEditor'
 import { DEFAULT_THEME_KEY, SURVEY_THEMES, SurveyRenderer } from '@/survey/survey-renderer'
-import type { QuestionnaireType } from '@/types'
+import type { FormType } from '@/types'
 import { ButtonDirective } from '@/ui/button'
 import { FORM_FIELDS } from '@/ui/fields'
 import { VisualEditor } from './visual-editor'
@@ -39,14 +39,14 @@ function readStoredTheme(): string {
 })
 export class TypeEditor implements OnInit {
   readonly id = input.required<string>()
-  readonly questionnaire = input<QuestionnaireType | undefined>(undefined)
+  readonly form = input<FormType | undefined>(undefined)
   /** Emitted after a successful save or rename so the page refetches the type. */
   readonly updated = output()
 
-  private api = inject(QuestionnaireTypesService)
+  private api = inject(FormTypesService)
   private injector = inject(Injector)
   private renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput')
-  protected readonly update = mutation((payload: Partial<QuestionnaireType>) =>
+  protected readonly update = mutation((payload: Partial<FormType>) =>
     this.api.update(this.id(), payload),
   )
 
@@ -66,7 +66,7 @@ export class TypeEditor implements OnInit {
 
   // Initialised once: a refetch must not reset edits.
   ngOnInit() {
-    const initial = (this.questionnaire()?.questionnaireJson ?? {}) as Json
+    const initial = (this.form()?.formJson ?? {}) as Json
     this.jsonText.set(JSON.stringify(initial, null, 2))
     this.lastValidJson.set(initial)
   }
@@ -115,7 +115,7 @@ export class TypeEditor implements OnInit {
       return
     }
     const ok = await this.update
-      .run({ questionnaireJson: parsed })
+      .run({ formJson: parsed })
       .then(() => true)
       .catch(() => false)
     if (ok) {
@@ -125,7 +125,7 @@ export class TypeEditor implements OnInit {
   }
 
   protected startRename() {
-    this.renameTitle.set(this.questionnaire()?.title ?? '')
+    this.renameTitle.set(this.form()?.title ?? '')
     this.isRenaming.set(true)
     // The input appears after the click, so focus it once it has rendered.
     afterNextRender(() => this.renameInput()?.nativeElement.focus(), { injector: this.injector })
@@ -133,7 +133,7 @@ export class TypeEditor implements OnInit {
 
   protected cancelRename() {
     this.isRenaming.set(false)
-    this.renameTitle.set(this.questionnaire()?.title ?? '')
+    this.renameTitle.set(this.form()?.title ?? '')
   }
 
   protected async submitRename(event: Event) {

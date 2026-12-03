@@ -54,8 +54,8 @@ export async function get<T>(request: APIRequestContext, path: string): Promise<
 }
 
 // The suite runs against a developer database, so every spec deletes what it
-// created. Order matters: batteries before battery types before questionnaire types.
-const CLEANUP_ORDER = ['/batteries/', '/questionnaires/', '/battery-types/', '/questionnaire-types/'] as const
+// created. Order matters: batteries before battery types before form types.
+const CLEANUP_ORDER = ['/batteries/', '/forms/', '/battery-types/', '/form-types/'] as const
 type Collection = (typeof CLEANUP_ORDER)[number]
 
 export class Cleanup {

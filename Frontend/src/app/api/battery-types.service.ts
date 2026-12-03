@@ -20,14 +20,14 @@ export class BatteryTypesService {
   create(payload: {
     title: string
     description?: string
-    questionnaireTypeIds?: string[]
+    formTypeIds?: string[]
   }): Observable<BatteryType> {
     return this.http.post<BatteryType>(this.url, payload)
   }
 
   update(
     id: string,
-    payload: Partial<Pick<BatteryType, 'title' | 'description' | 'questionnaireTypeIds'>>,
+    payload: Partial<Pick<BatteryType, 'title' | 'description' | 'formTypeIds'>>,
   ): Observable<BatteryType> {
     return this.http.patch<BatteryType>(`${this.url}${id}/`, payload)
   }

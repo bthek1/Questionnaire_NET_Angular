@@ -1,13 +1,13 @@
 import { Component, computed, inject, input, output } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { BatteriesService } from '@/api/batteries.service'
-import { QuestionnairesService } from '@/api/questionnaires.service'
+import { FormsService } from '@/api/forms.service'
 import { evaluateMetrics } from '@/lib/metrics'
 import { mutation } from '@/lib/mutation'
 import { SurveyRenderer } from '@/survey/survey-renderer'
 import type { BatterySlot } from '@/types'
 
-/** One battery slot: loads its questionnaire by token and submits it. */
+/** One battery slot: loads its form by token and submits it. */
 @Component({
   selector: 'app-slot-survey',
   imports: [SurveyRenderer],
@@ -32,14 +32,14 @@ import type { BatterySlot } from '@/types'
 export class SlotSurvey {
   readonly slot = input.required<BatterySlot>()
   readonly submitted = output()
-  private api = inject(QuestionnairesService)
+  private api = inject(FormsService)
 
   protected readonly instance = rxResource({
     params: () => this.slot().shareToken,
     stream: ({ params }) => this.api.getByToken(params),
   })
   protected readonly json = computed(() =>
-    this.instance.hasValue() ? this.instance.value().questionnaireType?.questionnaireJson : undefined,
+    this.instance.hasValue() ? this.instance.value().formType?.formJson : undefined,
   )
   protected readonly submit = mutation(
     (answers: Record<string, unknown>, metrics: Record<string, unknown>) =>
@@ -78,7 +78,7 @@ export class SlotSurvey {
         >
           <span class="text-sm font-medium">Survey {{ completed() + 1 }} of {{ total() }}</span>
           <span class="text-sm text-[var(--color-muted-foreground)]">
-            {{ slot.questionnaireTypeName }}
+            {{ slot.formTypeName }}
           </span>
         </div>
         <!-- A one-item loop tracked by token gives each slot a fresh component. -->
@@ -107,7 +107,7 @@ export class TakeBatteryPage {
     stream: ({ params }) => this.api.getByToken(params),
   })
   private readonly slots = computed(() =>
-    this.battery.hasValue() ? this.battery.value().questionnaires : [],
+    this.battery.hasValue() ? this.battery.value().forms : [],
   )
   private readonly unsubmitted = computed(() =>
     this.slots()

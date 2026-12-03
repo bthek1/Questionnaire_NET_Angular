@@ -28,27 +28,27 @@ const surveyJson = {
 const cleanup = new Cleanup()
 test.afterEach(async ({ request }) => cleanup.run(request))
 
-test('respondent completes a questionnaire and the owner sees results', async ({ page, request }) => {
+test('respondent completes a form and the owner sees results', async ({ page, request }) => {
   const errors = trackConsoleErrors(page)
   const title = uniqueName('E2E Survey')
-  const type = await post<Entity>(request, '/questionnaire-types/', { title, questionnaireJson: surveyJson })
-  cleanup.track('/questionnaire-types/', type.id)
-  const instance = await post<Entity>(request, '/questionnaires/', { questionnaireTypeId: type.id, name: 'E2E run' })
-  cleanup.track('/questionnaires/', instance.id)
+  const type = await post<Entity>(request, '/form-types/', { title, formJson: surveyJson })
+  cleanup.track('/form-types/', type.id)
+  const instance = await post<Entity>(request, '/forms/', { formTypeId: type.id, name: 'E2E run' })
+  cleanup.track('/forms/', instance.id)
 
   await page.goto(`/take/${instance.shareToken}`)
   await expect(page.getByText('Your name')).toBeVisible()
-  await shoot(page, 'take-questionnaire')
+  await shoot(page, 'take-form')
   await typeAnswer(page, 'Your name', 'Ada')
   await page.getByText('Good', { exact: true }).click()
   await expect(page.getByRole('radio', { name: 'Good' })).toBeChecked()
   await page.getByRole('button', { name: 'Complete' }).click()
   await expect(page.getByRole('heading', { name: 'Thank you!' })).toBeVisible()
-  await shoot(page, 'take-questionnaire-done')
+  await shoot(page, 'take-form-done')
 
   const saved = await get<{ submittedAt: string | null; answers: Record<string, unknown>; surveyJsonSnapshot: object }>(
     request,
-    `/questionnaires/${instance.id}/`,
+    `/forms/${instance.id}/`,
   )
   expect(saved.submittedAt).not.toBeNull()
   expect(saved.answers).toMatchObject({ q1: 'Ada', q2: '1' })
@@ -57,13 +57,13 @@ test('respondent completes a questionnaire and the owner sees results', async ({
   await page.goto(`/take/${instance.shareToken}`)
   await expect(page.getByRole('heading', { name: 'Already submitted' })).toBeVisible()
 
-  await page.goto(`/questionnaires/${instance.id}/results`)
+  await page.goto(`/forms/${instance.id}/results`)
   await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible()
   await expect(page.getByText('Mood score')).toBeVisible()
   await expect(page.getByText('1', { exact: true })).toBeVisible()
   await shoot(page, 'results')
 
-  const pdf = await request.get(`${API}/questionnaires/${instance.id}/pdf/`)
+  const pdf = await request.get(`${API}/forms/${instance.id}/pdf/`)
   expect(pdf.headers()['content-type']).toBe('application/pdf')
 
   expect(errors).toEqual([])
@@ -78,22 +78,22 @@ test('respondent completes a battery and the owner sees it complete', async ({ p
   const errors = trackConsoleErrors(page)
   const one = { pages: [{ name: 'p1', elements: [{ type: 'text', name: 'a', title: 'First survey question' }] }] }
   const two = { pages: [{ name: 'p1', elements: [{ type: 'text', name: 'b', title: 'Second survey question' }] }] }
-  const typeA = await post<Entity>(request, '/questionnaire-types/', { title: uniqueName('E2E A'), questionnaireJson: one })
-  cleanup.track('/questionnaire-types/', typeA.id)
-  const typeB = await post<Entity>(request, '/questionnaire-types/', { title: uniqueName('E2E B'), questionnaireJson: two })
-  cleanup.track('/questionnaire-types/', typeB.id)
+  const typeA = await post<Entity>(request, '/form-types/', { title: uniqueName('E2E A'), formJson: one })
+  cleanup.track('/form-types/', typeA.id)
+  const typeB = await post<Entity>(request, '/form-types/', { title: uniqueName('E2E B'), formJson: two })
+  cleanup.track('/form-types/', typeB.id)
   const batteryType = await post<Entity>(request, '/battery-types/', {
     title: uniqueName('E2E Battery'),
-    questionnaireTypeIds: [typeA.id, typeB.id],
+    formTypeIds: [typeA.id, typeB.id],
   })
   cleanup.track('/battery-types/', batteryType.id)
   const batteryName = uniqueName('E2E battery run')
-  const battery = await post<Entity & { questionnaires: unknown[] }>(request, '/batteries/', {
+  const battery = await post<Entity & { forms: unknown[] }>(request, '/batteries/', {
     battery_type: batteryType.id,
     name: batteryName,
   })
   cleanup.track('/batteries/', battery.id)
-  expect(battery.questionnaires).toHaveLength(2)
+  expect(battery.forms).toHaveLength(2)
 
   await page.goto(`/take-battery/${battery.shareToken}`)
   await expect(page.getByText('Survey 1 of 2')).toBeVisible()
@@ -121,24 +121,24 @@ test('respondent completes a battery and the owner sees it complete', async ({ p
 test('list pages render backend data', async ({ page, request }) => {
   const errors = trackConsoleErrors(page)
   const title = uniqueName('E2E List Survey')
-  const type = await post<Entity>(request, '/questionnaire-types/', { title, questionnaireJson: surveyJson })
-  cleanup.track('/questionnaire-types/', type.id)
+  const type = await post<Entity>(request, '/form-types/', { title, formJson: surveyJson })
+  cleanup.track('/form-types/', type.id)
   const runName = uniqueName('E2E list run')
-  const instance = await post<Entity>(request, '/questionnaires/', { questionnaireTypeId: type.id, name: runName })
-  cleanup.track('/questionnaires/', instance.id)
+  const instance = await post<Entity>(request, '/forms/', { formTypeId: type.id, name: runName })
+  cleanup.track('/forms/', instance.id)
   const btTitle = uniqueName('E2E List Battery')
-  const bt = await post<Entity>(request, '/battery-types/', { title: btTitle, questionnaireTypeIds: [type.id] })
+  const bt = await post<Entity>(request, '/battery-types/', { title: btTitle, formTypeIds: [type.id] })
   cleanup.track('/battery-types/', bt.id)
   const bName = uniqueName('E2E list battery run')
   const b = await post<Entity>(request, '/batteries/', { battery_type: bt.id, name: bName })
   cleanup.track('/batteries/', b.id)
 
   for (const [name, path, text] of [
-    ['questionnaire-types', '/questionnaire-types', title],
-    ['questionnaires', '/questionnaires', runName],
+    ['form-types', '/form-types', title],
+    ['forms', '/forms', runName],
     ['battery-types', '/battery-types', btTitle],
     ['batteries', '/batteries', bName],
-    ['share-links', '/questionnaire-types/share', title],
+    ['share-links', '/form-types/share', title],
   ] as const) {
     await page.goto(path)
     await expect(page.getByText(text).first(), path).toBeVisible()

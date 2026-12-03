@@ -21,7 +21,7 @@ for cls in ET.parse(reports[-1]).getroot().iter("class"):
     name = cls.get("filename", "")
     if "Migrations/" in name or name.startswith("obj/") or "/obj/" in name:
         continue
-    lines = files.setdefault(name.split("QuestionnaireBuilder.Api/")[-1], {})
+    lines = files.setdefault(name.split("FormBuilder.Api/")[-1], {})
     for line in cls.iter("line"):
         n = int(line.get("number", 0))
         lines[n] = max(lines.get(n, 0), int(line.get("hits", 0)))

@@ -61,7 +61,7 @@ export class NewBatteryTypePage {
       .run({
         title,
         description: this.description().trim() || undefined,
-        questionnaireTypeIds: [],
+        formTypeIds: [],
       })
       .catch(() => null)
     if (created) await this.router.navigate(['/battery-types', created.id])

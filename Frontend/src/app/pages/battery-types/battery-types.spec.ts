@@ -26,7 +26,7 @@ describe('BatteryTypesListPage', () => {
   it('lists types with survey counts, Edit and Deploy links', async () => {
     const { respond, text, button } = await renderPage(BatteryTypesListPage)
     await respond('GET', '/battery-types/', [
-      makeBatteryType({ id: 'bt1', title: 'Intake', questionnaireTypeIds: ['a', 'b'] }),
+      makeBatteryType({ id: 'bt1', title: 'Intake', formTypeIds: ['a', 'b'] }),
     ])
     expect(text()).toContain('Intake')
     expect(text()).toContain('2')
@@ -67,7 +67,7 @@ describe('NewBatteryTypePage', () => {
     submitForm(el)
     await settle()
     const req = await respond('POST', '/battery-types/', makeBatteryType({ id: 'new-bt' }))
-    expect(req.body).toEqual({ title: 'Intake', questionnaireTypeIds: [] })
+    expect(req.body).toEqual({ title: 'Intake', formTypeIds: [] })
     expect(navigate).toHaveBeenCalledWith(['/battery-types', 'new-bt'])
   })
 
@@ -93,8 +93,8 @@ describe('BatteryTypeEditPage', () => {
 
   async function setup() {
     const page = await renderPage(BatteryTypeEditPage, { id: 'bt1' })
-    await page.respond('GET', '/battery-types/bt1/', makeBatteryType({ questionnaireTypeIds: ['a', 'b'] }))
-    await page.respond('GET', '/questionnaire-types/', all)
+    await page.respond('GET', '/battery-types/bt1/', makeBatteryType({ formTypeIds: ['a', 'b'] }))
+    await page.respond('GET', '/form-types/', all)
     const el = page.fixture.nativeElement as HTMLElement
     const rows = () =>
       [...el.querySelectorAll('.flex-1')]
@@ -138,7 +138,7 @@ describe('BatteryTypeEditPage', () => {
     submitForm(el)
     await settle()
     const req = await respond('PATCH', '/battery-types/bt1/', makeBatteryType())
-    expect(req.body).toEqual({ title: 'Intake', questionnaireTypeIds: ['c', 'b'] })
+    expect(req.body).toEqual({ title: 'Intake', formTypeIds: ['c', 'b'] })
     expect(navigate).toHaveBeenCalledWith(['/battery-types'])
   })
 

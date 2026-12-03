@@ -1,0 +1,59 @@
+namespace FormBuilder.Api.Data;
+
+public interface ITimestamped
+{
+    DateTime CreatedAt { get; set; }
+    DateTime UpdatedAt { get; set; }
+}
+
+// JSON columns are held as raw jsonb text. The API passes SurveyJS documents
+// through untouched, so there is no reason to model their shape here.
+
+public class FormType : ITimestamped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Title { get; set; } = "";
+    public string FormJson { get; set; } = "{}";
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+public class Form : ITimestamped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid FormTypeId { get; set; }
+    public FormType FormType { get; set; } = null!;
+    public Guid? BatteryId { get; set; }
+    public Battery? Battery { get; set; }
+    public int? BatteryOrder { get; set; }
+    public string Name { get; set; } = "";
+    public Guid ShareToken { get; set; } = Guid.NewGuid();
+    public string AnswersJson { get; set; } = "{}";
+    public string FormJsonSnapshot { get; set; } = "{}";
+    public string MetricsJson { get; set; } = "{}";
+    public DateTime? SubmittedAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+public class BatteryType : ITimestamped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Title { get; set; } = "";
+    public string? Description { get; set; }
+    public string FormTypeIds { get; set; } = "[]";
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+public class Battery : ITimestamped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid BatteryTypeId { get; set; }
+    public BatteryType BatteryType { get; set; } = null!;
+    public string Name { get; set; } = "";
+    public Guid ShareToken { get; set; } = Guid.NewGuid();
+    public List<Form> Forms { get; set; } = [];
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}

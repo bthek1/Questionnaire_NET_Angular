@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, signal } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
-import { QuestionnairesService } from '@/api/questionnaires.service'
+import { FormsService } from '@/api/forms.service'
 import { evaluateMetrics } from '@/lib/metrics'
 import { mutation } from '@/lib/mutation'
 import { SurveyRenderer } from '@/survey/survey-renderer'
@@ -12,7 +12,7 @@ import { SurveyRenderer } from '@/survey/survey-renderer'
 export class TakePage {
   /** The share token from /take/:id. */
   readonly id = input.required<string>()
-  private api = inject(QuestionnairesService)
+  private api = inject(FormsService)
 
   protected readonly instance = rxResource({
     params: () => this.id(),
@@ -33,7 +33,7 @@ export class TakePage {
 
   protected async onComplete(data: object) {
     const answers = data as Record<string, unknown>
-    const json = this.instance.value()?.questionnaireType?.questionnaireJson
+    const json = this.instance.value()?.formType?.formJson
     const metrics = Object.fromEntries(
       (json ? evaluateMetrics(json, answers) : []).map((m) => [m.name, m.value]),
     )

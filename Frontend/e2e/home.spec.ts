@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
-test('root redirects to the questionnaire types list', async ({ page }) => {
+test('root redirects to the form types list', async ({ page }) => {
   await page.goto('/')
-  await expect(page).toHaveURL(/\/questionnaire-types$/)
-  await expect(page.getByRole('heading', { name: 'Questionnaire Types', level: 1 })).toBeVisible()
+  await expect(page).toHaveURL(/\/form-types$/)
+  await expect(page.getByRole('heading', { name: 'Form Types', level: 1 })).toBeVisible()
 })

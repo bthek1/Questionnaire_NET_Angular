@@ -1,4 +1,4 @@
-# Questionnaire Builder — task runner
+# Form Builder — task runner
 # Run `just <recipe>` from the repo root.
 
 # Show all available recipes
@@ -85,7 +85,7 @@ coverage:
         {{test_lock}} just fe test --coverage --coverage-reporters=json \
             '--coverage-include=src/app/**/*.ts' '--coverage-exclude=src/app/**/*.spec.ts' \
             '--coverage-exclude=src/app/testing/**' '--coverage-exclude=src/app/api/testing.ts' "$@"
-        cp Frontend/coverage/questionnaire-builder/coverage-final.json "$out/$name.json"
+        cp Frontend/coverage/form-builder/coverage-final.json "$out/$name.json"
     }
     batch pages '--include=src/app/pages/**/*.spec.ts'
     batch core '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'
@@ -101,7 +101,7 @@ test-e2e *args:
 # ── .NET backend ──────────────────────────────────────────────────────────────
 
 net_dir := "Backend"
-net_api := net_dir / "src/QuestionnaireBuilder.Api"
+net_api := net_dir / "src/FormBuilder.Api"
 test_lock := "flock -w 1800 -E 75 -o /tmp/agent-tests.lock timeout -k 30 1200"
 
 # Build the .NET solution
@@ -134,7 +134,7 @@ net-coverage:
 # Add an EF migration: just net-migration AddSomething
 [group('dotnet')]
 net-migration name:
-    cd {{net_dir}} && dotnet tool restore -v q && dotnet ef migrations add {{name}} -p src/QuestionnaireBuilder.Api -o Data/Migrations
+    cd {{net_dir}} && dotnet tool restore -v q && dotnet ef migrations add {{name}} -p src/FormBuilder.Api -o Data/Migrations
 
 # ── Database ──────────────────────────────────────────────────────────────────
 

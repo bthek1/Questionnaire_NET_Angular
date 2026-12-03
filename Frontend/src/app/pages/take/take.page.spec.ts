@@ -1,19 +1,19 @@
 import { TakePage } from './take.page'
 import { renderPage } from '@/testing/page'
-import type { Questionnaire } from '@/types'
+import type { Form } from '@/types'
 
 const TOKEN = 'token-abc'
-const BY_TOKEN = `/questionnaires/by-token/${TOKEN}/`
+const BY_TOKEN = `/forms/by-token/${TOKEN}/`
 const PRIOR = `${BY_TOKEN}prior-answers/`
 
-function instance(overrides: Partial<Questionnaire> = {}): Questionnaire {
+function instance(overrides: Partial<Form> = {}): Form {
   return {
     id: 'q1',
-    questionnaireTypeId: 't1',
-    questionnaireType: {
+    formTypeId: 't1',
+    formType: {
       id: 't1',
       title: 'Mood Check',
-      questionnaireJson: {
+      formJson: {
         title: 'Mood Check',
         pages: [{ name: 'p1', elements: [{ type: 'rating', name: 'mood' }] }],
         calculatedValues: [{ name: 'mood_score', expression: '{mood} * 2' }],
@@ -31,7 +31,7 @@ function instance(overrides: Partial<Questionnaire> = {}): Questionnaire {
   }
 }
 
-async function setup(q: Questionnaire | number = instance()) {
+async function setup(q: Form | number = instance()) {
   const page = await renderPage(TakePage, { id: TOKEN })
   await page.respond('GET', PRIOR, { answers: {} })
   await page.respond('GET', BY_TOKEN, q)
@@ -41,13 +41,13 @@ async function setup(q: Questionnaire | number = instance()) {
 describe('TakePage', () => {
   it('shows the loading state while fetching', async () => {
     const { text, http } = await renderPage(TakePage, { id: TOKEN })
-    expect(text()).toContain('Loading questionnaire')
+    expect(text()).toContain('Loading form')
     http.match(() => true)
   })
 
   it('shows not found when the token is unknown', async () => {
     const { text } = await setup(404)
-    expect(text()).toContain('Questionnaire not found.')
+    expect(text()).toContain('Form not found.')
   })
 
   it('shows already submitted when submittedAt is set', async () => {
@@ -58,15 +58,15 @@ describe('TakePage', () => {
 
   it('shows a message when the type has no survey content', async () => {
     const q = instance()
-    q.questionnaireType!.questionnaireJson = undefined as unknown as object
+    q.formType!.formJson = undefined as unknown as object
     const { text } = await setup(q)
-    expect(text()).toContain('This questionnaire has no survey content yet.')
+    expect(text()).toContain('This form has no survey content yet.')
   })
 
   it('renders the title and the survey', async () => {
     const { text, survey } = await setup()
     expect(text()).toContain('Mood Check')
-    expect(survey()?.surveyJson()).toEqual(instance().questionnaireType!.questionnaireJson)
+    expect(survey()?.surveyJson()).toEqual(instance().formType!.formJson)
   })
 
   it('submits answers with evaluated metrics, then thanks the respondent', async () => {
@@ -81,7 +81,7 @@ describe('TakePage', () => {
 
   it('submits empty metrics when there are no calculated values', async () => {
     const q = instance()
-    q.questionnaireType!.questionnaireJson = { pages: [] }
+    q.formType!.formJson = { pages: [] }
     const { survey, respond, settle } = await setup(q)
     survey()!.complete.emit({ a: 1 })
     await settle()
@@ -103,7 +103,7 @@ describe('TakePage', () => {
   it('passes a JSON with a recipient page through unchanged', async () => {
     const q = instance()
     const json = { pages: [{ name: 'recipient_page', elements: [] }, { name: 'p1', elements: [] }] }
-    q.questionnaireType!.questionnaireJson = json
+    q.formType!.formJson = json
     const { survey } = await setup(q)
     expect(survey()?.surveyJson()).toEqual(json)
   })

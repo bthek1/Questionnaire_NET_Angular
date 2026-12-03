@@ -32,29 +32,29 @@ def fetch(base: str, path: str) -> tuple[int, object]:
 
 def paths(base: str) -> list[tuple[str, str]]:
     """Build the endpoint list from the reference backend's own data."""
-    _, types = fetch(base, "/questionnaire-types/")
-    _, questionnaires = fetch(base, "/questionnaires/")
+    _, types = fetch(base, "/form-types/")
+    _, forms = fetch(base, "/forms/")
     _, battery_types = fetch(base, "/battery-types/")
     _, batteries = fetch(base, "/batteries/")
     missing = uuid.UUID(int=0)
 
     out = [
-        ("list", "/questionnaire-types/"),
-        ("list", "/questionnaires/"),
+        ("list", "/form-types/"),
+        ("list", "/forms/"),
         ("list", "/battery-types/"),
         ("list", "/batteries/"),
     ]
-    out += [("detail", f"/questionnaire-types/{t['id']}/") for t in types]
-    out += [("detail", f"/questionnaires/{q['id']}/") for q in questionnaires]
-    out += [("by-token", f"/questionnaires/by-token/{q['shareToken']}/") for q in questionnaires]
-    out += [("prior-answers", f"/questionnaires/by-token/{q['shareToken']}/prior-answers/") for q in questionnaires]
+    out += [("detail", f"/form-types/{t['id']}/") for t in types]
+    out += [("detail", f"/forms/{q['id']}/") for q in forms]
+    out += [("by-token", f"/forms/by-token/{q['shareToken']}/") for q in forms]
+    out += [("prior-answers", f"/forms/by-token/{q['shareToken']}/prior-answers/") for q in forms]
     out += [("detail", f"/battery-types/{t['id']}/") for t in battery_types]
     out += [("detail", f"/batteries/{b['id']}/") for b in batteries]
     out += [("by-token", f"/batteries/by-token/{b['shareToken']}/") for b in batteries]
     out += [
-        ("not-found", f"/questionnaire-types/{missing}/"),
-        ("not-found", f"/questionnaires/{missing}/"),
-        ("not-found", f"/questionnaires/by-token/{missing}/"),
+        ("not-found", f"/form-types/{missing}/"),
+        ("not-found", f"/forms/{missing}/"),
+        ("not-found", f"/forms/by-token/{missing}/"),
         ("not-found", f"/battery-types/{missing}/"),
         ("not-found", f"/batteries/{missing}/"),
         ("not-found", f"/batteries/by-token/{missing}/"),

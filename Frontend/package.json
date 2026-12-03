@@ -1,5 +1,5 @@
 {
-  "name": "questionnaire-builder",
+  "name": "form-builder",
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",

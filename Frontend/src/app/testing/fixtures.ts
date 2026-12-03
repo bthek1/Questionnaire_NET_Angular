@@ -1,10 +1,10 @@
-import type { Battery, BatterySlot, BatteryType, Questionnaire, QuestionnaireType } from '@/types'
+import type { Battery, BatterySlot, BatteryType, Form, FormType } from '@/types'
 
-export function makeType(overrides: Partial<QuestionnaireType> = {}): QuestionnaireType {
+export function makeType(overrides: Partial<FormType> = {}): FormType {
   return {
     id: 't1',
     title: 'Mood Check',
-    questionnaireJson: {
+    formJson: {
       title: 'Mood Check',
       pages: [{ name: 'p1', elements: [{ type: 'rating', name: 'mood' }] }],
       calculatedValues: [{ name: 'mood_score', expression: '{mood} * 2' }],
@@ -15,11 +15,11 @@ export function makeType(overrides: Partial<QuestionnaireType> = {}): Questionna
   }
 }
 
-export function makeInstance(overrides: Partial<Questionnaire> = {}): Questionnaire {
+export function makeInstance(overrides: Partial<Form> = {}): Form {
   return {
     id: 'q1',
-    questionnaireTypeId: 't1',
-    questionnaireType: makeType(),
+    formTypeId: 't1',
+    formType: makeType(),
     name: 'Run',
     shareToken: 'token-abc',
     answers: {},
@@ -34,7 +34,7 @@ export function makeBatteryType(overrides: Partial<BatteryType> = {}): BatteryTy
   return {
     id: 'bt1',
     title: 'Intake',
-    questionnaireTypeIds: ['t1'],
+    formTypeIds: ['t1'],
     createdAt: '2026-01-02T00:00:00Z',
     updatedAt: '2026-01-02T00:00:00Z',
     ...overrides,
@@ -44,9 +44,9 @@ export function makeBatteryType(overrides: Partial<BatteryType> = {}): BatteryTy
 export function makeSlot(overrides: Partial<BatterySlot> = {}): BatterySlot {
   return {
     order: 0,
-    questionnaireId: 'q1',
+    formId: 'q1',
     shareToken: 'token-abc',
-    questionnaireTypeName: 'Mood Check',
+    formTypeName: 'Mood Check',
     submittedAt: null,
     ...overrides,
   }
@@ -59,7 +59,7 @@ export function makeBattery(overrides: Partial<Battery> = {}): Battery {
     batteryTypeName: 'Intake',
     name: 'Intake run',
     shareToken: 'battery-token',
-    questionnaires: [makeSlot()],
+    forms: [makeSlot()],
     isComplete: false,
     createdAt: '2026-01-02T00:00:00Z',
     updatedAt: '2026-01-02T00:00:00Z',
