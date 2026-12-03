@@ -104,6 +104,37 @@ collectstatic:
 backend-test:
     {{python}} -m pytest {{backend_dir}}
 
+# ── .NET backend ──────────────────────────────────────────────────────────────
+
+net_dir := "BackendNet"
+net_api := net_dir / "src/QuestionnaireBuilder.Api"
+test_lock := "flock -w 1800 -E 75 -o /tmp/agent-tests.lock timeout -k 30 1200"
+
+# Build the .NET solution
+[group('dotnet')]
+net-build:
+    dotnet build {{net_dir}} -v q --nologo
+
+# Apply EF migrations (adopts a Django-built database on first run)
+[group('dotnet')]
+net-migrate:
+    dotnet run --project {{net_api}} -- migrate
+
+# Start the ASP.NET Core API on :8000
+[group('dotnet')]
+net-dev:
+    dotnet run --project {{net_api}}
+
+# Run .NET tests (Testcontainers Postgres) under the shared test lock
+[group('dotnet')]
+net-test:
+    {{test_lock}} dotnet test {{net_dir}} --nologo -v q
+
+# Add an EF migration: just net-migration AddSomething
+[group('dotnet')]
+net-migration name:
+    cd {{net_dir}} && dotnet tool restore -v q && dotnet ef migrations add {{name}} -p src/QuestionnaireBuilder.Api -o Data/Migrations
+
 # ── Database ──────────────────────────────────────────────────────────────────
 
 # Start the Postgres container

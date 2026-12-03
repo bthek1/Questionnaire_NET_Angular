@@ -42,6 +42,7 @@ sdist/
 develop-eggs/
 .installed.cfg
 lib/
+!Frontend/src/lib/
 lib64/
 wheels/
 
@@ -83,3 +84,7 @@ dmypy.json
 # Celery
 celerybeat-schedule
 celerybeat.pid
+
+# Playwright output
+test-results/
+playwright-report/

@@ -21,6 +21,20 @@ pnpm test:e2e       # Playwright
 
 Use `pnpm`, not `npm` or `yarn`.
 
+### .NET backend (replacing Django, milestone "Backend: Django to .NET")
+
+`BackendNet/` is an ASP.NET Core 10 + EF Core API with the same `/api` contract as Django. See [BackendNet/README.md](BackendNet/README.md).
+
+```bash
+just net-dev        # API on :8000 (stop Django first)
+just net-migrate    # EF migrations; adopts a Django-built database on first run
+just net-test       # xUnit + Testcontainers Postgres, under the shared test lock
+uv run --no-project --with rich BackendNet/scripts/parity.py <django>/api <dotnet>/api   # diff every GET endpoint
+```
+
+- Keep the JSON contract identical to Django until cutover: field order, DRF error bodies, DRF datetime format (`ApiJson.cs`).
+- `Frontend/e2e/backend-flows.spec.ts` runs against whatever backend is behind `/api` (start Vite with `VITE_API_BASE_URL=/api`; `Frontend/.env` points at a LAN IP). Set `E2E_API_URL` to target a backend directly.
+
 > **Repo layout**: Frontend code lives in `Frontend/`. The root `package.json` and `pnpm-workspace.yaml` delegate all scripts to the `Frontend` package. To add dependencies, run `pnpm add <pkg>` from inside `Frontend/`.
 
 ---
@@ -179,7 +193,7 @@ See [Docs/SurveyJS/](Docs/SurveyJS/README.md) for full per-package docs.
 - Strict mode + `noUnusedLocals` + `noUnusedParameters` — unused variables cause **build failures**.
 - `QuestionnaireType.questionnaireJson` is `object` (raw SurveyJS JSON). The old `questions: Question[]` array is **not** used for SurveyJS-powered forms.
 - `QuestionnaireType.questionnaireJson` is `object` (raw SurveyJS JSON). A recipient page (if present) is stored as the first entry in `questionnaireJson.pages` with `name: "recipient_page"`. All element names inside a recipient page **must** be prefixed `recipient__` (double underscore) to avoid name collisions with main survey questions.
-- `Questionnaire` (instance) has `answers_json: Record<string, unknown>`, `metrics_json?: Record<string, unknown>` (pre-computed calculatedValues stored at submit time; empty `{}` if not yet submitted or pre-PLAN-15), `questionnaire_json_snapshot: object` (snapshot of the type's `surveyJson` taken at submit time; empty `{}` if not yet submitted), and `submittedAt: string | null` (null = not yet submitted).
+- `Questionnaire` (instance) has `answers_json: Record<string, unknown>`, `metrics_json?: Record<string, unknown>` (pre-computed calculatedValues stored at submit time; empty `{}` if not yet submitted or pre-PLAN-15), `surveyJsonSnapshot: object` in the API (DB column `questionnaire_json_snapshot`; snapshot of the type's `questionnaireJson` taken at submit time; empty `{}` if not yet submitted), and `submittedAt: string | null` (null = not yet submitted).
 - **`formBuilder.ts` types** (`@deprecated` — do not use in new code): `BuilderSurvey`, `BuilderPage`, `BuilderSurveySettings`, `BuilderQuestion`, `AdvancedQuestion`, `AnyQuestion` are kept only for existing test compatibility. `parseSurveyJson` and `buildSurveyJson` are likewise `@deprecated`.
 - **`surveyPatch.ts`**: `patchSurveyJson(json, path, value)` returns a new object with one field updated; `spliceJsonArray(json, arrayPath, index, deleteCount, ...items)` returns a new object with an array mutated; `getNestedValue(obj, path)` reads without modifying.
 - `BuilderQuestion` has `colCount?: number` for `radiogroup`/`checkbox` layout control (`-1` = horizontal row, `0` = vertical, `2`/`3` = N-column grid).
@@ -195,7 +209,7 @@ See [Docs/SurveyJS/](Docs/SurveyJS/README.md) for full per-package docs.
 - Mock API calls with `vi.mock('../api/<file>')` at the top of the test. See [`JsonEditorPage.test.tsx`](Frontend/src/test/JsonEditorPage.test.tsx) for the full pattern.
 - To mock a class used with `new` (e.g. `survey-core` `Model`), use `vi.hoisted()` + a `class` in the factory — arrow functions in `mockImplementation` are not constructors. See [`ResultsPage.test.tsx`](Frontend/src/test/ResultsPage.test.tsx) for the pattern.
 - Use exact string matching (`findByText('Pending')`) not regex (`/Pending/i`) when the regex could match multiple elements with similar text (e.g. badge vs. title).
-- **Current test count**: 320 frontend tests (27 files), 112 backend tests.
+- **Current test count**: 320 frontend tests (27 files), 115 Django backend tests, 105 .NET backend tests (`just net-test`).
 - **E2E**: Playwright tests in `Frontend/e2e/`. Base URL: `http://localhost:5173`.
 
 ### Frontend test files

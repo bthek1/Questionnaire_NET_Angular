@@ -1,0 +1,28 @@
+name: backend-dotnet
+
+on:
+  push:
+    branches: [main]
+    paths: ["BackendNet/**", ".github/workflows/backend-dotnet.yml"]
+  pull_request:
+    paths: ["BackendNet/**", ".github/workflows/backend-dotnet.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: BackendNet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release
+      # Testcontainers starts postgres:16-alpine on the runner's Docker.
+      - run: dotnet test --no-build -c Release --logger "console;verbosity=normal"
