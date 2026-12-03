@@ -37,6 +37,7 @@ just net-coverage   # same tests plus a per-file line coverage table (99.3% at l
 uv run --no-project --with rich Backend/scripts/parity.py <api-a>/api <api-b>/api   # diff every GET endpoint of two APIs on one DB
 ```
 
+- EF SQL logging (`Microsoft.EntityFrameworkCore.Database.Command`) is at `Warning` in `appsettings*.json`. Set it to `Information` to see the SQL. Development logs are single-line with a timestamp.
 - `just dev` frees ports 8000 and 4200 when it exits. Do not run it while other agents use servers on those ports.
 - `Backend/docker-compose.yml` holds Postgres and an opt-in `api` service (`--profile api`, built from `Backend/Dockerfile`). The compose project name `backend` comes from the folder name and owns the dev DB volume, so do not move the file.
 - Keep the JSON contract stable, because the frontend depends on it: field order, DRF-style error bodies, DRF datetime format (`ApiJson.cs`).

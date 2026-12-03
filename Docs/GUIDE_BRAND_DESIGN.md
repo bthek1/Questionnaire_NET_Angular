@@ -1,8 +1,8 @@
-# Recovery Metrics Brand Style Guide
+# Inform Brand Style Guide
 
 ## Brand Identity
 
-**Recovery Metrics** is a healthcare SaaS platform for mental health and allied health practices.
+**Inform** is a healthcare SaaS platform for mental health and allied health practices.
 The brand communicates clinical trust, data confidence, and professional warmth.
 
 ---

@@ -1,6 +1,6 @@
 # PLAN-10: WeasyPrint PDF Generation
 
-**Feature**: Server-side PDF export for questionnaire responses using WeasyPrint, with styling aligned to the Recovery Metrics frontend theme. The same endpoint can later be called by CRM integrations.
+**Feature**: Server-side PDF export for questionnaire responses using WeasyPrint, with styling aligned to the Inform frontend theme. The same endpoint can later be called by CRM integrations.
 
 ---
 
@@ -50,7 +50,7 @@ The current client-side PDF (`jsPDF` text dump) has poor layout and no visual br
 
 **Status**: Complete
 
-**Goal**: Create a Jinja2/Django HTML template that renders a questionnaire response in the Recovery Metrics brand style, matching the frontend design tokens.
+**Goal**: Create a Jinja2/Django HTML template that renders a questionnaire response in the Inform brand style, matching the frontend design tokens.
 
 **Deliverables**:
 
@@ -58,7 +58,7 @@ The current client-side PDF (`jsPDF` text dump) has poor layout and no visual br
   Structure:
   - Header bar: `#002738` background, questionnaire title in `#FFF4E5`, submitted date
   - Per-question block: question title in `#002738` bold, answer in `#5b6268`, light `#e0e6e7` background card
-  - Footer bar: `#00354D` background, "Recovery Metrics" text in `#FFF4E5`, page number via `@page` CSS counter
+  - Footer bar: `#00354D` background, "Inform" text in `#FFF4E5`, page number via `@page` CSS counter
 - [x] Inline CSS (WeasyPrint does not fetch external URLs by default) using the brand palette above
 - [x] `@page` rule: A4, 15mm margins, running footer with page counter
 - [x] Template context variables: `questionnaire` (title, description), `response` (answers dict), `questions` (list of `{name, title, display_value}` dicts — pre-processed in the view)

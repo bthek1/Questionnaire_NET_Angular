@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 @theme {
-  /* Recovery Metrics brand palette */
+  /* Inform brand palette */
   --color-primary: #002738;           /* Deep Navy */
   --color-primary-foreground: #FFF4E5; /* Warm White */
   --color-background: #F5F5F5;        /* Neutral Gray page canvas */

@@ -93,7 +93,7 @@ public static partial class ResponsePdf
             page.Footer().Background(FooterColor).PaddingVertical(4, Unit.Millimetre).AlignCenter().Text(t =>
             {
                 t.DefaultTextStyle(x => x.FontSize(8).FontColor(PrimaryForeground));
-                t.Span("Recovery Metrics  \u00b7  Page ");
+                t.Span("Inform  \u00b7  Page ");
                 t.CurrentPageNumber();
                 t.Span(" of ");
                 t.TotalPages();

@@ -26,10 +26,14 @@ install:
 
 # Start Postgres, the .NET API on :8000 and the Angular dev server on :4200
 [group('frontend')]
-dev: db-up net-migrate
+dev: db-up
     #!/usr/bin/env bash
     set -e
-    dotnet run --project {{net_api}} &
+    # Build once, so the two `dotnet run`s below do not rebuild and their build
+    # progress does not interleave with ng serve output.
+    dotnet build {{net_api}} -v q --nologo
+    dotnet run --no-build --project {{net_api}} -- migrate
+    dotnet run --no-build --project {{net_api}} &
     # `dotnet run` starts the API as a child process, so free the ports, not just the PID.
     trap "fuser -k 8000/tcp 4200/tcp 2>/dev/null" EXIT INT TERM
     just fe dev
@@ -154,8 +158,4 @@ db-reset:
 db-logs:
     docker compose -f {{net_dir}}/docker-compose.yml logs -f
 
-# ── Combined ──────────────────────────────────────────────────────────────────
 
-# Start Postgres + API + Angular (alias for dev)
-[group('combined')]
-start: dev

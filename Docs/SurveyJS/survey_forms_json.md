@@ -273,7 +273,7 @@ survey.currentPageNo = state.currentPageNo;
 
 ---
 
-## 9. Recovery Metrics — Relevant Primitives
+## 9. Inform — Relevant Primitives
 
 For PREM/PROM questionnaires, the most useful features are:
 

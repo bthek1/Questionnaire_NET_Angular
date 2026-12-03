@@ -1,7 +1,9 @@
 # TODO
 
-- [ ] Convert backend to .NET
-- [ ] Convert frontend to Angular
+
+- [x] Convert backend to .NET
+- [x] Convert frontend to Angular
+- [ ] add logo
 
 - [ ] CQRS
 - [ ] Event sourcing
