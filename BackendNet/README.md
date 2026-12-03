@@ -11,6 +11,7 @@ Run from the repo root.
 | `just net-dev` | Start the API on `http://0.0.0.0:8000` |
 | `just net-migrate` | Apply EF migrations |
 | `just net-test` | Run all tests (starts a throwaway Postgres with Testcontainers; needs Docker) |
+| `just net-coverage` | Run all tests with line coverage and print a per-file table (`scripts/coverage.py`) |
 | `just net-migration Name` | Add an EF migration |
 
 ## Configuration

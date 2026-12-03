@@ -153,6 +153,19 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
         Assert.False(await db.Questionnaires.AnyAsync());
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("\"abc\"")]
+    public async Task Create_with_non_list_type_ids_returns_400_and_writes_nothing(string ids)
+    {
+        var bt = await Seed(new BatteryType { Title = "Odd", QuestionnaireTypeIds = ids });
+        var r = await Client.PostAsJsonAsync(List, new { battery_type = bt.Id });
+        Assert.Equal(400, (int)r.StatusCode);
+        Assert.Equal("Battery type questionnaireTypeIds must be a list.", (string?)(await Body(r))["questionnaireTypeIds"]![0]);
+        await using var db = Db();
+        Assert.False(await db.Batteries.AnyAsync());
+    }
+
     [Fact]
     public async Task Is_complete_only_when_every_slot_is_submitted()
     {

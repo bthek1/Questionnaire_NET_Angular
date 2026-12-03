@@ -29,6 +29,7 @@ Use `pnpm`, not `npm` or `yarn`.
 just net-dev        # API on :8000 (stop Django first)
 just net-migrate    # EF migrations; adopts a Django-built database on first run
 just net-test       # xUnit + Testcontainers Postgres, under the shared test lock
+just net-coverage   # same tests plus a per-file line coverage table (98.4% at last run)
 uv run --no-project --with rich BackendNet/scripts/parity.py <django>/api <dotnet>/api   # diff every GET endpoint
 ```
 
@@ -209,8 +210,9 @@ See [Docs/SurveyJS/](Docs/SurveyJS/README.md) for full per-package docs.
 - Mock API calls with `vi.mock('../api/<file>')` at the top of the test. See [`JsonEditorPage.test.tsx`](Frontend/src/test/JsonEditorPage.test.tsx) for the full pattern.
 - To mock a class used with `new` (e.g. `survey-core` `Model`), use `vi.hoisted()` + a `class` in the factory — arrow functions in `mockImplementation` are not constructors. See [`ResultsPage.test.tsx`](Frontend/src/test/ResultsPage.test.tsx) for the pattern.
 - Use exact string matching (`findByText('Pending')`) not regex (`/Pending/i`) when the regex could match multiple elements with similar text (e.g. badge vs. title).
-- **Current test count**: 320 frontend tests (27 files), 115 Django backend tests, 105 .NET backend tests (`just net-test`).
-- **E2E**: Playwright tests in `Frontend/e2e/`. Base URL: `http://localhost:5173`.
+- **Current test count**: 323 frontend tests (27 files), 115 Django backend tests, 114 .NET backend tests (`just net-test`), 8 Playwright tests.
+- **E2E**: Playwright tests in `Frontend/e2e/`. Base URL: `http://localhost:5173`. `home.spec.ts` checks the root redirect; `backend-flows.spec.ts` drives the take, battery and list pages against a real backend and saves 1280 px and 390 px screenshots to `Frontend/test-results/screenshots/`. Run with `--workers=1` under the test lock.
+- **PDF parity**: the .NET PDF resolver prints answers with Python `str()` rules (`True`, `None`, `{'a': 1}`), so text matches the Django PDF. Keep that when changing `Pdf/QuestionResolver.cs`.
 
 ### Frontend test files
 

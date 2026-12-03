@@ -64,6 +64,15 @@ public class QuestionResolverTests
         Assert.Equal(["True", "5", "2.5"], qs.Select(q => q.DisplayValue));
     }
 
+    [Theory]
+    [InlineData("null", "")]
+    [InlineData("[null]", "None")]
+    [InlineData("false", "False")]
+    [InlineData("""{"a": 1, "b": [true, null, "it's"]}""", """{'a': 1, 'b': [True, None, "it's"]}""")]
+    [InlineData("""[1, ["x"]]""", "1, ['x']")]
+    public void Odd_answers_use_python_str(string answer, string expected) =>
+        Assert.Equal(expected, Resolve("""[{"type": "text", "name": "x"}]""", $$"""{"x": {{answer}}}""")[0].DisplayValue);
+
     [Fact]
     public void Matrix_resolves_rows_columns_and_selection()
     {
@@ -154,6 +163,15 @@ public class PdfEndpointTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Unsubmitted_and_empty_answers_still_render() =>
         Assert.Equal(200, (int)(await Client.GetAsync(PdfUrl((await Seed(new Questionnaire { QuestionnaireTypeId = (await Seed(NewType())).Id })).Id))).StatusCode);
+
+    [Fact]
+    public async Task Survey_without_questions_renders()
+    {
+        var q = await Seed(new Questionnaire { QuestionnaireTypeId = (await Seed(NewType("No questions", """{"pages": []}"""))).Id });
+        var r = await Client.GetAsync(PdfUrl(q.Id));
+        Assert.Equal(200, (int)r.StatusCode);
+        Assert.Equal("application/pdf", r.Content.Headers.ContentType?.MediaType);
+    }
 
     [Fact]
     public async Task Long_multi_page_response_with_matrices_and_odd_glyphs_renders()

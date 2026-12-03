@@ -111,7 +111,7 @@ describe('NewBatteryPage', () => {
       isError: false,
     })
     renderAt('/batteries/new')
-    await screen.findByRole('heading', { name: /new battery/i })
+    await screen.findByRole('heading', { name: 'Deploy Battery' })
     expect(screen.getByLabelText(/battery type/i)).toBeInTheDocument()
   })
 })

@@ -74,6 +74,7 @@ public class QuestionnaireTests(PostgresFixture fx) : ApiTest(fx)
 
     [Theory]
     [InlineData("{}", "This field is required.")]
+    [InlineData("""{"questionnaireTypeId": null}""", "This field may not be null.")]
     [InlineData("""{"questionnaireTypeId": "nope"}""", "Must be a valid UUID.")]
     [InlineData("""{"questionnaireTypeId": "6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10"}""", "Invalid pk \"6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10\" - object does not exist.")]
     public async Task Create_invalid_type_id_returns_400(string payload, string message)

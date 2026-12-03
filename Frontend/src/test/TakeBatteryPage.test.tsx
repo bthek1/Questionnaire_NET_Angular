@@ -323,7 +323,7 @@ describe('TakeBatteryPage', () => {
     })
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /batteries/i })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Battery Instances' })).toBeInTheDocument()
     }, { timeout: 5000 })
   })
 

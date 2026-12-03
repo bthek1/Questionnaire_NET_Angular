@@ -130,6 +130,13 @@ net-dev:
 net-test:
     {{test_lock}} dotnet test {{net_dir}} --nologo -v q
 
+# Run .NET tests with line coverage and print a per-file table
+[group('dotnet')]
+net-coverage:
+    rm -rf {{net_dir}}/TestResults/coverage
+    {{test_lock}} dotnet test {{net_dir}} --nologo -v q --collect:"XPlat Code Coverage" --results-directory {{net_dir}}/TestResults/coverage
+    uv run --no-project --with rich {{net_dir}}/scripts/coverage.py {{net_dir}}/TestResults/coverage
+
 # Add an EF migration: just net-migration AddSomething
 [group('dotnet')]
 net-migration name:

@@ -112,6 +112,20 @@ public static class QuestionResolver
             JsonValueKind.False => "False",
             _ => v.ToJsonString(),
         },
-        _ => node.ToJsonString(),
+        _ => PyRepr(node),
     };
+
+    // Python repr() of a decoded list or dict, as str() prints containers.
+    private static string PyRepr(JsonNode? node) => node switch
+    {
+        JsonArray a => "[" + string.Join(", ", a.Select(PyRepr)) + "]",
+        JsonObject o => "{" + string.Join(", ", o.Select(p => $"{Quote(p.Key)}: {PyRepr(p.Value)}")) + "}",
+        JsonValue v when v.GetValueKind() == JsonValueKind.String => Quote(v.GetValue<string>()),
+        _ => PyStr(node),
+    };
+
+    private static string Quote(string s) =>
+        s.Contains('\'') && !s.Contains('"')
+            ? "\"" + s.Replace("\\", "\\\\") + "\""
+            : "'" + s.Replace("\\", "\\\\").Replace("'", "\\'") + "'";
 }

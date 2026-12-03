@@ -133,23 +133,10 @@ describe('BatteriesPage', () => {
     expect(screen.getByText('Pending')).toBeInTheDocument()
   })
 
-  it('shows type sidebar', async () => {
-    const { useBatteryTypes } = await import('@/hooks/useBatteryTypes')
-    ;(useBatteryTypes as ReturnType<typeof vi.fn>).mockReturnValue({
-      data: [
-        {
-          id: 'bt1',
-          title: 'Stress Battery',
-          questionnaireTypeIds: [],
-          createdAt: '',
-          updatedAt: '',
-        },
-      ],
-      isLoading: false,
-    })
+  it('shows the battery type column', async () => {
     mockUseBatteries.mockReturnValue({ data: sampleBatteries, isLoading: false })
     renderAt('/batteries')
-    await screen.findByText('All types')
-    expect(screen.getAllByText('Stress Battery').length).toBeGreaterThan(0)
+    await screen.findByRole('columnheader', { name: 'Battery Type' })
+    expect(screen.getAllByText('Stress Battery').length).toBe(sampleBatteries.length)
   })
 })
