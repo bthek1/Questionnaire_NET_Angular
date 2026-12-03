@@ -149,6 +149,10 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
   - `backend-flows.spec.ts`: respondent take, battery take, results, list pages. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect.
   - Screenshots at 1280 px and 390 px go to `Frontend/test-results/screenshots/`.
 - **PDF parity**: the .NET PDF resolver prints answers with Python `str()` rules (`True`, `None`, `{'a': 1}`), so text matches the PDFs the old Django backend produced. Keep that when changing `Pdf/QuestionResolver.cs`.
+- **Backend tests**: `Backend/tests/QuestionnaireBuilder.Api.Tests/`. The file map and harness are in [Backend/README.md](Backend/README.md#tests).
+  - API tests derive from `ApiTest`, which truncates every table before each test. Seed rows with `Seed(...)` and never rely on rows from another test.
+  - Put a test for one resource's normal behaviour in that resource's file. Put cross-resource contract edge cases in `ContractTests.cs`, and tests that need no database in `UnitTests.cs`.
+  - Assert the exact DRF error text, not only the status code, because the frontend displays it.
 
 ### Frontend spec files
 

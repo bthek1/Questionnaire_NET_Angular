@@ -44,3 +44,23 @@ Back up the database before the first run (`pg_dump`). `SchemaTests` covers both
 | `django_schema_migrated.sql` | Schema of the real dev database (Django migrations `0001` to `0018`), with stubs for the `auth_*` and `django_*` tables |
 
 `DropDjangoLeftovers` then removes the unused `owner_id` columns and Django's own tables (`auth_*`, `django_*`). Its `Down` restores the columns but not those tables.
+
+## Tests
+
+`tests/QuestionnaireBuilder.Api.Tests/` is one xUnit project. `just net-test` runs it, and `just net-coverage` adds a per-file line coverage table.
+
+How the harness works (`Infrastructure.cs`):
+
+- `PostgresFixture` starts one `postgres:16-alpine` container through Testcontainers and applies the EF migrations. Every class in the `db` collection shares it, so those classes run one after another.
+- `ApiTest` is the base class for API tests. It gives an `HttpClient` from `WebApplicationFactory`, truncates all four tables before each test, and provides `Seed`, `Body`, `Patch`, `NewType` and `JsonEquals`.
+- Pure unit test classes take no base class and need no database.
+
+| File | Classes | Covers |
+|---|---|---|
+| `QuestionnaireTypeTests.cs` | `QuestionnaireTypeTests` | `/api/questionnaire-types` CRUD, DRF field order and errors, trailing slash, CORS |
+| `QuestionnaireTests.cs` | `QuestionnaireTests` | `/api/questionnaires` CRUD, by-token, submit (snapshot, 409 on resubmit, concurrent submits), prior answers, DRF datetime output |
+| `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, one SQL query per list |
+| `ContractTests.cs` | `ContractTests` | contract edge cases: 404 bodies on every resource, non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
+| `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer resolution with Python `str()` rules, Django date format, file name, the PDF endpoint |
+| `SchemaTests.cs` | `SchemaTests` | Django database adoption against both fixtures, idempotent migrate, timestamps, constraints |
+| `UnitTests.cs` | `FieldsTests`, `DrfDateTimeTests`, `ApiJsonTests`, `BatteryDtoTests` | DRF field rules in `Fields`, datetime read and write, JSON escaping, `Clock`, `BatteryDto` slot order |

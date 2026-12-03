@@ -14,7 +14,7 @@ description: "Use when executing test suites, running tests and analyzing result
 ## Analysis Framework
 
 - **Coverage Gaps**: which functions/branches need tests?
-- **Test Quality**: are tests comprehensive or just hitting lines?
+- **Test Quality**: are tests comprehensive or just hitting lines? Line coverage is not proof. After writing a test, break the line it guards (for example `>` to `>=`) in a scratch copy and confirm the test fails. At 98.5% backend coverage, two such bugs in `Fields.cs` still passed the full suite.
 - **Failure Patterns**: common causes of test failures
 - **Next Actions**: specific tests to generate next
 
