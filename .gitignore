@@ -15,6 +15,9 @@ dist-ssr
 # TanStack Router generated files
 .tanstack/
 
+# Vite dependency pre-bundle cache
+.vite/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
