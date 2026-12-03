@@ -1,0 +1,85 @@
+import { expect, type Page, type APIRequestContext } from '@playwright/test'
+
+// One suite, two apps: E2E_BASE_URL picks the frontend, E2E_TARGET names it in
+// screenshot paths, E2E_API_URL can point straight at a backend.
+export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:5173'
+export const API = process.env.E2E_API_URL ?? `${BASE_URL}/api`
+const SHOTS = `test-results/screenshots/${process.env.E2E_TARGET ?? 'react'}`
+
+export type Entity = { id: string; shareToken: string; title?: string }
+
+export function uniqueName(label: string): string {
+  return `${label} ${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`
+}
+
+export function trackConsoleErrors(page: Page): string[] {
+  const errors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text())
+  })
+  page.on('pageerror', (err) => errors.push(err.message))
+  return errors
+}
+
+export async function shoot(page: Page, name: string) {
+  for (const [label, width] of [
+    ['desktop', 1280],
+    ['phone', 390],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.screenshot({ path: `${SHOTS}/${name}-${label}.png`, fullPage: true })
+  }
+  await page.setViewportSize({ width: 1280, height: 900 })
+}
+
+// SurveyJS stores text answers on change/blur. Playwright fill() only fires
+// input, so type real keys and Tab out to commit the value.
+export async function typeAnswer(page: Page, label: string, value: string) {
+  const box = page.getByRole('textbox', { name: label })
+  await box.click()
+  await box.pressSequentially(value)
+  await box.press('Tab')
+  await expect(box).toHaveValue(value)
+}
+
+export async function post<T>(request: APIRequestContext, path: string, data: object): Promise<T> {
+  const res = await request.post(`${API}${path}`, { data })
+  expect(res.status(), await res.text()).toBe(201)
+  return (await res.json()) as T
+}
+
+export async function get<T>(request: APIRequestContext, path: string): Promise<T> {
+  const res = await request.get(`${API}${path}`)
+  expect(res.ok(), await res.text()).toBeTruthy()
+  return (await res.json()) as T
+}
+
+// The suite runs against a developer database, so every spec deletes what it
+// created. Order matters: batteries before battery types before questionnaire types.
+const CLEANUP_ORDER = ['/batteries/', '/questionnaires/', '/battery-types/', '/questionnaire-types/'] as const
+type Collection = (typeof CLEANUP_ORDER)[number]
+
+export class Cleanup {
+  private created: [Collection, string][] = []
+
+  track(collection: Collection, id: string) {
+    this.created.push([collection, id])
+  }
+
+  async run(request: APIRequestContext) {
+    for (const collection of CLEANUP_ORDER) {
+      for (const [c, id] of this.created) {
+        if (c !== collection) continue
+        const res = await request.delete(`${API}${c}${id}/`)
+        expect([204, 404], `DELETE ${c}${id}/`).toContain(res.status())
+      }
+    }
+    this.created = []
+  }
+}
+
+export function idFromUrl(page: Page, pattern: RegExp): string {
+  const match = page.url().match(pattern)
+  expect(match, `no id in ${page.url()}`).not.toBeNull()
+  return match![1]
+}

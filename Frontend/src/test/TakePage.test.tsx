@@ -189,6 +189,30 @@ describe('TakePage', () => {
     await waitFor(() => expect(screen.getByText(/thank you/i)).toBeInTheDocument())
   })
 
+  it('keeps the thank-you message when the refetch after submit returns submittedAt', async () => {
+    const mockMutate = vi
+      .fn()
+      .mockImplementation((_data: unknown, options: { onSuccess?: () => void }) => {
+        mockUseQuestionnaireByToken.mockReturnValue({
+          data: { ...instanceWithSurvey, submittedAt: '2024-01-02T00:00:00Z' },
+          isLoading: false,
+          isError: false,
+        })
+        options?.onSuccess?.()
+      })
+    mockUseQuestionnaireByToken.mockReturnValue({
+      data: instanceWithSurvey,
+      isLoading: false,
+      isError: false,
+    })
+    mockUseSubmitAnswers.mockReturnValue({ mutate: mockMutate, isError: false, reset: vi.fn() })
+    renderAt('/take/token-abc')
+
+    fireEvent.click(await screen.findByTestId('survey-renderer'))
+    expect(await screen.findByRole('heading', { name: 'Thank you!' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Already submitted' })).not.toBeInTheDocument()
+  })
+
   it('shows error state when submission fails', async () => {
     mockUseQuestionnaireByToken.mockReturnValue({
       data: instanceWithSurvey,

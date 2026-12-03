@@ -55,17 +55,6 @@ function TakePage() {
     )
   }
 
-  if (instance.submittedAt) {
-    return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
-        <h1 className="text-2xl font-semibold">Already submitted</h1>
-        <p className="text-[var(--color-muted-foreground)]">
-          This questionnaire has already been completed.
-        </p>
-      </div>
-    )
-  }
-
   if (submitted) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
@@ -76,6 +65,17 @@ function TakePage() {
             {instance.questionnaireType?.title ?? 'the questionnaire'}
           </span>
           .
+        </p>
+      </div>
+    )
+  }
+
+  if (instance.submittedAt) {
+    return (
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
+        <h1 className="text-2xl font-semibold">Already submitted</h1>
+        <p className="text-[var(--color-muted-foreground)]">
+          This questionnaire has already been completed.
         </p>
       </div>
     )

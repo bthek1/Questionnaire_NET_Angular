@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useBatteryByToken, batteryKeys } from '@/hooks/useBatteries'
@@ -15,23 +15,17 @@ export const Route = createFileRoute('/take-battery/$shareToken')({
 function TakeBatteryPage() {
   const { shareToken } = Route.useParams()
   const { data: battery, isLoading, isError } = useBatteryByToken(shareToken)
-  const navigate = useNavigate()
   const queryClient = useQueryClient()
 
   const unsubmitted =
     battery?.questionnaires.filter((q) => !q.submittedAt).sort((a, b) => a.order - b.order) ?? []
   const currentSlot: BatterySlot | undefined = unsubmitted[0]
 
-  const handleSlotSubmitted = useCallback(
-    (isLast: boolean) => {
-      if (isLast) {
-        void navigate({ to: '/batteries' })
-      } else {
-        void queryClient.invalidateQueries({ queryKey: batteryKeys.byToken(shareToken) })
-      }
-    },
-    [navigate, queryClient, shareToken],
-  )
+  // Refetching after every slot, the last one included, moves the respondent to
+  // the next slot or to "All done!". They never land on an owner page.
+  const handleSlotSubmitted = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: batteryKeys.byToken(shareToken) })
+  }, [queryClient, shareToken])
 
   if (isLoading) {
     return (
@@ -65,7 +59,6 @@ function TakeBatteryPage() {
 
   const total = battery.questionnaires.length
   const completed = total - unsubmitted.length
-  const isLast = unsubmitted.length === 1
 
   return (
     <div className="space-y-4">
@@ -77,18 +70,17 @@ function TakeBatteryPage() {
           {currentSlot.questionnaireTypeName}
         </span>
       </div>
-      <SlotSurvey slot={currentSlot} isLast={isLast} onSubmitted={handleSlotSubmitted} />
+      <SlotSurvey key={currentSlot.shareToken} slot={currentSlot} onSubmitted={handleSlotSubmitted} />
     </div>
   )
 }
 
 interface SlotSurveyProps {
   slot: BatterySlot
-  isLast: boolean
-  onSubmitted: (isLast: boolean) => void
+  onSubmitted: () => void
 }
 
-function SlotSurvey({ slot, isLast, onSubmitted }: SlotSurveyProps) {
+function SlotSurvey({ slot, onSubmitted }: SlotSurveyProps) {
   const { data: instance, isLoading } = useQuestionnaireByToken(slot.shareToken)
   const submitAnswers = useSubmitAnswers(slot.shareToken)
 
@@ -98,9 +90,9 @@ function SlotSurvey({ slot, isLast, onSubmitted }: SlotSurveyProps) {
       const questionnaireJson = instance?.questionnaireType?.questionnaireJson
       const metricResults = questionnaireJson ? evaluateMetrics(questionnaireJson, answers) : []
       const metrics = Object.fromEntries(metricResults.map((m) => [m.name, m.value]))
-      submitAnswers.mutate({ answers, metrics }, { onSuccess: () => onSubmitted(isLast) })
+      submitAnswers.mutate({ answers, metrics }, { onSuccess: onSubmitted })
     },
-    [submitAnswers, instance, isLast, onSubmitted],
+    [submitAnswers, instance, onSubmitted],
   )
 
   if (isLoading) {

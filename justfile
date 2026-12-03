@@ -61,6 +61,53 @@ coverage:
 test-e2e:
     pnpm test:e2e
 
+# Run the Playwright parity suite under the test lock against `react` or `angular`.
+# Needs an API on :8000 (`just net-dev`); starts the frontend dev server if none is running.
+[group('frontend-test')]
+[positional-arguments]
+e2e target="react" *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shift
+    cd Frontend
+    if [ "{{target}}" = angular ]; then
+        export E2E_TARGET=angular E2E_BASE_URL=http://localhost:4200 E2E_WEB_CMD="just --justfile ../justfile ng-dev"
+    fi
+    {{test_lock}} pnpm exec playwright test "$@"
+
+# ── Angular (FrontendAngular/, replacing Frontend/; milestone "Angular frontend") ──
+
+# Run pnpm in FrontendAngular/ with the Node version from its .nvmrc
+[group('angular')]
+ng *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source "${NVM_DIR:-$HOME/.nvm}/nvm.sh"
+    cd FrontendAngular
+    nvm use --silent
+    # Node 24 has no global pnpm; corepack runs the version pinned in packageManager.
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm {{args}}
+
+# Angular dev server on :4200 (proxies /api to :8000)
+[group('angular')]
+ng-dev:
+    just ng start
+
+# Angular production build
+[group('angular')]
+ng-build:
+    just ng build
+
+# Angular unit tests (Vitest) under the test lock
+[group('angular')]
+ng-test:
+    {{test_lock}} just ng test
+
+# Angular ESLint
+[group('angular')]
+ng-lint:
+    just ng lint
+
 # ── Django ────────────────────────────────────────────────────────────────────
 
 # Create a Python virtual environment and install dependencies

@@ -152,7 +152,7 @@ Expose this as a copy button on the questionnaire list page (`/questionnaires`).
 
 ## Responses / Results
 
-Response data is fetched via `useResponses(id)` and displayed in a plain HTML table (`RawResponsesTable`). There is no analytics dashboard — `survey-analytics` has been removed.
+The results page (`/questionnaires/:id/results`) fetches the instance with `useQuestionnaire(id)` and shows metric cards built from `calculatedValues` (`lib/metrics.ts`). The PDF comes from the backend (`GET /api/questionnaires/:id/pdf/`). There is no analytics dashboard: `survey-analytics` has been removed.
 
 ---
 

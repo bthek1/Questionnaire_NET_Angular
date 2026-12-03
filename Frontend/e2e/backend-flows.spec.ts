@@ -1,12 +1,11 @@
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import { API, Cleanup, get, post, shoot, trackConsoleErrors, typeAnswer, uniqueName, type Entity } from './helpers'
 
-// End-to-end flows against the real backend behind the Vite /api proxy.
-// Start the API on :8000 and run `VITE_API_BASE_URL=/api pnpm dev` first.
-
-const API = process.env.E2E_API_URL ?? 'http://localhost:5173/api'
-const SHOTS = 'test-results/screenshots'
+// Respondent and owner flows against the real backend behind /api.
+// Data is seeded through the API; the UI under test is only the respondent and results pages.
 
 const surveyJson = {
+  calculatedValues: [{ name: 'mood_score', expression: '{q2}', title: 'Mood score' }],
   pages: [
     {
       name: 'p1',
@@ -26,56 +25,16 @@ const surveyJson = {
   ],
 }
 
-function trackConsoleErrors(page: Page): string[] {
-  const errors: string[] = []
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text())
-  })
-  page.on('pageerror', (err) => errors.push(err.message))
-  return errors
-}
-
-async function shoot(page: Page, name: string) {
-  for (const [label, width] of [
-    ['desktop', 1280],
-    ['phone', 390],
-  ] as const) {
-    await page.setViewportSize({ width, height: 900 })
-    await page.screenshot({ path: `${SHOTS}/${name}-${label}.png`, fullPage: true })
-  }
-  await page.setViewportSize({ width: 1280, height: 900 })
-}
-
-// SurveyJS stores text answers on change/blur. Playwright fill() only fires
-// input, so type real keys and Tab out to commit the value.
-async function typeAnswer(page: Page, label: string, value: string) {
-  const box = page.getByRole('textbox', { name: label })
-  await box.click()
-  await box.pressSequentially(value)
-  await box.press('Tab')
-  await expect(box).toHaveValue(value)
-}
-
-async function post<T>(request: APIRequestContext, path: string, data: object): Promise<T> {
-  const res = await request.post(`${API}${path}`, { data })
-  expect(res.status(), await res.text()).toBe(201)
-  return (await res.json()) as T
-}
-
-async function get<T>(request: APIRequestContext, path: string): Promise<T> {
-  const res = await request.get(`${API}${path}`)
-  expect(res.ok(), await res.text()).toBeTruthy()
-  return (await res.json()) as T
-}
-
-type Entity = { id: string; shareToken: string }
-
-test.describe.configure({ mode: 'serial' })
+const cleanup = new Cleanup()
+test.afterEach(async ({ request }) => cleanup.run(request))
 
 test('respondent completes a questionnaire and the owner sees results', async ({ page, request }) => {
   const errors = trackConsoleErrors(page)
-  const type = await post<Entity>(request, '/questionnaire-types/', { title: 'E2E Survey', questionnaireJson: surveyJson })
+  const title = uniqueName('E2E Survey')
+  const type = await post<Entity>(request, '/questionnaire-types/', { title, questionnaireJson: surveyJson })
+  cleanup.track('/questionnaire-types/', type.id)
   const instance = await post<Entity>(request, '/questionnaires/', { questionnaireTypeId: type.id, name: 'E2E run' })
+  cleanup.track('/questionnaires/', instance.id)
 
   await page.goto(`/take/${instance.shareToken}`)
   await expect(page.getByText('Your name')).toBeVisible()
@@ -84,10 +43,7 @@ test('respondent completes a questionnaire and the owner sees results', async ({
   await page.getByText('Good', { exact: true }).click()
   await expect(page.getByRole('radio', { name: 'Good' })).toBeChecked()
   await page.getByRole('button', { name: 'Complete' }).click()
-  // Frontend race, not a backend issue: the submit mutation refetches the instance,
-  // and the take page checks submittedAt before its own "submitted" flag, so it can
-  // show "Already submitted" instead of "Thank you!".
-  await expect(page.getByRole('heading', { name: /^(Thank you!|Already submitted)$/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Thank you!' })).toBeVisible()
   await shoot(page, 'take-questionnaire-done')
 
   const saved = await get<{ submittedAt: string | null; answers: Record<string, unknown>; surveyJsonSnapshot: object }>(
@@ -102,33 +58,41 @@ test('respondent completes a questionnaire and the owner sees results', async ({
   await expect(page.getByRole('heading', { name: 'Already submitted' })).toBeVisible()
 
   await page.goto(`/questionnaires/${instance.id}/results`)
-  await expect(page.getByText(/Download PDF/i)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible()
+  await expect(page.getByText('Mood score')).toBeVisible()
+  await expect(page.getByText('1', { exact: true })).toBeVisible()
   await shoot(page, 'results')
 
   const pdf = await request.get(`${API}/questionnaires/${instance.id}/pdf/`)
   expect(pdf.headers()['content-type']).toBe('application/pdf')
 
-  await page.goto(`/questionnaire-types/${type.id}/json`)
-  await expect(page.getByText('Your name').first()).toBeVisible()
-  await shoot(page, 'builder')
-
   expect(errors).toEqual([])
+})
+
+test('take page shows not found for an unknown token', async ({ page }) => {
+  await page.goto('/take/does-not-exist')
+  await expect(page.getByText(/not found/i).first()).toBeVisible()
 })
 
 test('respondent completes a battery and the owner sees it complete', async ({ page, request }) => {
   const errors = trackConsoleErrors(page)
   const one = { pages: [{ name: 'p1', elements: [{ type: 'text', name: 'a', title: 'First survey question' }] }] }
   const two = { pages: [{ name: 'p1', elements: [{ type: 'text', name: 'b', title: 'Second survey question' }] }] }
-  const typeA = await post<Entity>(request, '/questionnaire-types/', { title: 'E2E A', questionnaireJson: one })
-  const typeB = await post<Entity>(request, '/questionnaire-types/', { title: 'E2E B', questionnaireJson: two })
+  const typeA = await post<Entity>(request, '/questionnaire-types/', { title: uniqueName('E2E A'), questionnaireJson: one })
+  cleanup.track('/questionnaire-types/', typeA.id)
+  const typeB = await post<Entity>(request, '/questionnaire-types/', { title: uniqueName('E2E B'), questionnaireJson: two })
+  cleanup.track('/questionnaire-types/', typeB.id)
   const batteryType = await post<Entity>(request, '/battery-types/', {
-    title: 'E2E Battery',
+    title: uniqueName('E2E Battery'),
     questionnaireTypeIds: [typeA.id, typeB.id],
   })
+  cleanup.track('/battery-types/', batteryType.id)
+  const batteryName = uniqueName('E2E battery run')
   const battery = await post<Entity & { questionnaires: unknown[] }>(request, '/batteries/', {
     battery_type: batteryType.id,
-    name: 'E2E battery run',
+    name: batteryName,
   })
+  cleanup.track('/batteries/', battery.id)
   expect(battery.questionnaires).toHaveLength(2)
 
   await page.goto(`/take-battery/${battery.shareToken}`)
@@ -137,14 +101,9 @@ test('respondent completes a battery and the owner sees it complete', async ({ p
   await typeAnswer(page, 'First survey question', 'one')
   await page.getByRole('button', { name: 'Complete' }).click()
   await expect(page.getByText('Survey 2 of 2')).toBeVisible()
-  // Frontend bug: SlotSurvey has no key, so it keeps slot 1's finished mutation and
-  // shows "Submitting..." forever. A reload mounts a fresh component for slot 2.
-  await page.reload()
   await typeAnswer(page, 'Second survey question', 'two')
   await page.getByRole('button', { name: 'Complete' }).click()
-  // The last slot navigates to the owner list; "All done!" shows on a revisit.
-  await expect(page).toHaveURL(/\/batteries$/)
-  await page.goto(`/take-battery/${battery.shareToken}`)
+  await expect(page).toHaveURL(new RegExp(`/take-battery/${battery.shareToken}$`))
   await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible()
   await shoot(page, 'take-battery-done')
 
@@ -152,24 +111,38 @@ test('respondent completes a battery and the owner sees it complete', async ({ p
   expect(saved.isComplete).toBe(true)
 
   await page.goto(`/batteries/${battery.id}`)
-  await expect(page.getByText('E2E battery run').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: batteryName })).toBeVisible()
+  await expect(page.getByText('Submitted').first()).toBeVisible()
   await shoot(page, 'battery-detail')
 
   expect(errors).toEqual([])
 })
 
-for (const [name, path, text] of [
-  ['questionnaire-types', '/questionnaire-types', 'E2E Survey'],
-  ['questionnaires', '/questionnaires', 'E2E run'],
-  ['battery-types', '/battery-types', 'E2E Battery'],
-  ['batteries', '/batteries', 'E2E battery run'],
-  ['share-links', '/questionnaire-types/share', 'E2E Survey'],
-] as const) {
-  test(`list page ${name} renders backend data`, async ({ page }) => {
-    const errors = trackConsoleErrors(page)
+test('list pages render backend data', async ({ page, request }) => {
+  const errors = trackConsoleErrors(page)
+  const title = uniqueName('E2E List Survey')
+  const type = await post<Entity>(request, '/questionnaire-types/', { title, questionnaireJson: surveyJson })
+  cleanup.track('/questionnaire-types/', type.id)
+  const runName = uniqueName('E2E list run')
+  const instance = await post<Entity>(request, '/questionnaires/', { questionnaireTypeId: type.id, name: runName })
+  cleanup.track('/questionnaires/', instance.id)
+  const btTitle = uniqueName('E2E List Battery')
+  const bt = await post<Entity>(request, '/battery-types/', { title: btTitle, questionnaireTypeIds: [type.id] })
+  cleanup.track('/battery-types/', bt.id)
+  const bName = uniqueName('E2E list battery run')
+  const b = await post<Entity>(request, '/batteries/', { battery_type: bt.id, name: bName })
+  cleanup.track('/batteries/', b.id)
+
+  for (const [name, path, text] of [
+    ['questionnaire-types', '/questionnaire-types', title],
+    ['questionnaires', '/questionnaires', runName],
+    ['battery-types', '/battery-types', btTitle],
+    ['batteries', '/batteries', bName],
+    ['share-links', '/questionnaire-types/share', title],
+  ] as const) {
     await page.goto(path)
-    await expect(page.getByText(text).first()).toBeVisible()
+    await expect(page.getByText(text).first(), path).toBeVisible()
     await shoot(page, `list-${name}`)
-    expect(errors).toEqual([])
-  })
-}
+  }
+  expect(errors).toEqual([])
+})

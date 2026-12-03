@@ -11,6 +11,10 @@
     "test": "pnpm --filter questionnaire-builder test",
     "test:watch": "pnpm --filter questionnaire-builder test:watch",
     "coverage": "pnpm --filter questionnaire-builder coverage",
-    "test:e2e": "pnpm --filter questionnaire-builder test:e2e"
+    "test:e2e": "pnpm --filter questionnaire-builder test:e2e",
+    "ng:dev": "pnpm --filter questionnaire-builder-angular start",
+    "ng:build": "pnpm --filter questionnaire-builder-angular build",
+    "ng:test": "pnpm --filter questionnaire-builder-angular test",
+    "ng:lint": "pnpm --filter questionnaire-builder-angular lint"
   }
 }

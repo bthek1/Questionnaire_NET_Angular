@@ -1,0 +1,60 @@
+@if (instance.isLoading() && !instance.hasValue()) {
+  <div class="flex min-h-[50vh] items-center justify-center">
+    <span class="text-[var(--color-muted-foreground)]">Loading questionnaire…</span>
+  </div>
+} @else if (!instance.hasValue()) {
+  <div class="flex min-h-[50vh] flex-col items-center justify-center gap-4">
+    <p class="font-medium text-red-600">Questionnaire not found.</p>
+    <p class="text-sm text-[var(--color-muted-foreground)]">
+      The link may be invalid or the questionnaire has been removed.
+    </p>
+  </div>
+} @else {
+  @let q = instance.value();
+  @if (submitted()) {
+    <!-- Checked before submittedAt: a refetch after submit must not replace the thank-you. -->
+    <div class="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
+      <h1 class="text-2xl font-semibold">Thank you!</h1>
+      <p class="text-[var(--color-muted-foreground)]">
+        You have completed
+        <span class="font-medium">{{ q.questionnaireType?.title ?? 'the questionnaire' }}</span>.
+      </p>
+    </div>
+  } @else if (q.submittedAt) {
+    <div class="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
+      <h1 class="text-2xl font-semibold">Already submitted</h1>
+      <p class="text-[var(--color-muted-foreground)]">
+        This questionnaire has already been completed.
+      </p>
+    </div>
+  } @else if (submit.error()) {
+    <div class="flex min-h-[50vh] flex-col items-center justify-center gap-4">
+      <p class="font-medium text-red-600">Something went wrong submitting your response.</p>
+      <button
+        type="button"
+        class="text-sm text-[var(--color-primary)] underline hover:brightness-75"
+        (click)="submit.reset()"
+      >
+        Try again
+      </button>
+    </div>
+  } @else if (q.questionnaireType?.questionnaireJson; as json) {
+    <!-- The live definition is rendered; the snapshot is only for results after submit. -->
+    <div class="mx-auto max-w-2xl">
+      @if (q.questionnaireType?.title; as title) {
+        <h1 class="mb-6 text-2xl font-semibold">{{ title }}</h1>
+      }
+      <app-survey-renderer
+        [surveyJson]="json"
+        [priorAnswers]="priorAnswers()"
+        (complete)="onComplete($event)"
+      />
+    </div>
+  } @else {
+    <div class="flex min-h-[50vh] items-center justify-center">
+      <p class="text-[var(--color-muted-foreground)]">
+        This questionnaire has no survey content yet.
+      </p>
+    </div>
+  }
+}

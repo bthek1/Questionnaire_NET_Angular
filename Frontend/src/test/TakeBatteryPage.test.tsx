@@ -274,7 +274,7 @@ describe('TakeBatteryPage', () => {
     expect(screen.getByTestId('survey-renderer')).toBeInTheDocument()
   })
 
-  it('navigates to /batteries after submitting the last questionnaire', async () => {
+  it('refreshes the battery after the last questionnaire instead of leaving the page', async () => {
     const lastSlotBattery = {
       ...pendingBattery,
       questionnaires: [
@@ -315,16 +315,18 @@ describe('TakeBatteryPage', () => {
       (_data: unknown, { onSuccess }: { onSuccess: () => void }) => onSuccess(),
     )
 
-    renderAt('/take-battery/tok-abc')
+    const { queryClient } = renderAt('/take-battery/tok-abc')
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
     const submitBtn = await screen.findByRole('button', { name: /submit survey/i })
 
     await act(async () => {
       fireEvent.click(submitBtn)
     })
 
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Battery Instances' })).toBeInTheDocument()
-    }, { timeout: 5000 })
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ['batteries', 'token', 'tok-abc'] }),
+    )
+    expect(screen.queryByRole('heading', { name: 'Battery Instances' })).not.toBeInTheDocument()
   })
 
   it('calls invalidateQueries for battery token after submitting a non-last questionnaire', async () => {
