@@ -30,6 +30,9 @@ description: "Use when executing test suites, running tests and analyzing result
 ```bash
 just coverage                     # Angular unit tests with coverage
 just fe test '--include=src/app/pages/**/*.spec.ts'   # some frontend specs
+# if a full frontend run is OOM-killed (exit 137), run it in two batches:
+just test '--include=src/app/pages/**/*.spec.ts'
+just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'
 just net-coverage                 # .NET tests plus a per-file coverage table
 just test-e2e                     # Playwright, needs the API on :8000
 ```

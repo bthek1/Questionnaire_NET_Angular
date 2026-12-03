@@ -12,6 +12,10 @@ Angular 22, standalone components, zoneless change detection, signals. It talks 
 - Unit tests: Vitest through `ng test`, files `*.spec.ts` next to the code. Globals are on. `vi.mock` module mocking is not available in the Angular builder: provide fakes through `TestBed` providers instead.
 - Page specs: `renderPage(Page, inputs, rendererHosts)` from `src/app/testing/page.ts` renders a page with the real services over `HttpTestingController` and a stub `SurveyRenderer`. Answer requests with `respond(method, url, body)` (a number body is an error status), call `settle()` after DOM events, and emit survey completion with `survey()!.complete.emit(answers)`. Fixtures live in `src/app/testing/fixtures.ts`. Do not use `fixture.whenStable()`: it waits for every open HTTP request.
 - Run some specs with `just fe test '--include=src/app/pages/**/*.spec.ts'`.
+- Controlled components such as `VisualEditor` emit a new object and expect the parent to pass it back. In a spec, subscribe to the output and call `setInput` with each emitted value, so edits build on each other.
+- A cleared builder field sets its key to `undefined`, and `JSON.stringify` drops it on save. Assert on `JSON.parse(JSON.stringify(json))`, not on the raw object.
+- Scope DOM queries to a `data-testid` container. The survey settings panel also holds `select` elements, so a bare `querySelector('select')` finds the wrong one.
+- `survey/survey-renderer.spec.ts` is the only spec that renders the real `survey-angular-ui`. jsdom has no `ResizeObserver`, so that spec stubs it.
 - `src/app/testing/` and `src/app/api/testing.ts` are excluded from `tsconfig.app.json`, because they use Vitest globals.
 - `ng build` checks templates strictly; plain `tsc` does not. Run `just build` before e2e after template edits, or the dev server shows an error overlay that blocks clicks.
 - E2E: Playwright in `Frontend/e2e/`. Use only URLs, roles, visible text and `data-testid`s. Zoneless Angular renders after a click on the next tick, so wait for the element you expect before acting on a broad locator such as `getByRole('textbox').first()`.
