@@ -8,6 +8,7 @@ const SELECT =
 
 @Component({
   selector: 'app-survey-settings',
+  host: { class: 'block' },
   imports: [FORM_FIELDS, FieldRow],
   template: `
     <div data-testid="survey-settings" class="rounded-lg border border-[var(--color-border)]">

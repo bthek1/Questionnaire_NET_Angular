@@ -19,6 +19,7 @@ const CHOICE_TYPES = ['radiogroup', 'checkbox', 'dropdown', 'tagbox']
 
 @Component({
   selector: 'app-element-editor',
+  host: { class: 'block' },
   imports: [FORM_FIELDS, FieldRow],
   templateUrl: './element-editor.html',
 })

@@ -1,0 +1,128 @@
+import { BatteryDetailPage } from './detail.page'
+import { BatteriesListPage } from './list.page'
+import { NewBatteryPage } from './new.page'
+import { makeBattery, makeBatteryType, makeSlot } from '@/testing/fixtures'
+import { renderPage } from '@/testing/page'
+
+describe('BatteriesListPage', () => {
+  it('shows the empty state', async () => {
+    const { respond, text } = await renderPage(BatteriesListPage)
+    await respond('GET', '/batteries/', [])
+    expect(text()).toContain('No batteries deployed yet.')
+  })
+
+  it('lists batteries with Complete and Pending badges and a View link', async () => {
+    const { respond, text, button } = await renderPage(BatteriesListPage)
+    await respond('GET', '/batteries/', [
+      makeBattery({ id: 'b1', name: 'Cohort A', isComplete: true }),
+      makeBattery({ id: 'b2', name: '', isComplete: false }),
+    ])
+    expect(text()).toContain('Cohort A')
+    expect(text()).toContain('—')
+    expect(text()).toContain('Complete')
+    expect(text()).toContain('Pending')
+    expect(button('View')[0].getAttribute('href')).toBe('/batteries/b1')
+  })
+
+  it('deletes after confirmation and reloads', async () => {
+    const { respond, button, settle, text } = await renderPage(BatteriesListPage)
+    await respond('GET', '/batteries/', [makeBattery()])
+    button('Delete')[0].click()
+    await settle()
+    expect(text()).toContain('Delete Battery?')
+    button('Delete').at(-1)!.click()
+    await settle()
+    await respond('DELETE', '/batteries/b1/')
+    await respond('GET', '/batteries/', [])
+    expect(text()).toContain('No batteries deployed yet.')
+  })
+})
+
+describe('NewBatteryPage', () => {
+  const types = [makeBatteryType({ id: 'bt1', title: 'Intake' }), makeBatteryType({ id: 'bt2', title: 'Exit' })]
+
+  async function setup(inputs: Record<string, unknown> = {}) {
+    const page = await renderPage(NewBatteryPage, inputs)
+    await page.respond('GET', '/battery-types/', types)
+    const el = page.fixture.nativeElement as HTMLElement
+    const select = el.querySelector('#battery-type') as HTMLSelectElement
+    const submit = () => {
+      el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+      return page.settle()
+    }
+    return { ...page, el, select, submit }
+  }
+
+  it('disables Deploy until a type is selected', async () => {
+    const { button, select, settle } = await setup()
+    const deploy = button('Deploy')[0] as HTMLButtonElement
+    expect(deploy.disabled).toBe(true)
+    select.value = 'bt2'
+    select.dispatchEvent(new Event('change'))
+    await settle()
+    expect(deploy.disabled).toBe(false)
+  })
+
+  it('preselects the type from the batteryTypeId search param', async () => {
+    const { select } = await setup({ batteryTypeId: 'bt2' })
+    expect(select.value).toBe('bt2')
+  })
+
+  it('deploys with the trimmed name and opens the battery', async () => {
+    const { el, submit, settle, respond, navigate } = await setup({ batteryTypeId: 'bt1' })
+    const name = el.querySelector('#name') as HTMLInputElement
+    name.value = ' Cohort A '
+    name.dispatchEvent(new Event('input'))
+    await settle()
+    await submit()
+    const req = await respond('POST', '/batteries/', makeBattery({ id: 'new-b' }))
+    expect(req.body).toEqual({ battery_type: 'bt1', name: 'Cohort A' })
+    expect(navigate).toHaveBeenCalledWith(['/batteries', 'new-b'])
+  })
+
+  it('shows an error when deploying fails', async () => {
+    const { submit, respond, text, navigate } = await setup({ batteryTypeId: 'bt1' })
+    await submit()
+    expect(text()).toContain('Deploying…')
+    await respond('POST', '/batteries/', 500)
+    expect(text()).toContain('Failed to deploy. Please try again.')
+    expect(navigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('BatteryDetailPage', () => {
+  it('shows not found when the fetch fails', async () => {
+    const { respond, text } = await renderPage(BatteryDetailPage, { id: 'b1' })
+    await respond('GET', '/batteries/b1/', 404)
+    expect(text()).toContain('Battery not found.')
+  })
+
+  it('shows the share link and one row per slot, with Results only when submitted', async () => {
+    const { respond, text, button } = await renderPage(BatteryDetailPage, { id: 'b1' })
+    await respond(
+      'GET',
+      '/batteries/b1/',
+      makeBattery({
+        name: 'Cohort A',
+        questionnaires: [
+          makeSlot({ order: 0, questionnaireId: 'q1', questionnaireTypeName: 'Alpha', submittedAt: '2026-01-03T00:00:00Z' }),
+          makeSlot({ order: 1, questionnaireId: 'q2', questionnaireTypeName: 'Beta' }),
+        ],
+      }),
+    )
+    expect(text()).toContain('Cohort A')
+    expect(text()).toContain('Type: Intake')
+    expect(text()).toContain(`${window.location.origin}/take-battery/battery-token`)
+    expect(text()).toContain('Alpha')
+    expect(text()).toContain('Beta')
+    const results = button('Results')
+    expect(results).toHaveLength(1)
+    expect(results[0].getAttribute('href')).toBe('/questionnaires/q1/results')
+  })
+
+  it('falls back to the type name when the battery has no name', async () => {
+    const { respond, fixture } = await renderPage(BatteryDetailPage, { id: 'b1' })
+    await respond('GET', '/batteries/b1/', makeBattery({ name: '' }))
+    expect((fixture.nativeElement as HTMLElement).querySelector('h1')!.textContent).toBe('Intake')
+  })
+})

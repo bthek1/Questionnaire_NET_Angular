@@ -10,6 +10,10 @@ Angular 22 port of the React app in `Frontend/` (milestone "Angular frontend"). 
 
 - Node 24 from `FrontendAngular/.nvmrc`. Run everything through `just ng <script>` (`just ng-dev`, `just ng-build`, `just ng-test`, `just ng-lint`). The recipes call `nvm use` and `corepack pnpm`.
 - Unit tests: Vitest through `ng test`, files `*.spec.ts` next to the code. Globals are on. `vi.mock` module mocking is not available in the Angular builder: provide fakes through `TestBed` providers instead.
+- Page specs: `renderPage(Page, inputs, rendererHosts)` from `src/app/testing/page.ts` renders a page with the real services over `HttpTestingController` and a stub `SurveyRenderer`. Answer requests with `respond(method, url, body)` (a number body is an error status), call `settle()` after DOM events, and emit survey completion with `survey()!.complete.emit(answers)`. Fixtures live in `src/app/testing/fixtures.ts`. Do not use `fixture.whenStable()`: it waits for every open HTTP request.
+- Run one spec with `just ng test --watch=false '--include=src/app/pages/**/*.spec.ts'`. Keep the `--include=` form quoted: the recipe passes arguments unquoted, so the shell would expand the glob.
+- `src/app/testing/` and `src/app/api/testing.ts` are excluded from `tsconfig.app.json`, because they use Vitest globals.
+- Component hosts are inline by default. A component placed in a `space-y-*` parent needs `host: { class: 'block' }`, or the spacing margins do nothing.
 - Behaviour contract: the Playwright parity suite in `Frontend/e2e/`, run with `just e2e angular`. Keep the React page's visible text, roles and `data-testid`s so the same specs pass.
 
 ## Structure

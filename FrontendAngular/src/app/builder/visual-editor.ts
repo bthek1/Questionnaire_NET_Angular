@@ -13,6 +13,7 @@ import { SurveySettings } from './survey-settings'
  */
 @Component({
   selector: 'app-visual-editor',
+  host: { class: 'block' },
   imports: [ButtonDirective, FORM_FIELDS, ElementEditor, SurveySettings],
   templateUrl: './visual-editor.html',
 })

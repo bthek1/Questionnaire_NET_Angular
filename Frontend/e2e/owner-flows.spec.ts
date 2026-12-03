@@ -117,6 +117,8 @@ test('builder rename and preview theme persist', async ({ page, request }) => {
 
   await page.goto(`/questionnaire-types/${type.id}/json`)
   await page.getByRole('button', { name: 'Rename' }).click()
+  // Angular renders on the next tick, so wait for the rename form before picking the first textbox.
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible()
   await page.getByRole('textbox').first().fill(renamed)
   await page.getByRole('button', { name: 'Save', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: renamed })).toBeVisible()
