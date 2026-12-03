@@ -12,7 +12,7 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
     options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>())));
 builder.Services.ConfigureHttpJsonOptions(o => ApiJson.Configure(o.SerializerOptions));
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
-    .WithOrigins((builder.Configuration["CORS_ALLOWED_ORIGINS"] ?? "http://localhost:5173").Split(','))
+    .WithOrigins((builder.Configuration["CORS_ALLOWED_ORIGINS"] ?? "http://localhost:4200").Split(','))
     .AllowAnyHeader()
     .AllowAnyMethod()));
 

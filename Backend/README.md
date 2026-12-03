@@ -23,7 +23,7 @@ Environment variables:
 | Variable | Default |
 |---|---|
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | the local docker-compose database |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` (comma separated) |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` (comma separated) |
 | `ConnectionStrings__Default` | overrides all `DB_*` values |
 
 ## Taking over a Django database

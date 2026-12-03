@@ -195,13 +195,23 @@ public class QuestionnaireTypeTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Delete_unknown_returns_404() =>
         Assert.Equal(404, (int)(await Client.DeleteAsync(Detail(Guid.NewGuid()))).StatusCode);
 
-    [Fact]
-    public async Task Cors_allows_vite_origin()
+    private async Task<HttpResponseMessage> Preflight(string origin)
     {
         var req = new HttpRequestMessage(HttpMethod.Options, List);
-        req.Headers.Add("Origin", "http://localhost:5173");
+        req.Headers.Add("Origin", origin);
         req.Headers.Add("Access-Control-Request-Method", "PATCH");
-        var r = await Client.SendAsync(req);
-        Assert.Equal("http://localhost:5173", r.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        return await Client.SendAsync(req);
     }
+
+    [Fact]
+    public async Task Cors_allows_the_angular_dev_origin()
+    {
+        var r = await Preflight("http://localhost:4200");
+        Assert.Equal("http://localhost:4200", r.Headers.GetValues("Access-Control-Allow-Origin").Single());
+    }
+
+    // The React dev server ran on :5173. It is gone, so the default no longer allows it.
+    [Fact]
+    public async Task Cors_rejects_the_old_vite_origin() =>
+        Assert.False((await Preflight("http://localhost:5173")).Headers.Contains("Access-Control-Allow-Origin"));
 }
