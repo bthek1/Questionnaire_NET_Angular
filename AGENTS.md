@@ -140,8 +140,10 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 142 frontend unit tests (17 files), 177 backend tests (`just net-test`), 12 Playwright tests.
+- **Counts**: 181 frontend unit tests (22 files), 177 backend tests (`just net-test`), 12 Playwright tests.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
+  - On an 8 GB machine a single `just test` or `just coverage` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'`.
+- **VS Code Test Explorer**: `Frontend/vitest.config.ts` (Analog plugin, `.vscode/settings.json` points the Vitest extension at it) runs the same specs with plain `vitest`. `ng test` ignores it, and `just test` stays the source of truth. If a spec passes in one runner and fails in the other, fix the config. Keep its options in line with `ng test`. It aliases `survey-angular-ui` to the patched `fesm2015` build.
 - **E2E**: `Frontend/e2e/`, run with `just test-e2e`. It needs an API on :8000 (`just net-dev`); Playwright starts the Angular dev server if none is running.
   - Use only URLs, roles, visible text and `data-testid`s.
   - `E2E_BASE_URL` targets a running frontend; `E2E_API_URL` targets a backend directly. Helpers are in `e2e/helpers.ts`.
@@ -164,6 +166,11 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `lib/metrics.spec.ts` | `evaluateMetrics`, `metricsFromStored`, `formatLabel` on the real Model |
 | `lib/utils.spec.ts` | `cn()`, `buildShareUrl()` |
 | `lib/visualEditor.spec.ts` | choices text conversion, other-property helpers |
+| `lib/mutation.spec.ts` | `mutation()`: pending, success, error, empty 204 response, `reset()` |
+| `ui/ui.spec.ts` | `CopyButton` (Clipboard API, `execCommand` fallback, 2 s reset), `ConfirmDialog` |
+| `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson` |
+| `builder/visual-editor.spec.ts` | `VisualEditor` and `ElementEditor`: add, move and delete questions and pages, flat surveys, every field editor, cleared fields drop their key |
+| `app.routes.spec.ts` | redirects, literal routes win over `:id`, Not Found |
 | `pages/questionnaire-types/*.spec.ts` | list, new (templates, validation), share, builder (unknown properties survive a visual edit) |
 | `pages/questionnaires/*.spec.ts` | list (filter, badges, delete), new (deploy), results (snapshot and stored metrics) |
 | `pages/take/take.page.spec.ts` | respondent view, submit with metrics, thank-you after refetch |
