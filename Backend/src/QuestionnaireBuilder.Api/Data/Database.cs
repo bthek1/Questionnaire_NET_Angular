@@ -5,8 +5,8 @@ namespace QuestionnaireBuilder.Api.Data;
 
 public static class Database
 {
-    // Same env vars and local defaults as the Django settings, so both backends
-    // find the docker-compose database without extra setup.
+    // Same env vars and local defaults as the old Django settings, so the API finds
+    // the docker-compose database without extra setup.
     public static string ConnectionString(IConfiguration config) =>
         config.GetConnectionString("Default") ?? new NpgsqlConnectionStringBuilder
         {
