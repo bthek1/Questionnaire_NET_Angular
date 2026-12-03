@@ -1,6 +1,6 @@
 ---
 description: 'Use when authoring, validating, editing, or processing SurveyJS JSON — survey definition schemas, response data shapes, calculated values, conditional logic, and DB column mapping. Applies to the JSON editor route and any backend code that reads or stores survey JSON.'
-applyTo: 'Frontend/src/routes/questionnaires/**,Backend/questionnaires/**'
+applyTo: 'Frontend/src/app/builder/**,Frontend/src/app/pages/questionnaire-types/**,Frontend/src/app/pages/questionnaires/**,Frontend/src/app/lib/**,Backend/src/**'
 ---
 
 # SurveyJS JSON Authoring & Processing

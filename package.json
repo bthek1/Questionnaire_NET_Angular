@@ -1,20 +1,16 @@
 {
   "name": "questionnaire-builder-root",
   "private": true,
+  "packageManager": "pnpm@10.33.2",
   "scripts": {
     "dev": "pnpm --filter questionnaire-builder dev",
     "build": "pnpm --filter questionnaire-builder build",
-    "preview": "pnpm --filter questionnaire-builder preview",
     "lint": "pnpm --filter questionnaire-builder lint",
     "lint:fix": "pnpm --filter questionnaire-builder lint:fix",
     "format": "pnpm --filter questionnaire-builder format",
     "test": "pnpm --filter questionnaire-builder test",
     "test:watch": "pnpm --filter questionnaire-builder test:watch",
     "coverage": "pnpm --filter questionnaire-builder coverage",
-    "test:e2e": "pnpm --filter questionnaire-builder test:e2e",
-    "ng:dev": "pnpm --filter questionnaire-builder-angular start",
-    "ng:build": "pnpm --filter questionnaire-builder-angular build",
-    "ng:test": "pnpm --filter questionnaire-builder-angular test",
-    "ng:lint": "pnpm --filter questionnaire-builder-angular lint"
+    "test:e2e": "pnpm --filter questionnaire-builder test:e2e"
   }
 }

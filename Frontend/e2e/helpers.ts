@@ -1,10 +1,9 @@
 import { expect, type Page, type APIRequestContext } from '@playwright/test'
 
-// One suite, two apps: E2E_BASE_URL picks the frontend, E2E_TARGET names it in
-// screenshot paths, E2E_API_URL can point straight at a backend.
-export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:5173'
+// E2E_BASE_URL picks the frontend, E2E_API_URL can point straight at a backend.
+export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:4200'
 export const API = process.env.E2E_API_URL ?? `${BASE_URL}/api`
-const SHOTS = `test-results/screenshots/${process.env.E2E_TARGET ?? 'react'}`
+const SHOTS = 'test-results/screenshots'
 
 export type Entity = { id: string; shareToken: string; title?: string }
 

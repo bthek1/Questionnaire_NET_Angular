@@ -1,8 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
-// E2E_BASE_URL and E2E_WEB_CMD let the same parity suite drive the React app
-// (default) or the Angular app. See AGENTS.md "E2E".
-const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:5173'
+// E2E_BASE_URL points the suite at an already running app, for example a deployment.
+const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:4200'
 
 export default defineConfig({
   testDir: './e2e',
@@ -23,7 +22,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: process.env.E2E_WEB_CMD ?? 'VITE_API_BASE_URL=/api pnpm dev',
+    // corepack, not pnpm: Node 24 from .nvmrc ships no global pnpm.
+    command: 'COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm start',
     url: baseURL,
     reuseExistingServer: !process.env.CI,
   },

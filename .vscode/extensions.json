@@ -4,6 +4,7 @@
     "ms-dotnettools.csdevkit",
 
     // ── Frontend ──────────────────────────────────────────────────────────────
+    "angular.ng-template",
     "esbenp.prettier-vscode",
     "dbaeumer.vscode-eslint",
     "bradlc.vscode-tailwindcss",

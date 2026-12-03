@@ -8,7 +8,7 @@ Run from the repo root.
 
 | Command | What it does |
 |---|---|
-| `just dev` | Start Postgres, apply migrations, then run the API on :8000 and Vite on :5173 |
+| `just dev` | Start Postgres, apply migrations, then run the API on :8000 and Angular on :4200 |
 | `just net-dev` | Start the API on `http://0.0.0.0:8000` |
 | `just net-migrate` | Apply EF migrations |
 | `just net-test` | Run all tests (starts a throwaway Postgres with Testcontainers; needs Docker) |

@@ -1,82 +1,72 @@
 # Questionnaire Builder
 
-A React 19 + TypeScript SPA for building, sharing, and analysing questionnaires using **SurveyJS**, backed by an ASP.NET Core API on PostgreSQL.
+An Angular 22 SPA for building, sharing and scoring questionnaires with **SurveyJS**, backed by an ASP.NET Core API on PostgreSQL.
 
 ## Tech Stack
 
 | Concern | Tool |
 |---------|------|
-| Framework | React 19 + TypeScript (Vite) |
-| Routing | TanStack Router (file-based) |
-| Server state | TanStack React Query |
-| Forms | TanStack React Form |
-| HTTP | Axios |
-| Styling | Tailwind CSS v4 + Radix UI |
-| Form builder UI | Raw JSON editor (Monaco) |
-| Survey renderer | `survey-react-ui` |
-| Response analytics | `survey-analytics` |
+| Framework | Angular 22 (standalone components, zoneless, signals) |
+| Routing | Angular Router, one lazy route per page |
+| Server state | `rxResource` reads, a small `mutation()` helper for writes |
+| HTTP | Angular `HttpClient` with an interceptor |
+| Styling | Tailwind CSS v4, CVA variants on attribute directives |
+| Form builder | Own visual editor plus a raw JSON editor, with a live preview |
+| Survey renderer | `survey-angular-ui` 2.5.22 (patched for Angular 22) |
+| Results | Metric cards from the survey's `calculatedValues` |
 | PDF export | Server side (QuestPDF), `GET /api/questionnaires/:id/pdf/` |
 | Backend | ASP.NET Core 10 + EF Core 10 (`Backend/`, see [Backend/README.md](Backend/README.md)) |
 | Database | PostgreSQL 16 (Docker Compose) |
-| Unit/integration tests | Vitest + Testing Library |
+| Unit tests | Vitest through `ng test` |
 | E2E tests | Playwright |
 
 ## Getting Started
 
-Needs the .NET 10 SDK, Node with pnpm, Docker and [`just`](https://github.com/casey/just).
+Needs the .NET 10 SDK, Node 24 through [nvm](https://github.com/nvm-sh/nvm) (corepack provides pnpm), Docker and [`just`](https://github.com/casey/just).
 
 ```bash
-pnpm install
-just dev        # Postgres + migrations + API on :8000 + Vite on http://localhost:5173
+just install    # pnpm install with the pinned Node and pnpm
+just dev        # Postgres + migrations + API on :8000 + Angular on http://localhost:4200
 ```
 
 ## Commands
 
 ```bash
-pnpm dev          # Vite dev server
-pnpm build        # tsc -b && vite build
-pnpm lint         # ESLint on src/
-pnpm lint:fix     # ESLint --fix
-pnpm format       # Prettier on src/
-pnpm test         # Vitest (unit + integration)
-pnpm coverage     # Vitest with coverage
-pnpm test:e2e     # Playwright
+just fe-dev       # Angular dev server only (proxies /api to :8000)
+just build        # production build
+just lint         # ESLint
+just format       # Prettier
+just test         # unit tests
+just coverage     # unit tests with coverage
+just test-e2e     # Playwright (needs the API on :8000: just net-dev)
+just fe <script>  # any other pnpm script in Frontend/
 ```
+
+Run `just` to list the backend and database recipes.
 
 ## Feature Overview
 
-Three user flows:
+Questionnaire types are templates. Questionnaires are deployed instances with a share link. Batteries group several types into one ordered sequence.
 
-1. **Builder** — `/questionnaires/:id/json`: raw JSON editor, saves `surveyJson` to backend.
-2. **Respondent** — `/take/:id`: shareable public URL, renders the survey and submits responses.
-3. **Owner** — `/questionnaires/:id/results`: visualises responses as charts; optional PDF export.
+1. **Builder**: `/questionnaire-types/:id/json` edits the SurveyJS JSON in a visual or raw JSON mode, with a live preview.
+2. **Respondent**: `/take/:shareToken` and `/take-battery/:shareToken` are public pages that render the survey and submit answers with computed metrics.
+3. **Owner**: `/questionnaires/:id/results` shows the metric cards and links the PDF.
 
 ## Project Structure
 
 ```
-src/
-  api/            # Axios API functions (questionnaires.ts, responses.ts)
-  components/
-    questionnaire/ # RawResponsesTable
-    survey/        # SurveyRenderer, SurveyDashboard
-    ui/            # Button, CopyButton, Input, Label, Select, Separator, Textarea
-  hooks/          # React Query hooks (useQuestionnaires, useResponses)
-  lib/            # axios, queryClient, utils
-  routes/
-    __root.tsx              # nav bar layout
-    index.tsx               # redirect → /questionnaires
-    questionnaires/
-      index.tsx             # list view
-      new.tsx               # create → redirects to /json
-      share.tsx             # copy shareable URLs
-      $id/
-        edit.tsx            # redirects to /json
-        json.tsx            # raw JSON editor
-        results.tsx         # analytics + PDF export
-    take/
-      $id.tsx               # public respondent view
-  types/          # Central TypeScript interfaces
-  test/           # Vitest unit + integration tests
+Frontend/
+  e2e/                 # Playwright specs
+  src/app/
+    api/               # HttpClient services and the interceptor
+    builder/           # visual and JSON questionnaire editor
+    lib/               # framework-free helpers (metrics, JSON patching, mutation)
+    pages/             # one lazy component per route
+    survey/            # SurveyRenderer
+    testing/           # spec helpers and fixtures
+    types/             # shared interfaces
+    ui/                # button, input and dialog primitives
+Backend/               # ASP.NET Core API, EF migrations, xUnit tests
 ```
 
-See [AGENTS.md](AGENTS.md) for full architecture and conventions.
+See [AGENTS.md](AGENTS.md) for architecture and conventions.

@@ -12,10 +12,8 @@ dist
 dist-ssr
 *.local
 
-# TanStack Router generated files
-.tanstack/
-
-# Vite dependency pre-bundle cache
+# Angular CLI build cache, and the Vite cache its dev server and test builder write
+.angular/
 .vite/
 
 # Editor directories and files
@@ -45,7 +43,7 @@ sdist/
 develop-eggs/
 .installed.cfg
 lib/
-!Frontend/src/lib/
+!Frontend/src/app/lib/
 lib64/
 wheels/
 

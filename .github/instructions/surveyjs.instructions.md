@@ -1,229 +1,54 @@
 ---
-applyTo: 'Frontend/src/components/survey/**,Frontend/src/routes/take/**,Frontend/src/routes/questionnaires/**'
-description: 'Use when creating or modifying SurveyJS components (Survey Renderer) or any route that builds or takes a questionnaire.'
+applyTo: 'Frontend/src/app/survey/**,Frontend/src/app/pages/take/**,Frontend/src/app/pages/take-battery/**,Frontend/src/app/pages/questionnaires/**,Frontend/src/app/builder/**'
+description: 'Use when creating or modifying the SurveyJS renderer or any page that builds, takes or scores a questionnaire.'
 ---
 
-# SurveyJS Integration Patterns
+# SurveyJS integration
 
-See [Docs/SurveyJS/README.md](../../Docs/SurveyJS/README.md) for an overview of the packages in use.
+See [Docs/SurveyJS/README.md](../../Docs/SurveyJS/README.md) for the packages. The survey JSON format is in [survey-json.instructions.md](survey-json.instructions.md).
 
----
+## Packages
 
-## Package Responsibilities
+| Need | Package |
+|---|---|
+| Model, logic, expressions, themes | `survey-core` 2.5.22 |
+| Render a survey in Angular | `survey-angular-ui` 2.5.22, **patched** |
 
-| What you need                   | Package           | Import path       |
-| ------------------------------- | ----------------- | ----------------- |
-| Render a survey to a respondent | `survey-react-ui` | `survey-react-ui` |
-| Data model / headless logic     | `survey-core`     | `survey-core`     |
+- Keep both packages on the same exact version. The pnpm patch (`patches/survey-angular-ui@2.5.22.patch`, registered in `pnpm-workspace.yaml`) replaces the `ComponentFactoryResolver` injection that Angular 22 removed. A version bump needs a new patch.
+- Do not move to SurveyJS 3 without a decision: it changes the theme tokens (`--sjs2-*`) and drops the Sharp and Solid themes.
+- `survey-creator-*`, `survey-analytics` and `survey-pdf` are commercial. Do not add them. The builder is our own visual editor plus a JSON editor, and the PDF comes from the backend.
 
-> **Note:** `survey-creator-react`, `survey-creator-core`, `survey-analytics`, and `survey-pdf` have been removed (commercial EULA). Use the JSON editor route (`/questionnaires/:id/json`) for building surveys. Response data is displayed in a plain table.
+## CSS
 
-Install:
+`survey-core.min.css` and `src/app/survey/survey-theme.css` are global styles in `angular.json`, before `src/styles.css`. Do not import them from components.
 
-```bash
-pnpm add survey-react-ui
-```
+## `SurveyRenderer` (`src/app/survey/survey-renderer.ts`)
 
----
-
-## Required CSS Imports
-
-Always import CSS in the component file, not globally in `index.css`:
-
-```ts
-// SurveyRenderer — base CSS + brand overrides (both must be imported in this order)
-import 'survey-core/survey-core.min.css'
-import './survey-theme.css'
-```
-
----
-
-## Theming
-
-SurveyJS v2 uses theme objects (not `StylesManager`). Themes are imported from `survey-core/themes`.
-
-```ts
-import { DefaultLight, FlatLight } from 'survey-core/themes'
-
-// Apply to a Model instance
-model.applyTheme(DefaultLight)
-```
-
-**Available themes** (light variants exported by name): `DefaultLight`, `FlatLight`, `PlainLight`, `SharpLight`, `BorderlessLight`, `SolidLight` (and corresponding `*Dark` / `*Panelless` variants).
-
-> **Do NOT import individual theme files** (e.g. `survey-core/themes/default-light`). The `./themes/*` subpath is not exported under the `import` condition in survey-core v2's package.json — Vite will error. Always import named exports from `survey-core/themes`.
-
-### `SurveyRenderer` theme props
-
-```tsx
-<SurveyRenderer
-  surveyJson={json}
-  onComplete={handleComplete}
-  theme="Flat" // optional — key from SURVEY_THEMES; defaults to 'Default'
+```html
+<app-survey-renderer
+  [surveyJson]="json"
+  [theme]="'Flat'"
+  [priorAnswers]="prior"
+  (complete)="onComplete($event)"
 />
 ```
 
-- `SURVEY_THEMES` and `DEFAULT_THEME_KEY` are exported from `SurveyRenderer.tsx`.
-- If `surveyJson` contains a top-level `themeJson` object, it takes priority over the `theme` prop.
+- `model` is a `computed`, so a new `Model` is built only when an input changes. Never build a `Model` in a template method.
+- `(complete)` emits `sender.data`, the raw key-to-value answers. The page evaluates metrics with `evaluateMetrics` from `lib/metrics.ts` and submits `{ answers, metrics }`.
+- A top-level `themeJson` object in the survey JSON wins over the `theme` input. Theme keys are in `SURVEY_THEMES`: Default, Flat, Plain, Sharp, Borderless, Solid.
+- `priorAnswers` becomes survey variables named `prior_<key>`, for `defaultValueExpression`.
+- Import themes as named exports from `survey-core/themes`, not from per-theme file paths.
 
-### Per-survey theme in JSON
+## Respondent pages
 
-```json
-{
-  "pages": [...],
-  "themeJson": {
-    "themeName": "custom",
-    "colorPalette": "light",
-    "isPanelless": false,
-    "cssVariables": {
-      "--sjs-primary-backcolor": "#002738"
-    }
-  }
-}
-```
+- `/take/:shareToken` and `/take-battery/:shareToken` are public. The API interceptor adds a token only when one is in `localStorage`.
+- In `TakePage`, check the local `submitted` flag before `submittedAt`. A reload after submit returns `submittedAt`, and the thank-you message must stay.
+- In `TakeBatteryPage`, each slot is its own `SlotSurvey`, rendered inside `@for (s of [slot]; track s.shareToken)` so the next slot gets a fresh component. After every slot, the last included, reload the battery. Never navigate to an owner page.
 
-Generate `themeJson` blocks at https://surveyjs.io/create-free-survey (Theme tab → Export).
+## Results
 
----
+`/questionnaires/:id/results` shows metric cards. It prefers `surveyJsonSnapshot` over the live definition, and stored `metrics` over live evaluation. The PDF is `GET /api/questionnaires/:id/pdf/`.
 
-## Form Builder (JSON Editor)
+## Testing
 
-**Route:** `src/routes/questionnaires/$id/json.tsx`
-
-Survey Creator has been removed. Use the JSON editor route instead.
-The `/questionnaires/:id/edit` route redirects to `/questionnaires/:id/json`.
-
----
-
-## Survey Renderer (Respondent View)
-
-**File:** `src/components/survey/SurveyRenderer.tsx`  
-**Route:** `src/routes/take/$id.tsx`  
-**This route is public — no auth required.**
-
-```tsx
-import { useMemo } from 'react'
-import { Model } from 'survey-core'
-import { Survey } from 'survey-react-ui'
-import { submitResponse } from '@/api/responses'
-import 'survey-core/survey-core.css'
-
-interface Props {
-  questionnaireId: string
-  surveyJson: object
-  onComplete?: () => void
-}
-
-export default function SurveyRenderer({ questionnaireId, surveyJson, onComplete }: Props) {
-  const survey = useMemo(() => {
-    const model = new Model(surveyJson)
-
-    model.onComplete.add((sender) => {
-      submitResponse(questionnaireId, sender.data)
-        .then(() => onComplete?.())
-        .catch(console.error)
-    })
-
-    return model
-  }, [questionnaireId, surveyJson, onComplete])
-
-  return <Survey model={survey} />
-}
-```
-
-Key rules:
-
-- Create `Model` inside `useMemo` — never inside the render body (that would recreate it every render).
-- `sender.data` is the raw key→value response object; pass it directly to `submitResponse`.
-- The `/take/:id` route calls `getQuestionnaire(id)` **without** auth headers — the Axios interceptor only adds the token when it exists in `localStorage`, so no changes needed.
-
----
-
-## Shareable URL
-
-```ts
-const shareUrl = `${window.location.origin}/take/${id}`
-navigator.clipboard.writeText(shareUrl)
-```
-
-Expose this as a copy button on the questionnaire list page (`/questionnaires`).
-
----
-
-## Responses / Results
-
-The results page (`/questionnaires/:id/results`) fetches the instance with `useQuestionnaire(id)` and shows metric cards built from `calculatedValues` (`lib/metrics.ts`). The PDF comes from the backend (`GET /api/questionnaires/:id/pdf/`). There is no analytics dashboard: `survey-analytics` has been removed.
-
----
-
-## Data Model
-
-`Questionnaire.surveyJson` (type `object`) stores the raw SurveyJS JSON schema.  
-The legacy `questions: Question[]` array is **not** used for SurveyJS forms.
-
-```ts
-// src/types/index.ts — add this field
-export interface Questionnaire {
-  id: string
-  title: string
-  description?: string
-  surveyJson: object // ← SurveyJS schema
-  createdAt: string
-  updatedAt: string
-}
-```
-
-`QuestionnaireResponse.answers` should store the raw SurveyJS data object, not a typed `Answer[]` array:
-
-```ts
-export interface QuestionnaireResponse {
-  id: string
-  questionnaireId: string
-  data: Record<string, unknown> // ← raw sender.data from onComplete
-  submittedAt: string
-}
-```
-
----
-
-## Response Hooks
-
-Follow the same query-key factory pattern as `useQuestionnaires.ts`:
-
-```ts
-// src/hooks/useResponses.ts
-export const responseKeys = {
-  all: (qId: string) => ['responses', qId] as const,
-}
-
-export function useResponses(questionnaireId: string) {
-  return useQuery({
-    queryKey: responseKeys.all(questionnaireId),
-    queryFn: () => getResponses(questionnaireId),
-    enabled: !!questionnaireId,
-  })
-}
-
-export function useSubmitResponse(questionnaireId: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (data: Record<string, unknown>) => submitResponse(questionnaireId, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: responseKeys.all(questionnaireId) })
-    },
-  })
-}
-```
-
----
-
-## Common Pitfalls
-
-| Pitfall                                    | Fix                                                                          |
-| ------------------------------------------ | ---------------------------------------------------------------------------- |
-| `SurveyCreator` re-created on every render | Use `useState(() => new SurveyCreator(...))`                                 |
-| Survey model re-created on every render    | Use `useMemo(() => new Model(...), [...])`                                   |
-| CSS not loading                            | Import CSS in the component file, not just `index.css`                       |
-| `VisualizationPanel` leaking DOM nodes     | Always call `panel.clear()` in the `useEffect` cleanup                       |
-| Alert banner appearing                     | Set `haveCommercialLicense: true` in options once licensed                   |
-| SSR hydration errors                       | N/A for this Vite SPA, but never use `survey-react-ui` in a server component |
+Page specs replace the renderer with `StubSurveyRenderer` (`src/app/testing/page.ts`), because SurveyJS does not render in jsdom. Emit completion with `survey()!.complete.emit(answers)`. The real renderer is covered by the Playwright suite in `Frontend/e2e/`.

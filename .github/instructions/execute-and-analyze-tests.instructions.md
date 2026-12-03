@@ -6,7 +6,7 @@ description: "Use when executing test suites, running tests and analyzing result
 
 ## Execution Steps
 
-1. **Run full test suite**: `make test-coverage`
+1. **Run full test suite**: `just coverage` (frontend) or `just net-coverage` (backend), one at a time
 2. **Generate coverage report**: extract uncovered lines
 3. **Analyze failures**: identify patterns in failing tests
 4. **Measure progress**: compare against previous coverage metrics
@@ -28,10 +28,10 @@ description: "Use when executing test suites, running tests and analyzing result
 ## Commands
 
 ```bash
-make test-coverage
-pytest . -n 4 --dist=loadscope --color=yes
-pytest path/to/test.py -v
-coverage report --skip-covered --show-missing
+just coverage                     # Angular unit tests with coverage
+just fe test '--include=src/app/pages/**/*.spec.ts'   # some frontend specs
+just net-coverage                 # .NET tests plus a per-file coverage table
+just test-e2e                     # Playwright, needs the API on :8000
 ```
 
 ## Output Requirements

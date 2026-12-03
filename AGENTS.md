@@ -1,46 +1,47 @@
 # Questionnaire Builder — Agent Instructions
 
-React 19 + TypeScript SPA for building, sharing, and analysing questionnaires using **SurveyJS**. See [PLAN.md](Docs/Completed/PLAN.md) for full project history and [Docs/SurveyJS/](Docs/SurveyJS/README.md) for SurveyJS component docs.
+Angular 22 SPA (`Frontend/`) for building, sharing and scoring questionnaires with **SurveyJS**, on an ASP.NET Core API (`Backend/`). See [PLAN.md](Docs/Completed/PLAN.md) for project history and [Docs/SurveyJS/](Docs/SurveyJS/README.md) for the SurveyJS packages.
 
 ---
 
 ## Commands
 
-All commands can be run from the repo root (workspace delegates to `Frontend/`) or from `Frontend/` directly.
+Run everything through `just`. The frontend recipes call `nvm use` (Node 24 from `Frontend/.nvmrc`) and `corepack pnpm` (pnpm 10.33.2, pinned in both `package.json` files). Node 24 has no global `pnpm`, and a newer pnpm rejects the lockfile under its release-age policy.
 
 ```bash
-pnpm dev            # Vite dev server (http://localhost:5173)
-pnpm build          # tsc -b && vite build
-pnpm lint           # ESLint on Frontend/src/
-pnpm lint:fix       # ESLint --fix
-pnpm format         # Prettier on Frontend/src/
-pnpm test           # Vitest (unit + integration)
-pnpm coverage       # Vitest with coverage
-pnpm test:e2e       # Playwright
+just install        # pnpm install for the workspace
+just dev            # Postgres (docker compose) + EF migrations + API on :8000 + Angular on :4200
+just fe-dev         # Angular dev server only; proxies /api to :8000 (proxy.conf.json)
+just build          # ng build (checks templates strictly)
+just lint           # ng lint
+just lint-fix       # ng lint --fix
+just format         # Prettier on src/ and e2e/
+just test           # unit tests (Vitest through ng test), under the shared test lock
+just coverage       # unit tests with coverage, under the lock
+just test-e2e       # Playwright, under the lock; needs an API on :8000
+just fe <script> [args]   # any pnpm script in Frontend/, arguments passed quoted
 ```
 
-Use `pnpm`, not `npm` or `yarn`.
+To add a dependency: `just fe add <pkg>` (or `just fe add -D <pkg>`).
 
 ### Backend
 
 `Backend/` is an ASP.NET Core 10 + EF Core 10 API on PostgreSQL. It replaced a Django backend (milestone "Backend: Django to .NET") and kept its `/api` contract. See [Backend/README.md](Backend/README.md).
 
 ```bash
-just dev            # Postgres (docker compose) + EF migrations + API on :8000 + Vite on :5173
 just net-dev        # API only, on :8000
 just net-migrate    # EF migrations; adopts a Django-built database on first run
 just net-migration Name   # add an EF migration
 just net-test       # xUnit + Testcontainers Postgres, under the shared test lock
-just net-coverage   # same tests plus a per-file line coverage table (98.4% at last run)
+just net-coverage   # same tests plus a per-file line coverage table (99.3% at last run)
 uv run --no-project --with rich Backend/scripts/parity.py <api-a>/api <api-b>/api   # diff every GET endpoint of two APIs on one DB
 ```
 
-- `just dev` frees ports 8000 and 5173 when it exits. Do not run it while other agents use servers on those ports.
+- `just dev` frees ports 8000 and 4200 when it exits. Do not run it while other agents use servers on those ports.
 - `Backend/docker-compose.yml` holds Postgres and an opt-in `api` service (`--profile api`, built from `Backend/Dockerfile`). The compose project name `backend` comes from the folder name and owns the dev DB volume, so do not move the file.
-- Keep the JSON contract stable, because both frontends depend on it: field order, DRF-style error bodies, DRF datetime format (`ApiJson.cs`).
-- `Frontend/e2e/backend-flows.spec.ts` runs against whatever backend is behind `/api` (start Vite with `VITE_API_BASE_URL=/api`; `Frontend/.env` points at a LAN IP). Set `E2E_API_URL` to target a backend directly.
+- Keep the JSON contract stable, because the frontend depends on it: field order, DRF-style error bodies, DRF datetime format (`ApiJson.cs`).
 
-> **Repo layout**: Frontend code lives in `Frontend/`. The root `package.json` and `pnpm-workspace.yaml` delegate all scripts to the `Frontend` package. To add dependencies, run `pnpm add <pkg>` from inside `Frontend/`.
+> **Repo layout**: the root `package.json` and `pnpm-workspace.yaml` delegate to the single `Frontend` package. `pnpm-workspace.yaml` also registers the `survey-angular-ui` patch.
 
 ---
 
@@ -48,201 +49,123 @@ uv run --no-project --with rich Backend/scripts/parity.py <api-a>/api <api-b>/ap
 
 | Concern | Tool | Key file |
 |---------|------|----------|
-| Routing | TanStack Router (file-based) | `Frontend/src/routes/` |
-| Server state | TanStack React Query | `Frontend/src/hooks/` |
-| Forms | Controlled React state (TanStack Form is installed but unused) | — |
-| HTTP | Axios | `Frontend/src/lib/axios.ts` |
-| Styling | Tailwind CSS v4 + Radix UI | `Frontend/src/index.css` |
-| Types | Central interfaces | `Frontend/src/types/index.ts` |
-| Form builder UI | React visual editor + raw JSON `<textarea>` | `Frontend/src/routes/questionnaire-types/$id/json.tsx` |
-| Survey renderer | `survey-react-ui` | `Frontend/src/components/survey/SurveyRenderer.tsx` — accepts optional `theme` prop (key from `SURVEY_THEMES`); applies `themeJson` from `surveyJson` when present |
-| Results | Metric cards from `calculatedValues` | `Frontend/src/routes/questionnaires/$id/results.tsx`. `SurveyDashboard.tsx` and `RawResponsesTable.tsx` exist but no route renders them |
-| PDF export | Server side | `GET /api/questionnaires/:id/pdf/`, opened from the results page |
-| Metrics utility | Pure functions | `Frontend/src/lib/metrics.ts` |
-| Visual editor patch helpers | Pure functions | `Frontend/src/lib/surveyPatch.ts` — `patchSurveyJson`, `spliceJsonArray`, `getNestedValue` |
-| Type API | Axios | `Frontend/src/api/questionnaireTypes.ts` |
-| Instance API | Axios | `Frontend/src/api/questionnaires.ts` |
-| Type hooks | TanStack React Query | `Frontend/src/hooks/useQuestionnaireTypes.ts` |
-| Instance hooks | TanStack React Query | `Frontend/src/hooks/useQuestionnaires.ts` |
-| Battery type API | Axios | `Frontend/src/api/batteryTypes.ts` — CRUD against `/battery-types/` |
-| Battery instance API | Axios | `Frontend/src/api/batteries.ts` — CRUD against `/batteries/`; `getBatteryByToken(token)` hits `/batteries/by-token/:token/`; `createBattery` uses `{ battery_type, name }` |
-| Battery type hooks | TanStack React Query | `Frontend/src/hooks/useBatteryTypes.ts` — `batteryTypeKeys`, `useBatteryTypes`, `useBatteryType`, `useCreateBatteryType`, `useUpdateBatteryType`, `useDeleteBatteryType` |
-| Battery instance hooks | TanStack React Query | `Frontend/src/hooks/useBatteries.ts` — `batteryKeys`, `useBatteries`, `useBattery`, `useBatteryByToken`, `useCreateBattery`, `useDeleteBattery` |
+| Routing | Angular Router, lazy `loadComponent` per page | `Frontend/src/app/app.routes.ts` |
+| Route params | Signal inputs via `withComponentInputBinding()` | `Frontend/src/app/app.config.ts` |
+| Reads | `rxResource` over a service | `Frontend/src/app/pages/**` |
+| Writes | `mutation(fn)`, then `.reload()` | `Frontend/src/app/lib/mutation.ts` |
+| HTTP | `HttpClient` + `apiInterceptor` (Bearer token, error mapping) | `Frontend/src/app/api/http.ts` |
+| Styling | Tailwind CSS v4, CVA variants on attribute directives | `Frontend/src/styles.css`, `Frontend/src/app/ui/` |
+| Types | Central interfaces | `Frontend/src/app/types/index.ts` |
+| Builder | `TypeEditor`: visual or raw JSON mode, live preview, theme, rename | `Frontend/src/app/builder/` |
+| JSON patch helpers | Pure functions | `Frontend/src/app/lib/surveyPatch.ts` |
+| Survey renderer | `survey-angular-ui` (patched) | `Frontend/src/app/survey/survey-renderer.ts` |
+| Metrics | Pure functions over `calculatedValues` | `Frontend/src/app/lib/metrics.ts` |
+| Results | Metric cards | `Frontend/src/app/pages/questionnaires/results.page.ts` |
+| PDF export | Server side | `GET /api/questionnaires/:id/pdf/` |
+
+Services in `Frontend/src/app/api/`: `QuestionnaireTypesService` (`/questionnaire-types/`), `QuestionnairesService` (`/questionnaires/`, plus `by-token/:token/`, `prior-answers/` and `submit/`), `BatteryTypesService` (`/battery-types/`), `BatteriesService` (`/batteries/`, `by-token/:token/`; create takes `{ battery_type, name }`).
 
 ---
 
 ## Feature Overview
 
-The app has a **two-level model**: `QuestionnaireType` (the template/form definition) and `Questionnaire` (an instance/deployment with responses).
-
-Three user flows:
+Two-level model: `QuestionnaireType` (the SurveyJS definition) and `Questionnaire` (a deployed instance with a share token and answers). A `BatteryType` is an ordered list of questionnaire types; a `Battery` deploys one questionnaire per type.
 
 ```
-1. Builder  →  /questionnaire-types/:id/json
-              Raw JSON editor → saves surveyJson to QuestionnaireType via PATCH
+1. Builder     /questionnaire-types/:id/json
+               visual or JSON editing of questionnaireJson, PATCH on Save or Ctrl+S
 
-2. Respondent  →  /take/:shareToken     (shareable public URL, no auth)
-              Survey renderer reads surveyJson from QuestionnaireType
-              → onComplete → PATCH /questionnaires/by-token/:token/submit/
+2. Respondent  /take/:shareToken, /take-battery/:shareToken   (public, no auth)
+               SurveyRenderer -> evaluateMetrics -> PATCH /questionnaires/by-token/:token/submit/
 
-3. Owner  →  /questionnaires/:id/results
-              Fetches Questionnaire instance → metric cards from calculatedValues
-              Download PDF → GET /api/questionnaires/:id/pdf/ (rendered by the backend)
+3. Owner       /questionnaires/:id/results
+               metric cards from stored or live metrics, PDF from the backend
 ```
 
-**Shareable URL pattern**: `window.location.origin + /take/${questionnaire.shareToken}`
-Copy-to-clipboard button lives on the questionnaire types page (`/questionnaire-types/share`).
+Respondent URLs: `window.location.origin + /take/${shareToken}` and `/take-battery/${shareToken}`.
 
 ---
 
 ## Route Structure
 
 ```
-Frontend/src/routes/
-  __root.tsx                         # layout (nav bar)
-  index.tsx                          # redirect → /questionnaire-types
-  questionnaire-types/
-    index.tsx                        # list of QuestionnaireTypes with Edit / Deploy buttons
-    new.tsx                          # create new QuestionnaireType → redirects to /json
-    share.tsx                        # /questionnaire-types/share — shareable URLs for deployed instances
-    $id/
-      json.tsx                       # split-view: JSON editor (left) + live SurveyRenderer preview (right)
-                                     # (no $id/index.tsx: /questionnaire-types/:id has no redirect)
-  questionnaires/
-    index.tsx                        # list of deployed Questionnaire instances (Submitted/Pending badges)
-    new.tsx                          # deploy a new instance from a QuestionnaireType
-    $id/
-      results.tsx                    # metric cards + Download PDF
-      index.tsx                      # redirect → results
-      $responseId.tsx                # redirect → results
-      view.tsx                       # placeholder ("Hello"), linked from the list's View button
-  take/
-    $id.tsx                          # Public respondent view — :id is the shareToken (no auth)
-  battery-types/
-    index.tsx                        # list of BatteryTypes with Edit / Deploy / Delete actions
-    new.tsx                          # create new BatteryType → redirects to edit page
-    $id.tsx                          # edit BatteryType — ordered list of QuestionnaireTypes (add/remove/reorder)
-  batteries/
-    index.tsx                        # list of Battery instances (Complete/Pending badges, Copy Link)
-    new.tsx                          # deploy a new Battery from a BatteryType; accepts `batteryTypeId` search param
-    $id.tsx                          # Battery detail — share link, per-questionnaire status table, Results links
-  take-battery/
-    $shareToken.tsx                  # Public respondent view — fetches battery by token, progress indicator, per-slot SurveyRenderer
+''                              -> redirect to /questionnaire-types
+questionnaire-types             list (Edit, Share, Delete)
+questionnaire-types/new         create from a template, then open the builder
+questionnaire-types/share       share URLs (known bug: built from the type id)
+questionnaire-types/:id/json    builder
+questionnaires                  instances by type (Submitted/Pending, Copy Link, Results)
+questionnaires/new              deploy (?typeId= preselects)
+questionnaires/:id              -> redirect to results
+questionnaires/:id/results      metric cards + Download PDF
+questionnaires/:id/view         placeholder, linked from the list's View button
+questionnaires/:id/:responseId  -> redirect to results
+take/:id                        public respondent view (:id is the share token)
+battery-types                   list (Edit, Deploy, Delete)
+battery-types/new               create, then open the editor
+battery-types/:id               ordered questionnaire types (add, move, remove)
+batteries                       list (Complete/Pending, Copy Link)
+batteries/new                   deploy (?batteryTypeId= preselects)
+batteries/:id                   share link and per-slot status
+take-battery/:shareToken        public: one slot at a time, then "All done!"
+**                              Not Found
 ```
 
-Never edit `Frontend/src/routeTree.gen.ts` — it is auto-generated by the Vite plugin.
-
 ---
 
-## SurveyJS Package Roles
+## SurveyJS
 
-| Package | npm install | Role | License |
-|---------|-------------|------|---------|
-| `survey-core` | peer dep | JSON model + logic engine | MIT |
-| `survey-react-ui` | `pnpm add survey-react-ui` | Renders surveys to respondents | MIT |
+| Package | Role | License |
+|---------|------|---------|
+| `survey-core` 2.5.22 | JSON model and logic engine | MIT |
+| `survey-angular-ui` 2.5.22 | Renders surveys (patched for Angular 22) | MIT |
 
-See [Docs/SurveyJS/](Docs/SurveyJS/README.md) for full per-package docs.
-
----
-
-## SurveyJS Integration Conventions
-
-> See [`.github/instructions/surveyjs.instructions.md`](.github/instructions/surveyjs.instructions.md) for detailed patterns.
-
-- **`QuestionnaireType.surveyJson`** (type `object`) stores the raw SurveyJS JSON schema. The old `questions: Question[]` array is superseded by this field.
-- **JSON editor** saves via `PATCH /questionnaire-types/:id` with `{ surveyJson: <parsed JSON> }`.
-- **Survey Renderer** submits via `survey.onComplete.add` → `PATCH /questionnaires/by-token/:token/submit/` (sets `answers` and `submittedAt`).
-- **SurveyJS components are not SSR-safe** — this is a Vite SPA so no issue, but do not attempt server rendering.
-- Always import SurveyJS CSS explicitly (see instructions file).
-- `survey-creator-react` and `survey-creator-core` have been **removed** — do not re-add them.
+- Patterns: [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md). JSON format: [survey-json.instructions.md](.github/instructions/survey-json.instructions.md).
+- Do not add `survey-creator-*`, `survey-analytics` or `survey-pdf` (commercial).
+- A recipient page is the first page with `name: "recipient_page"`, and its element names start with `recipient__`.
 
 ---
 
 ## Key Conventions
 
-### Routing
-- Routes live in `Frontend/src/routes/` — the Vite plugin auto-generates `Frontend/src/routeTree.gen.ts`. **Never edit that file.**
-- Root layout: `Frontend/src/routes/__root.tsx`. New routes follow the same export pattern as `Frontend/src/routes/index.tsx`.
+Frontend conventions are in [angular.instructions.md](.github/instructions/angular.instructions.md) and [ui-primitives.instructions.md](.github/instructions/ui-primitives.instructions.md). The rules that cause most mistakes:
 
-### State / Queries
-- Follow the query-key factory pattern in [`Frontend/src/hooks/useQuestionnaires.ts`](Frontend/src/hooks/useQuestionnaires.ts).
-- Mutations must call `queryClient.invalidateQueries()` on success to refresh lists.
-
-### Forms
-- Simple forms use controlled React state or `@tanstack/react-form`.
-- Validators receive `{ value }` (not the raw value) — TanStack Form v1 API.
-
-### API Layer
-- Add typed functions to the relevant file under `Frontend/src/api/`. Follow the Omit pattern for payloads (`Omit<T, 'id' | 'createdAt' | 'updatedAt'>`).
-- Auth token is read from `localStorage` by the Axios interceptor — no manual headers needed.
-- Set `VITE_API_BASE_URL` in `Frontend/.env` to point at the backend; defaults to `/api`.
-- **QuestionnaireType API**: `Frontend/src/api/questionnaireTypes.ts` — CRUD against `/questionnaire-types/`.
-- **Questionnaire instance API**: `Frontend/src/api/questionnaires.ts` — CRUD against `/questionnaires/`; `getQuestionnaireByToken(token)` hits `/questionnaires/by-token/:token/`; `submitAnswers(token, answers)` PATCHes `/questionnaires/by-token/:token/submit/`.
-- **QuestionnaireType hooks**: `Frontend/src/hooks/useQuestionnaireTypes.ts` — `questionnaireTypeKeys`, `useQuestionnaireTypes`, `useQuestionnaireType`, `useCreateQuestionnaireType`, `useDeleteQuestionnaireType`.
-- **Questionnaire instance hooks**: `Frontend/src/hooks/useQuestionnaires.ts` — `questionnaireKeys`, `useQuestionnaires`, `useQuestionnaire`, `useQuestionnaireByToken`, `useCreateQuestionnaire`, `useDeleteQuestionnaire`, `useSubmitAnswers`.
-- The `/take/:shareToken` route calls `useQuestionnaireByToken` (public, no auth); answers submitted without auth via `useSubmitAnswers`.
-
-### UI Components
-- Reusable primitives live in `Frontend/src/components/ui/`. Use the `cn()` helper from `Frontend/src/lib/utils.ts` for className merging.
-- Use CVA variants + `asChild` (Radix Slot) pattern — see [`Button.tsx`](Frontend/src/components/ui/Button.tsx).
-- The visual form builder uses a **patch-based architecture** (PLAN-21): the raw `surveyJson` object is the single source of truth. Visual mode reads from it directly and applies targeted patches via `patchSurveyJson` / `spliceJsonArray`. No parse→rebuild round-trips occur.
-- The main visual editor component is `Frontend/src/components/formBuilder/VisualEditor.tsx` — fully controlled, receives `surveyJson` + `onChange(newJson)`. Unknown properties (not in its known-prop sets) are never modified.
-- `VisualEditor` edits `text`, `comment`, `radiogroup`, `checkbox`, `dropdown`, `tagbox`, `rating`, `boolean`, `html` and `expression` inline. Complex types (`imagepicker`, `multipletext`, matrices, panels) show a "use JSON mode" badge.
-- Tailwind v4: theme values are CSS variables (e.g. `var(--color-primary)`) defined in `Frontend/src/index.css`.
-
-### TypeScript
-- Strict mode + `noUnusedLocals` + `noUnusedParameters` — unused variables cause **build failures**.
-- `QuestionnaireType.questionnaireJson` is `object` (raw SurveyJS JSON). The old `questions: Question[]` array is **not** used for SurveyJS-powered forms.
-- `QuestionnaireType.questionnaireJson` is `object` (raw SurveyJS JSON). A recipient page (if present) is stored as the first entry in `questionnaireJson.pages` with `name: "recipient_page"`. All element names inside a recipient page **must** be prefixed `recipient__` (double underscore) to avoid name collisions with main survey questions.
-- `Questionnaire` (instance) has `answers_json: Record<string, unknown>`, `metrics_json?: Record<string, unknown>` (pre-computed calculatedValues stored at submit time; empty `{}` if not yet submitted or pre-PLAN-15), `surveyJsonSnapshot: object` in the API (DB column `questionnaire_json_snapshot`; snapshot of the type's `questionnaireJson` taken at submit time; empty `{}` if not yet submitted), and `submittedAt: string | null` (null = not yet submitted).
-- **`surveyPatch.ts`**: `patchSurveyJson(json, path, value)` returns a new object with one field updated; `spliceJsonArray(json, arrayPath, index, deleteCount, ...items)` returns a new object with an array mutated; `getNestedValue(obj, path)` reads without modifying.
+- `strict`, `strictTemplates`, `noUnusedLocals` and `noUnusedParameters` are on. Unused code fails the build.
+- The builder is patch-based: the raw `questionnaireJson` is the single source of truth, and every edit goes through `patchSurveyJson` or `spliceJsonArray`. Unknown properties are never modified. `VisualEditor` edits `text`, `comment`, `radiogroup`, `checkbox`, `dropdown`, `tagbox`, `rating`, `boolean`, `html` and `expression` inline; other types show a "use JSON mode" badge.
 - `colCount` on `radiogroup`/`checkbox`: `-1` = horizontal row, `0` = vertical, `2`/`3`/`4` = N-column grid.
-- Import alias `@/` maps to `Frontend/src/`.
+- `Questionnaire` has `answers`, `metrics` (stored at submit), `surveyJsonSnapshot` (DB column `questionnaire_json_snapshot`, taken at submit) and `submittedAt` (null until submitted).
+- Import alias `@/` maps to `Frontend/src/app/`.
 
 ---
 
 ## Testing
 
-- **Unit/integration**: Vitest + Testing Library. Files in `Frontend/src/test/`. Globals (`describe`, `it`, `expect`, `vi`) are available without importing.
-- **Setup**: [`Frontend/src/test/setup.ts`](Frontend/src/test/setup.ts) imports `@testing-library/jest-dom`.
-- Each test file should wrap components with `QueryClientProvider` using a fresh `QueryClient({ defaultOptions: { queries: { retry: false } } })` to avoid cache pollution and timeout flakiness.
-- Mock API calls with `vi.mock('../api/<file>')` at the top of the test. See [`JsonEditorPage.test.tsx`](Frontend/src/test/JsonEditorPage.test.tsx) for the full pattern.
-- To mock a class used with `new` (e.g. `survey-core` `Model`), use `vi.hoisted()` + a `class` in the factory — arrow functions in `mockImplementation` are not constructors. See [`ResultsPage.test.tsx`](Frontend/src/test/ResultsPage.test.tsx) for the pattern.
-- Use exact string matching (`findByText('Pending')`) not regex (`/Pending/i`) when the regex could match multiple elements with similar text (e.g. badge vs. title).
-- **Current test count**: 211 frontend tests (22 files), 114 backend tests (`just net-test`), 12 Playwright tests.
-- **E2E parity suite**: `Frontend/e2e/`, run with `just e2e` (React) or `just e2e angular`. It is the behaviour contract for the Angular port (milestone "Angular frontend"), so it uses only URLs, roles, visible text and the `data-testid`s on the builder page. Never use framework-specific selectors.
-  - Needs an API on :8000 (`just net-dev`). Playwright starts the dev server if none is running.
-  - `E2E_BASE_URL`, `E2E_WEB_CMD` and `E2E_TARGET` select the app; `E2E_API_URL` targets a backend directly. Helpers live in `e2e/helpers.ts`.
+- **Counts**: 142 frontend unit tests (17 files), 177 backend tests (`just net-test`), 12 Playwright tests.
+- **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
+- **E2E**: `Frontend/e2e/`, run with `just test-e2e`. It needs an API on :8000 (`just net-dev`); Playwright starts the Angular dev server if none is running.
+  - Use only URLs, roles, visible text and `data-testid`s.
+  - `E2E_BASE_URL` targets a running frontend; `E2E_API_URL` targets a backend directly. Helpers are in `e2e/helpers.ts`.
   - Specs seed through the API with `uniqueName()` and delete what they create (`Cleanup`), because they run against the dev database.
   - `backend-flows.spec.ts`: respondent take, battery take, results, list pages. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect.
-  - Screenshots at 1280 px and 390 px go to `Frontend/test-results/screenshots/<target>/`.
+  - Screenshots at 1280 px and 390 px go to `Frontend/test-results/screenshots/`.
 - **PDF parity**: the .NET PDF resolver prints answers with Python `str()` rules (`True`, `None`, `{'a': 1}`), so text matches the PDFs the old Django backend produced. Keep that when changing `Pdf/QuestionResolver.cs`.
 
-### Frontend test files
+### Frontend spec files
 
 | File | Covers |
 |------|--------|
-| `surveyPatch.test.ts` | `patchSurveyJson`, `spliceJsonArray`, `getNestedValue` — 21 cases covering nested objects, array indices, sibling preservation |
-| `metrics.test.ts` | `evaluateMetrics`, `metricsFromStored`, `formatLabel` utilities |
-| `CopyButton.test.tsx` | CopyButton UI component |
-| `JsonEditorPage.test.tsx` | `/questionnaire-types/:id/json` split-view editor |
-| `NewQuestionnairePage.test.tsx` | `/questionnaires/new` deploy form |
-| `QuestionnairesPage.test.tsx` | `/questionnaires` list page |
-| `RawResponsesTable.test.tsx` | RawResponsesTable component |
-| `ResultsPage.test.tsx` | `/questionnaires/:id/results` metrics page |
-| `ShareLinksPage.test.tsx` | `/questionnaire-types/share` shareable URLs |
-| `TakePage.test.tsx` | `/take/:shareToken` respondent view |
-| `api.batteries.test.ts` | `api/batteryTypes.ts` and `api/batteries.ts` functions |
-| `useBatteries.test.tsx` | `useBatteryTypes` and `useBatteries` hooks |
-| `BatteryTypesPage.test.tsx` | `/battery-types` list page |
-| `BatteriesPage.test.tsx` | `/batteries` list page |
-| `NewBatteryPage.test.tsx` | `/battery-types/new` and `/batteries/new` pages |
-| `TakeBatteryPage.test.tsx` | `/take-battery/$shareToken` respondent view |
-| `api.questionnaires.test.ts` | `api/questionnaires.ts` functions |
-| `home.test.tsx` | root redirect |
-| `useQuestionnaires.test.tsx` | `useQuestionnaireTypes` hooks (note: file name is a misnomer) |
-| `useQuestionnairesHooks.test.tsx` | `useQuestionnaires` instance hooks incl. `useUpdateQuestionnaire`, `useSubmitAnswers` |
-| `utils.test.ts` | `cn()`, `buildShareUrl()` utilities |
+| `api/http.spec.ts` | interceptor: token header, error mapping |
+| `api/services.spec.ts` | every service call: method, URL, body, pagination unwrap |
+| `lib/surveyPatch.spec.ts` | `patchSurveyJson`, `spliceJsonArray`, `getNestedValue` |
+| `lib/metrics.spec.ts` | `evaluateMetrics`, `metricsFromStored`, `formatLabel` on the real Model |
+| `lib/utils.spec.ts` | `cn()`, `buildShareUrl()` |
+| `lib/visualEditor.spec.ts` | choices text conversion, other-property helpers |
+| `pages/questionnaire-types/*.spec.ts` | list, new (templates, validation), share, builder (unknown properties survive a visual edit) |
+| `pages/questionnaires/*.spec.ts` | list (filter, badges, delete), new (deploy), results (snapshot and stored metrics) |
+| `pages/take/take.page.spec.ts` | respondent view, submit with metrics, thank-you after refetch |
+| `pages/battery-types/battery-types.spec.ts` | list, new, edit (add, reorder, remove, save) |
+| `pages/batteries/batteries.spec.ts` | list, new (`batteryTypeId`), detail |
+| `pages/take-battery/take-battery.page.spec.ts` | progress, slot order, next slot after submit, "All done!" |
 
 ---
 
@@ -268,17 +191,20 @@ When any of the triggers below apply, create the file immediately alongside the 
 - **Do it, don't mention it.** Create or edit the file in the same response as the code. Do not end a response with "you could create a prompt for this".
 - **Link, don't duplicate.** Reference existing docs with Markdown links rather than copying their content into the new file.
 - **Minimal and actionable.** Every line in a customization file must guide concrete behaviour. Remove vague or obvious content.
-- **Keep `applyTo` tight.** Use specific globs (e.g. `src/hooks/**`, `src/routes/take/**`). Avoid `**` unless the instruction genuinely applies everywhere.
-- **Prompts include a verification step.** Every `.prompt.md` that scaffolds code must end with a step that runs `pnpm build` (or `pnpm test`) and fixes any errors.
+- **Keep `applyTo` tight.** Use specific globs (e.g. `Frontend/src/app/ui/**`, `Frontend/src/app/pages/take/**`). Avoid `**` unless the instruction genuinely applies everywhere.
+- **Prompts include a verification step.** Every `.prompt.md` that scaffolds code must end with a step that runs `just test`, `just lint` and `just build` and fixes any errors.
 
 ### Existing customization files
 
 | File | Covers |
 |------|--------|
 | [`AGENTS.md`](AGENTS.md) | Project-wide conventions, architecture, commands |
-| [`.github/instructions/surveyjs.instructions.md`](.github/instructions/surveyjs.instructions.md) | SurveyJS component patterns (Renderer, Dashboard, PDF) |
+| [`.github/instructions/angular.instructions.md`](.github/instructions/angular.instructions.md) | Angular toolchain, folder structure, resource and mutation patterns, spec helpers |
+| [`.github/instructions/surveyjs.instructions.md`](.github/instructions/surveyjs.instructions.md) | SurveyJS packages, the patch, `SurveyRenderer`, respondent pages |
 | [`.github/instructions/survey-json.instructions.md`](.github/instructions/survey-json.instructions.md) | Survey definition JSON, response data shapes, calculated values, conditional logic, DB column mapping |
-| [`.github/instructions/ui-primitives.instructions.md`](.github/instructions/ui-primitives.instructions.md) | CVA variants, Radix `asChild`, `cn()`, Tailwind v4 theming |
-| [`.github/prompts/add-route.prompt.md`](.github/prompts/add-route.prompt.md) | Scaffold a single TanStack Router route + test |
-| [`.github/prompts/add-query-hook.prompt.md`](.github/prompts/add-query-hook.prompt.md) | Scaffold a React Query hook + Axios API file |
-| [`.github/prompts/implement-questionnaire-routes.prompt.md`](.github/prompts/implement-questionnaire-routes.prompt.md) | Full questionnaire build→share→respond→results workflow |
+| [`.github/instructions/ui-primitives.instructions.md`](.github/instructions/ui-primitives.instructions.md) | Attribute-directive primitives, CVA, `cn()`, Tailwind v4 theming |
+| [`.github/instructions/execute-and-analyze-tests.instructions.md`](.github/instructions/execute-and-analyze-tests.instructions.md) | Running tests and reporting coverage |
+| [`.github/instructions/planning.instructions.md`](.github/instructions/planning.instructions.md) | Plan structure and phases |
+| [`.github/instructions/git-safety.instructions.md`](.github/instructions/git-safety.instructions.md) | No git write operations |
+| [`.github/prompts/add-route.prompt.md`](.github/prompts/add-route.prompt.md) | Scaffold a lazy page route and its spec |
+| [`.github/prompts/add-api-service.prompt.md`](.github/prompts/add-api-service.prompt.md) | Add an `HttpClient` service, types and spec |

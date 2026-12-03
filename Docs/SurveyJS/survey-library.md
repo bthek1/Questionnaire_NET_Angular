@@ -1,6 +1,6 @@
 # SurveyJS Form Library (`survey-library`)
 
-**Package:** `survey-core` + framework renderer (e.g. `survey-react-ui`)  
+**Package:** `survey-core` + framework renderer (this project: `survey-angular-ui`)  
 **License:** MIT (free for commercial use)  
 **GitHub:** https://github.com/surveyjs/survey-library  
 **Docs:** https://surveyjs.io/form-library/documentation/overview
@@ -82,36 +82,38 @@ The schema is backend-agnostic — store it in any database (SQL, MongoDB, flat 
 
 ---
 
-## React Integration
+## Angular Integration
 
-### Installation
-
-```bash
-pnpm add survey-core survey-react-ui
-```
+This project renders surveys with `survey-angular-ui` 2.5.22, patched for Angular 22. See [surveyjs.instructions.md](../../.github/instructions/surveyjs.instructions.md).
 
 ### Basic Usage
 
-```tsx
-import { Model } from 'survey-core';
-import { Survey } from 'survey-react-ui';
-import 'survey-core/survey-core.css';
+```ts
+import { Component, computed, input, output } from '@angular/core'
+import { Model } from 'survey-core'
+import { SurveyModule } from 'survey-angular-ui'
 
-const surveyJson = { /* JSON schema */ };
+@Component({
+  selector: 'app-survey-renderer',
+  imports: [SurveyModule],
+  template: `<survey [model]="model()" />`,
+})
+export class SurveyRenderer {
+  readonly surveyJson = input.required<object>()
+  readonly complete = output<object>()
 
-export default function SurveyPage() {
-  const survey = new Model(surveyJson);
-
-  survey.onComplete.add((sender) => {
-    console.log('Results:', sender.data);
-    // POST sender.data to your backend
-  });
-
-  return <Survey model={survey} />;
+  // Built once per input change, not on every change detection.
+  protected readonly model = computed(() => {
+    const m = new Model(this.surveyJson())
+    m.onComplete.add((sender) => this.complete.emit(sender.data))
+    return m
+  })
 }
 ```
 
-> **Note:** SurveyJS components do **not** support SSR. In Next.js add `'use client'` or use `dynamic(..., { ssr: false })`.
+`survey-core.min.css` is a global style in `angular.json`.
+
+> **Note:** SurveyJS components do **not** support SSR. This app is a client-only SPA.
 
 ### Theming
 

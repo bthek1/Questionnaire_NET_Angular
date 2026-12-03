@@ -1,88 +1,50 @@
 ---
-description: "Use when creating or modifying UI primitive components in src/components/ui/. Covers the CVA variants pattern, Radix UI asChild/Slot composition, forwardRef, and Tailwind v4 CSS variable theming."
-applyTo: "Frontend/src/components/ui/**,Frontend/src/components/survey/**"
+description: "Use when creating or modifying UI primitives in Frontend/src/app/ui/. Covers CVA variants on attribute directives, class merging with cn(), and Tailwind v4 CSS variable theming."
+applyTo: "Frontend/src/app/ui/**"
 ---
 
-# UI Primitives — Conventions
+# UI primitives
 
-All components in `src/components/ui/` follow the [shadcn/ui](https://ui.shadcn.com/) pattern adapted for this project.
+Primitives live in `Frontend/src/app/ui/`. Use [`button.ts`](../../Frontend/src/app/ui/button.ts) as the reference.
 
-## Required Structure
+## Attribute directives, not wrapper components
 
-Use [`Button.tsx`](../../src/components/ui/Button.tsx) as the reference implementation.
-
-### 1. CVA variants
-
-Define variants with `cva()` from `class-variance-authority`:
+Style native elements with a directive: `button[appButton]`, `a[appButton]`, `input[appInput]`, `textarea[appTextarea]`, `label[appLabel]`. The element keeps its native semantics (forms, links, focus), and one directive covers both `<button>` and `<a>`, so no `asChild` is needed.
 
 ```ts
-import { cva, type VariantProps } from 'class-variance-authority'
-
-const componentVariants = cva(
-  'base classes here',
-  {
-    variants: {
-      variant: { default: '...', outline: '...' },
-      size: { default: '...', sm: '...', lg: '...' },
-    },
-    defaultVariants: { variant: 'default', size: 'default' },
-  },
-)
-```
-
-Export both the component and the variants function (e.g. `export { Button, buttonVariants }`).
-
-### 2. Props interface
-
-Extend the native HTML element attributes and include `VariantProps` + `asChild`:
-
-```ts
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
-  asChild?: boolean
+@Directive({ selector: 'button[appButton], a[appButton]', host: { '[class]': 'classes()' } })
+export class ButtonDirective {
+  readonly variant = input<ButtonVariants['variant']>('default')
+  readonly size = input<ButtonVariants['size']>('default')
+  readonly userClass = input('', { alias: 'class' })
+  protected readonly classes = computed(() =>
+    cn(buttonVariants({ variant: this.variant(), size: this.size() }), this.userClass()),
+  )
 }
 ```
 
-### 3. forwardRef + Slot
+- Define variants with `cva()` and export them (`buttonVariants`).
+- Take the caller's classes through an input aliased `class`, and merge them last with `cn()` from `lib/utils.ts`. Tailwind conflicts then resolve in the caller's favour.
+- Callers write plain `class="..."`. A `[class]` binding on the same element also reaches the input.
+- ESLint allows the `class` alias only under `src/app/ui/**` (`no-input-rename` is off there).
 
-Always use `React.forwardRef` and support `asChild` via Radix `Slot`:
+## Components
 
-```tsx
-import { Slot } from '@radix-ui/react-slot'
+Use a component only when the primitive owns markup (`copy-button`, `confirm-dialog`, `skeleton`, `status-badge`). Component hosts are inline: give the host `class: 'block'` when it sits in a `space-y-*` parent.
 
-const MyComponent = React.forwardRef<HTMLButtonElement, MyComponentProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : 'button'
-    return <Comp className={cn(myVariants({ variant, size, className }))} ref={ref} {...props} />
-  },
-)
-MyComponent.displayName = 'MyComponent'
-```
+## Theming (Tailwind v4)
 
-### 4. className merging
-
-Always use `cn()` from [`src/lib/utils.ts`](../../src/lib/utils.ts) to merge classes — never string concatenation.
-
-### 5. Tailwind v4 theming
-
-Reference CSS variables defined in [`src/index.css`](../../src/index.css) for theme-sensitive colors:
+Use the CSS variables from the `@theme` block in `Frontend/src/styles.css` for themed colours:
 
 ```ts
-// ✅ correct — uses runtime CSS variable
-'bg-[var(--color-primary)] text-[var(--color-primary-foreground)]'
-
-// ❌ avoid — hardcodes a Tailwind color, bypasses theming
-'bg-blue-600'
+'bg-[var(--color-primary)] text-[var(--color-primary-foreground)]' // yes
+'bg-blue-600 text-white' // no: bypasses the theme
 ```
 
-Available tokens (defined in `src/index.css` under `@theme`): `--color-primary`, `--color-primary-foreground`, `--color-muted`, `--color-border`, `--color-background`, `--color-foreground`.
+Tokens: `--color-primary`, `--color-primary-foreground`, `--color-muted`, `--color-muted-foreground`, `--color-border`, `--color-background`, `--color-foreground`, `--color-card`, `--color-card-foreground`, `--color-destructive`, `--color-destructive-foreground`, `--color-navbar`, `--color-footer`, `--color-footer-foreground`.
 
-## Checklist for New Primitives
+## Checklist
 
-- [ ] Wraps a Radix UI headless component or native HTML element
-- [ ] Exports the component + the CVA variants function
-- [ ] Props interface extends native attributes + `VariantProps` + `asChild?: boolean`
-- [ ] Uses `React.forwardRef` and sets `displayName`
-- [ ] Uses `cn()` for all className merging
-- [ ] Uses `var(--color-*)` CSS variables for themed colors
+- [ ] Variants in `cva()`, classes merged with `cn()`, caller classes last
+- [ ] Themed colours use `var(--color-*)`
+- [ ] A `*.spec.ts` next to the file when the primitive has behaviour

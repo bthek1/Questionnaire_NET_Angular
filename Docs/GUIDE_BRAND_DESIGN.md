@@ -56,7 +56,7 @@ The brand communicates clinical trust, data confidence, and professional warmth.
 | Success (green) | Confirmations - Bootstrap `success` |
 | Warning (yellow) | Warnings - Bootstrap `warning` |
 
-### Dark Mode Tokens (React)
+### Dark Mode Tokens (SPA)
 
 | Token | HSL | Description |
 |---|---|---|
@@ -91,7 +91,7 @@ The brand communicates clinical trust, data confidence, and professional warmth.
 
 - **Legacy (Django templates)**: Bootstrap 5 system font stack:
   `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`
-- **React SPA**: Tailwind CSS default sans-serif stack (same underlying system fonts)
+- **Angular SPA**: Tailwind CSS default sans-serif stack (same underlying system fonts)
 
 ### Text Color
 
@@ -103,7 +103,7 @@ The brand communicates clinical trust, data confidence, and professional warmth.
 
 - Use **font weight** and **size** to establish hierarchy, not color alone
 - Headings: bold weight, Deep Navy
-- Labels: `text-sm font-medium` (React) or Bootstrap `.form-label`
+- Labels: `text-sm font-medium` (SPA) or Bootstrap `.form-label`
 - Never use more than three distinct type sizes on a single screen
 
 ---
@@ -136,7 +136,7 @@ The brand communicates clinical trust, data confidence, and professional warmth.
 | Max container width (legacy) | `960px` |
 | Default border radius | `0.5rem` |
 
-### React SPA Layout
+### Angular SPA Layout
 
 | Element | Tailwind Classes |
 |---|---|
@@ -165,13 +165,13 @@ Follow Tailwind / Bootstrap 5 spacing scale (multiples of `4px`/`0.25rem`):
 
 ### Buttons
 
-- All buttons use Bootstrap 5 variants or React `Button` component variants
+- All buttons use Bootstrap 5 variants or `appButton` directive variants
 - Global hover: `filter: brightness(85%)` darkens on hover (legacy CSS)
 - Primary CTA: `btn-primary` / `variant="default"` - Deep Navy background
 - Destructive: `btn-danger` / `variant="destructive"` - Red
 - Secondary: `btn-secondary` / `variant="secondary"` - Light Blue-Gray
 
-**React Button sizes**
+**SPA button sizes**
 
 | Size | Classes |
 |---|---|
@@ -200,7 +200,7 @@ Follow Tailwind / Bootstrap 5 spacing scale (multiples of `4px`/`0.25rem`):
 - Height: `60px`, centered vertically via `line-height: 60px`
 - Position: `absolute bottom-0 width-100%`
 
-### Cards (React)
+### Cards (SPA)
 
 - Background: `bg-card` (`#ffffff`)
 - Border: `border` token (`hsl(214.3 31.8% 91.4%)`)
@@ -276,8 +276,8 @@ Follow Tailwind / Bootstrap 5 spacing scale (multiples of `4px`/`0.25rem`):
 | Dark logo | `static/images/Dark_Logo.svg` |
 | Condensed logo | `static/images/Primary_Condensed_Logo_Light.svg` |
 | Base CSS (legacy) | `static/css/base.css` |
-| React design tokens | `frontend/src/index.css` |
-| React UI components | `frontend/src/components/ui/` |
+| SPA design tokens | `Frontend/src/styles.css` |
+| SPA UI primitives | `Frontend/src/app/ui/` |
 | Toast JS utility | `static/app/js/toast.js` |
 | Tables JS utility | `static/app/js/tables.js` |
 | Full design system docs | `docs/UI/STYLE_AND_DESIGN.md` |

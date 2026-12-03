@@ -1,6 +1,5 @@
 packages:
   - 'Frontend'
-  - 'FrontendAngular'
 
 allowBuilds:
   '@parcel/watcher': false
@@ -9,6 +8,7 @@ allowBuilds:
   msgpackr-extract: false
 # survey-angular-ui 2.x injects ComponentFactoryResolver, which Angular 22 removed.
 # The patch uses createComponent(type) instead. SurveyJS 3 drops it but changes the
-# theming tokens (--sjs2-*), so moving to v3 is a separate decision for both apps.
+# theming tokens (--sjs2-*) and drops the Sharp and Solid themes, so moving to v3 is a
+# separate decision.
 patchedDependencies:
   survey-angular-ui@2.5.22: patches/survey-angular-ui@2.5.22.patch

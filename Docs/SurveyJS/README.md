@@ -8,8 +8,8 @@ SurveyJS is a suite of open-source and commercial JavaScript components that let
 
 | Package | npm | Role | License |
 |---------|-----|------|---------|
-| **survey-library** | `survey-core` + `survey-react-ui` | Render forms from JSON | **MIT (free)** |
-| **survey-creator** | `survey-creator-core` + `survey-creator-react` | Visual drag-and-drop form builder | Commercial |
+| **survey-library** | `survey-core` + `survey-angular-ui` | Render forms from JSON | **MIT (free)** |
+| **survey-creator** | `survey-creator-core` + `survey-creator-angular` | Visual drag-and-drop form builder | Commercial |
 | **survey-analytics** | `survey-analytics` | Result dashboards & charts | Commercial |
 | **survey-pdf** | `survey-pdf` | Export surveys to PDF | Commercial |
 

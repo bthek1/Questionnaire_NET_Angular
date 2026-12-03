@@ -5,101 +5,79 @@
 default:
     @just --list
 
-# ── Frontend ──────────────────────────────────────────────────────────────────
+# ── Frontend (Angular, Frontend/) ────────────────────────────────────────────
 
-# Start Postgres, the .NET API on :8000 and the Vite dev server
+# Run a pnpm command in Frontend/ with the Node from its .nvmrc: just fe add -D <pkg>
+[group('frontend')]
+[positional-arguments]
+fe *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source "${NVM_DIR:-$HOME/.nvm}/nvm.sh"
+    cd Frontend
+    nvm use --silent
+    # Node 24 has no global pnpm; corepack runs the version pinned in packageManager.
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm "$@"
+
+# Install the workspace dependencies
+[group('frontend')]
+install:
+    just fe install
+
+# Start Postgres, the .NET API on :8000 and the Angular dev server on :4200
 [group('frontend')]
 dev: db-up net-migrate
     #!/usr/bin/env bash
     set -e
     dotnet run --project {{net_api}} &
     # `dotnet run` starts the API as a child process, so free the ports, not just the PID.
-    trap "fuser -k 8000/tcp 5173/tcp 2>/dev/null" EXIT INT TERM
-    pnpm dev
+    trap "fuser -k 8000/tcp 4200/tcp 2>/dev/null" EXIT INT TERM
+    just fe dev
+
+# Angular dev server only, on :4200 (proxies /api to :8000)
+[group('frontend')]
+fe-dev:
+    just fe dev
 
 # Production build
 [group('frontend')]
 build:
-    pnpm build
+    just fe build
 
 # Lint source files
 [group('frontend')]
 lint:
-    pnpm lint
+    just fe lint
 
 # Lint and auto-fix
 [group('frontend')]
 lint-fix:
-    pnpm lint:fix
+    just fe lint:fix
 
 # Format source files with Prettier
 [group('frontend')]
 format:
-    pnpm format
+    just fe format
 
 # ── Frontend Tests ────────────────────────────────────────────────────────────
 
-# Run unit / integration tests
-[group('frontend-test')]
-test:
-    pnpm test
-
-# Run tests with coverage
-[group('frontend-test')]
-coverage:
-    pnpm coverage
-
-# Run Playwright e2e tests
-[group('frontend-test')]
-test-e2e:
-    pnpm test:e2e
-
-# Run the Playwright parity suite under the test lock against `react` or `angular`.
-# Needs an API on :8000 (`just net-dev`); starts the frontend dev server if none is running.
+# Unit tests (Vitest through ng test) under the test lock; extra args go to ng test
 [group('frontend-test')]
 [positional-arguments]
-e2e target="react" *args:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    shift
-    cd Frontend
-    if [ "{{target}}" = angular ]; then
-        export E2E_TARGET=angular E2E_BASE_URL=http://localhost:4200 E2E_WEB_CMD="just --justfile ../justfile ng-dev"
-    fi
-    {{test_lock}} pnpm exec playwright test "$@"
+test *args:
+    {{test_lock}} just fe test "$@"
 
-# ── Angular (FrontendAngular/, replacing Frontend/; milestone "Angular frontend") ──
+# Unit tests with coverage under the test lock
+[group('frontend-test')]
+coverage:
+    {{test_lock}} just fe coverage
 
-# Run pnpm in FrontendAngular/ with the Node version from its .nvmrc
-[group('angular')]
-ng *args:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    source "${NVM_DIR:-$HOME/.nvm}/nvm.sh"
-    cd FrontendAngular
-    nvm use --silent
-    # Node 24 has no global pnpm; corepack runs the version pinned in packageManager.
-    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm {{args}}
-
-# Angular dev server on :4200 (proxies /api to :8000)
-[group('angular')]
-ng-dev:
-    just ng start
-
-# Angular production build
-[group('angular')]
-ng-build:
-    just ng build
-
-# Angular unit tests (Vitest) under the test lock
-[group('angular')]
-ng-test:
-    {{test_lock}} just ng test
-
-# Angular ESLint
-[group('angular')]
-ng-lint:
-    just ng lint
+# Playwright under the test lock. Needs an API on :8000 (`just net-dev`);
+# starts the Angular dev server if none is running. Extra args go to playwright.
+[group('frontend-test')]
+[positional-arguments]
+test-e2e *args:
+    {{test_lock}} just fe test:e2e "$@"
 
 # ── .NET backend ──────────────────────────────────────────────────────────────
 
@@ -163,6 +141,6 @@ db-logs:
 
 # ── Combined ──────────────────────────────────────────────────────────────────
 
-# Start Postgres + API + Vite (alias for dev)
+# Start Postgres + API + Angular (alias for dev)
 [group('combined')]
 start: dev
