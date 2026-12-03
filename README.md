@@ -37,7 +37,7 @@ just build        # production build
 just lint         # ESLint
 just format       # Prettier
 just test         # unit tests
-just coverage     # unit tests with coverage
+just coverage     # unit tests with a merged line coverage table
 just test-e2e     # Playwright (needs the API on :8000: just net-dev)
 just fe <script>  # any other pnpm script in Frontend/
 ```

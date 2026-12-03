@@ -17,7 +17,7 @@ just lint           # ng lint
 just lint-fix       # ng lint --fix
 just format         # Prettier on src/ and e2e/
 just test           # unit tests (Vitest through ng test), under the shared test lock
-just coverage       # unit tests with coverage, under the lock
+just coverage       # unit tests in two batches + merged TypeScript line coverage table (94.5% at last run)
 just test-e2e       # Playwright, under the lock; needs an API on :8000
 just fe <script> [args]   # any pnpm script in Frontend/, arguments passed quoted
 ```
@@ -140,9 +140,10 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 181 frontend unit tests (22 files), 177 backend tests (`just net-test`), 12 Playwright tests.
+- **Counts**: 181 frontend unit tests (22 files), 178 backend tests (`just net-test`), 12 Playwright tests.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
-  - On an 8 GB machine a single `just test` or `just coverage` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'`.
+  - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
+  - Coverage: `just coverage` runs the same two batches with `@vitest/coverage-v8`, keeps one Istanbul JSON report per batch in `Frontend/coverage/batches/`, and merges them with `Frontend/scripts/coverage.py`. The table counts TypeScript lines only. V8 does not map compiled templates back to inline `template:` lines, so they always read as missed; the script skips them.
 - **VS Code Test Explorer**: `Frontend/vitest.config.ts` (Analog plugin, `.vscode/settings.json` points the Vitest extension at it) runs the same specs with plain `vitest`. `ng test` ignores it, and `just test` stays the source of truth. If a spec passes in one runner and fails in the other, fix the config. Keep its options in line with `ng test`. It aliases `survey-angular-ui` to the patched `fesm2015` build.
 - **E2E**: `Frontend/e2e/`, run with `just test-e2e`. It needs an API on :8000 (`just net-dev`); Playwright starts the Angular dev server if none is running.
   - Use only URLs, roles, visible text and `data-testid`s.

@@ -67,10 +67,25 @@ format:
 test *args:
     {{test_lock}} just fe test "$@"
 
-# Unit tests with coverage under the test lock
+# Unit tests with coverage, in two batches under the test lock (one run can exhaust
+# 8 GB of RAM), then a merged per-file line coverage table
 [group('frontend-test')]
 coverage:
-    {{test_lock}} just fe coverage
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=Frontend/coverage/batches
+    rm -rf "${out:?}"
+    mkdir -p "$out"
+    batch() {
+        local name=$1; shift
+        {{test_lock}} just fe test --coverage --coverage-reporters=json \
+            '--coverage-include=src/app/**/*.ts' '--coverage-exclude=src/app/**/*.spec.ts' \
+            '--coverage-exclude=src/app/testing/**' '--coverage-exclude=src/app/api/testing.ts' "$@"
+        cp Frontend/coverage/questionnaire-builder/coverage-final.json "$out/$name.json"
+    }
+    batch pages '--include=src/app/pages/**/*.spec.ts'
+    batch core '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'
+    uv run --no-project --with rich Frontend/scripts/coverage.py "$out"
 
 # Playwright under the test lock. Needs an API on :8000 (`just net-dev`);
 # starts the Angular dev server if none is running. Extra args go to playwright.
