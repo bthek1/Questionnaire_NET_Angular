@@ -1,0 +1,44 @@
+diff --git a/fesm2015/survey-angular-ui.js b/fesm2015/survey-angular-ui.js
+index 79c8ec7de177c337558b63b6058de9704ead4b5b..2b395dcf63218b343e944e51ce2ab2004f014955 100644
+--- a/fesm2015/survey-angular-ui.js
++++ b/fesm2015/survey-angular-ui.js
+@@ -188,7 +188,7 @@ class AngularComponentFactory {
+         var componentType = this.creatorHash[elementType];
+         if (!componentType)
+             return null;
+-        return containerRef.createComponent(resolver.resolveComponentFactory(componentType));
++        return containerRef.createComponent(componentType);
+     }
+ }
+ AngularComponentFactory.Instance = new AngularComponentFactory();
+@@ -233,14 +233,14 @@ class DynamicComponentDirective {
+         });
+     }
+ }
+-DynamicComponentDirective.ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "12.2.17", ngImport: i0, type: DynamicComponentDirective, deps: [{ token: i0.ViewContainerRef }, { token: i0.TemplateRef }, { token: i0.ComponentFactoryResolver }], target: i0.ɵɵFactoryTarget.Directive });
++DynamicComponentDirective.ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "12.2.17", ngImport: i0, type: DynamicComponentDirective, deps: [{ token: i0.ViewContainerRef }, { token: i0.TemplateRef }], target: i0.ɵɵFactoryTarget.Directive });
+ DynamicComponentDirective.ɵdir = i0.ɵɵngDeclareDirective({ minVersion: "12.0.0", version: "12.2.17", type: DynamicComponentDirective, selector: "[component]", inputs: { component: "component" }, usesOnChanges: true, ngImport: i0 });
+ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "12.2.17", ngImport: i0, type: DynamicComponentDirective, decorators: [{
+             type: Directive,
+             args: [{
+                     selector: "[component]"
+                 }]
+-        }], ctorParameters: function () { return [{ type: i0.ViewContainerRef }, { type: i0.TemplateRef }, { type: i0.ComponentFactoryResolver }]; }, propDecorators: { component: [{
++        }], ctorParameters: function () { return [{ type: i0.ViewContainerRef }, { type: i0.TemplateRef }]; }, propDecorators: { component: [{
+                 type: Input
+             }] } });
+ 
+@@ -446,11 +446,11 @@ class PopupService {
+         return portalHost;
+     }
+ }
+-PopupService.ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "12.2.17", ngImport: i0, type: PopupService, deps: [{ token: i0.Injector }, { token: i0.ApplicationRef }, { token: i0.ComponentFactoryResolver }], target: i0.ɵɵFactoryTarget.Injectable });
++PopupService.ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "12.2.17", ngImport: i0, type: PopupService, deps: [{ token: i0.Injector }, { token: i0.ApplicationRef }], target: i0.ɵɵFactoryTarget.Injectable });
+ PopupService.ɵprov = i0.ɵɵngDeclareInjectable({ minVersion: "12.0.0", version: "12.2.17", ngImport: i0, type: PopupService });
+ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "12.2.17", ngImport: i0, type: PopupService, decorators: [{
+             type: Injectable
+-        }], ctorParameters: function () { return [{ type: i0.Injector }, { type: i0.ApplicationRef }, { type: i0.ComponentFactoryResolver }]; } });
++        }], ctorParameters: function () { return [{ type: i0.Injector }, { type: i0.ApplicationRef }]; } });
+ 
+ class ModalComponent {
+     constructor(popupService) {

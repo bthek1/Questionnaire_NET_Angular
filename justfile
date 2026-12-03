@@ -1,28 +1,21 @@
 # Questionnaire Builder — task runner
 # Run `just <recipe>` from the repo root.
 
-backend_dir := "Backend"
-venv := backend_dir / ".venv"
-python := venv / "bin/python"
-manage := python + " " + backend_dir / "manage.py"
-
 # Show all available recipes
 default:
     @just --list
 
 # ── Frontend ──────────────────────────────────────────────────────────────────
 
-# Start Postgres, Django, and Vite dev server
+# Start Postgres, the .NET API on :8000 and the Vite dev server
 [group('frontend')]
-dev: db-up
+dev: db-up net-migrate
     #!/usr/bin/env bash
     set -e
-    {{manage}} migrate
-    {{manage}} runserver 0.0.0.0:8000 &
-    DJANGO_PID=$!
-    trap "kill $DJANGO_PID 2>/dev/null; fuser -k 5173/tcp 2>/dev/null" EXIT INT TERM
+    dotnet run --project {{net_api}} &
+    # `dotnet run` starts the API as a child process, so free the ports, not just the PID.
+    trap "fuser -k 8000/tcp 5173/tcp 2>/dev/null" EXIT INT TERM
     pnpm dev
-    wait
 
 # Production build
 [group('frontend')]
@@ -108,52 +101,9 @@ ng-test:
 ng-lint:
     just ng lint
 
-# ── Django ────────────────────────────────────────────────────────────────────
-
-# Create a Python virtual environment and install dependencies
-[group('django')]
-install:
-    python3 -m venv {{venv}}
-    {{venv}}/bin/pip install -e {{backend_dir}}
-
-# Start the Django development server
-[group('django')]
-backend-dev:
-    {{manage}} runserver 0.0.0.0:8000
-
-# Apply all pending migrations
-[group('django')]
-migrate:
-    {{manage}} migrate
-
-# Create new migrations from model changes
-[group('django')]
-makemigrations:
-    {{manage}} makemigrations
-
-# Open the Django shell
-[group('django')]
-shell:
-    {{manage}} shell
-
-# Delete and recreate the superuser from DJANGO_SUPERUSER_* vars in Backend/.env
-[group('django')]
-createsuperuser:
-    {{manage}} recreate_superuser
-
-# Collect static files
-[group('django')]
-collectstatic:
-    {{manage}} collectstatic --noinput
-
-# Run Django tests
-[group('django')]
-backend-test:
-    {{python}} -m pytest {{backend_dir}}
-
 # ── .NET backend ──────────────────────────────────────────────────────────────
 
-net_dir := "BackendNet"
+net_dir := "Backend"
 net_api := net_dir / "src/QuestionnaireBuilder.Api"
 test_lock := "flock -w 1800 -E 75 -o /tmp/agent-tests.lock timeout -k 30 1200"
 
@@ -194,25 +144,25 @@ net-migration name:
 # Start the Postgres container
 [group('database')]
 db-up:
-    docker compose -f {{backend_dir}}/docker-compose.yml up -d
+    docker compose -f {{net_dir}}/docker-compose.yml up -d
 
 # Stop the Postgres container
 [group('database')]
 db-down:
-    docker compose -f {{backend_dir}}/docker-compose.yml down
+    docker compose -f {{net_dir}}/docker-compose.yml down
 
 # Stop the Postgres container and remove volumes
 [group('database')]
 db-reset:
-    docker compose -f {{backend_dir}}/docker-compose.yml down -v
+    docker compose -f {{net_dir}}/docker-compose.yml down -v
 
 # Show Postgres container logs
 [group('database')]
 db-logs:
-    docker compose -f {{backend_dir}}/docker-compose.yml logs -f
+    docker compose -f {{net_dir}}/docker-compose.yml logs -f
 
 # ── Combined ──────────────────────────────────────────────────────────────────
 
-# Start Postgres + Django + Vite (alias for dev)
+# Start Postgres + API + Vite (alias for dev)
 [group('combined')]
 start: dev

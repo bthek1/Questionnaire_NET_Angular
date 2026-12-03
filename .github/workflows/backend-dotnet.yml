@@ -3,9 +3,9 @@ name: backend-dotnet
 on:
   push:
     branches: [main]
-    paths: ["BackendNet/**", ".github/workflows/backend-dotnet.yml"]
+    paths: ["Backend/**", ".github/workflows/backend-dotnet.yml"]
   pull_request:
-    paths: ["BackendNet/**", ".github/workflows/backend-dotnet.yml"]
+    paths: ["Backend/**", ".github/workflows/backend-dotnet.yml"]
 
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: BackendNet
+        working-directory: Backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

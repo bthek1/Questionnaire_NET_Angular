@@ -21,19 +21,23 @@ pnpm test:e2e       # Playwright
 
 Use `pnpm`, not `npm` or `yarn`.
 
-### .NET backend (replacing Django, milestone "Backend: Django to .NET")
+### Backend
 
-`BackendNet/` is an ASP.NET Core 10 + EF Core API with the same `/api` contract as Django. See [BackendNet/README.md](BackendNet/README.md).
+`Backend/` is an ASP.NET Core 10 + EF Core 10 API on PostgreSQL. It replaced a Django backend (milestone "Backend: Django to .NET") and kept its `/api` contract. See [Backend/README.md](Backend/README.md).
 
 ```bash
-just net-dev        # API on :8000 (stop Django first)
+just dev            # Postgres (docker compose) + EF migrations + API on :8000 + Vite on :5173
+just net-dev        # API only, on :8000
 just net-migrate    # EF migrations; adopts a Django-built database on first run
+just net-migration Name   # add an EF migration
 just net-test       # xUnit + Testcontainers Postgres, under the shared test lock
 just net-coverage   # same tests plus a per-file line coverage table (98.4% at last run)
-uv run --no-project --with rich BackendNet/scripts/parity.py <django>/api <dotnet>/api   # diff every GET endpoint
+uv run --no-project --with rich Backend/scripts/parity.py <api-a>/api <api-b>/api   # diff every GET endpoint of two APIs on one DB
 ```
 
-- Keep the JSON contract identical to Django until cutover: field order, DRF error bodies, DRF datetime format (`ApiJson.cs`).
+- `just dev` frees ports 8000 and 5173 when it exits. Do not run it while other agents use servers on those ports.
+- `Backend/docker-compose.yml` holds Postgres and an opt-in `api` service (`--profile api`, built from `Backend/Dockerfile`). The compose project name `backend` comes from the folder name and owns the dev DB volume, so do not move the file.
+- Keep the JSON contract stable, because both frontends depend on it: field order, DRF-style error bodies, DRF datetime format (`ApiJson.cs`).
 - `Frontend/e2e/backend-flows.spec.ts` runs against whatever backend is behind `/api` (start Vite with `VITE_API_BASE_URL=/api`; `Frontend/.env` points at a LAN IP). Set `E2E_API_URL` to target a backend directly.
 
 > **Repo layout**: Frontend code lives in `Frontend/`. The root `package.json` and `pnpm-workspace.yaml` delegate all scripts to the `Frontend` package. To add dependencies, run `pnpm add <pkg>` from inside `Frontend/`.
@@ -205,14 +209,14 @@ See [Docs/SurveyJS/](Docs/SurveyJS/README.md) for full per-package docs.
 - Mock API calls with `vi.mock('../api/<file>')` at the top of the test. See [`JsonEditorPage.test.tsx`](Frontend/src/test/JsonEditorPage.test.tsx) for the full pattern.
 - To mock a class used with `new` (e.g. `survey-core` `Model`), use `vi.hoisted()` + a `class` in the factory — arrow functions in `mockImplementation` are not constructors. See [`ResultsPage.test.tsx`](Frontend/src/test/ResultsPage.test.tsx) for the pattern.
 - Use exact string matching (`findByText('Pending')`) not regex (`/Pending/i`) when the regex could match multiple elements with similar text (e.g. badge vs. title).
-- **Current test count**: 211 frontend tests (22 files), 115 Django backend tests, 114 .NET backend tests (`just net-test`), 12 Playwright tests.
+- **Current test count**: 211 frontend tests (22 files), 114 backend tests (`just net-test`), 12 Playwright tests.
 - **E2E parity suite**: `Frontend/e2e/`, run with `just e2e` (React) or `just e2e angular`. It is the behaviour contract for the Angular port (milestone "Angular frontend"), so it uses only URLs, roles, visible text and the `data-testid`s on the builder page. Never use framework-specific selectors.
   - Needs an API on :8000 (`just net-dev`). Playwright starts the dev server if none is running.
   - `E2E_BASE_URL`, `E2E_WEB_CMD` and `E2E_TARGET` select the app; `E2E_API_URL` targets a backend directly. Helpers live in `e2e/helpers.ts`.
   - Specs seed through the API with `uniqueName()` and delete what they create (`Cleanup`), because they run against the dev database.
   - `backend-flows.spec.ts`: respondent take, battery take, results, list pages. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect.
   - Screenshots at 1280 px and 390 px go to `Frontend/test-results/screenshots/<target>/`.
-- **PDF parity**: the .NET PDF resolver prints answers with Python `str()` rules (`True`, `None`, `{'a': 1}`), so text matches the Django PDF. Keep that when changing `Pdf/QuestionResolver.cs`.
+- **PDF parity**: the .NET PDF resolver prints answers with Python `str()` rules (`True`, `None`, `{'a': 1}`), so text matches the PDFs the old Django backend produced. Keep that when changing `Pdf/QuestionResolver.cs`.
 
 ### Frontend test files
 
@@ -273,7 +277,7 @@ When any of the triggers below apply, create the file immediately alongside the 
 |------|--------|
 | [`AGENTS.md`](AGENTS.md) | Project-wide conventions, architecture, commands |
 | [`.github/instructions/surveyjs.instructions.md`](.github/instructions/surveyjs.instructions.md) | SurveyJS component patterns (Renderer, Dashboard, PDF) |
-| [`.github/instructions/survey-json.instructions.md`](.github/instructions/survey-json.instructions.md) | Survey definition JSON, response data shapes, calculated values, conditional logic, Django field mapping |
+| [`.github/instructions/survey-json.instructions.md`](.github/instructions/survey-json.instructions.md) | Survey definition JSON, response data shapes, calculated values, conditional logic, DB column mapping |
 | [`.github/instructions/ui-primitives.instructions.md`](.github/instructions/ui-primitives.instructions.md) | CVA variants, Radix `asChild`, `cn()`, Tailwind v4 theming |
 | [`.github/prompts/add-route.prompt.md`](.github/prompts/add-route.prompt.md) | Scaffold a single TanStack Router route + test |
 | [`.github/prompts/add-query-hook.prompt.md`](.github/prompts/add-query-hook.prompt.md) | Scaffold a React Query hook + Axios API file |

@@ -1,0 +1,216 @@
+<div
+  [attr.data-testid]="'element-editor-' + index()"
+  class="rounded-lg border border-[var(--color-border)]"
+>
+  <div class="flex items-center gap-2 p-2">
+    <div class="flex shrink-0 flex-col">
+      <button
+        type="button"
+        (click)="move.emit(-1)"
+        [disabled]="index() === 0"
+        aria-label="Move question up"
+        class="rounded px-1 text-xs leading-4 text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)] disabled:opacity-30"
+      >
+        ▲
+      </button>
+      <button
+        type="button"
+        (click)="move.emit(1)"
+        [disabled]="index() === total() - 1"
+        aria-label="Move question down"
+        class="rounded px-1 text-xs leading-4 text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)] disabled:opacity-30"
+      >
+        ▼
+      </button>
+    </div>
+    <span
+      class="shrink-0 rounded bg-[var(--color-muted)] px-1.5 py-0.5 font-mono text-xs text-[var(--color-muted-foreground)]"
+      >{{ type() }}</span
+    >
+    <button
+      type="button"
+      (click)="expanded.set(!expanded())"
+      class="flex-1 text-left text-sm font-medium"
+      [attr.aria-expanded]="expanded()"
+      [attr.data-testid]="'element-expand-btn-' + index()"
+    >
+      {{ title() || name() }}
+      @if (title() && title() !== name()) {
+        <span class="ml-1 text-xs text-[var(--color-muted-foreground)]">({{ name() }})</span>
+      }
+    </button>
+    <button
+      type="button"
+      (click)="delete.emit()"
+      aria-label="Delete question"
+      class="shrink-0 rounded px-1.5 py-0.5 text-xs text-red-500 hover:bg-red-50"
+    >
+      ✕
+    </button>
+  </div>
+
+  @if (expanded()) {
+    @let el = element();
+    <div class="space-y-3 border-t border-[var(--color-border)] p-3">
+      @if (isComplex()) {
+        <p
+          [attr.data-testid]="'complex-type-badge-' + index()"
+          class="rounded bg-[var(--color-muted)] p-2 text-xs text-[var(--color-muted-foreground)]"
+        >
+          <span class="font-semibold">{{ type() }}</span> — Use JSON mode to edit this question
+          type.
+        </p>
+      } @else {
+        <app-field-row label="Title">
+          <input
+            appInput
+            [attr.data-testid]="'element-title-input-' + index()"
+            placeholder="Question title"
+            class="h-8 text-sm"
+            [value]="title()"
+            (input)="setText('title', $event)"
+          />
+        </app-field-row>
+        <div class="flex items-center gap-2">
+          <input
+            type="checkbox"
+            class="h-4 w-4"
+            [id]="'req-' + name() + '-' + index()"
+            [attr.data-testid]="'element-required-checkbox-' + index()"
+            [checked]="el['isRequired'] === true"
+            (change)="setRequired($event)"
+          />
+          <label [for]="'req-' + name() + '-' + index()" class="text-sm">Required</label>
+        </div>
+        <app-field-row label="Description">
+          <textarea
+            appTextarea
+            placeholder="Optional hint / description"
+            rows="2"
+            class="text-sm"
+            [value]="str(el['description'])"
+            (input)="setText('description', $event)"
+          ></textarea>
+        </app-field-row>
+        <app-field-row label="Visible if">
+          <input
+            appInput
+            placeholder="{question} = 'value'"
+            class="h-8 font-mono text-sm"
+            [value]="str(el['visibleIf'])"
+            (input)="setText('visibleIf', $event)"
+          />
+        </app-field-row>
+
+        @if (isKnown()) {
+          @if (hasChoices()) {
+            <div class="space-y-3">
+              <app-field-row label="Choices — one per line, or 'value | Label'">
+                <textarea
+                  appTextarea
+                  data-testid="choices-textarea"
+                  placeholder="Option 1&#10;Option 2&#10;opt_val | Option label"
+                  rows="4"
+                  class="text-sm"
+                  [value]="choicesText()"
+                  (input)="setChoices($event)"
+                ></textarea>
+              </app-field-row>
+              @if (hasColCount()) {
+                <app-field-row label="Layout (columns)">
+                  <select [class]="selectClass" (change)="setColCount($event)">
+                    @for (o of colOptions; track o.value) {
+                      <option [value]="o.value" [selected]="o.value === colCount()">
+                        {{ o.label }}
+                      </option>
+                    }
+                  </select>
+                </app-field-row>
+              }
+            </div>
+          } @else if (type() === 'rating') {
+            <div class="flex gap-3">
+              <app-field-row label="Min rating">
+                <input
+                  appInput
+                  type="number"
+                  class="h-8 w-20 text-sm"
+                  [value]="num('rateMin', 1)"
+                  (input)="setNumber('rateMin', $event)"
+                />
+              </app-field-row>
+              <app-field-row label="Max rating">
+                <input
+                  appInput
+                  type="number"
+                  class="h-8 w-20 text-sm"
+                  [value]="num('rateMax', 5)"
+                  (input)="setNumber('rateMax', $event)"
+                />
+              </app-field-row>
+            </div>
+          } @else if (type() === 'text') {
+            <app-field-row label="Input type">
+              <select [class]="selectClass" (change)="setInputType($event)">
+                @for (t of textInputTypes; track t) {
+                  <option [value]="t" [selected]="t === (str(el['inputType']) || 'text')">
+                    {{ t }}
+                  </option>
+                }
+              </select>
+            </app-field-row>
+          } @else if (type() === 'html') {
+            <app-field-row label="HTML content">
+              <textarea
+                appTextarea
+                placeholder="<p>Content</p>"
+                rows="3"
+                class="font-mono text-sm"
+                [value]="str(el['html'])"
+                (input)="setText('html', $event)"
+              ></textarea>
+            </app-field-row>
+          } @else if (type() === 'expression') {
+            <app-field-row label="Expression">
+              <input
+                appInput
+                placeholder="{q1} + {q2}"
+                class="h-8 font-mono text-sm"
+                [value]="str(el['expression'])"
+                (input)="setText('expression', $event)"
+              />
+            </app-field-row>
+          }
+        }
+      }
+
+      @if (others().length > 0) {
+        <div data-testid="other-properties" class="rounded border border-[var(--color-border)]">
+          <button
+            type="button"
+            (click)="othersExpanded.set(!othersExpanded())"
+            class="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs text-[var(--color-muted-foreground)]"
+            [attr.aria-expanded]="othersExpanded()"
+          >
+            <span>Other properties ({{ others().length }})</span>
+            <span>{{ othersExpanded() ? '▲' : '▼' }}</span>
+          </button>
+          @if (othersExpanded()) {
+            <div class="space-y-1 border-t border-[var(--color-border)] p-3">
+              <p class="mb-2 text-xs text-[var(--color-muted-foreground)]">
+                These properties are preserved but not editable here. Use JSON mode to modify
+                them.
+              </p>
+              @for (entry of others(); track entry[0]) {
+                <div class="flex gap-2 font-mono text-xs">
+                  <span class="shrink-0 text-[var(--color-muted-foreground)]">{{ entry[0] }}:</span>
+                  <span class="truncate">{{ json(entry[1]) }}</span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+</div>

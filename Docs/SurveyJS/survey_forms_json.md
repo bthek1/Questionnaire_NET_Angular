@@ -76,7 +76,7 @@ There are two primary JSON structures and several auxiliary ones:
 | `valueName` | Override the key used in response data |
 | `titleLocation` | `"top"`, `"left"`, `"hidden"` |
 
-> **`valueName`** is particularly useful in clinical contexts — it decouples the display label from the DB key, keeping your Django model fields stable even if question wording changes.
+> **`valueName`** is particularly useful in clinical contexts — it decouples the display label from the DB key, keeping stored answer keys stable even if question wording changes.
 
 ### Type reference
 
@@ -282,14 +282,13 @@ For PREM/PROM questionnaires, the most useful features are:
 | `calculatedValues` + `includeIntoResult: true` | Subscale scores (PHQ-9 total, GAD-7 severity band) merged into response data |
 | `expression` question type | Show scores inline to the respondent during completion |
 | `visibleIf` | Skip logic — show follow-up questions only if score exceeds a threshold |
-| `valueName` | Decouple display wording from DB field key — stable Django model fields across question rewording |
+| `valueName` | Decouple display wording from DB field key — stable stored answer keys across question rewording |
 | `$schema` validation | Validate questionnaire definitions server-side before storing in Postgres |
 | `completedHtmlOnCondition` | Show clinician-referral prompts based on severity score |
 
-### Django model mapping
+### Database mapping
 
-| SurveyJS artifact | Django model |
+| SurveyJS artifact | Column (EF entity in `Backend/`) |
 |---|---|
-| Definition JSON | `QuestionnaireTemplate.definition` (JSONField) |
-| Response JSON (`sender.data`) | `QuestionnaireResponse.data` (JSONField) |
-| State JSON | `QuestionnaireResponse.partial_state` (JSONField, nullable) |
+| Definition JSON | `questionnaires_questionnairetype.questionnaire_json` (`jsonb`) |
+| Response JSON (`sender.data`) | `questionnaires_questionnaire.answers_json` (`jsonb`) |

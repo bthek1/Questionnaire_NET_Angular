@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  survey-angular-ui@2.5.22:
+    hash: 15d6f6591d66bb7974c1388e28cc0c106473e072e439034e54c8011c58181287
+    path: patches/survey-angular-ui@2.5.22.patch
+
 importers:
 
   .: {}
@@ -177,11 +182,11 @@ importers:
         specifier: ~7.8.0
         version: 7.8.2
       survey-angular-ui:
-        specifier: 3.3.0
-        version: 3.3.0(fa990e172c0e597bf97a38b1856369ab)
+        specifier: 2.5.22
+        version: 2.5.22(patch_hash=15d6f6591d66bb7974c1388e28cc0c106473e072e439034e54c8011c58181287)(fb0ead0c3cb45dee2ddd630106992354)
       survey-core:
-        specifier: 3.3.0
-        version: 3.3.0
+        specifier: 2.5.22
+        version: 2.5.22
       tailwind-merge:
         specifier: ^3.5.0
         version: 3.5.0
@@ -4392,19 +4397,16 @@ packages:
     resolution: {integrity: sha512-MpUEN2OodtUzxvKQl72cUF7RQ5EiHsGvSsVG0ia9c5RbWGL2CI4C7EpPS8UTBIplnlzZiNuV56w+FuNxy3ty2Q==}
     engines: {node: '>=10'}
 
-  survey-angular-ui@3.3.0:
-    resolution: {integrity: sha512-YeM0ewsGVQhv4l/zB/ESEuMHU8f9jNFOoh4Aqblp1Zn3BMALbVbMb8jBvH0OKO1gJaO0DCWcs6tq9HRY1JXu2g==}
+  survey-angular-ui@2.5.22:
+    resolution: {integrity: sha512-erDJejkYng5kExTQv+c9Ls3ACVjzf3jTZ9rf4o7t7vR2ZLMjzm6+KQA5qzVf5WGLZ6QIX+gyRNAb+UTRQTYBlg==}
     peerDependencies:
       '@angular/cdk': '*'
       '@angular/core': '*'
       '@angular/forms': '*'
-      survey-core: 3.3.0
+      survey-core: 2.5.22
 
   survey-core@2.5.22:
     resolution: {integrity: sha512-jPNMU3xLlWcXTLP537sc4vQGn+poTXqjkjKarA+T85ZEofBqi2LIPd0wP2JYnmKhoI89n9Uc99nv3asJ/pkIhA==}
-
-  survey-core@3.3.0:
-    resolution: {integrity: sha512-eQdJxiuxI4Cs3kpSX/IBCjPtdd4rHzOEUjLetVL68PSMMjUjUpVK+VLCQ8PfI3D9ZlAKBPFymwqFunXbL0xVsA==}
 
   survey-react-ui@2.5.22:
     resolution: {integrity: sha512-d6PrIG8oM6mw78WKcDVg9gBJblmj/4x1z4kLcYyMkVkDoE460RLWizlPp44R+/mLYQ5Va0h6sSTQH5EUv9+QiQ==}
@@ -8693,17 +8695,15 @@ snapshots:
     dependencies:
       has-flag: 4.0.0
 
-  survey-angular-ui@3.3.0(fa990e172c0e597bf97a38b1856369ab):
+  survey-angular-ui@2.5.22(patch_hash=15d6f6591d66bb7974c1388e28cc0c106473e072e439034e54c8011c58181287)(fb0ead0c3cb45dee2ddd630106992354):
     dependencies:
       '@angular/cdk': 22.3.2(@angular/common@22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(@angular/forms@22.3.2(@angular/common@22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(@angular/platform-browser@22.3.2(@angular/common@22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/platform-browser@22.3.2(@angular/common@22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@angular/core': 22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)
       '@angular/forms': 22.3.2(@angular/common@22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(@angular/platform-browser@22.3.2(@angular/common@22.3.2(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.2(@angular/compiler@22.3.2)(rxjs@7.8.2)))(rxjs@7.8.2)
-      survey-core: 3.3.0
+      survey-core: 2.5.22
       tslib: 2.8.1
 
   survey-core@2.5.22: {}
-
-  survey-core@3.3.0: {}
 
   survey-react-ui@2.5.22(react-dom@19.2.5(react@19.2.5))(react@19.2.5)(survey-core@2.5.22):
     dependencies:

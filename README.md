@@ -1,6 +1,6 @@
 # Questionnaire Builder
 
-A React 19 + TypeScript SPA for building, sharing, and analysing questionnaires using **SurveyJS**.
+A React 19 + TypeScript SPA for building, sharing, and analysing questionnaires using **SurveyJS**, backed by an ASP.NET Core API on PostgreSQL.
 
 ## Tech Stack
 
@@ -15,15 +15,19 @@ A React 19 + TypeScript SPA for building, sharing, and analysing questionnaires 
 | Form builder UI | Raw JSON editor (Monaco) |
 | Survey renderer | `survey-react-ui` |
 | Response analytics | `survey-analytics` |
-| PDF export | `survey-pdf` |
+| PDF export | Server side (QuestPDF), `GET /api/questionnaires/:id/pdf/` |
+| Backend | ASP.NET Core 10 + EF Core 10 (`Backend/`, see [Backend/README.md](Backend/README.md)) |
+| Database | PostgreSQL 16 (Docker Compose) |
 | Unit/integration tests | Vitest + Testing Library |
 | E2E tests | Playwright |
 
 ## Getting Started
 
+Needs the .NET 10 SDK, Node with pnpm, Docker and [`just`](https://github.com/casey/just).
+
 ```bash
 pnpm install
-pnpm dev        # http://localhost:5173
+just dev        # Postgres + migrations + API on :8000 + Vite on http://localhost:5173
 ```
 
 ## Commands

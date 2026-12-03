@@ -1,5 +1,5 @@
 ---
-description: 'Use when authoring, validating, editing, or processing SurveyJS JSON — survey definition schemas, response data shapes, calculated values, conditional logic, and Django model mapping. Applies to the JSON editor route and any backend code that reads or stores survey JSON.'
+description: 'Use when authoring, validating, editing, or processing SurveyJS JSON — survey definition schemas, response data shapes, calculated values, conditional logic, and DB column mapping. Applies to the JSON editor route and any backend code that reads or stores survey JSON.'
 applyTo: 'Frontend/src/routes/questionnaires/**,Backend/questionnaires/**'
 ---
 
@@ -11,10 +11,10 @@ Full reference: [Docs/SurveyJS/survey_forms_json.md](../../Docs/SurveyJS/survey_
 
 ## Two Distinct JSON Objects
 
-| Object                                                   | Where it lives               | Django field |
-| -------------------------------------------------------- | ---------------------------- | ------------ |
-| **Survey Definition** — form structure, questions, logic | `Questionnaire.surveyJson`   | `JSONField`  |
-| **Response Data** — respondent answers (`sender.data`)   | `QuestionnaireResponse.data` | `JSONField`  |
+| Object                                                   | Where it lives                        | DB column                       |
+| -------------------------------------------------------- | ------------------------------------- | ------------------------------- |
+| **Survey Definition** — form structure, questions, logic | `QuestionnaireType.questionnaireJson` | `questionnaire_json` (`jsonb`)  |
+| **Response Data** — respondent answers (`sender.data`)   | `Questionnaire.answers_json`          | `answers_json` (`jsonb`)        |
 
 Never mix them. The definition is written once by the owner; response data is written once per respondent submission.
 
@@ -143,7 +143,7 @@ Expression operators: `=`, `!=`, `>`, `<`, `>=`, `<=`, `and`, `or`, `not`. Refer
 
 ## `valueName` — Stable DB Keys
 
-Use `valueName` to decouple the display question `name` from the key stored in response data. This keeps Django model fields stable if question wording changes.
+Use `valueName` to decouple the display question `name` from the key stored in response data. This keeps stored answer keys stable if question wording changes.
 
 ```json
 {
