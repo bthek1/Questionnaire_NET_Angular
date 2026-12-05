@@ -5,8 +5,10 @@
     <nav class="mx-auto flex max-w-5xl items-center gap-6 px-4 py-3">
       <a
         routerLink="/form-types"
-        class="text-lg font-bold tracking-tight text-[var(--color-primary)] transition-colors"
-        >Inform</a
+        class="flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight text-[var(--color-primary)] transition-colors"
+        ><img src="favicon.svg" alt="" class="h-8 w-8" /><span class="sr-only sm:not-sr-only"
+          >Inform</span
+        ></a
       >
       @for (link of navLinks; track link.path) {
         <a

@@ -64,6 +64,7 @@ uv run --no-project --with rich Backend/scripts/parity.py <api-a>/api <api-b>/ap
 | Metrics | Pure functions over `calculatedValues` | `Frontend/src/app/lib/metrics.ts` |
 | Results | Metric cards | `Frontend/src/app/pages/forms/results.page.ts` |
 | PDF export | Server side | `GET /api/forms/:id/pdf/` |
+| Brand assets | SVG logo, wordmark and favicon ([brand guide](Docs/GUIDE_BRAND_DESIGN.md#logo)); the PDF embeds a copy of the mark | `Frontend/public/*.svg`, `Backend/src/FormBuilder.Api/Pdf/logo-mark.svg` |
 
 Services in `Frontend/src/app/api/`: `FormTypesService` (`/form-types/`), `FormsService` (`/forms/`, plus `by-token/:token/`, `prior-answers/` and `submit/`), `BatteryTypesService` (`/battery-types/`), `BatteriesService` (`/batteries/`, `by-token/:token/`; create takes `{ battery_type, name }`).
 

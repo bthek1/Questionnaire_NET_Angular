@@ -21,6 +21,16 @@ public static partial class ResponsePdf
     private const string EvenRow = "#F9FBFB";
     public const string EmptyAnswer = "\u2014";
 
+    // Copy of Frontend/public/favicon.svg; the API image is built from Backend/ only.
+    private static readonly string LogoMark = LoadLogoMark();
+
+    private static string LoadLogoMark()
+    {
+        using var stream = typeof(ResponsePdf).Assembly.GetManifestResourceStream("logo-mark.svg")!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
     public static void Configure()
     {
         // Free for organisations under USD 1M annual revenue; see the QuestPDF license.
@@ -59,10 +69,15 @@ public static partial class ResponsePdf
             {
                 col.Item().ShowOnce().Background(Primary)
                     .PaddingHorizontal(15, Unit.Millimetre).PaddingTop(12, Unit.Millimetre).PaddingBottom(10, Unit.Millimetre)
-                    .Column(h =>
+                    .Row(row =>
                     {
-                        h.Item().PaddingBottom(2, Unit.Millimetre).Text(type.Title).FontSize(18).Bold().FontColor(PrimaryForeground);
-                        h.Item().Text($"Submitted: {FormatSubmitted(response.SubmittedAt)}").FontSize(9).FontColor(PrimaryForeground);
+                        row.ConstantItem(14, Unit.Millimetre).Height(14, Unit.Millimetre).Svg(LogoMark);
+                        row.ConstantItem(5, Unit.Millimetre);
+                        row.RelativeItem().Column(h =>
+                        {
+                            h.Item().PaddingBottom(2, Unit.Millimetre).Text(type.Title).FontSize(18).Bold().FontColor(PrimaryForeground);
+                            h.Item().Text($"Submitted: {FormatSubmitted(response.SubmittedAt)}").FontSize(9).FontColor(PrimaryForeground);
+                        });
                     });
 
                 col.Item().PaddingHorizontal(15, Unit.Millimetre).PaddingBottom(15, Unit.Millimetre).Column(body =>

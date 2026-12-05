@@ -13,13 +13,16 @@ The brand communicates clinical trust, data confidence, and professional warmth.
 
 | File | Usage |
 |---|---|
-| `static/images/Light_Primary_Logo.svg` | Default - use on white or light backgrounds |
-| `static/images/Dark_Logo.svg` | Use on dark navy or dark backgrounds |
-| `static/images/Primary_Condensed_Logo_Light.svg` | Compact/condensed variant for tight spaces (e.g. navbar) |
+| `Frontend/public/logo.svg` | Mark plus "Inform" wordmark in Deep Navy - use on white or light backgrounds |
+| `Frontend/public/logo-dark.svg` | Mark plus wordmark in Warm White - use on dark navy or dark backgrounds |
+| `Frontend/public/favicon.svg` | Mark only (navy tile, teal checked box, form rows) - favicon, navbar, tight spaces |
+| `Backend/src/FormBuilder.Api/Pdf/logo-mark.svg` | Copy of `favicon.svg`, embedded in the PDF header. Keep the two in sync |
+
+The wordmark is SVG `<text>` with a system sans-serif stack, so it renders in the viewer's font. The mark uses only Deep Navy `#002738`, Warm White `#FFF4E5` and the PDF accent teal `#20B2AA`.
 
 ### Usage Rules
 
-- Minimum display height: **40px** (navbar uses `height: 50px`)
+- Minimum display height: **16px** for the mark, **32px** for the full logo (navbar mark is `h-8`, 32px)
 - Maintain aspect ratio at all times - never stretch or distort
 - Do not recolor the logo
 - Use the light logo on dark backgrounds; use the dark/primary logo on white or light backgrounds
@@ -184,7 +187,7 @@ Follow Tailwind / Bootstrap 5 spacing scale (multiples of `4px`/`0.25rem`):
 
 - Background: `#e0e6e7` (Light Blue-Gray)
 - Link color: `#5b6268`, hover text `#333333`, hover background `#ffffff`
-- Logo: condensed variant, `height: 50px`, `padding-left: 30px`
+- Logo: mark (`favicon.svg`, 32px) plus "Inform" text; below the `sm` breakpoint only the mark shows
 - Dropdown background: `#5b6268`, dropdown text: `#fff4e5`
 - All transitions: `0.3s ease`
 
@@ -272,9 +275,10 @@ Follow Tailwind / Bootstrap 5 spacing scale (multiples of `4px`/`0.25rem`):
 
 | Asset | Path |
 |---|---|
-| Primary logo (light) | `static/images/Light_Primary_Logo.svg` |
-| Dark logo | `static/images/Dark_Logo.svg` |
-| Condensed logo | `static/images/Primary_Condensed_Logo_Light.svg` |
+| Logo (light backgrounds) | `Frontend/public/logo.svg` |
+| Logo (dark backgrounds) | `Frontend/public/logo-dark.svg` |
+| Mark and favicon | `Frontend/public/favicon.svg` |
+| PDF header mark | `Backend/src/FormBuilder.Api/Pdf/logo-mark.svg` |
 | Base CSS (legacy) | `static/css/base.css` |
 | SPA design tokens | `Frontend/src/styles.css` |
 | SPA UI primitives | `Frontend/src/app/ui/` |

@@ -15,4 +15,8 @@
     <PackageReference Include="QuestPDF" Version="2026.9.2" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Pdf/logo-mark.svg" LogicalName="logo-mark.svg" />
+  </ItemGroup>
+
 </Project>
