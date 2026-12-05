@@ -5,7 +5,7 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Tests;
 
-// Edge cases of the DRF-compatible contract that the per-resource test files do not pin down.
+// Cross-resource edge cases of the API contract that the per-resource test files do not pin down.
 public class ContractTests(PostgresFixture fx) : ApiTest(fx)
 {
     private const string Unknown = "6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10";
@@ -260,5 +260,24 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         var missing = await Client.GetAsync("/api/nothing-here/");
         Assert.Equal(404, (int)missing.StatusCode);
         Assert.Equal("application/problem+json", missing.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Openapi_document_lists_named_operations_and_problem_responses()
+    {
+        var doc = await Body(await Client.GetAsync("/openapi/v1.json"));
+        var operations = doc["paths"]!.AsObject()
+            .SelectMany(path => path.Value!.AsObject().Select(op => op.Value!))
+            .ToList();
+
+        var ids = operations.Select(op => (string?)op["operationId"]).ToHashSet();
+        Assert.Contains("CreateForm", ids);
+        Assert.Contains("SubmitForm", ids);
+        Assert.Contains("GetBatteryByToken", ids);
+        Assert.DoesNotContain(null, ids);
+
+        var submit = operations.Single(op => (string?)op["operationId"] == "SubmitForm");
+        Assert.Equal(["200", "400", "404", "409"], submit["responses"]!.AsObject().Select(r => r.Key).Order());
+        Assert.Contains("application/problem+json", submit["responses"]!["409"]!["content"]!.AsObject().Select(c => c.Key));
     }
 }

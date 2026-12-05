@@ -17,6 +17,25 @@ public static class Database
             Password = config["DB_PASSWORD"] ?? "questionnaire_pass",
         }.ConnectionString;
 
-    public static Task MigrateAsync(AppDbContext db, CancellationToken ct = default) =>
-        db.Database.MigrateAsync(ct);
+    public static async Task MigrateAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        await SnakeCaseHistoryColumnsAsync(db, ct);
+        await db.Database.MigrateAsync(ct);
+    }
+
+    // UseSnakeCaseNamingConvention also applies to EF's history table, so EF reads
+    // migration_id and product_version. Databases migrated before the convention
+    // still have MigrationId and ProductVersion; rename them once.
+    private static Task SnakeCaseHistoryColumnsAsync(AppDbContext db, CancellationToken ct) =>
+        db.Database.ExecuteSqlRawAsync("""
+            DO $$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM information_schema.columns
+                           WHERE table_schema = current_schema()
+                             AND table_name = '__EFMigrationsHistory' AND column_name = 'MigrationId') THEN
+                    ALTER TABLE "__EFMigrationsHistory" RENAME COLUMN "MigrationId" TO migration_id;
+                    ALTER TABLE "__EFMigrationsHistory" RENAME COLUMN "ProductVersion" TO product_version;
+                END IF;
+            END $$;
+            """, ct);
 }

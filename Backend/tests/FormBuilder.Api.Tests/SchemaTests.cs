@@ -58,6 +58,26 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(expected, new SortedSet<string>(actual, StringComparer.Ordinal));
     }
 
+    // A database migrated before UseSnakeCaseNamingConvention has PascalCase
+    // history columns. Migrate must rename them, not fail or re-run migrations.
+    [Fact]
+    public async Task Migrate_renames_old_history_columns()
+    {
+        var cs = await Fx.CreateDatabaseAsync("old_history");
+        await using var db = Fx.NewDb(cs);
+        await Database.MigrateAsync(db);
+        await db.Database.ExecuteSqlRawAsync("""
+            ALTER TABLE "__EFMigrationsHistory" RENAME COLUMN migration_id TO "MigrationId";
+            ALTER TABLE "__EFMigrationsHistory" RENAME COLUMN product_version TO "ProductVersion";
+            """);
+
+        await Database.MigrateAsync(db);
+
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        Assert.Contains("migration_id", await QueryAsync(cs,
+            "SELECT column_name::text FROM information_schema.columns WHERE table_name = '__EFMigrationsHistory'"));
+    }
+
     [Fact]
     public async Task Migrate_twice_is_a_no_op()
     {

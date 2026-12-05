@@ -114,7 +114,7 @@ test('respondent completes a battery and the owner sees it complete', async ({ p
   cleanup.track('/battery-types/', batteryType.id)
   const batteryName = uniqueName('E2E battery run')
   const battery = await post<Entity & { forms: unknown[] }>(request, '/batteries/', {
-    battery_type: batteryType.id,
+    batteryTypeId: batteryType.id,
     name: batteryName,
   })
   cleanup.track('/batteries/', battery.id)
@@ -158,7 +158,7 @@ test('list pages render backend data', async ({ page, request }) => {
   })
   cleanup.track('/battery-types/', bt.id)
   const bName = uniqueName('E2E list battery run')
-  const b = await post<Entity>(request, '/batteries/', { battery_type: bt.id, name: bName })
+  const b = await post<Entity>(request, '/batteries/', { batteryTypeId: bt.id, name: bName })
   cleanup.track('/batteries/', b.id)
 
   for (const [name, path, text] of [

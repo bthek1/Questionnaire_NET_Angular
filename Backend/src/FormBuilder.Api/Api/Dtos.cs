@@ -66,3 +66,5 @@ public record BatteryDto(
             b.CreatedAt, b.UpdatedAt);
     }
 }
+
+public record PriorAnswersDto(JsonElement Answers);

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using FormBuilder.Api.Data;
 
@@ -10,13 +11,14 @@ public static class BatteryEndpoints
     public static void MapBatteryTypeEndpoints(this IEndpointRouteBuilder app)
     {
         const string model = "Battery type";
-        var g = app.MapGroup("/api/battery-types");
+        var g = app.MapGroup("/api/battery-types").WithTags("Battery types");
 
         g.MapGet("", async (AppDbContext db) =>
             (await db.BatteryTypes.AsNoTracking().OrderByDescending(x => x.CreatedAt).ToListAsync())
-            .Select(BatteryTypeDto.From));
+            .Select(BatteryTypeDto.From))
+            .WithName("ListBatteryTypes");
 
-        g.MapPost("", async (CreateBatteryTypeRequest req, AppDbContext db) =>
+        g.MapPost("", async Task<Created<BatteryTypeDto>> (CreateBatteryTypeRequest req, AppDbContext db) =>
         {
             var type = new BatteryType
             {
@@ -26,15 +28,19 @@ public static class BatteryEndpoints
             };
             db.Add(type);
             await db.SaveChangesAsync();
-            return ApiResults.Created(BatteryTypeDto.From(type));
-        });
+            return TypedResults.Created($"/api/battery-types/{type.Id}/", BatteryTypeDto.From(type));
+        })
+            .WithName("CreateBatteryType")
+            .ProducesValidationProblem();
 
-        g.MapGet("{id:guid}", async (Guid id, AppDbContext db) =>
+        g.MapGet("{id:guid}", async Task<Results<Ok<BatteryTypeDto>, ProblemHttpResult>> (Guid id, AppDbContext db) =>
             await db.BatteryTypes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id) is { } type
-                ? Results.Ok(BatteryTypeDto.From(type))
-                : ApiResults.NotFound(model));
+                ? TypedResults.Ok(BatteryTypeDto.From(type))
+                : ApiResults.NotFound(model))
+            .WithName("GetBatteryType")
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPatch("{id:guid}", async (Guid id, UpdateBatteryTypeRequest req, AppDbContext db) =>
+        g.MapPatch("{id:guid}", async Task<Results<Ok<BatteryTypeDto>, ProblemHttpResult>> (Guid id, UpdateBatteryTypeRequest req, AppDbContext db) =>
         {
             var type = await db.BatteryTypes.FirstOrDefaultAsync(x => x.Id == id);
             if (type is null) return ApiResults.NotFound(model);
@@ -43,40 +49,38 @@ public static class BatteryEndpoints
             if (req.Description is not null) type.Description = RequestText.BlankToNull(req.Description);
             if (req.FormTypeIds is not null) type.FormTypeIds = JsonSerializer.Serialize(req.FormTypeIds);
             await db.SaveChangesAsync();
-            return Results.Ok(BatteryTypeDto.From(type));
-        });
+            return TypedResults.Ok(BatteryTypeDto.From(type));
+        })
+            .WithName("UpdateBatteryType")
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapDelete("{id:guid}", async (Guid id, AppDbContext db) =>
+        g.MapDelete("{id:guid}", async Task<Results<NoContent, ProblemHttpResult>> (Guid id, AppDbContext db) =>
             await db.BatteryTypes.Where(x => x.Id == id).ExecuteDeleteAsync() == 0
                 ? ApiResults.NotFound(model)
-                : Results.NoContent());
+                : TypedResults.NoContent())
+            .WithName("DeleteBatteryType")
+            .ProducesProblem(StatusCodes.Status404NotFound);
     }
 
     public static void MapBatteryEndpoints(this IEndpointRouteBuilder app)
     {
         const string model = "Battery";
-        var g = app.MapGroup("/api/batteries");
+        var g = app.MapGroup("/api/batteries").WithTags("Batteries");
 
         g.MapGet("", async (AppDbContext db) =>
-            (await Full(db).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(BatteryDto.From));
+            (await Full(db).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(BatteryDto.From))
+            .WithName("ListBatteries");
 
         // Creates the battery plus one form per type id, in order, all or nothing.
-        g.MapPost("", async (CreateBatteryRequest req, AppDbContext db) =>
+        g.MapPost("", async Task<Results<Created<BatteryDto>, ValidationProblem>> (CreateBatteryRequest req, AppDbContext db) =>
         {
             var batteryType = await db.BatteryTypes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == req.BatteryTypeId);
             if (batteryType is null)
-            {
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-                {
-                    ["batteryTypeId"] = [$"Battery type \"{req.BatteryTypeId}\" does not exist."],
-                });
-            }
+                return ApiResults.Invalid("batteryTypeId", $"Battery type \"{req.BatteryTypeId}\" does not exist.");
 
             var (slotTypeIds, errors) = await ResolveSlotTypes(batteryType, db);
-            if (errors.Count > 0)
-            {
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["formTypeIds"] = [.. errors] });
-            }
+            if (errors.Count > 0) return ApiResults.Invalid("formTypeIds", [.. errors]);
 
             await using var tx = await db.Database.BeginTransactionAsync();
             var battery = new Battery { BatteryTypeId = batteryType.Id, Name = req.Name?.Trim() ?? "" };
@@ -88,23 +92,31 @@ public static class BatteryEndpoints
             await db.SaveChangesAsync();
             await tx.CommitAsync();
 
-            return ApiResults.Created(BatteryDto.From(await Full(db).SingleAsync(x => x.Id == battery.Id)));
-        });
+            return TypedResults.Created($"/api/batteries/{battery.Id}/", BatteryDto.From(await Full(db).SingleAsync(x => x.Id == battery.Id)));
+        })
+            .WithName("CreateBattery")
+            .ProducesValidationProblem();
 
-        g.MapGet("{id:guid}", async (Guid id, AppDbContext db) =>
+        g.MapGet("{id:guid}", async Task<Results<Ok<BatteryDto>, ProblemHttpResult>> (Guid id, AppDbContext db) =>
             await Full(db).FirstOrDefaultAsync(x => x.Id == id) is { } b
-                ? Results.Ok(BatteryDto.From(b))
-                : ApiResults.NotFound(model));
+                ? TypedResults.Ok(BatteryDto.From(b))
+                : ApiResults.NotFound(model))
+            .WithName("GetBattery")
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapDelete("{id:guid}", async (Guid id, AppDbContext db) =>
+        g.MapDelete("{id:guid}", async Task<Results<NoContent, ProblemHttpResult>> (Guid id, AppDbContext db) =>
             await db.Batteries.Where(x => x.Id == id).ExecuteDeleteAsync() == 0
                 ? ApiResults.NotFound(model)
-                : Results.NoContent());
+                : TypedResults.NoContent())
+            .WithName("DeleteBattery")
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapGet("by-token/{token:guid}", async (Guid token, AppDbContext db) =>
+        g.MapGet("by-token/{token:guid}", async Task<Results<Ok<BatteryDto>, ProblemHttpResult>> (Guid token, AppDbContext db) =>
             await Full(db).FirstOrDefaultAsync(x => x.ShareToken == token) is { } b
-                ? Results.Ok(BatteryDto.From(b))
-                : ApiResults.NotFound(model));
+                ? TypedResults.Ok(BatteryDto.From(b))
+                : ApiResults.NotFound(model))
+            .WithName("GetBatteryByToken")
+            .ProducesProblem(StatusCodes.Status404NotFound);
     }
 
     // One SQL query: battery, its type, its slots and each slot's type.

@@ -12,9 +12,8 @@ public record ResolvedQuestion(
     public bool IsMatrix => Type == "matrix";
 }
 
-// Port of Django questionnaires/pdf.py _resolve_questions: SurveyJS JSON plus
-// answers to a flat list of questions with human-readable answers.
-// Only top-level page elements are listed, as in the Django version.
+// SurveyJS JSON plus answers to a flat list of questions with readable answers.
+// Only top-level page elements are listed; panels and dynamic panels are not expanded.
 public static class QuestionResolver
 {
     public static List<ResolvedQuestion> Resolve(JsonNode? survey, JsonNode? answers)
@@ -49,7 +48,7 @@ public static class QuestionResolver
         var resolvedRows = rows.Select(row =>
         {
             rowAnswers.TryGetPropertyValue(row.Key, out var selected);
-            string? label = selected is null ? null : Lookup(columns, PyStr(selected));
+            string? label = selected is null ? null : Lookup(columns, Key(selected));
             return new MatrixRow(row.Value, label);
         }).ToList();
         return new ResolvedQuestion(name, title, "matrix", "", columns.Select(c => c.Value).ToList(), resolvedRows);
@@ -59,12 +58,12 @@ public static class QuestionResolver
     {
         if (raw is null) return "";
         var labels = choices is { Count: > 0 } ? LabelMap(choices) : null;
-        string Label(JsonNode? v) => labels is null ? PyStr(v) : Lookup(labels, PyStr(v));
+        string Label(JsonNode? v) => labels is null ? Format(v) : Lookup(labels, Key(v), Format(v));
         return raw is JsonArray list ? string.Join(", ", list.Select(Label)) : Label(raw);
     }
 
-    // Insertion-ordered value -> label pairs; a repeated value keeps its first
-    // position and takes the last label, like a Python dict.
+    // Value -> label pairs in choice order. A repeated value keeps its first
+    // position and takes the last label.
     private static List<KeyValuePair<string, string>> LabelMap(JsonArray? choices)
     {
         var map = new List<KeyValuePair<string, string>>();
@@ -73,12 +72,13 @@ public static class QuestionResolver
             string key, label;
             if (c is JsonObject o)
             {
-                key = o.TryGetPropertyValue("value", out var v) ? PyStr(v) : "";
-                label = o.TryGetPropertyValue("text", out var t) ? Text(t) ?? PyStr(t) : key;
+                key = o.TryGetPropertyValue("value", out var v) ? Key(v) : "";
+                label = o.TryGetPropertyValue("text", out var t) ? Text(t) ?? Format(t) : Format(v);
             }
             else
             {
-                key = label = PyStr(c);
+                key = Key(c);
+                label = Format(c);
             }
             var index = map.FindIndex(p => p.Key == key);
             if (index >= 0) map[index] = new(key, label);
@@ -87,8 +87,8 @@ public static class QuestionResolver
         return map;
     }
 
-    private static string Lookup(List<KeyValuePair<string, string>> map, string key) =>
-        map.FirstOrDefault(p => p.Key == key) is { Key: not null } hit ? hit.Value : key;
+    private static string Lookup(List<KeyValuePair<string, string>> map, string key, string? fallback = null) =>
+        map.FirstOrDefault(p => p.Key == key) is { Key: not null } hit ? hit.Value : fallback ?? key;
 
     private static string? Str(JsonNode? node) =>
         node is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.GetValue<string>() : null;
@@ -101,31 +101,28 @@ public static class QuestionResolver
         _ => null,
     };
 
-    // Python str() of a JSON-decoded value, so labels match the Django output.
-    public static string PyStr(JsonNode? node) => node switch
+    // Matches an answer to a choice value. SurveyJS may store 2 for a choice
+    // declared as "2", so scalars compare by their text.
+    private static string Key(JsonNode? node) => node switch
     {
-        null => "None",
+        null => "",
+        JsonValue v when v.GetValueKind() == JsonValueKind.String => v.GetValue<string>(),
+        _ => node.ToJsonString(),
+    };
+
+    // Answer text for people: Yes/No, no quotes, lists joined, objects as pairs.
+    public static string Format(JsonNode? node) => node switch
+    {
+        null => "",
         JsonValue v => v.GetValueKind() switch
         {
             JsonValueKind.String => v.GetValue<string>(),
-            JsonValueKind.True => "True",
-            JsonValueKind.False => "False",
+            JsonValueKind.True => "Yes",
+            JsonValueKind.False => "No",
             _ => v.ToJsonString(),
         },
-        _ => PyRepr(node),
+        JsonArray a => string.Join(", ", a.Select(Format).Where(s => s.Length > 0)),
+        JsonObject o => string.Join("; ", o.Select(p => $"{p.Key}: {Format(p.Value)}")),
+        _ => node.ToJsonString(),
     };
-
-    // Python repr() of a decoded list or dict, as str() prints containers.
-    private static string PyRepr(JsonNode? node) => node switch
-    {
-        JsonArray a => "[" + string.Join(", ", a.Select(PyRepr)) + "]",
-        JsonObject o => "{" + string.Join(", ", o.Select(p => $"{Quote(p.Key)}: {PyRepr(p.Value)}")) + "}",
-        JsonValue v when v.GetValueKind() == JsonValueKind.String => Quote(v.GetValue<string>()),
-        _ => PyStr(node),
-    };
-
-    private static string Quote(string s) =>
-        s.Contains('\'') && !s.Contains('"')
-            ? "\"" + s.Replace("\\", "\\\\") + "\""
-            : "'" + s.Replace("\\", "\\\\").Replace("'", "\\'") + "'";
 }

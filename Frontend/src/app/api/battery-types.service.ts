@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
-import { map, type Observable } from 'rxjs'
+import type { Observable } from 'rxjs'
 import type { BatteryType } from '@/types'
-import { API_BASE_URL, unwrapList } from './http'
+import { API_BASE_URL } from './http'
 
 @Injectable({ providedIn: 'root' })
 export class BatteryTypesService {
@@ -10,7 +10,7 @@ export class BatteryTypesService {
   private url = `${inject(API_BASE_URL)}/battery-types/`
 
   list(): Observable<BatteryType[]> {
-    return this.http.get<BatteryType[] | { results: BatteryType[] }>(this.url).pipe(map(unwrapList))
+    return this.http.get<BatteryType[]>(this.url)
   }
 
   get(id: string): Observable<BatteryType> {

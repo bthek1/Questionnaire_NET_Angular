@@ -18,7 +18,7 @@ Add an API service for the resource: **$args**
      private url = `${inject(API_BASE_URL)}/tags/`
 
      list(): Observable<Tag[]> {
-       return this.http.get<Tag[] | { results: Tag[] }>(this.url).pipe(map(unwrapList))
+       return this.http.get<Tag[]>(this.url)
      }
      get(id: string): Observable<Tag> {
        return this.http.get<Tag>(`${this.url}${id}/`)
@@ -26,9 +26,9 @@ Add an API service for the resource: **$args**
    }
    ```
    - Return `Observable`s. Pages turn them into `rxResource` reads and `mutation` writes.
-   - URLs end with `/`, as the backend expects.
-   - Do not add auth headers or error mapping: `apiInterceptor` in `api/http.ts` does both.
+   - URLs end with `/`, like the other services. The backend accepts both forms.
+   - Do not add auth headers or error mapping: `apiInterceptor` in `api/http.ts` does both, and turns problem+json errors into an `Error` with the server's message.
 
-3. **Spec**: add cases to [services.spec.ts](../../Frontend/src/app/api/services.spec.ts) with `setupHttp` and `expectRequest` from `api/testing.ts`. Check the method, URL and body of every call, and the pagination unwrap for `list`.
+3. **Spec**: add cases to [services.spec.ts](../../Frontend/src/app/api/services.spec.ts) with `setupHttp` and `expectRequest` from `api/testing.ts`. Check the method, URL and body of every call.
 
 4. **Verify**: run `just test`, `just lint` and `just build`, and fix every error.

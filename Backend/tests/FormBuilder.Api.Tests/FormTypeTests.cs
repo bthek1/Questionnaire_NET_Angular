@@ -34,14 +34,14 @@ public class FormTypeTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(200, (int)(await Client.GetAsync(url)).StatusCode);
 
     [Fact]
-    public async Task Create_valid_returns_exact_fields_in_drf_order()
+    public async Task Create_valid_returns_exact_fields_in_order()
     {
         var r = await Client.PostAsJsonAsync(List, new { title = "New Survey", formJson = new { pages = Array.Empty<object>() } });
         Assert.Equal(201, (int)r.StatusCode);
         var body = (await Body(r)).AsObject();
         Assert.Equal(["id", "title", "formJson", "createdAt", "updatedAt"], body.Select(p => p.Key));
         Assert.Equal("New Survey", (string?)body["title"]);
-        Assert.Matches(new Regex(@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?Z$"), (string)body["createdAt"]!);
+        Assert.Matches(new Regex(@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$"), (string)body["createdAt"]!);
         await using var db = Db();
         Assert.Equal(1, await db.FormTypes.CountAsync());
     }
@@ -213,4 +213,12 @@ public class FormTypeTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Cors_rejects_the_old_vite_origin() =>
         Assert.False((await Preflight("http://localhost:5173")).Headers.Contains("Access-Control-Allow-Origin"));
+
+    [Fact]
+    public async Task Patch_without_changes_keeps_updated_at()
+    {
+        var t = await Seed(NewType("Same"));
+        var body = await Body(await Patch(Detail(t.Id), new { title = "Same" }));
+        Assert.Equal(t.UpdatedAt, (DateTime)body["updatedAt"]!);
+    }
 }

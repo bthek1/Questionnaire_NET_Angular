@@ -16,10 +16,8 @@ describe('FormTypesService', () => {
   const api = () => TestBed.inject(FormTypesService)
   const base = '/api/form-types/'
 
-  it('lists, unwrapping pagination', async () => {
-    const { result } = await expectRequest(http, api().list(), 'GET', base, {
-      results: [{ id: '1' }],
-    })
+  it('lists', async () => {
+    const { result } = await expectRequest(http, api().list(), 'GET', base, [{ id: '1' }])
     expect(result).toEqual([{ id: '1' }])
   })
 
@@ -159,7 +157,7 @@ describe('BatteriesService', () => {
   const base = '/api/batteries/'
 
   it('lists, gets and gets by token', async () => {
-    await expectRequest(http, api().list(), 'GET', base, { results: [] })
+    await expectRequest(http, api().list(), 'GET', base, [])
     await expectRequest(http, api().get('c'), 'GET', `${base}c/`, {})
     await expectRequest(http, api().getByToken('tok'), 'GET', `${base}by-token/tok/`, {})
   })

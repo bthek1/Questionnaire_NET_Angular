@@ -36,7 +36,7 @@ public class QuestionResolverTests
             """{"mood": "1"}""")[0].DisplayValue);
 
     [Fact]
-    public void Numeric_answer_matches_string_choice_value_like_python_str() =>
+    public void Numeric_answer_matches_a_choice_value_by_text() =>
         Assert.Equal("Bad", Resolve(
             """[{"type": "rating", "name": "r", "choices": [{"value": 1, "text": "Good"}, {"value": 2, "text": "Bad"}]}]""",
             """{"r": 2}""")[0].DisplayValue);
@@ -57,20 +57,20 @@ public class QuestionResolverTests
         Assert.Equal("x, y", Resolve("""[{"type": "text", "name": "tags"}]""", """{"tags": ["x", "y"]}""")[0].DisplayValue);
 
     [Fact]
-    public void Scalars_use_python_str()
+    public void Scalars_read_naturally()
     {
         var qs = Resolve("""[{"type": "boolean", "name": "b"}, {"type": "text", "name": "n"}, {"type": "text", "name": "f"}]""",
             """{"b": true, "n": 5, "f": 2.5}""");
-        Assert.Equal(["True", "5", "2.5"], qs.Select(q => q.DisplayValue));
+        Assert.Equal(["Yes", "5", "2.5"], qs.Select(q => q.DisplayValue));
     }
 
     [Theory]
     [InlineData("null", "")]
-    [InlineData("[null]", "None")]
-    [InlineData("false", "False")]
-    [InlineData("""{"a": 1, "b": [true, null, "it's"]}""", """{'a': 1, 'b': [True, None, "it's"]}""")]
-    [InlineData("""[1, ["x"]]""", "1, ['x']")]
-    public void Odd_answers_use_python_str(string answer, string expected) =>
+    [InlineData("[null]", "")]
+    [InlineData("false", "No")]
+    [InlineData("""{"a": 1, "b": [true, null, "it's"]}""", "a: 1; b: Yes, it's")]
+    [InlineData("""[1, ["x", "y"]]""", "1, x, y")]
+    public void Odd_answers_read_naturally(string answer, string expected) =>
         Assert.Equal(expected, Resolve("""[{"type": "text", "name": "x"}]""", $$"""{"x": {{answer}}}""")[0].DisplayValue);
 
     [Fact]
@@ -84,6 +84,16 @@ public class QuestionResolverTests
         Assert.True(q.IsMatrix);
         Assert.Equal(["Never", "Often"], q.Columns);
         Assert.Equal([new MatrixRow("Sleep", "Often"), new MatrixRow("r2", "9"), new MatrixRow("r3", null)], q.Rows);
+    }
+
+    [Fact]
+    public void Boolean_choice_values_match_and_unlabelled_ones_read_naturally()
+    {
+        var qs = Resolve("""
+            [{"type": "radiogroup", "name": "a", "choices": [{"value": true, "text": "Agree"}, {"value": false, "text": "Disagree"}]},
+             {"type": "radiogroup", "name": "b", "choices": [{"value": "x", "text": "X"}]}]
+            """, """{"a": false, "b": true}""");
+        Assert.Equal(["Disagree", "Yes"], qs.Select(q => q.DisplayValue));
     }
 
     [Fact]
@@ -104,18 +114,21 @@ public class QuestionResolverTests
     [Theory]
     [InlineData("{}", true)]
     [InlineData("[]", true)]
+    [InlineData("[1]", true)]
     [InlineData("null", true)]
-    [InlineData("\"\"", true)]
+    [InlineData("\"text\"", true)]
     [InlineData("""{"pages": []}""", false)]
-    public void Empty_survey_matches_python_truthiness(string json, bool empty) =>
+    public void Empty_survey_is_anything_but_a_non_empty_object(string json, bool empty) =>
         Assert.Equal(empty, ResponsePdf.IsEmptySurvey(JsonNode.Parse(json)));
 
     [Theory]
-    [InlineData(2026, 9, 4, 13, 5, "Sept. 4, 2026, 1:05 p.m.")]
-    [InlineData(2026, 1, 15, 0, 0, "Jan. 15, 2026, 12:00 a.m.")]
-    [InlineData(2026, 5, 1, 12, 30, "May 1, 2026, 12:30 p.m.")]
-    public void Submitted_date_uses_django_format(int y, int mo, int d, int h, int mi, string expected) =>
+    [InlineData(2026, 9, 4, 13, 5, "4 Sep 2026, 13:05 UTC")]
+    [InlineData(2026, 1, 15, 0, 0, "15 Jan 2026, 00:00 UTC")]
+    public void Submitted_date_is_day_month_year_24_hour_utc(int y, int mo, int d, int h, int mi, string expected) =>
         Assert.Equal(expected, ResponsePdf.FormatSubmitted(new DateTime(y, mo, d, h, mi, 0, DateTimeKind.Utc)));
+
+    [Fact]
+    public void Unsubmitted_date_is_empty() => Assert.Equal("", ResponsePdf.FormatSubmitted(null));
 
     [Fact]
     public void File_name_is_sanitised_and_truncated()

@@ -36,8 +36,3 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
     }),
   )
 }
-
-// DRF list endpoints may be paginated ({ results }) or plain arrays.
-export function unwrapList<T>(data: T[] | { results: T[] }): T[] {
-  return Array.isArray(data) ? data : data.results
-}

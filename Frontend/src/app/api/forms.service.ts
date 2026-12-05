@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import { map, type Observable } from 'rxjs'
 import type { Form } from '@/types'
-import { API_BASE_URL, unwrapList } from './http'
+import { API_BASE_URL } from './http'
 
 @Injectable({ providedIn: 'root' })
 export class FormsService {
@@ -10,7 +10,7 @@ export class FormsService {
   private url = `${inject(API_BASE_URL)}/forms/`
 
   list(): Observable<Form[]> {
-    return this.http.get<Form[] | { results: Form[] }>(this.url).pipe(map(unwrapList))
+    return this.http.get<Form[]>(this.url)
   }
 
   get(id: string): Observable<Form> {

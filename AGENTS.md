@@ -17,7 +17,7 @@ just lint           # ng lint
 just lint-fix       # ng lint --fix
 just format         # Prettier on src/ and e2e/
 just test           # unit tests (Vitest through ng test), under the shared test lock
-just coverage       # unit tests in two batches + merged TypeScript line coverage table (94.5% at last run)
+just coverage       # unit tests in two batches + merged TypeScript line coverage table (95.2% at last run)
 just test-e2e       # Playwright, under the lock; needs an API on :8000
 just fe <script> [args]   # any pnpm script in Frontend/, arguments passed quoted
 ```
@@ -26,20 +26,21 @@ To add a dependency: `just fe add <pkg>` (or `just fe add -D <pkg>`).
 
 ### Backend
 
-`Backend/` is an ASP.NET Core 10 + EF Core 10 API on PostgreSQL. It replaced a Django backend (milestone "Backend: Django to .NET") and kept its DRF-style JSON shapes. Issue #11 renamed "questionnaire" to "form" across the stack. See [Backend/README.md](Backend/README.md).
+`Backend/` is an ASP.NET Core 10 + EF Core 10 API on PostgreSQL. It replaced a Django backend (milestone "Backend: Django to .NET"). Issue #11 renamed "questionnaire" to "form" across the stack, and issue #12 replaced the DRF compatibility layer with .NET conventions. See [Backend/README.md](Backend/README.md).
 
 ```bash
 just net-dev        # API only, on :8000
 just net-migrate    # EF migrations
 just net-migration Name   # add an EF migration
 just net-test       # xUnit + Testcontainers Postgres, under the shared test lock
-just net-coverage   # same tests plus a per-file line coverage table (99.3% at last run)
+just net-coverage   # same tests plus a per-file line coverage table (99.2% at last run)
 ```
 
 - EF SQL logging (`Microsoft.EntityFrameworkCore.Database.Command`) is at `Warning` in `appsettings*.json`. Set it to `Information` to see the SQL. Development logs are single-line with a timestamp.
 - `just dev` frees ports 8000 and 4200 when it exits. Do not run it while other agents use servers on those ports.
 - `Backend/docker-compose.yml` holds Postgres and an opt-in `api` service (`--profile api`, built from `Backend/Dockerfile`). The compose project name `backend` comes from the folder name and owns the dev DB volume, so do not move the file.
-- Keep the JSON contract stable, because the frontend depends on it: field order, DRF-style error bodies, DRF datetime format (`ApiJson.cs`).
+- API conventions (problem+json errors, typed requests with `AddValidation()`, `TypedResults`, OpenAPI at `/openapi/v1.json`, `TimeProvider`, snake case names) are in [Backend/README.md](Backend/README.md#api-conventions). The Angular app is the only client: change the API, the Angular service and spec, and the e2e seeds in the same step.
+- Rename migrations are hand-written SQL renames (EF would drop and rebuild keys). `SchemaTests.Migrated_constraint_and_index_names_match_the_model` fails if the database names drift from the model.
 - Use "form", never "questionnaire", in new code, routes, tables and UI text. Only these keep the old word: the DB name and credentials (`questionnaire_db`, renaming orphans the Docker volume) and the migrations up to and including `RenameQuestionnaireToForm`.
 
 > **Repo layout**: the root `package.json` and `pnpm-workspace.yaml` delegate to the single `Frontend` package. `pnpm-workspace.yaml` also registers the `survey-angular-ui` patch.
@@ -54,6 +55,7 @@ just net-coverage   # same tests plus a per-file line coverage table (99.3% at l
 | Route params | Signal inputs via `withComponentInputBinding()` | `Frontend/src/app/app.config.ts` |
 | Reads | `rxResource` over a service | `Frontend/src/app/pages/**` |
 | Writes | `mutation(fn)`, then `.reload()` | `Frontend/src/app/lib/mutation.ts` |
+| Forms | Signal Forms (`form()`, `[formRoot]`, `[formField]`) on pages; template references in the builder | `Frontend/src/app/pages/**/new.page.ts` |
 | HTTP | `HttpClient` + `apiInterceptor` (Bearer token, error mapping) | `Frontend/src/app/api/http.ts` |
 | Styling | Tailwind CSS v4, CVA variants on attribute directives | `Frontend/src/styles.css`, `Frontend/src/app/ui/` |
 | Types | Central interfaces | `Frontend/src/app/types/index.ts` |
@@ -65,7 +67,7 @@ just net-coverage   # same tests plus a per-file line coverage table (99.3% at l
 | PDF export | Server side | `GET /api/forms/:id/pdf/` |
 | Brand assets | SVG logo, wordmark and favicon ([brand guide](Docs/GUIDE_BRAND_DESIGN.md#logo)); the PDF embeds a copy of the mark | `Frontend/public/*.svg`, `Backend/src/FormBuilder.Api/Pdf/logo-mark.svg` |
 
-Services in `Frontend/src/app/api/`: `FormTypesService` (`/form-types/`), `FormsService` (`/forms/`, plus `by-token/:token/`, `prior-answers/` and `submit/`), `BatteryTypesService` (`/battery-types/`), `BatteriesService` (`/batteries/`, `by-token/:token/`; create takes `{ battery_type, name }`).
+Services in `Frontend/src/app/api/`: `FormTypesService` (`/form-types/`), `FormsService` (`/forms/`, plus `by-token/:token/`, `prior-answers/` and `submit/`), `BatteryTypesService` (`/battery-types/`), `BatteriesService` (`/batteries/`, `by-token/:token/`; create takes `{ batteryTypeId, name }`).
 
 ---
 
@@ -84,7 +86,7 @@ Two-level model: `FormType` (the SurveyJS definition) and `Form` (a deployed ins
                metric cards from stored or live metrics, PDF from the backend
 ```
 
-Respondent URLs: `window.location.origin + /take/${shareToken}` and `/take-battery/${shareToken}`.
+Respondent URLs come from `ShareLinks` (`lib/share-links.ts`): `form(token)` gives `<origin>/take/<token>`, and `battery(token)` gives `<origin>/take-battery/<token>`.
 
 ---
 
@@ -142,7 +144,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 181 frontend unit tests (22 files), 178 backend tests (`just net-test`), 12 Playwright tests.
+- **Counts**: 179 frontend unit tests (23 files), 174 backend tests (`just net-test`), 12 Playwright tests.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
   - Coverage: `just coverage` runs the same two batches with `@vitest/coverage-v8`, keeps one Istanbul JSON report per batch in `Frontend/coverage/batches/`, and merges them with `Frontend/scripts/coverage.py`. The table counts TypeScript lines only. V8 does not map compiled templates back to inline `template:` lines, so they always read as missed; the script skips them.
@@ -153,7 +155,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
   - Specs seed through the API with `uniqueName()` and delete what they create (`Cleanup`), because they run against the dev database.
   - `backend-flows.spec.ts`: respondent take, battery take, results, list pages. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect.
   - Screenshots at 1280 px and 390 px go to `Frontend/test-results/screenshots/`.
-- **PDF parity**: the .NET PDF resolver prints answers with Python `str()` rules (`True`, `None`, `{'a': 1}`), so text matches the PDFs the old Django backend produced. Keep that when changing `Pdf/QuestionResolver.cs`.
+- **PDF text**: `QuestionResolver.Format` prints answers for people (Yes/No, lists joined with `, `, objects as `key: value`). `Key` matches answers to choice values by text, so `2` matches `"2"`.
 - **Backend tests**: `Backend/tests/FormBuilder.Api.Tests/`. The file map and harness are in [Backend/README.md](Backend/README.md#tests).
   - API tests derive from `ApiTest`, which truncates every table before each test. Seed rows with `Seed(...)` and never rely on rows from another test.
   - Put a test for one resource's normal behaviour in that resource's file. Put cross-resource contract edge cases in `ContractTests.cs`, and tests that need no database in `UnitTests.cs`.
@@ -164,10 +166,11 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | File | Covers |
 |------|--------|
 | `api/http.spec.ts` | interceptor: token header, problem `detail` and validation `errors` mapping |
-| `api/services.spec.ts` | every service call: method, URL, body, pagination unwrap |
+| `api/services.spec.ts` | every service call: method, URL, body |
 | `lib/survey-patch.spec.ts` | `patchSurveyJson`, `spliceJsonArray`, `getNestedValue` |
 | `lib/metrics.spec.ts` | `evaluateMetrics`, `metricsFromStored`, `formatLabel` on the real Model |
-| `lib/utils.spec.ts` | `cn()`, `buildShareUrl()` |
+| `lib/utils.spec.ts` | `cn()` |
+| `lib/share-links.spec.ts` | `ShareLinks`: form and battery take URLs on the current origin |
 | `lib/element-props.spec.ts` | choices text conversion, other-property helpers |
 | `lib/mutation.spec.ts` | `mutation()`: pending, success, error, empty 204 response, `reset()` |
 | `ui/ui.spec.ts` | `CopyButton` (Clipboard API, `execCommand` fallback, 2 s reset), `ConfirmDialog` |

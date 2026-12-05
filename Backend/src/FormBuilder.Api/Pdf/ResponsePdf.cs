@@ -8,7 +8,6 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Pdf;
 
-// Layout follows the Django template questionnaires/response_pdf.html.
 public static partial class ResponsePdf
 {
     private const string Primary = "#002738";
@@ -39,15 +38,8 @@ public static partial class ResponsePdf
         QuestPDF.Settings.ThrowOnMissingTextGlyphs = false;
     }
 
-    // Mirrors Django's "questionnaire_json is empty" check: any falsy JSON value.
-    public static bool IsEmptySurvey(JsonNode? survey) => survey switch
-    {
-        null => true,
-        JsonObject o => o.Count == 0,
-        JsonArray a => a.Count == 0,
-        JsonValue v => QuestionResolver.PyStr(v) is "" or "0" or "False",
-        _ => false,
-    };
+    // A survey definition is a JSON object; anything else, or {}, has nothing to print.
+    public static bool IsEmptySurvey(JsonNode? survey) => survey is not JsonObject { Count: > 0 };
 
     public static byte[] Generate(FormType type, Form response)
     {
@@ -167,18 +159,12 @@ public static partial class ResponsePdf
         }
     }
 
-    // Django date filter "N j, Y, g:i a" in UTC, e.g. "Sept. 4, 2026, 1:05 p.m.".
-    public static string FormatSubmitted(DateTime? value)
-    {
-        if (value is null) return "";
-        var d = value.Value.ToUniversalTime();
-        string[] months = ["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."];
-        var hour = d.Hour % 12 == 0 ? 12 : d.Hour % 12;
-        var meridiem = d.Hour < 12 ? "a.m." : "p.m.";
-        return string.Create(CultureInfo.InvariantCulture, $"{months[d.Month - 1]} {d.Day}, {d.Year}, {hour}:{d.Minute:00} {meridiem}");
-    }
+    // e.g. "4 Sep 2026, 13:05 UTC". The PDF has no viewer time zone, so say UTC.
+    public static string FormatSubmitted(DateTime? value) =>
+        value?.ToUniversalTime().ToString("d MMM yyyy, HH:mm 'UTC'", CultureInfo.InvariantCulture) ?? "";
 
-    // Django: re.sub(r"[^A-Za-z0-9_-]", "-", title)[:60] + "-YYYY-MM-DD.pdf"
+    // ASCII letters, digits, "-" and "_" only, so the name is safe in Content-Disposition
+    // on every OS; the title part is capped at 60 characters.
     public static string FileName(string title, DateTime today)
     {
         var safe = UnsafeChars().Replace(title, "-");

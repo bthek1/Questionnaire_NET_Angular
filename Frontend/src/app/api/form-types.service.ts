@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
-import { map, type Observable } from 'rxjs'
+import type { Observable } from 'rxjs'
 import type { FormType } from '@/types'
-import { API_BASE_URL, unwrapList } from './http'
+import { API_BASE_URL } from './http'
 
 type Payload = Omit<FormType, 'id' | 'createdAt' | 'updatedAt'>
 
@@ -12,9 +12,7 @@ export class FormTypesService {
   private url = `${inject(API_BASE_URL)}/form-types/`
 
   list(): Observable<FormType[]> {
-    return this.http
-      .get<FormType[] | { results: FormType[] }>(this.url)
-      .pipe(map(unwrapList))
+    return this.http.get<FormType[]>(this.url)
   }
 
   get(id: string): Observable<FormType> {

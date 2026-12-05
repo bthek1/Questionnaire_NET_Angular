@@ -1,7 +1,6 @@
 import { HttpClient } from '@angular/common/http'
 import { TestBed } from '@angular/core/testing'
 import { firstValueFrom } from 'rxjs'
-import { unwrapList } from './http'
 import { setupHttp } from './testing'
 
 describe('apiInterceptor', () => {
@@ -46,15 +45,5 @@ describe('apiInterceptor', () => {
     const result = firstValueFrom(TestBed.inject(HttpClient).get('/api/x/'))
     http.expectOne('/api/x/').flush(null, { status: 500, statusText: 'Server Error' })
     await expect(result).rejects.toThrow(/500/)
-  })
-})
-
-describe('unwrapList', () => {
-  it('returns plain arrays unchanged', () => {
-    expect(unwrapList([1, 2])).toEqual([1, 2])
-  })
-
-  it('unwraps paginated results', () => {
-    expect(unwrapList({ results: [3] })).toEqual([3])
   })
 })
