@@ -1,6 +1,6 @@
 ---
 description: "Scaffold a new lazy Angular page route and its page spec"
-argument-hint: "Route path, e.g. /questionnaires/:id/summary or /settings"
+argument-hint: "Route path, e.g. /forms/:id/summary or /settings"
 agent: "agent"
 ---
 

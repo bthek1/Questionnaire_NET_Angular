@@ -1,6 +1,6 @@
 ---
-applyTo: 'Frontend/src/app/survey/**,Frontend/src/app/pages/take/**,Frontend/src/app/pages/take-battery/**,Frontend/src/app/pages/questionnaires/**,Frontend/src/app/builder/**'
-description: 'Use when creating or modifying the SurveyJS renderer or any page that builds, takes or scores a questionnaire.'
+applyTo: 'Frontend/src/app/survey/**,Frontend/src/app/pages/take/**,Frontend/src/app/pages/take-battery/**,Frontend/src/app/pages/forms/**,Frontend/src/app/builder/**'
+description: 'Use when creating or modifying the SurveyJS renderer or any page that builds, takes or scores a form.'
 ---
 
 # SurveyJS integration
@@ -47,7 +47,7 @@ See [Docs/SurveyJS/README.md](../../Docs/SurveyJS/README.md) for the packages. T
 
 ## Results
 
-`/questionnaires/:id/results` shows metric cards. It prefers `surveyJsonSnapshot` over the live definition, and stored `metrics` over live evaluation. The PDF is `GET /api/questionnaires/:id/pdf/`.
+`/forms/:id/results` shows metric cards. It prefers `surveyJsonSnapshot` over the live definition, and stored `metrics` over live evaluation. The PDF is `GET /api/forms/:id/pdf/`.
 
 ## Testing
 

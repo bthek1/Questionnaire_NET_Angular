@@ -1,6 +1,6 @@
-# Questionnaire Builder — Agent Instructions
+# Form Builder — Agent Instructions
 
-Angular 22 SPA (`Frontend/`) for building, sharing and scoring questionnaires with **SurveyJS**, on an ASP.NET Core API (`Backend/`). See [PLAN.md](Docs/Completed/PLAN.md) for project history and [Docs/SurveyJS/](Docs/SurveyJS/README.md) for the SurveyJS packages.
+Angular 22 SPA (`Frontend/`) for building, sharing and scoring forms with **SurveyJS**, on an ASP.NET Core API (`Backend/`). See [PLAN.md](Docs/Completed/PLAN.md) for project history and [Docs/SurveyJS/](Docs/SurveyJS/README.md) for the SurveyJS packages.
 
 ---
 
@@ -26,7 +26,7 @@ To add a dependency: `just fe add <pkg>` (or `just fe add -D <pkg>`).
 
 ### Backend
 
-`Backend/` is an ASP.NET Core 10 + EF Core 10 API on PostgreSQL. It replaced a Django backend (milestone "Backend: Django to .NET") and kept its `/api` contract. See [Backend/README.md](Backend/README.md).
+`Backend/` is an ASP.NET Core 10 + EF Core 10 API on PostgreSQL. It replaced a Django backend (milestone "Backend: Django to .NET") and kept its DRF-style JSON shapes. Issue #11 renamed "questionnaire" to "form" across the stack. See [Backend/README.md](Backend/README.md).
 
 ```bash
 just net-dev        # API only, on :8000
@@ -41,6 +41,7 @@ uv run --no-project --with rich Backend/scripts/parity.py <api-a>/api <api-b>/ap
 - `just dev` frees ports 8000 and 4200 when it exits. Do not run it while other agents use servers on those ports.
 - `Backend/docker-compose.yml` holds Postgres and an opt-in `api` service (`--profile api`, built from `Backend/Dockerfile`). The compose project name `backend` comes from the folder name and owns the dev DB volume, so do not move the file.
 - Keep the JSON contract stable, because the frontend depends on it: field order, DRF-style error bodies, DRF datetime format (`ApiJson.cs`).
+- Use "form", never "questionnaire", in new code, routes, tables and UI text. Only these keep the old word: the DB name and credentials (`questionnaire_db`, renaming orphans the Docker volume), `DjangoAdoption` and the Django fixtures (an adopted DB still has `questionnaires_*` tables), the migrations up to and including `RenameQuestionnaireToForm`, and the inserts in `SchemaTests` that run before migration.
 
 > **Repo layout**: the root `package.json` and `pnpm-workspace.yaml` delegate to the single `Frontend` package. `pnpm-workspace.yaml` also registers the `survey-angular-ui` patch.
 
@@ -61,25 +62,25 @@ uv run --no-project --with rich Backend/scripts/parity.py <api-a>/api <api-b>/ap
 | JSON patch helpers | Pure functions | `Frontend/src/app/lib/surveyPatch.ts` |
 | Survey renderer | `survey-angular-ui` (patched) | `Frontend/src/app/survey/survey-renderer.ts` |
 | Metrics | Pure functions over `calculatedValues` | `Frontend/src/app/lib/metrics.ts` |
-| Results | Metric cards | `Frontend/src/app/pages/questionnaires/results.page.ts` |
-| PDF export | Server side | `GET /api/questionnaires/:id/pdf/` |
+| Results | Metric cards | `Frontend/src/app/pages/forms/results.page.ts` |
+| PDF export | Server side | `GET /api/forms/:id/pdf/` |
 
-Services in `Frontend/src/app/api/`: `QuestionnaireTypesService` (`/questionnaire-types/`), `QuestionnairesService` (`/questionnaires/`, plus `by-token/:token/`, `prior-answers/` and `submit/`), `BatteryTypesService` (`/battery-types/`), `BatteriesService` (`/batteries/`, `by-token/:token/`; create takes `{ battery_type, name }`).
+Services in `Frontend/src/app/api/`: `FormTypesService` (`/form-types/`), `FormsService` (`/forms/`, plus `by-token/:token/`, `prior-answers/` and `submit/`), `BatteryTypesService` (`/battery-types/`), `BatteriesService` (`/batteries/`, `by-token/:token/`; create takes `{ battery_type, name }`).
 
 ---
 
 ## Feature Overview
 
-Two-level model: `QuestionnaireType` (the SurveyJS definition) and `Questionnaire` (a deployed instance with a share token and answers). A `BatteryType` is an ordered list of questionnaire types; a `Battery` deploys one questionnaire per type.
+Two-level model: `FormType` (the SurveyJS definition) and `Form` (a deployed instance with a share token and answers). A `BatteryType` is an ordered list of form types; a `Battery` deploys one form per type.
 
 ```
-1. Builder     /questionnaire-types/:id/json
-               visual or JSON editing of questionnaireJson, PATCH on Save or Ctrl+S
+1. Builder     /form-types/:id/json
+               visual or JSON editing of formJson, PATCH on Save or Ctrl+S
 
 2. Respondent  /take/:shareToken, /take-battery/:shareToken   (public, no auth)
-               SurveyRenderer -> evaluateMetrics -> PATCH /questionnaires/by-token/:token/submit/
+               SurveyRenderer -> evaluateMetrics -> PATCH /forms/by-token/:token/submit/
 
-3. Owner       /questionnaires/:id/results
+3. Owner       /forms/:id/results
                metric cards from stored or live metrics, PDF from the backend
 ```
 
@@ -90,21 +91,21 @@ Respondent URLs: `window.location.origin + /take/${shareToken}` and `/take-batte
 ## Route Structure
 
 ```
-''                              -> redirect to /questionnaire-types
-questionnaire-types             list (Edit, Share, Delete)
-questionnaire-types/new         create from a template, then open the builder
-questionnaire-types/share       share URLs (known bug: built from the type id)
-questionnaire-types/:id/json    builder
-questionnaires                  instances by type (Submitted/Pending, Copy Link, Results)
-questionnaires/new              deploy (?typeId= preselects)
-questionnaires/:id              -> redirect to results
-questionnaires/:id/results      metric cards + Download PDF
-questionnaires/:id/view         placeholder, linked from the list's View button
-questionnaires/:id/:responseId  -> redirect to results
+''                              -> redirect to /form-types
+form-types             list (Edit, Share, Delete)
+form-types/new         create from a template, then open the builder
+form-types/share       share URLs (known bug: built from the type id)
+form-types/:id/json    builder
+forms                  instances by type (Submitted/Pending, Copy Link, Results)
+forms/new              deploy (?typeId= preselects)
+forms/:id              -> redirect to results
+forms/:id/results      metric cards + Download PDF
+forms/:id/view         placeholder, linked from the list's View button
+forms/:id/:responseId  -> redirect to results
 take/:id                        public respondent view (:id is the share token)
 battery-types                   list (Edit, Deploy, Delete)
 battery-types/new               create, then open the editor
-battery-types/:id               ordered questionnaire types (add, move, remove)
+battery-types/:id               ordered form types (add, move, remove)
 batteries                       list (Complete/Pending, Copy Link)
 batteries/new                   deploy (?batteryTypeId= preselects)
 batteries/:id                   share link and per-slot status
@@ -132,9 +133,9 @@ take-battery/:shareToken        public: one slot at a time, then "All done!"
 Frontend conventions are in [angular.instructions.md](.github/instructions/angular.instructions.md) and [ui-primitives.instructions.md](.github/instructions/ui-primitives.instructions.md). The rules that cause most mistakes:
 
 - `strict`, `strictTemplates`, `noUnusedLocals` and `noUnusedParameters` are on. Unused code fails the build.
-- The builder is patch-based: the raw `questionnaireJson` is the single source of truth, and every edit goes through `patchSurveyJson` or `spliceJsonArray`. Unknown properties are never modified. `VisualEditor` edits `text`, `comment`, `radiogroup`, `checkbox`, `dropdown`, `tagbox`, `rating`, `boolean`, `html` and `expression` inline; other types show a "use JSON mode" badge.
+- The builder is patch-based: the raw `formJson` is the single source of truth, and every edit goes through `patchSurveyJson` or `spliceJsonArray`. Unknown properties are never modified. `VisualEditor` edits `text`, `comment`, `radiogroup`, `checkbox`, `dropdown`, `tagbox`, `rating`, `boolean`, `html` and `expression` inline; other types show a "use JSON mode" badge.
 - `colCount` on `radiogroup`/`checkbox`: `-1` = horizontal row, `0` = vertical, `2`/`3`/`4` = N-column grid.
-- `Questionnaire` has `answers`, `metrics` (stored at submit), `surveyJsonSnapshot` (DB column `questionnaire_json_snapshot`, taken at submit) and `submittedAt` (null until submitted).
+- `Form` has `answers`, `metrics` (stored at submit), `surveyJsonSnapshot` (DB column `form_json_snapshot`, taken at submit) and `submittedAt` (null until submitted).
 - Import alias `@/` maps to `Frontend/src/app/`.
 
 ---
@@ -153,7 +154,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
   - `backend-flows.spec.ts`: respondent take, battery take, results, list pages. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect.
   - Screenshots at 1280 px and 390 px go to `Frontend/test-results/screenshots/`.
 - **PDF parity**: the .NET PDF resolver prints answers with Python `str()` rules (`True`, `None`, `{'a': 1}`), so text matches the PDFs the old Django backend produced. Keep that when changing `Pdf/QuestionResolver.cs`.
-- **Backend tests**: `Backend/tests/QuestionnaireBuilder.Api.Tests/`. The file map and harness are in [Backend/README.md](Backend/README.md#tests).
+- **Backend tests**: `Backend/tests/FormBuilder.Api.Tests/`. The file map and harness are in [Backend/README.md](Backend/README.md#tests).
   - API tests derive from `ApiTest`, which truncates every table before each test. Seed rows with `Seed(...)` and never rely on rows from another test.
   - Put a test for one resource's normal behaviour in that resource's file. Put cross-resource contract edge cases in `ContractTests.cs`, and tests that need no database in `UnitTests.cs`.
   - Assert the exact DRF error text, not only the status code, because the frontend displays it.
@@ -173,8 +174,8 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson` |
 | `builder/visual-editor.spec.ts` | `VisualEditor` and `ElementEditor`: add, move and delete questions and pages, flat surveys, every field editor, cleared fields drop their key |
 | `app.routes.spec.ts` | redirects, literal routes win over `:id`, Not Found |
-| `pages/questionnaire-types/*.spec.ts` | list, new (templates, validation), share, builder (unknown properties survive a visual edit) |
-| `pages/questionnaires/*.spec.ts` | list (filter, badges, delete), new (deploy), results (snapshot and stored metrics) |
+| `pages/form-types/*.spec.ts` | list, new (templates, validation), share, builder (unknown properties survive a visual edit) |
+| `pages/forms/*.spec.ts` | list (filter, badges, delete), new (deploy), results (snapshot and stored metrics) |
 | `pages/take/take.page.spec.ts` | respondent view, submit with metrics, thank-you after refetch |
 | `pages/battery-types/battery-types.spec.ts` | list, new, edit (add, reorder, remove, save) |
 | `pages/batteries/batteries.spec.ts` | list, new (`batteryTypeId`), detail |

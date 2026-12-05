@@ -1,6 +1,6 @@
-# Questionnaire Builder
+# Form Builder
 
-An Angular 22 SPA for building, sharing and scoring questionnaires with **SurveyJS**, backed by an ASP.NET Core API on PostgreSQL.
+An Angular 22 SPA for building, sharing and scoring forms with **SurveyJS**, backed by an ASP.NET Core API on PostgreSQL.
 
 ## Tech Stack
 
@@ -14,7 +14,7 @@ An Angular 22 SPA for building, sharing and scoring questionnaires with **Survey
 | Form builder | Own visual editor plus a raw JSON editor, with a live preview |
 | Survey renderer | `survey-angular-ui` 2.5.22 (patched for Angular 22) |
 | Results | Metric cards from the survey's `calculatedValues` |
-| PDF export | Server side (QuestPDF), `GET /api/questionnaires/:id/pdf/` |
+| PDF export | Server side (QuestPDF), `GET /api/forms/:id/pdf/` |
 | Backend | ASP.NET Core 10 + EF Core 10 (`Backend/`, see [Backend/README.md](Backend/README.md)) |
 | Database | PostgreSQL 16 (Docker Compose) |
 | Unit tests | Vitest through `ng test` |
@@ -46,11 +46,11 @@ Run `just` to list the backend and database recipes.
 
 ## Feature Overview
 
-Questionnaire types are templates. Questionnaires are deployed instances with a share link. Batteries group several types into one ordered sequence.
+Form types are templates. Forms are deployed instances with a share link. Batteries group several types into one ordered sequence.
 
-1. **Builder**: `/questionnaire-types/:id/json` edits the SurveyJS JSON in a visual or raw JSON mode, with a live preview.
+1. **Builder**: `/form-types/:id/json` edits the SurveyJS JSON in a visual or raw JSON mode, with a live preview.
 2. **Respondent**: `/take/:shareToken` and `/take-battery/:shareToken` are public pages that render the survey and submit answers with computed metrics.
-3. **Owner**: `/questionnaires/:id/results` shows the metric cards and links the PDF.
+3. **Owner**: `/forms/:id/results` shows the metric cards and links the PDF.
 
 ## Project Structure
 
@@ -59,7 +59,7 @@ Frontend/
   e2e/                 # Playwright specs
   src/app/
     api/               # HttpClient services and the interceptor
-    builder/           # visual and JSON questionnaire editor
+    builder/           # visual and JSON form editor
     lib/               # framework-free helpers (metrics, JSON patching, mutation)
     pages/             # one lazy component per route
     survey/            # SurveyRenderer

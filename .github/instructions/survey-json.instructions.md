@@ -1,6 +1,6 @@
 ---
 description: 'Use when authoring, validating, editing, or processing SurveyJS JSON — survey definition schemas, response data shapes, calculated values, conditional logic, and DB column mapping. Applies to the JSON editor route and any backend code that reads or stores survey JSON.'
-applyTo: 'Frontend/src/app/builder/**,Frontend/src/app/pages/questionnaire-types/**,Frontend/src/app/pages/questionnaires/**,Frontend/src/app/lib/**,Backend/src/**'
+applyTo: 'Frontend/src/app/builder/**,Frontend/src/app/pages/form-types/**,Frontend/src/app/pages/forms/**,Frontend/src/app/lib/**,Backend/src/**'
 ---
 
 # SurveyJS JSON Authoring & Processing
@@ -13,8 +13,8 @@ Full reference: [Docs/SurveyJS/survey_forms_json.md](../../Docs/SurveyJS/survey_
 
 | Object                                                   | Where it lives                        | DB column                       |
 | -------------------------------------------------------- | ------------------------------------- | ------------------------------- |
-| **Survey Definition** — form structure, questions, logic | `QuestionnaireType.questionnaireJson` | `questionnaire_json` (`jsonb`)  |
-| **Response Data** — respondent answers (`sender.data`)   | `Questionnaire.answers_json`          | `answers_json` (`jsonb`)        |
+| **Survey Definition** — form structure, questions, logic | `FormType.formJson` | `form_json` (`jsonb`)  |
+| **Response Data** — respondent answers (`sender.data`)   | `Form.answers`                | `answers_json` (`jsonb`)        |
 
 Never mix them. The definition is written once by the owner; response data is written once per respondent submission.
 
@@ -187,31 +187,18 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 
 ## Backend — Storing and Validating
 
-- Store definitions as `JSONField` on the `Questionnaire` model — no schema migration needed when question structure changes.
-- Store responses as `JSONField` on `QuestionnaireResponse`.
-- Optionally validate incoming definitions against the `$schema` using `jsonschema` before saving.
-
-```python
-# questionnaires/serializers.py — example validation hook
-import jsonschema, requests
-
-SURVEY_SCHEMA = None  # load lazily or cache at startup
-
-def validate_survey_json(value: dict) -> None:
-    # lightweight check: must be a dict with either 'pages' or 'elements'
-    if not isinstance(value, dict):
-        raise serializers.ValidationError("surveyJson must be an object.")
-    if "pages" not in value and "elements" not in value:
-        raise serializers.ValidationError("surveyJson must contain 'pages' or 'elements'.")
-```
+- Definitions are stored as raw `jsonb` text in `forms_formtype.form_json` (`FormType.FormJson`). Changing the question structure needs no migration.
+- Responses are stored in `forms_form.answers_json` (`Form.AnswersJson`). The definition is copied to `form_json_snapshot` at submit.
+- The API accepts any JSON value except `null` for `formJson` (`Fields.Json` in `Backend/src/FormBuilder.Api/Api/Fields.cs`, DRF `JSONField` rules). It does not check the SurveyJS shape.
 
 ---
 
 ## Checklist — JSON Editor Route
 
-When saving from the JSON editor (`/questionnaires/:id/json`):
+When saving from the JSON editor (`/form-types/:id/json`, `TypeEditor.save()` in `Frontend/src/app/builder/type-editor.ts`):
 
-1. Parse the editor string with `JSON.parse` — catch `SyntaxError` and show an inline error.
-2. `PATCH /questionnaires/:id` with `{ surveyJson: parsed }`.
-3. Invalidate `['questionnaires', id]` query on success.
-4. The live preview (`SurveyRenderer`) receives the updated `surveyJson` prop and re-creates the `Model` via `useMemo`.
+1. Parse the editor text with `JSON.parse`. On failure show "Invalid JSON" inline and do not send.
+2. `PATCH /api/form-types/:id/` with `{ formJson: parsed }` through the `update` mutation.
+3. On success emit `updated`; the builder page calls `type.reload()` on its `rxResource`.
+4. The live preview reads the last valid JSON signal, so a parse error does not blank the preview.
+
