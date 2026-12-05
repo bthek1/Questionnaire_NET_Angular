@@ -1,9 +1,11 @@
 # Survey Creator (`survey-creator`)
 
-**Packages:** `survey-creator-core` + `survey-creator-react`  
+**Packages:** `survey-creator-core` + `survey-creator-angular`  
 **License:** Commercial (free for non-commercial / online trial at https://surveyjs.io/create-survey)  
 **GitHub:** https://github.com/surveyjs/survey-creator  
 **Docs:** https://surveyjs.io/survey-creator/documentation/overview
+
+> **Not used in this repo.** This package is commercial, and AGENTS.md forbids adding it. This page is background only. The app renders forms with `survey-angular-ui`.
 
 ---
 
@@ -46,90 +48,6 @@ SurveyJS Form Library reads JSON → renders survey to respondents
 | **JSON Editor tab** | Raw JSON view / edit; optionally powered by the Ace code editor |
 | **Preview tab** | Renders the form as an end-user would see it |
 | **Translation tab** | Manage survey text in multiple languages |
-
----
-
-## React Integration
-
-### Installation
-
-```bash
-pnpm add survey-creator-react
-# survey-creator-core is installed automatically as a peer dependency
-```
-
-### Basic Component
-
-```tsx
-// components/SurveyCreatorWidget.tsx
-'use client' // required for Next.js
-import { useState } from 'react';
-import { ICreatorOptions, SurveyCreator } from 'survey-creator-core';
-import { SurveyCreatorComponent } from 'survey-creator-react';
-import 'survey-core/survey-core.css';
-import 'survey-creator-core/survey-creator-core.css';
-
-const creatorOptions: ICreatorOptions = {
-  autoSaveEnabled: true,   // save JSON on every change
-  collapseOnDrag: true,    // collapse pages when dragging
-  showLogicTab: true,      // show conditional logic editor
-  showThemeTab: true,      // show CSS theme editor
-};
-
-export default function SurveyCreatorWidget() {
-  const [creator] = useState(() => {
-    const c = new SurveyCreator(creatorOptions);
-
-    // Load existing schema from your backend or localStorage
-    c.text = localStorage.getItem('survey-json') ?? JSON.stringify({ pages: [{ name: 'page1', elements: [] }] });
-
-    // Save callback: called on every change when autoSaveEnabled = true
-    c.saveSurveyFunc = (saveNo, callback) => {
-      fetch('/api/surveys', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: c.text,
-      })
-        .then((res) => callback(saveNo, res.ok))
-        .catch(() => callback(saveNo, false));
-    };
-
-    return c;
-  });
-
-  return (
-    <div style={{ height: '100vh', width: '100%' }}>
-      <SurveyCreatorComponent creator={creator} />
-    </div>
-  );
-}
-```
-
-### Reading the Produced JSON
-
-```ts
-// Get as a plain object
-const schema: object = creator.JSON;
-
-// Get as a JSON string
-const schemaText: string = creator.text;
-```
-
-### Image Upload
-
-When authors add images (logos, backgrounds, Image Picker options), the default behaviour embeds them as Base64. To store them on your server instead:
-
-```ts
-creator.onUploadFile.add((_, options) => {
-  const formData = new FormData();
-  options.files.forEach((file: File) => formData.append(file.name, file));
-
-  fetch('/api/uploads', { method: 'POST', body: formData })
-    .then((res) => res.json())
-    .then((result) => options.callback('success', result.url))
-    .catch(() => options.callback('error'));
-});
-```
 
 ---
 

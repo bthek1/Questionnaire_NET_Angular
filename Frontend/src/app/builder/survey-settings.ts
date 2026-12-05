@@ -1,5 +1,5 @@
 import { Component, computed, input, output, signal } from '@angular/core'
-import { str, type Json, type Path } from '@/lib/visualEditor'
+import { str, type Json, type Path } from '@/lib/element-props'
 import { FORM_FIELDS } from '@/ui/fields'
 import { FieldRow } from './field-row'
 

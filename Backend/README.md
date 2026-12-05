@@ -28,26 +28,9 @@ Environment variables:
 
 The default database name and credentials stay `questionnaire_db` / `questionnaire_user` / `questionnaire_pass`. Postgres creates them only when the Docker volume is first initialised, so renaming them would orphan the existing dev data.
 
-## Taking over a Django database
+## Migrations
 
-The `Initial` migration creates the same tables, constraint names and index names as Django. `just net-migrate` checks for this case automatically:
-
-1. If `questionnaires_questionnairetype` exists and `__EFMigrationsHistory` does not, it is a Django database.
-2. It creates `__EFMigrationsHistory` and records `Initial` as applied. No table is touched.
-3. It runs the remaining migrations. `NormalizeDjangoSchema` makes the database match the EF model exactly:
-   - It rebuilds the three foreign keys with `ON DELETE CASCADE` / `SET NULL`. Django did those deletes in Python, but EF relies on the database.
-   - It renames constraints and rebuilds indexes, found by structure. A database that went through Django's full migration history has older names, such as `responses_questionnaireresponse_pkey`.
-4. `DropDjangoLeftovers` removes Django's own tables and the unused `owner_id` columns.
-5. `RenameQuestionnaireToForm` renames the tables, columns, indexes and constraints from the Django `questionnaires_*` names to `forms_*`. It only renames, so no data is copied. Step 1 still looks for the Django name, because an adopted database has not been renamed yet.
-
-Back up the database before the first run (`pg_dump`). `SchemaTests` covers both database shapes. It adopts each fixture and checks that the result equals a fresh EF database:
-
-| Fixture | Source |
-|---|---|
-| `django_schema.sql` | Tables built from the Django models (generated before Django was removed) |
-| `django_schema_migrated.sql` | Schema of the real dev database (Django migrations `0001` to `0018`), with stubs for the `auth_*` and `django_*` tables |
-
-`DropDjangoLeftovers` then removes the unused `owner_id` columns and Django's own tables (`auth_*`, `django_*`). Its `Down` restores the columns but not those tables.
+The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, and `RenameQuestionnaireToForm` moved every name to `forms_*`. Every existing database has these applied, so they stay. The code that adopted a Django-built database was removed in issue #12.
 
 ## Tests
 
@@ -66,5 +49,5 @@ How the harness works (`Infrastructure.cs`):
 | `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, one SQL query per list |
 | `ContractTests.cs` | `ContractTests` | contract edge cases: 404 bodies on every resource, non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer resolution with Python `str()` rules, Django date format, file name, the PDF endpoint |
-| `SchemaTests.cs` | `SchemaTests` | Django database adoption against both fixtures, idempotent migrate, timestamps, constraints |
+| `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), idempotent migrate, timestamps, constraints |
 | `UnitTests.cs` | `FieldsTests`, `DrfDateTimeTests`, `ApiJsonTests`, `BatteryDtoTests` | DRF field rules in `Fields`, datetime read and write, JSON escaping, `Clock`, `BatteryDto` slot order |

@@ -9,7 +9,7 @@ import {
   textToChoices,
   type Json,
   type Path,
-} from '@/lib/visualEditor'
+} from '@/lib/element-props'
 import { FORM_FIELDS } from '@/ui/fields'
 import { FieldRow } from './field-row'
 

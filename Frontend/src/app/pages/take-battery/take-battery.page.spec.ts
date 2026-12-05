@@ -1,4 +1,5 @@
-import { SlotSurvey, TakeBatteryPage } from './take-battery.page'
+import { SlotSurvey } from './slot-survey'
+import { TakeBatteryPage } from './take-battery.page'
 import { makeBattery, makeInstance, makeSlot, makeType } from '@/testing/fixtures'
 import { renderPage } from '@/testing/page'
 
@@ -19,7 +20,9 @@ async function setup(battery: unknown) {
 
 describe('TakeBatteryPage', () => {
   it('shows the loading state', async () => {
-    const { text, http } = await renderPage(TakeBatteryPage, { shareToken: 'battery-token' }, [SlotSurvey])
+    const { text, http } = await renderPage(TakeBatteryPage, { shareToken: 'battery-token' }, [
+      SlotSurvey,
+    ])
     expect(text()).toContain('Loading battery…')
     http.match(() => true)
   })
@@ -30,9 +33,7 @@ describe('TakeBatteryPage', () => {
   })
 
   it('shows All done when every slot is submitted', async () => {
-    const { text, survey } = await setup(
-      makeBattery({ forms: [makeSlot({ ...slotA, ...done })] }),
-    )
+    const { text, survey } = await setup(makeBattery({ forms: [makeSlot({ ...slotA, ...done })] }))
     expect(text()).toContain('All done!')
     expect(survey()).toBeUndefined()
   })

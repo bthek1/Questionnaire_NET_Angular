@@ -5,6 +5,8 @@
 **GitHub:** https://github.com/surveyjs/survey-analytics  
 **Docs:** https://surveyjs.io/dashboard/documentation/overview
 
+> **Not used in this repo.** This package is commercial, and AGENTS.md forbids adding it. This page is background only. The app renders forms with `survey-angular-ui`.
+
 ---
 
 ## What It Does
@@ -52,57 +54,6 @@ User can interactively filter, reorder, and change chart type
 | Text table | Tabular display of all responses |
 | Statistics table | Count, mean, median, std-dev |
 | NPS Visualiser | Net Promoter Score questions |
-
----
-
-## React Integration
-
-### Installation
-
-```bash
-pnpm add survey-analytics
-# Peer dependency — already installed if you use the Form Library:
-pnpm add survey-core
-```
-
-### Basic Usage
-
-```tsx
-import { Model } from 'survey-core';
-import { VisualizationPanel } from 'survey-analytics';
-import 'survey-analytics/survey.analytics.css';
-import { useEffect, useRef } from 'react';
-
-const surveyJson = { /* your survey JSON schema */ };
-const responses  = [
-  { satisfaction: 4, comments: 'Great product' },
-  { satisfaction: 2, comments: 'Needs improvement' },
-  // ...fetched from your backend
-];
-
-export default function AnalyticsDashboard() {
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-
-    const survey = new Model(surveyJson);
-    const panel  = new VisualizationPanel(
-      survey.getAllQuestions(),
-      responses,
-      { allowHideQuestions: true }
-    );
-
-    panel.render(containerRef.current);
-
-    return () => {
-      panel.clear();
-    };
-  }, []);
-
-  return <div ref={containerRef} />;
-}
-```
 
 ---
 
@@ -165,7 +116,6 @@ SurveyJS Dashboard is **not free for commercial use**. A commercial license (sam
 ## Further Reading
 
 - [Chart types reference](https://surveyjs.io/dashboard/documentation/chart-types)
-- [Get started — React](https://surveyjs.io/dashboard/documentation/get-started-react)
 - [Get started — Angular](https://surveyjs.io/dashboard/documentation/get-started-angular)
 - [Get started — Vue](https://surveyjs.io/dashboard/documentation/get-started-vue)
 - [Demo examples](https://surveyjs.io/Examples/Analytics)

@@ -25,7 +25,7 @@ Angular 22, standalone components, zoneless change detection, signals. It talks 
 | Folder | Holds |
 |---|---|
 | `src/app/api/` | `HttpClient` services returning `Observable`s, `apiInterceptor` (Bearer token, error mapping), `API_BASE_URL` |
-| `src/app/lib/` | Framework-free modules: `utils.ts` (`cn`), `surveyPatch.ts`, `metrics.ts`, `visualEditor.ts`, `format.ts`, and `mutation.ts` for writes |
+| `src/app/lib/` | Framework-free modules: `utils.ts` (`cn`), `survey-patch.ts`, `metrics.ts`, `element-props.ts`, `format.ts`, and `mutation.ts` for writes |
 | `src/app/ui/` | Primitives as attribute directives: `button[appButton]`, `input[appInput]`, `textarea[appTextarea]`, `label[appLabel]`. See [ui-primitives.instructions.md](ui-primitives.instructions.md) |
 | `src/app/survey/` | `SurveyRenderer` on `survey-angular-ui`. See [surveyjs.instructions.md](surveyjs.instructions.md) |
 | `src/app/builder/` | The form builder: `TypeEditor` (JSON and visual modes, preview), `VisualEditor`, `ElementEditor`, `SurveySettings` |

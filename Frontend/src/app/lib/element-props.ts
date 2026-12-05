@@ -1,14 +1,21 @@
-// Framework-free parts of the visual editor, ported from
-// Frontend/src/components/formBuilder/VisualEditor.tsx.
+// Framework-free parts of the visual editor: known element keys and choices
+// text conversion.
 
 export type Json = Record<string, unknown>
 export type Path = (string | number)[]
 
 // Properties rendered by the element editor. Anything else is listed read-only
 // under "Other properties" and never written.
-export const COMMON_KNOWN_PROPS = new Set(['type', 'name', 'title', 'isRequired', 'description', 'visibleIf'])
+export const COMMON_KNOWN_KEYS = new Set([
+  'type',
+  'name',
+  'title',
+  'isRequired',
+  'description',
+  'visibleIf',
+])
 
-export const TYPE_EXTRA_PROPS: Record<string, string[]> = {
+export const TYPE_EXTRA_KEYS: Record<string, string[]> = {
   radiogroup: ['choices', 'colCount'],
   checkbox: ['choices', 'colCount'],
   dropdown: ['choices'],
@@ -32,11 +39,11 @@ export const COMPLEX_TYPES = new Set([
   'paneldynamic',
 ])
 
-export const KNOWN_SIMPLE_TYPES = new Set(Object.keys(TYPE_EXTRA_PROPS))
+export const KNOWN_SIMPLE_TYPES = new Set(Object.keys(TYPE_EXTRA_KEYS))
 
 // Survey-level keys rendered by SurveySettings. Any other key shows the
 // "unknown properties" badge.
-export const KNOWN_SURVEY_PROPS = new Set([
+export const KNOWN_SURVEY_KEYS = new Set([
   'title',
   'description',
   'locale',
@@ -90,7 +97,7 @@ export function textToChoices(text: string): unknown[] {
 }
 
 export function otherProperties(element: Json, elType: string): [string, unknown][] {
-  const known = new Set([...COMMON_KNOWN_PROPS, ...(TYPE_EXTRA_PROPS[elType] ?? [])])
+  const known = new Set([...COMMON_KNOWN_KEYS, ...(TYPE_EXTRA_KEYS[elType] ?? [])])
   return Object.entries(element).filter(([k]) => !known.has(k))
 }
 

@@ -2,9 +2,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FormBuilder.Api.Data;
 
-// Initial created the Django schema names, so the same migrations run on a fresh
-// database and on one Django created (see DjangoAdoption). RenameQuestionnaireToForm
-// then moved every name to the forms_* scheme below.
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     public DbSet<FormType> FormTypes => Set<FormType>();
@@ -12,76 +9,52 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<BatteryType> BatteryTypes => Set<BatteryType>();
     public DbSet<Battery> Batteries => Set<Battery>();
 
+    // Snake case names from the DbSet and property names: form_types,
+    // pk_form_types, ix_forms_form_type_id, ... Set here, not by each caller,
+    // so the app, the tests and the EF tools always agree.
+    protected override void OnConfiguring(DbContextOptionsBuilder options) =>
+        options.UseSnakeCaseNamingConvention();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<FormType>(e =>
         {
-            e.ToTable("forms_formtype");
-            e.HasKey(x => x.Id).HasName("forms_formtype_pkey");
-            e.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
-            e.Property(x => x.Title).HasColumnName("title").HasMaxLength(255);
-            e.Property(x => x.FormJson).HasColumnName("form_json").HasColumnType("jsonb");
-            e.Property(x => x.CreatedAt).HasColumnName("created_at");
-            e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Title).HasMaxLength(255);
+            e.Property(x => x.FormJson).HasColumnType("jsonb");
         });
 
         b.Entity<BatteryType>(e =>
         {
-            e.ToTable("forms_batterytype");
-            e.HasKey(x => x.Id).HasName("forms_batterytype_pkey");
-            e.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
-            e.Property(x => x.Title).HasColumnName("title").HasMaxLength(255);
-            e.Property(x => x.Description).HasColumnName("description");
-            e.Property(x => x.FormTypeIds).HasColumnName("form_type_ids").HasColumnType("jsonb");
-            e.Property(x => x.CreatedAt).HasColumnName("created_at");
-            e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Title).HasMaxLength(255);
+            e.Property(x => x.FormTypeIds).HasColumnType("jsonb");
         });
 
         b.Entity<Battery>(e =>
         {
-            e.ToTable("forms_battery");
-            e.HasKey(x => x.Id).HasName("forms_battery_pkey");
-            e.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
-            e.Property(x => x.BatteryTypeId).HasColumnName("battery_type_id");
-            e.Property(x => x.Name).HasColumnName("name").HasMaxLength(255);
-            e.Property(x => x.ShareToken).HasColumnName("share_token");
-            e.Property(x => x.CreatedAt).HasColumnName("created_at");
-            e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
-            e.HasAlternateKey(x => x.ShareToken).HasName("forms_battery_share_token_key");
-            e.HasIndex(x => x.BatteryTypeId).HasDatabaseName("forms_battery_battery_type_id");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Name).HasMaxLength(255);
+            e.HasAlternateKey(x => x.ShareToken);
             e.HasOne(x => x.BatteryType).WithMany()
                 .HasForeignKey(x => x.BatteryTypeId)
-                .HasConstraintName("forms_battery_battery_type_id_fk")
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<Form>(e =>
         {
-            e.ToTable("forms_form", t =>
-                t.HasCheckConstraint("forms_form_battery_order_check", "battery_order >= 0"));
-            e.HasKey(x => x.Id).HasName("forms_form_pkey");
-            e.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
-            e.Property(x => x.FormTypeId).HasColumnName("form_type_id");
-            e.Property(x => x.BatteryId).HasColumnName("battery_id");
-            e.Property(x => x.BatteryOrder).HasColumnName("battery_order");
-            e.Property(x => x.Name).HasColumnName("name").HasMaxLength(255);
-            e.Property(x => x.ShareToken).HasColumnName("share_token");
-            e.Property(x => x.AnswersJson).HasColumnName("answers_json").HasColumnType("jsonb");
-            e.Property(x => x.FormJsonSnapshot).HasColumnName("form_json_snapshot").HasColumnType("jsonb");
-            e.Property(x => x.MetricsJson).HasColumnName("metrics_json").HasColumnType("jsonb");
-            e.Property(x => x.SubmittedAt).HasColumnName("submitted_at");
-            e.Property(x => x.CreatedAt).HasColumnName("created_at");
-            e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
-            e.HasAlternateKey(x => x.ShareToken).HasName("forms_form_share_token_key");
-            e.HasIndex(x => x.FormTypeId).HasDatabaseName("forms_form_form_type_id");
-            e.HasIndex(x => x.BatteryId).HasDatabaseName("forms_form_battery_id");
+            e.ToTable(t => t.HasCheckConstraint("ck_forms_battery_order", "battery_order >= 0"));
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Name).HasMaxLength(255);
+            e.Property(x => x.AnswersJson).HasColumnType("jsonb");
+            e.Property(x => x.FormJsonSnapshot).HasColumnType("jsonb");
+            e.Property(x => x.MetricsJson).HasColumnType("jsonb");
+            e.HasAlternateKey(x => x.ShareToken);
             e.HasOne(x => x.FormType).WithMany()
                 .HasForeignKey(x => x.FormTypeId)
-                .HasConstraintName("forms_form_form_type_id_fk")
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Battery).WithMany(x => x.Forms)
                 .HasForeignKey(x => x.BatteryId)
-                .HasConstraintName("forms_form_battery_id_fk")
                 .OnDelete(DeleteBehavior.SetNull);
         });
     }
@@ -98,7 +71,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
     }
 
-    // Django auto_now_add / auto_now.
     private void StampTimes()
     {
         var now = Clock.UtcNow();

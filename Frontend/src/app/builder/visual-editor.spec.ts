@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing'
-import type { Json } from '@/lib/visualEditor'
+import type { Json } from '@/lib/element-props'
 import { VisualEditor } from './visual-editor'
 
 const paged: Json = {

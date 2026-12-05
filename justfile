@@ -109,7 +109,7 @@ test_lock := "flock -w 1800 -E 75 -o /tmp/agent-tests.lock timeout -k 30 1200"
 net-build:
     dotnet build {{net_dir}} -v q --nologo
 
-# Apply EF migrations (adopts a Django-built database on first run)
+# Apply EF migrations
 [group('dotnet')]
 net-migrate:
     dotnet run --project {{net_api}} -- migrate

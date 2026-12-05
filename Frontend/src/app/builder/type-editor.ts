@@ -15,7 +15,7 @@ import {
 import { RouterLink } from '@angular/router'
 import { FormTypesService } from '@/api/form-types.service'
 import { mutation } from '@/lib/mutation'
-import type { Json } from '@/lib/visualEditor'
+import type { Json } from '@/lib/element-props'
 import { DEFAULT_THEME_KEY, SURVEY_THEMES, SurveyRenderer } from '@/survey/survey-renderer'
 import type { FormType } from '@/types'
 import { ButtonDirective } from '@/ui/button'

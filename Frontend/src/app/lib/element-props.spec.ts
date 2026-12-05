@@ -1,4 +1,4 @@
-import { choicesToText, otherProperties, textToChoices } from './visualEditor'
+import { choicesToText, otherProperties, textToChoices } from './element-props'
 
 describe('choices text round trip', () => {
   it('renders plain and value|label choices one per line', () => {
@@ -21,7 +21,9 @@ describe('otherProperties', () => {
     expect(otherProperties(el, 'radiogroup')).toEqual([['customProp', 1]])
   })
 
-  it('treats type-specific props of other types as unknown', () => {
-    expect(otherProperties({ type: 'text', name: 'q', choices: [] }, 'text')).toEqual([['choices', []]])
+  it('treats type-specific keys of other types as unknown', () => {
+    expect(otherProperties({ type: 'text', name: 'q', choices: [] }, 'text')).toEqual([
+      ['choices', []],
+    ])
   })
 })

@@ -5,6 +5,8 @@
 **GitHub:** https://github.com/surveyjs/survey-pdf  
 **Docs:** https://surveyjs.io/pdf-generator/documentation/overview
 
+> **Not used in this repo.** This package is commercial, and AGENTS.md forbids adding it. This page is background only. The app renders forms with `survey-angular-ui`.
+
 ---
 
 ## What It Does
@@ -32,72 +34,6 @@ SurveyPDF renders each question into PDF primitives
         ├─► .save('filename.pdf')        — download in browser
         └─► .raw('datauristring')        — get Base64 data URI
              .raw('arraybuffer')         — get ArrayBuffer (Node.js)
-```
-
----
-
-## React Integration
-
-### Installation
-
-```bash
-pnpm add survey-pdf
-# Peer dependency:
-pnpm add survey-core
-```
-
-### Export a Blank Survey (No Answers)
-
-```tsx
-import { Model } from 'survey-core';
-import { SurveyPDF } from 'survey-pdf';
-
-const surveyJson = { /* your survey JSON schema */ };
-
-function exportToPdf() {
-  const surveyPdf = new SurveyPDF(surveyJson, {
-    fontSize: 14,
-    margins: { left: 10, right: 10, top: 10, bot: 10 },
-  });
-
-  surveyPdf.save('survey.pdf');
-}
-
-export default function ExportButton() {
-  return <button onClick={exportToPdf}>Download PDF</button>;
-}
-```
-
-### Export with Pre-filled Responses
-
-```tsx
-const responses = {
-  satisfaction: 4,
-  comments: 'Great product!',
-};
-
-function exportResultsToPdf() {
-  const surveyPdf = new SurveyPDF(surveyJson);
-  // Populate answers
-  const model = new Model(surveyJson);
-  model.data = responses;
-
-  surveyPdf.data = responses;
-  surveyPdf.save('results.pdf');
-}
-```
-
-### Node.js Export (Server-side)
-
-```ts
-import { SurveyPDF } from 'survey-pdf';
-
-const surveyPdf = new SurveyPDF(surveyJson);
-surveyPdf.data = responses;
-
-// Get raw bytes as ArrayBuffer
-const pdfBuffer = await surveyPdf.raw('arraybuffer');
-// Write to disk or send as HTTP response
 ```
 
 ---
@@ -163,7 +99,6 @@ SurveyJS PDF Generator is **not free for commercial use**. A commercial license 
 
 ## Further Reading
 
-- [Get started — React](https://surveyjs.io/pdf-generator/documentation/get-started-react)
 - [Get started — Node.js](https://surveyjs.io/pdf-generator/documentation/get-started-nodejs)
 - [API reference](https://surveyjs.io/pdf-generator/documentation/api-reference)
 - [Demo examples](https://surveyjs.io/Examples/Pdf-Export)

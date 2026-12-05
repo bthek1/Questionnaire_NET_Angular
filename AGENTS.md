@@ -30,18 +30,17 @@ To add a dependency: `just fe add <pkg>` (or `just fe add -D <pkg>`).
 
 ```bash
 just net-dev        # API only, on :8000
-just net-migrate    # EF migrations; adopts a Django-built database on first run
+just net-migrate    # EF migrations
 just net-migration Name   # add an EF migration
 just net-test       # xUnit + Testcontainers Postgres, under the shared test lock
 just net-coverage   # same tests plus a per-file line coverage table (99.3% at last run)
-uv run --no-project --with rich Backend/scripts/parity.py <api-a>/api <api-b>/api   # diff every GET endpoint of two APIs on one DB
 ```
 
 - EF SQL logging (`Microsoft.EntityFrameworkCore.Database.Command`) is at `Warning` in `appsettings*.json`. Set it to `Information` to see the SQL. Development logs are single-line with a timestamp.
 - `just dev` frees ports 8000 and 4200 when it exits. Do not run it while other agents use servers on those ports.
 - `Backend/docker-compose.yml` holds Postgres and an opt-in `api` service (`--profile api`, built from `Backend/Dockerfile`). The compose project name `backend` comes from the folder name and owns the dev DB volume, so do not move the file.
 - Keep the JSON contract stable, because the frontend depends on it: field order, DRF-style error bodies, DRF datetime format (`ApiJson.cs`).
-- Use "form", never "questionnaire", in new code, routes, tables and UI text. Only these keep the old word: the DB name and credentials (`questionnaire_db`, renaming orphans the Docker volume), `DjangoAdoption` and the Django fixtures (an adopted DB still has `questionnaires_*` tables), the migrations up to and including `RenameQuestionnaireToForm`, and the inserts in `SchemaTests` that run before migration.
+- Use "form", never "questionnaire", in new code, routes, tables and UI text. Only these keep the old word: the DB name and credentials (`questionnaire_db`, renaming orphans the Docker volume) and the migrations up to and including `RenameQuestionnaireToForm`.
 
 > **Repo layout**: the root `package.json` and `pnpm-workspace.yaml` delegate to the single `Frontend` package. `pnpm-workspace.yaml` also registers the `survey-angular-ui` patch.
 
@@ -59,7 +58,7 @@ uv run --no-project --with rich Backend/scripts/parity.py <api-a>/api <api-b>/ap
 | Styling | Tailwind CSS v4, CVA variants on attribute directives | `Frontend/src/styles.css`, `Frontend/src/app/ui/` |
 | Types | Central interfaces | `Frontend/src/app/types/index.ts` |
 | Builder | `TypeEditor`: visual or raw JSON mode, live preview, theme, rename | `Frontend/src/app/builder/` |
-| JSON patch helpers | Pure functions | `Frontend/src/app/lib/surveyPatch.ts` |
+| JSON patch helpers | Pure functions | `Frontend/src/app/lib/survey-patch.ts` |
 | Survey renderer | `survey-angular-ui` (patched) | `Frontend/src/app/survey/survey-renderer.ts` |
 | Metrics | Pure functions over `calculatedValues` | `Frontend/src/app/lib/metrics.ts` |
 | Results | Metric cards | `Frontend/src/app/pages/forms/results.page.ts` |
@@ -166,10 +165,10 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 |------|--------|
 | `api/http.spec.ts` | interceptor: token header, error mapping |
 | `api/services.spec.ts` | every service call: method, URL, body, pagination unwrap |
-| `lib/surveyPatch.spec.ts` | `patchSurveyJson`, `spliceJsonArray`, `getNestedValue` |
+| `lib/survey-patch.spec.ts` | `patchSurveyJson`, `spliceJsonArray`, `getNestedValue` |
 | `lib/metrics.spec.ts` | `evaluateMetrics`, `metricsFromStored`, `formatLabel` on the real Model |
 | `lib/utils.spec.ts` | `cn()`, `buildShareUrl()` |
-| `lib/visualEditor.spec.ts` | choices text conversion, other-property helpers |
+| `lib/element-props.spec.ts` | choices text conversion, other-property helpers |
 | `lib/mutation.spec.ts` | `mutation()`: pending, success, error, empty 204 response, `reset()` |
 | `ui/ui.spec.ts` | `CopyButton` (Clipboard API, `execCommand` fallback, 2 s reset), `ConfirmDialog` |
 | `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson` |

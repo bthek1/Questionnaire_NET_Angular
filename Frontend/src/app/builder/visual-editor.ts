@@ -1,6 +1,6 @@
 import { Component, computed, input, output } from '@angular/core'
-import { patchSurveyJson, spliceJsonArray } from '@/lib/surveyPatch'
-import { KNOWN_SURVEY_PROPS, str, type Json, type Path } from '@/lib/visualEditor'
+import { patchSurveyJson, spliceJsonArray } from '@/lib/survey-patch'
+import { KNOWN_SURVEY_KEYS, str, type Json, type Path } from '@/lib/element-props'
 import { ButtonDirective } from '@/ui/button'
 import { FORM_FIELDS } from '@/ui/fields'
 import { ElementEditor } from './element-editor'
@@ -28,8 +28,8 @@ export class VisualEditor {
     if (Array.isArray(json['pages'])) return json['pages'] as Json[]
     return [{ name: 'page1', elements: Array.isArray(json['elements']) ? json['elements'] : [] }]
   })
-  protected readonly hasUnknownSurveyProps = computed(() =>
-    Object.keys(this.surveyJson()).some((k) => !KNOWN_SURVEY_PROPS.has(k)),
+  protected readonly hasUnknownSurveyKeys = computed(() =>
+    Object.keys(this.surveyJson()).some((k) => !KNOWN_SURVEY_KEYS.has(k)),
   )
 
   protected elementsOf(page: Json): Json[] {

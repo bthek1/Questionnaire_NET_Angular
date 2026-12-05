@@ -1,4 +1,4 @@
-import { patchSurveyJson, spliceJsonArray, getNestedValue } from '@/lib/surveyPatch'
+import { patchSurveyJson, spliceJsonArray, getNestedValue } from '@/lib/survey-patch'
 
 // ---------------------------------------------------------------------------
 // patchSurveyJson — unit tests
