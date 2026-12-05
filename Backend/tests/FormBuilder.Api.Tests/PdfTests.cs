@@ -156,8 +156,7 @@ public class PdfEndpointTests(PostgresFixture fx) : ApiTest(fx)
         var type = await Seed(NewType("Empty", "{}"));
         var q = await Seed(new Form { FormTypeId = type.Id });
         var r = await Client.GetAsync(PdfUrl(q.Id));
-        Assert.Equal(400, (int)r.StatusCode);
-        Assert.Contains("form_json is empty", await r.Content.ReadAsStringAsync());
+        await AssertProblem(r, 400, "The form type has no questions, so there is no PDF to generate.");
     }
 
     [Fact]

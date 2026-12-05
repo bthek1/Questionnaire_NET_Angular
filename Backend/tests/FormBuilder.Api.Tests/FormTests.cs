@@ -81,7 +81,7 @@ public class FormTests(PostgresFixture fx) : ApiTest(fx)
     {
         var r = await Client.PostAsync(List, new StringContent(payload, System.Text.Encoding.UTF8, "application/json"));
         Assert.Equal(400, (int)r.StatusCode);
-        Assert.Equal(message, (string?)(await Body(r))["formTypeId"]![0]);
+        Assert.Equal(message, (string?)(await Errors(r))["formTypeId"]![0]);
     }
 
     [Fact]
@@ -159,8 +159,7 @@ public class FormTests(PostgresFixture fx) : ApiTest(fx)
         var (_, q) = await SeedPair();
         await Patch(Submit(q.ShareToken), new { answers = new { q1 = "first" } });
         var second = await Patch(Submit(q.ShareToken), new { answers = new { q1 = "second" } });
-        Assert.Equal(409, (int)second.StatusCode);
-        Assert.Equal("Already submitted.", (string?)(await Body(second))["detail"]);
+        await AssertProblem(second, 409, "This form was already submitted.");
         await using var db = Db();
         Assert.True(JsonEquals((await db.Forms.SingleAsync()).AnswersJson, """{"q1": "first"}"""));
     }

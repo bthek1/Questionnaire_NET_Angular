@@ -10,6 +10,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
     options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>())));
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ApiJson.CamelCaseErrorKeys);
+builder.Services.AddValidation();
 builder.Services.ConfigureHttpJsonOptions(o => ApiJson.Configure(o.SerializerOptions));
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins((builder.Configuration["CORS_ALLOWED_ORIGINS"] ?? "http://localhost:4200").Split(','))
@@ -25,6 +27,12 @@ if (args.Contains("migrate"))
     return;
 }
 
+// Development throws BadHttpRequestException for an unreadable body; keep its 400.
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    StatusCodeSelector = e => e is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError,
+});
+app.UseStatusCodePages();
 app.UseCors();
 app.MapGet("/api/health", () => new { status = "ok" });
 app.MapFormTypeEndpoints();

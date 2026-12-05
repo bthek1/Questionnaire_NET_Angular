@@ -37,7 +37,7 @@ public class BatteryTypeTests(PostgresFixture fx) : ApiTest(fx)
         Assert.True(JsonEquals((await Body(await Client.PostAsJsonAsync(List, new { title = "T" })))["formTypeIds"], "[]"));
         var bad = await Client.PostAsJsonAsync(List, new { description = "x" });
         Assert.Equal(400, (int)bad.StatusCode);
-        Assert.NotNull((await Body(bad))["title"]);
+        Assert.NotNull((await Errors(bad))["title"]);
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
 
     private async Task<Guid> CreateBattery(Guid typeId, string? name = null)
     {
-        var r = await Client.PostAsJsonAsync(List, new { battery_type = typeId, name });
+        var r = await Client.PostAsJsonAsync(List, new { batteryTypeId = typeId, name });
         Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync());
         return Guid.Parse((string)(await Body(r))["id"]!);
     }
@@ -93,7 +93,7 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Create_builds_ordered_slots_and_returns_exact_fields()
     {
         var (bt, a, b) = await SetupTwo();
-        var r = await Client.PostAsJsonAsync(List, new { battery_type = bt.Id, name = "Run 1" });
+        var r = await Client.PostAsJsonAsync(List, new { batteryTypeId = bt.Id, name = "Run 1" });
         Assert.Equal(201, (int)r.StatusCode);
         var body = (await Body(r)).AsObject();
         Assert.Equal(
@@ -117,7 +117,7 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Create_accepts_camel_case_key_and_defaults_name()
     {
         var (bt, _, _) = await SetupTwo();
-        var body = await Body(await Client.PostAsJsonAsync(List, new { batteryType = bt.Id }));
+        var body = await Body(await Client.PostAsJsonAsync(List, new { batteryTypeId = bt.Id }));
         Assert.Equal("", (string?)body["name"]);
     }
 
@@ -145,9 +145,9 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
     {
         var a = await Seed(NewType("A"));
         var bt = await Seed(new BatteryType { Title = "Broken", FormTypeIds = $"[\"{a.Id}\", \"{Guid.NewGuid()}\", \"junk\"]" });
-        var r = await Client.PostAsJsonAsync(List, new { battery_type = bt.Id });
+        var r = await Client.PostAsJsonAsync(List, new { batteryTypeId = bt.Id });
         Assert.Equal(400, (int)r.StatusCode);
-        Assert.Equal(2, (await Body(r))["formTypeIds"]!.AsArray().Count);
+        Assert.Equal(2, (await Errors(r))["formTypeIds"]!.AsArray().Count);
         await using var db = Db();
         Assert.False(await db.Batteries.AnyAsync());
         Assert.False(await db.Forms.AnyAsync());
@@ -159,9 +159,9 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Create_with_non_list_type_ids_returns_400_and_writes_nothing(string ids)
     {
         var bt = await Seed(new BatteryType { Title = "Odd", FormTypeIds = ids });
-        var r = await Client.PostAsJsonAsync(List, new { battery_type = bt.Id });
+        var r = await Client.PostAsJsonAsync(List, new { batteryTypeId = bt.Id });
         Assert.Equal(400, (int)r.StatusCode);
-        Assert.Equal("Battery type formTypeIds must be a list.", (string?)(await Body(r))["formTypeIds"]![0]);
+        Assert.Equal("Battery type formTypeIds must be a list.", (string?)(await Errors(r))["formTypeIds"]![0]);
         await using var db = Db();
         Assert.False(await db.Batteries.AnyAsync());
     }

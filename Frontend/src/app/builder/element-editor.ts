@@ -72,28 +72,27 @@ export class ElementEditor {
     return JSON.stringify(value)
   }
 
-  protected setText(key: string, event: Event) {
-    this.patch.emit([[key], (event.target as HTMLInputElement).value || undefined])
+  protected setText(key: string, value: string) {
+    this.patch.emit([[key], value || undefined])
   }
 
-  protected setRequired(event: Event) {
-    this.patch.emit([['isRequired'], (event.target as HTMLInputElement).checked || undefined])
+  protected setRequired(checked: boolean) {
+    this.patch.emit([['isRequired'], checked || undefined])
   }
 
-  protected setChoices(event: Event) {
-    this.patch.emit([['choices'], textToChoices((event.target as HTMLTextAreaElement).value)])
+  protected setChoices(text: string) {
+    this.patch.emit([['choices'], textToChoices(text)])
   }
 
-  protected setColCount(event: Event) {
-    this.patch.emit([['colCount'], Number((event.target as HTMLSelectElement).value) || undefined])
+  protected setColCount(value: string) {
+    this.patch.emit([['colCount'], Number(value) || undefined])
   }
 
-  protected setNumber(key: string, event: Event) {
-    this.patch.emit([[key], Number((event.target as HTMLInputElement).value)])
+  protected setNumber(key: string, value: string) {
+    this.patch.emit([[key], Number(value)])
   }
 
-  protected setInputType(event: Event) {
-    const v = (event.target as HTMLSelectElement).value
-    this.patch.emit([['inputType'], v === 'text' ? undefined : v])
+  protected setInputType(value: string) {
+    this.patch.emit([['inputType'], value === 'text' ? undefined : value])
   }
 }

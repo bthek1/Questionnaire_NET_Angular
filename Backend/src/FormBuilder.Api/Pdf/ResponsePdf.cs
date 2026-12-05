@@ -52,7 +52,7 @@ public static partial class ResponsePdf
     public static byte[] Generate(FormType type, Form response)
     {
         var survey = JsonNode.Parse(type.FormJson);
-        if (IsEmptySurvey(survey)) throw new InvalidOperationException("form_json is empty - cannot generate PDF");
+        if (IsEmptySurvey(survey)) throw new InvalidOperationException("The form type has no questions, so there is no PDF to generate.");
         var questions = QuestionResolver.Resolve(survey, JsonNode.Parse(response.AnswersJson));
 
         return Document.Create(doc => doc.Page(page =>

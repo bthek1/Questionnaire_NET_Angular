@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Npgsql;
 using FormBuilder.Api.Data;
 
@@ -21,11 +23,39 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
         await using (var db = Fx.NewDb(cs)) await Database.MigrateAsync(db);
 
         Assert.Equal(
-            ["__EFMigrationsHistory", "forms_battery", "forms_batterytype", "forms_form", "forms_formtype"],
+            ["__EFMigrationsHistory", "batteries", "battery_types", "form_types", "forms"],
             await TablesAsync(cs));
         var fks = await ForeignKeysAsync(cs);
         Assert.Contains(fks, l => l.Contains("ON DELETE CASCADE"));
         Assert.Contains(fks, l => l.Contains("ON DELETE SET NULL"));
+    }
+
+    // The rename migrations use raw SQL, so EF cannot check them against the model.
+    // Every key, foreign key and index name the model expects must exist in the database.
+    [Fact]
+    public async Task Migrated_constraint_and_index_names_match_the_model()
+    {
+        await using var db = Db();
+        Assert.False(db.Database.HasPendingModelChanges());
+
+        var expected = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var entity in db.GetService<IDesignTimeModel>().Model.GetEntityTypes())
+        {
+            foreach (var key in entity.GetKeys()) expected.Add(key.GetName()!);
+            foreach (var fk in entity.GetForeignKeys()) expected.Add(fk.GetConstraintName()!);
+            foreach (var index in entity.GetIndexes()) expected.Add(index.GetDatabaseName()!);
+            foreach (var check in entity.GetCheckConstraints()) expected.Add(check.Name!);
+        }
+
+        var actual = await QueryAsync(Fx.ConnectionString, """
+            SELECT conname::text FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+            WHERE n.nspname = 'public' AND conrelid::regclass::text <> '"__EFMigrationsHistory"'
+            UNION
+            SELECT indexname::text FROM pg_indexes
+            WHERE schemaname = 'public' AND tablename <> '__EFMigrationsHistory'
+            """);
+
+        Assert.Equal(expected, new SortedSet<string>(actual, StringComparer.Ordinal));
     }
 
     [Fact]

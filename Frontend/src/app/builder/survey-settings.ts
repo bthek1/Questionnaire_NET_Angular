@@ -37,7 +37,8 @@ const SELECT =
               placeholder="Survey title"
               class="h-8 text-sm"
               [value]="str(json['title'])"
-              (input)="set(['title'], $event)"
+              #titleField
+              (input)="set(['title'], titleField.value)"
             />
           </app-field-row>
           <app-field-row label="Description">
@@ -48,7 +49,8 @@ const SELECT =
               rows="2"
               class="text-sm"
               [value]="str(json['description'])"
-              (input)="set(['description'], $event)"
+              #descriptionField
+              (input)="set(['description'], descriptionField.value)"
             ></textarea>
           </app-field-row>
           <div class="flex flex-wrap gap-3">
@@ -58,11 +60,16 @@ const SELECT =
                 placeholder="e.g. en"
                 class="h-8 w-24 text-sm"
                 [value]="str(json['locale'])"
-                (input)="set(['locale'], $event)"
+                #localeField
+                (input)="set(['locale'], localeField.value)"
               />
             </app-field-row>
             <app-field-row label="Progress bar">
-              <select [class]="selectClass" (change)="set(['showProgressBar'], $event)">
+              <select
+                [class]="selectClass"
+                #progressField
+                (change)="set(['showProgressBar'], progressField.value)"
+              >
                 @for (o of progressOptions; track o.value) {
                   <option [value]="o.value" [selected]="o.value === progressBar()">
                     {{ o.label }}
@@ -71,7 +78,11 @@ const SELECT =
               </select>
             </app-field-row>
             <app-field-row label="Question numbers">
-              <select [class]="selectClass" (change)="setQuestionNumbers($event)">
+              <select
+                [class]="selectClass"
+                #numbersField
+                (change)="setQuestionNumbers(numbersField.value)"
+              >
                 @for (o of numberOptions; track o.value) {
                   <option [value]="o.value" [selected]="o.value === questionNumbers()">
                     {{ o.label }}
@@ -87,7 +98,8 @@ const SELECT =
               rows="2"
               class="text-sm"
               [value]="str(json['completedHtml'])"
-              (input)="set(['completedHtml'], $event)"
+              #completedField
+              (input)="set(['completedHtml'], completedField.value)"
             ></textarea>
           </app-field-row>
         </div>
@@ -119,13 +131,11 @@ export class SurveySettings {
   })
 
   // An emptied field removes the property (value || undefined).
-  protected set(path: Path, event: Event) {
-    const value = (event.target as HTMLInputElement).value
+  protected set(path: Path, value: string) {
     this.patch.emit([path, value || undefined])
   }
 
-  protected setQuestionNumbers(event: Event) {
-    const v = (event.target as HTMLSelectElement).value
+  protected setQuestionNumbers(v: string) {
     this.patch.emit([['showQuestionNumbers'], v === '' ? undefined : v === 'off' ? false : v])
   }
 }

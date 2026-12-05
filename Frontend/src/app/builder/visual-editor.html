@@ -24,7 +24,8 @@
             [attr.aria-label]="'Page ' + (pi + 1) + ' title'"
             [placeholder]="str(page['name']) || 'page' + (pi + 1)"
             [value]="str(page['title'])"
-            (input)="setPageTitle(pi, $event)"
+            #pageTitle
+            (input)="setPageTitle(pi, pageTitle.value)"
           />
           <div class="flex shrink-0 items-center gap-1">
             <button

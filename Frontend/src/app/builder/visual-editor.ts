@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core'
+import { Component, computed, model } from '@angular/core'
 import { patchSurveyJson, spliceJsonArray } from '@/lib/survey-patch'
 import { KNOWN_SURVEY_KEYS, str, type Json, type Path } from '@/lib/element-props'
 import { ButtonDirective } from '@/ui/button'
@@ -7,9 +7,9 @@ import { ElementEditor } from './element-editor'
 import { SurveySettings } from './survey-settings'
 
 /**
- * Fully controlled visual view of a SurveyJS JSON object. Every edit emits a new
- * object built with patchSurveyJson / spliceJsonArray, so the JSON is never rebuilt
- * and properties the editor does not know are preserved.
+ * Visual view of a SurveyJS JSON object, bound two-way through the surveyJson model.
+ * Every edit writes a new object built with patchSurveyJson / spliceJsonArray, so the
+ * JSON is never rebuilt and properties the editor does not know are preserved.
  */
 @Component({
   selector: 'app-visual-editor',
@@ -18,8 +18,7 @@ import { SurveySettings } from './survey-settings'
   templateUrl: './visual-editor.html',
 })
 export class VisualEditor {
-  readonly surveyJson = input.required<Json>()
-  readonly changed = output<Json>()
+  readonly surveyJson = model.required<Json>()
   protected readonly str = str
 
   protected readonly isPaged = computed(() => Array.isArray(this.surveyJson()['pages']))
@@ -37,11 +36,11 @@ export class VisualEditor {
   }
 
   protected patch(path: Path, value: unknown) {
-    this.changed.emit(patchSurveyJson(this.surveyJson(), path, value) as Json)
+    this.surveyJson.set(patchSurveyJson(this.surveyJson(), path, value) as Json)
   }
 
   private splice(arrayPath: Path, index: number, deleteCount: number, ...items: unknown[]) {
-    this.changed.emit(spliceJsonArray(this.surveyJson(), arrayPath, index, deleteCount, ...items))
+    this.surveyJson.set(spliceJsonArray(this.surveyJson(), arrayPath, index, deleteCount, ...items))
   }
 
   private elementsPath(pi: number): Path {
@@ -90,7 +89,7 @@ export class VisualEditor {
     this.patch([...this.elementsPath(pi), ei, ...subPath], value)
   }
 
-  protected setPageTitle(pi: number, event: Event) {
-    this.patch(['pages', pi, 'title'], (event.target as HTMLInputElement).value || undefined)
+  protected setPageTitle(pi: number, title: string) {
+    this.patch(['pages', pi, 'title'], title || undefined)
   }
 }

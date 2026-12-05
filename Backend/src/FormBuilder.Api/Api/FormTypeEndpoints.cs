@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using FormBuilder.Api.Data;
 
@@ -6,7 +5,7 @@ namespace FormBuilder.Api.Api;
 
 public static class FormTypeEndpoints
 {
-    private const string Model = "FormType";
+    private const string Model = "Form type";
 
     public static void MapFormTypeEndpoints(this IEndpointRouteBuilder app)
     {
@@ -16,14 +15,9 @@ public static class FormTypeEndpoints
             (await db.FormTypes.AsNoTracking().OrderByDescending(x => x.CreatedAt).ToListAsync())
             .Select(FormTypeDto.From));
 
-        g.MapPost("", async (JsonObject? body, AppDbContext db) =>
+        g.MapPost("", async (CreateFormTypeRequest req, AppDbContext db) =>
         {
-            var f = new Fields(body);
-            var title = f.Char("title", required: true);
-            var json = f.Json("formJson");
-            if (!f.IsValid) return f.BadRequest();
-
-            var type = new FormType { Title = title.Value!, FormJson = json.IsSet ? json.Value : "{}" };
+            var type = new FormType { Title = req.Title!.Trim(), FormJson = RequestText.Json(req.FormJson, "{}") };
             db.Add(type);
             await db.SaveChangesAsync();
             return ApiResults.Created(FormTypeDto.From(type));
@@ -34,20 +28,13 @@ public static class FormTypeEndpoints
                 ? Results.Ok(FormTypeDto.From(type))
                 : ApiResults.NotFound(Model));
 
-        g.MapPatch("{id:guid}", async (Guid id, JsonObject? body, AppDbContext db) =>
+        g.MapPatch("{id:guid}", async (Guid id, UpdateFormTypeRequest req, AppDbContext db) =>
         {
             var type = await db.FormTypes.FirstOrDefaultAsync(x => x.Id == id);
             if (type is null) return ApiResults.NotFound(Model);
 
-            var f = new Fields(body, partial: true);
-            var title = f.Char("title", required: true);
-            var json = f.Json("formJson");
-            if (!f.IsValid) return f.BadRequest();
-
-            if (title.IsSet) type.Title = title.Value!;
-            if (json.IsSet) type.FormJson = json.Value;
-            // DRF saves (and bumps updated_at) even when nothing changed.
-            db.Entry(type).State = EntityState.Modified;
+            if (req.Title is not null) type.Title = req.Title.Trim();
+            type.FormJson = RequestText.Json(req.FormJson, type.FormJson);
             await db.SaveChangesAsync();
             return Results.Ok(FormTypeDto.From(type));
         });

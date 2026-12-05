@@ -91,7 +91,7 @@ public class FormTypeTests(PostgresFixture fx) : ApiTest(fx)
     {
         var r = await Client.PostAsync(List, new StringContent(payload, System.Text.Encoding.UTF8, "application/json"));
         Assert.Equal(400, (int)r.StatusCode);
-        Assert.Equal(message, (string?)(await Body(r))["title"]![0]);
+        Assert.Equal(message, (string?)(await Errors(r))["title"]![0]);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class FormTypeTests(PostgresFixture fx) : ApiTest(fx)
     {
         var r = await Client.PostAsJsonAsync(List, new { title = new string('x', 256) });
         Assert.Equal(400, (int)r.StatusCode);
-        Assert.Equal("Ensure this field has no more than 255 characters.", (string?)(await Body(r))["title"]![0]);
+        Assert.Equal("Ensure this field has no more than 255 characters.", (string?)(await Errors(r))["title"]![0]);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class FormTypeTests(PostgresFixture fx) : ApiTest(fx)
     {
         var r = await Client.PostAsJsonAsync(List, new { title = "T", formJson = (object?)null });
         Assert.Equal(400, (int)r.StatusCode);
-        Assert.NotNull((await Body(r))["formJson"]);
+        Assert.NotNull((await Errors(r))["formJson"]);
     }
 
     [Fact]
@@ -127,11 +127,10 @@ public class FormTypeTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Retrieve_not_found_returns_drf_detail()
+    public async Task Retrieve_not_found_returns_problem()
     {
         var r = await Client.GetAsync(Detail(Guid.NewGuid()));
-        Assert.Equal(404, (int)r.StatusCode);
-        Assert.Equal("No FormType matches the given query.", (string?)(await Body(r))["detail"]);
+        await AssertProblem(r, 404, "Form type not found.");
     }
 
     [Fact]

@@ -187,8 +187,8 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 
 ## Backend — Storing and Validating
 
-- Definitions are stored as raw `jsonb` text in `forms_formtype.form_json` (`FormType.FormJson`). Changing the question structure needs no migration.
-- Responses are stored in `forms_form.answers_json` (`Form.AnswersJson`). The definition is copied to `form_json_snapshot` at submit.
+- Definitions are stored as raw `jsonb` text in `form_types.form_json` (`FormType.FormJson`). Changing the question structure needs no migration.
+- Responses are stored in `forms.answers_json` (`Form.AnswersJson`). The definition is copied to `form_json_snapshot` at submit.
 - The API accepts any JSON value except `null` for `formJson` (`Fields.Json` in `Backend/src/FormBuilder.Api/Api/Fields.cs`, DRF `JSONField` rules). It does not check the SurveyJS shape.
 
 ---

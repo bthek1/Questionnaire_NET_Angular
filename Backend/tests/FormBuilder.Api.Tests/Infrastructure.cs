@@ -88,6 +88,23 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
     protected static async Task<JsonNode> Body(HttpResponseMessage r) =>
         JsonNode.Parse(await r.Content.ReadAsStringAsync())!;
 
+    // The "errors" map of a 400 validation problem.
+    protected static async Task<JsonNode> Errors(HttpResponseMessage r)
+    {
+        Assert.Equal(400, (int)r.StatusCode);
+        Assert.Equal("application/problem+json", r.Content.Headers.ContentType?.MediaType);
+        return (await Body(r))["errors"]!;
+    }
+
+    protected static async Task AssertProblem(HttpResponseMessage r, int status, string detail)
+    {
+        Assert.Equal(status, (int)r.StatusCode);
+        Assert.Equal("application/problem+json", r.Content.Headers.ContentType?.MediaType);
+        var body = await Body(r);
+        Assert.Equal(status, (int?)body["status"]);
+        Assert.Equal(detail, (string?)body["detail"]);
+    }
+
     protected Task<HttpResponseMessage> Patch(string url, object body) =>
         Client.PatchAsJsonAsync(url, body);
 

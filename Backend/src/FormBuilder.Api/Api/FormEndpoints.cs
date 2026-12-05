@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using FormBuilder.Api.Data;
 using FormBuilder.Api.Json;
@@ -17,22 +16,16 @@ public static class FormEndpoints
         g.MapGet("", async (AppDbContext db) =>
             (await WithType(db).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(FormDto.From));
 
-        g.MapPost("", async (JsonObject? body, AppDbContext db) =>
+        g.MapPost("", async (CreateFormRequest req, AppDbContext db) =>
         {
-            var f = new Fields(body);
-            var typeId = f.Uuid("formTypeId", required: true);
-            var name = f.Char("name", allowBlank: true);
-            var answers = f.Json("answers");
-            var metrics = f.Json("metrics");
-            await CheckTypeExists(f, typeId, db);
-            if (!f.IsValid) return f.BadRequest();
+            if (await MissingType(req.FormTypeId, db) is { } problem) return problem;
 
             var q = new Form
             {
-                FormTypeId = typeId.Value,
-                Name = name.Value ?? "",
-                AnswersJson = answers.IsSet ? answers.Value : "{}",
-                MetricsJson = metrics.IsSet ? metrics.Value : "{}",
+                FormTypeId = req.FormTypeId!.Value,
+                Name = req.Name?.Trim() ?? "",
+                AnswersJson = RequestText.Json(req.Answers, "{}"),
+                MetricsJson = RequestText.Json(req.Metrics, "{}"),
             };
             db.Add(q);
             await db.SaveChangesAsync();
@@ -44,24 +37,16 @@ public static class FormEndpoints
                 ? Results.Ok(FormDto.From(q))
                 : ApiResults.NotFound(Model));
 
-        g.MapPatch("{id:guid}", async (Guid id, JsonObject? body, AppDbContext db) =>
+        g.MapPatch("{id:guid}", async (Guid id, UpdateFormRequest req, AppDbContext db) =>
         {
             var q = await db.Forms.FirstOrDefaultAsync(x => x.Id == id);
             if (q is null) return ApiResults.NotFound(Model);
+            if (await MissingType(req.FormTypeId, db) is { } problem) return problem;
 
-            var f = new Fields(body, partial: true);
-            var typeId = f.Uuid("formTypeId", required: true);
-            var name = f.Char("name", allowBlank: true);
-            var answers = f.Json("answers");
-            var metrics = f.Json("metrics");
-            await CheckTypeExists(f, typeId, db);
-            if (!f.IsValid) return f.BadRequest();
-
-            if (typeId.IsSet) q.FormTypeId = typeId.Value;
-            if (name.IsSet) q.Name = name.Value!;
-            if (answers.IsSet) q.AnswersJson = answers.Value;
-            if (metrics.IsSet) q.MetricsJson = metrics.Value;
-            db.Entry(q).State = EntityState.Modified;
+            q.FormTypeId = req.FormTypeId ?? q.FormTypeId;
+            q.Name = req.Name?.Trim() ?? q.Name;
+            q.AnswersJson = RequestText.Json(req.Answers, q.AnswersJson);
+            q.MetricsJson = RequestText.Json(req.Metrics, q.MetricsJson);
             await db.SaveChangesAsync();
             return Results.Ok(FormDto.From(await WithType(db).SingleAsync(x => x.Id == id)));
         });
@@ -82,7 +67,7 @@ public static class FormEndpoints
             }
             catch (InvalidOperationException e)
             {
-                return Results.Text(e.Message, statusCode: StatusCodes.Status400BadRequest);
+                return ApiResults.BadRequest(e.Message);
             }
             return Results.File(pdf, "application/pdf", ResponsePdf.FileName(q.FormType.Title, DateTime.UtcNow));
         });
@@ -107,27 +92,27 @@ public static class FormEndpoints
             return Results.Ok(new { answers = ApiJson.Parse(prior ?? "{}") });
         });
 
-        g.MapPatch("by-token/{token:guid}/submit", async (Guid token, JsonObject? body, AppDbContext db) =>
+        g.MapPatch("by-token/{token:guid}/submit", async (Guid token, SubmitFormRequest? req, AppDbContext db) =>
         {
             if (!await db.Forms.AnyAsync(x => x.ShareToken == token)) return ApiResults.NotFound(Model);
 
-            var answers = body?["answers"]?.ToJsonString() ?? "{}";
-            var metrics = body?["metrics"]?.ToJsonString() ?? "{}";
+            var answers = RequestText.Json(req?.Answers, "{}");
+            var metrics = RequestText.Json(req?.Metrics, "{}");
             var now = Clock.UtcNow();
 
             // One conditional UPDATE, so two concurrent submits cannot both win.
             // Raw SQL because EF 10 ExecuteUpdate cannot set a column from a navigation.
             var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE forms_form AS q
+                UPDATE forms AS q
                 SET answers_json = {answers}::jsonb,
                     metrics_json = {metrics}::jsonb,
                     form_json_snapshot = t.form_json,
                     submitted_at = {now},
                     updated_at = {now}
-                FROM forms_formtype AS t
+                FROM form_types AS t
                 WHERE t.id = q.form_type_id AND q.share_token = {token} AND q.submitted_at IS NULL
                 """);
-            if (updated == 0) return Results.Conflict(new { detail = "Already submitted." });
+            if (updated == 0) return ApiResults.Conflict("This form was already submitted.");
 
             return Results.Ok(FormDto.From(await WithType(db).SingleAsync(x => x.ShareToken == token)));
         });
@@ -136,9 +121,12 @@ public static class FormEndpoints
     private static IQueryable<Form> WithType(AppDbContext db) =>
         db.Forms.AsNoTracking().Include(x => x.FormType);
 
-    private static async Task CheckTypeExists(Fields f, Opt<Guid> typeId, AppDbContext db)
-    {
-        if (typeId.IsSet && !await db.FormTypes.AnyAsync(x => x.Id == typeId.Value))
-            f.Add("formTypeId", $"Invalid pk \"{typeId.Value}\" - object does not exist.");
-    }
+    // Null passes: [Required] rejects it on POST, and on PATCH it means unchanged.
+    private static async Task<IResult?> MissingType(Guid? typeId, AppDbContext db) =>
+        typeId is { } id && !await db.FormTypes.AnyAsync(x => x.Id == id)
+            ? TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["formTypeId"] = [$"Form type \"{id}\" does not exist."],
+            })
+            : null;
 }

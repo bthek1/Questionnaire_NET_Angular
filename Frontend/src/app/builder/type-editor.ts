@@ -1,15 +1,15 @@
 import {
   Component,
   ElementRef,
-  HostListener,
   Injector,
-  type OnInit,
   afterNextRender,
   computed,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core'
 import { RouterLink } from '@angular/router'
@@ -36,8 +36,9 @@ function readStoredTheme(): string {
   selector: 'app-type-editor',
   imports: [RouterLink, ButtonDirective, FORM_FIELDS, SurveyRenderer, VisualEditor],
   templateUrl: './type-editor.html',
+  host: { '(window:keydown)': 'onKeydown($event)' },
 })
-export class TypeEditor implements OnInit {
+export class TypeEditor {
   readonly id = input.required<string>()
   readonly form = input<FormType | undefined>(undefined)
   /** Emitted after a successful save or rename so the page refetches the type. */
@@ -50,26 +51,28 @@ export class TypeEditor implements OnInit {
     this.api.update(this.id(), payload),
   )
 
+  // Seeded once per type id: a refetch after save or rename must not reset edits.
+  private readonly initialJson = computed(() => {
+    this.id()
+    return untracked(() => (this.form()?.formJson ?? {}) as Json)
+  })
   // The text is the single canonical state; both modes read from it.
-  protected readonly jsonText = signal('')
+  protected readonly jsonText = linkedSignal(() => JSON.stringify(this.initialJson(), null, 2))
   protected readonly parseError = signal<string | null>(null)
   protected readonly saved = signal(false)
   // Last successfully parsed JSON, which drives the preview and the visual editor.
-  protected readonly lastValidJson = signal<Json>({})
+  protected readonly lastValidJson = linkedSignal(() => this.initialJson())
   protected readonly mode = signal<'visual' | 'json'>('visual')
   protected readonly previewTheme = signal(readStoredTheme())
   protected readonly themeKeys = Object.keys(SURVEY_THEMES)
   protected readonly isRenaming = signal(false)
   protected readonly renameTitle = signal('')
-  protected readonly renameError = computed(() => (this.renameTitle().trim() ? '' : 'Title is required'))
-  protected readonly isInvalid = computed(() => this.mode() === 'json' && this.parseError() !== null)
-
-  // Initialised once: a refetch must not reset edits.
-  ngOnInit() {
-    const initial = (this.form()?.formJson ?? {}) as Json
-    this.jsonText.set(JSON.stringify(initial, null, 2))
-    this.lastValidJson.set(initial)
-  }
+  protected readonly renameError = computed(() =>
+    this.renameTitle().trim() ? '' : 'Title is required',
+  )
+  protected readonly isInvalid = computed(
+    () => this.mode() === 'json' && this.parseError() !== null,
+  )
 
   protected setTheme(key: string) {
     this.previewTheme.set(key)
@@ -86,8 +89,7 @@ export class TypeEditor implements OnInit {
     this.saved.set(false)
   }
 
-  protected onJsonInput(event: Event) {
-    const value = (event.target as HTMLTextAreaElement).value
+  protected onJsonInput(value: string) {
     this.jsonText.set(value)
     this.saved.set(false)
     try {
@@ -98,7 +100,6 @@ export class TypeEditor implements OnInit {
     }
   }
 
-  @HostListener('window:keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent) {
     if ((event.ctrlKey || event.metaKey) && event.key === 's') {
       event.preventDefault()

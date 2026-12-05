@@ -1,4 +1,5 @@
-import { Component, inject, input, linkedSignal, signal } from '@angular/core'
+import { Component, computed, inject, input, linkedSignal } from '@angular/core'
+import { form, FormField, FormRoot, required } from '@angular/forms/signals'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { Router } from '@angular/router'
 import { BatteriesService } from '@/api/batteries.service'
@@ -8,11 +9,11 @@ import { ButtonDirective } from '@/ui/button'
 import { FORM_FIELDS } from '@/ui/fields'
 
 @Component({
-  imports: [ButtonDirective, FORM_FIELDS],
+  imports: [FormField, FormRoot, ButtonDirective, FORM_FIELDS],
   template: `
     <div class="mx-auto max-w-md space-y-6">
       <h1 class="text-2xl font-semibold">Deploy Battery</h1>
-      <form class="space-y-4" (submit)="submit($event)">
+      <form class="space-y-4" [formRoot]="form">
         <div class="space-y-1.5">
           <label appLabel for="battery-type">Battery Type</label>
           @if (types.isLoading() && !types.hasValue()) {
@@ -21,11 +22,11 @@ import { FORM_FIELDS } from '@/ui/fields'
             <select
               id="battery-type"
               class="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
-              (change)="selectedTypeId.set($any($event.target).value)"
+              [formField]="form.typeId"
             >
               <option value="">Select a battery type…</option>
               @for (bt of types.hasValue() ? types.value() : []; track bt.id) {
-                <option [value]="bt.id" [selected]="bt.id === selectedTypeId()">
+                <option [value]="bt.id" [selected]="bt.id === model().typeId">
                   {{ bt.title }}
                 </option>
               }
@@ -38,18 +39,17 @@ import { FORM_FIELDS } from '@/ui/fields'
             appInput
             id="name"
             placeholder="e.g. Cohort A – May 2026"
-            [value]="name()"
-            (input)="name.set($any($event.target).value)"
+            [formField]="form.name"
           />
         </div>
-        @if (error()) {
-          <p class="text-xs text-red-500">{{ error() }}</p>
+        @if (typeError(); as error) {
+          <p class="text-xs text-red-500">{{ error }}</p>
         }
         @if (create.error()) {
           <p class="text-xs text-red-500">Failed to deploy. Please try again.</p>
         }
         <div class="flex gap-2">
-          <button appButton type="submit" [disabled]="!selectedTypeId() || create.pending()">
+          <button appButton type="submit" [disabled]="!model().typeId || create.pending()">
             {{ create.pending() ? 'Deploying…' : 'Deploy' }}
           </button>
           <button appButton type="button" variant="outline" (click)="cancel()">Cancel</button>
@@ -65,22 +65,24 @@ export class NewBatteryPage {
   private typesApi = inject(BatteryTypesService)
   private router = inject(Router)
   protected readonly types = rxResource({ stream: () => this.typesApi.list() })
-  protected readonly selectedTypeId = linkedSignal(() => this.batteryTypeId() ?? '')
-  protected readonly name = signal('')
-  protected readonly error = signal<string | null>(null)
+  protected readonly model = linkedSignal(() => ({ typeId: this.batteryTypeId() ?? '', name: '' }))
+  protected readonly form = form(
+    this.model,
+    (p) => required(p.typeId, { message: 'Please select a battery type.' }),
+    { submission: { action: () => this.save() } },
+  )
+  protected readonly typeError = computed(() =>
+    this.form.typeId().touched() ? (this.form.typeId().errors()[0]?.message ?? '') : '',
+  )
   protected readonly create = mutation(this.api.create.bind(this.api))
 
-  protected async submit(event: Event) {
-    event.preventDefault()
-    if (!this.selectedTypeId()) {
-      this.error.set('Please select a battery type.')
-      return
-    }
-    this.error.set(null)
+  private async save() {
+    const { typeId, name } = this.model()
     const created = await this.create
-      .run({ battery_type: this.selectedTypeId(), name: this.name().trim() || undefined })
+      .run({ battery_type: typeId, name: name.trim() || undefined })
       .catch(() => null)
     if (created) await this.router.navigate(['/batteries', created.id])
+    return undefined
   }
 
   protected cancel() {

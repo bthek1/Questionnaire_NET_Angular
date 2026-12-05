@@ -9,26 +9,20 @@ public static class BatteryEndpoints
 {
     public static void MapBatteryTypeEndpoints(this IEndpointRouteBuilder app)
     {
-        const string model = "BatteryType";
+        const string model = "Battery type";
         var g = app.MapGroup("/api/battery-types");
 
         g.MapGet("", async (AppDbContext db) =>
             (await db.BatteryTypes.AsNoTracking().OrderByDescending(x => x.CreatedAt).ToListAsync())
             .Select(BatteryTypeDto.From));
 
-        g.MapPost("", async (JsonObject? body, AppDbContext db) =>
+        g.MapPost("", async (CreateBatteryTypeRequest req, AppDbContext db) =>
         {
-            var f = new Fields(body);
-            var title = f.Char("title", required: true);
-            var description = f.Char("description", allowBlank: true, allowNull: true, maxLength: int.MaxValue);
-            var ids = f.Json("formTypeIds");
-            if (!f.IsValid) return f.BadRequest();
-
             var type = new BatteryType
             {
-                Title = title.Value!,
-                Description = description.Value,
-                FormTypeIds = ids.IsSet ? ids.Value : "[]",
+                Title = req.Title!.Trim(),
+                Description = RequestText.BlankToNull(req.Description),
+                FormTypeIds = JsonSerializer.Serialize(req.FormTypeIds ?? []),
             };
             db.Add(type);
             await db.SaveChangesAsync();
@@ -40,21 +34,14 @@ public static class BatteryEndpoints
                 ? Results.Ok(BatteryTypeDto.From(type))
                 : ApiResults.NotFound(model));
 
-        g.MapPatch("{id:guid}", async (Guid id, JsonObject? body, AppDbContext db) =>
+        g.MapPatch("{id:guid}", async (Guid id, UpdateBatteryTypeRequest req, AppDbContext db) =>
         {
             var type = await db.BatteryTypes.FirstOrDefaultAsync(x => x.Id == id);
             if (type is null) return ApiResults.NotFound(model);
 
-            var f = new Fields(body, partial: true);
-            var title = f.Char("title", required: true);
-            var description = f.Char("description", allowBlank: true, allowNull: true, maxLength: int.MaxValue);
-            var ids = f.Json("formTypeIds");
-            if (!f.IsValid) return f.BadRequest();
-
-            if (title.IsSet) type.Title = title.Value!;
-            if (description.IsSet) type.Description = description.Value;
-            if (ids.IsSet) type.FormTypeIds = ids.Value;
-            db.Entry(type).State = EntityState.Modified;
+            if (req.Title is not null) type.Title = req.Title.Trim();
+            if (req.Description is not null) type.Description = RequestText.BlankToNull(req.Description);
+            if (req.FormTypeIds is not null) type.FormTypeIds = JsonSerializer.Serialize(req.FormTypeIds);
             await db.SaveChangesAsync();
             return Results.Ok(BatteryTypeDto.From(type));
         });
@@ -74,21 +61,25 @@ public static class BatteryEndpoints
             (await Full(db).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(BatteryDto.From));
 
         // Creates the battery plus one form per type id, in order, all or nothing.
-        g.MapPost("", async (JsonObject? body, AppDbContext db) =>
+        g.MapPost("", async (CreateBatteryRequest req, AppDbContext db) =>
         {
-            // The frontend sends battery_type; batteryType is accepted too, as in Django.
-            var typeId = ParseGuid(body?["battery_type"]) ?? ParseGuid(body?["batteryType"]);
-            var batteryType = typeId is null ? null
-                : await db.BatteryTypes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == typeId);
-            if (batteryType is null) return ApiResults.NotFound("BatteryType");
+            var batteryType = await db.BatteryTypes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == req.BatteryTypeId);
+            if (batteryType is null)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["batteryTypeId"] = [$"Battery type \"{req.BatteryTypeId}\" does not exist."],
+                });
+            }
 
-            var f = new Fields(body);
-            var name = f.Char("name", allowBlank: true, allowNull: true);
-            var slotTypeIds = await ResolveSlotTypes(batteryType, f, db);
-            if (!f.IsValid) return f.BadRequest();
+            var (slotTypeIds, errors) = await ResolveSlotTypes(batteryType, db);
+            if (errors.Count > 0)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["formTypeIds"] = [.. errors] });
+            }
 
             await using var tx = await db.Database.BeginTransactionAsync();
-            var battery = new Battery { BatteryTypeId = batteryType.Id, Name = name.Value ?? "" };
+            var battery = new Battery { BatteryTypeId = batteryType.Id, Name = req.Name?.Trim() ?? "" };
             db.Add(battery);
             for (var i = 0; i < slotTypeIds.Count; i++)
             {
@@ -127,28 +118,28 @@ public static class BatteryEndpoints
             ? id
             : null;
 
-    // form_type_ids is free-form JSON. Reject anything that is not a list
-    // of existing type ids, instead of failing on the foreign key mid-insert.
-    private static async Task<List<Guid>> ResolveSlotTypes(BatteryType type, Fields f, AppDbContext db)
+    // The stored list can still name a form type that was deleted later, and rows
+    // written before typed requests may hold anything. Check before inserting,
+    // instead of failing on the foreign key mid-insert.
+    private static async Task<(List<Guid> Ids, List<string> Errors)> ResolveSlotTypes(BatteryType type, AppDbContext db)
     {
-        const string key = "formTypeIds";
+        var errors = new List<string>();
         if (JsonNode.Parse(type.FormTypeIds) is not JsonArray array)
         {
-            f.Add(key, "Battery type formTypeIds must be a list.");
-            return [];
+            return ([], ["Battery type formTypeIds must be a list."]);
         }
 
         var ids = new List<Guid>();
         foreach (var item in array)
         {
             if (ParseGuid(item) is { } id) ids.Add(id);
-            else f.Add(key, $"\"{item?.ToJsonString()}\" is not a valid UUID.");
+            else errors.Add($"\"{item?.ToJsonString()}\" is not a valid UUID.");
         }
 
         var distinct = ids.Distinct().ToList();
         var existing = await db.FormTypes.Where(x => distinct.Contains(x.Id)).Select(x => x.Id).ToListAsync();
         foreach (var missing in distinct.Except(existing))
-            f.Add(key, $"Form type \"{missing}\" does not exist.");
-        return ids;
+            errors.Add($"Form type \"{missing}\" does not exist.");
+        return (ids, errors);
     }
 }

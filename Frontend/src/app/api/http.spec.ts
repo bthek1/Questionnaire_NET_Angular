@@ -20,11 +20,25 @@ describe('apiInterceptor', () => {
     expect(http.expectOne('/api/x/').request.headers.has('Authorization')).toBe(false)
   })
 
-  it('maps a backend error body to an Error with its message', async () => {
+  it('maps a problem detail to an Error with that message', async () => {
     const http = setupHttp()
     const result = firstValueFrom(TestBed.inject(HttpClient).get('/api/x/'))
-    http.expectOne('/api/x/').flush({ message: 'Nope' }, { status: 400, statusText: 'Bad Request' })
-    await expect(result).rejects.toThrow('Nope')
+    http
+      .expectOne('/api/x/')
+      .flush({ status: 404, detail: 'Form not found.' }, { status: 404, statusText: 'Not Found' })
+    await expect(result).rejects.toThrow('Form not found.')
+  })
+
+  it('maps a validation problem to its first field message', async () => {
+    const http = setupHttp()
+    const result = firstValueFrom(TestBed.inject(HttpClient).get('/api/x/'))
+    http
+      .expectOne('/api/x/')
+      .flush(
+        { status: 400, errors: { title: ['The Title field is required.'] } },
+        { status: 400, statusText: 'Bad Request' },
+      )
+    await expect(result).rejects.toThrow('The Title field is required.')
   })
 
   it('falls back to the HTTP message when the body has none', async () => {

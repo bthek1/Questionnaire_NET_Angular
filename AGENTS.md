@@ -157,13 +157,13 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 - **Backend tests**: `Backend/tests/FormBuilder.Api.Tests/`. The file map and harness are in [Backend/README.md](Backend/README.md#tests).
   - API tests derive from `ApiTest`, which truncates every table before each test. Seed rows with `Seed(...)` and never rely on rows from another test.
   - Put a test for one resource's normal behaviour in that resource's file. Put cross-resource contract edge cases in `ContractTests.cs`, and tests that need no database in `UnitTests.cs`.
-  - Assert the exact DRF error text, not only the status code, because the frontend displays it.
+  - Errors are RFC 9457 problems (`ApiResults`, `TypedResults.ValidationProblem`). Assert the exact `detail` or `errors` message with `AssertProblem` / `Errors`, not only the status code, because the frontend displays it (`problemMessage` in `api/http.ts`).
 
 ### Frontend spec files
 
 | File | Covers |
 |------|--------|
-| `api/http.spec.ts` | interceptor: token header, error mapping |
+| `api/http.spec.ts` | interceptor: token header, problem `detail` and validation `errors` mapping |
 | `api/services.spec.ts` | every service call: method, URL, body, pagination unwrap |
 | `lib/survey-patch.spec.ts` | `patchSurveyJson`, `spliceJsonArray`, `getNestedValue` |
 | `lib/metrics.spec.ts` | `evaluateMetrics`, `metricsFromStored`, `formatLabel` on the real Model |

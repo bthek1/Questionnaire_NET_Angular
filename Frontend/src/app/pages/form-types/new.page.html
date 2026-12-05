@@ -13,11 +13,9 @@
     </div>
   </div>
 
-  <form class="space-y-6" (submit)="submit($event)">
+  <form class="space-y-6" [formRoot]="form">
     <div class="space-y-5 rounded-xl border bg-[var(--color-card)] p-6 shadow-sm">
-      <h2
-        class="text-sm font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]"
-      >
+      <h2 class="text-sm font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]">
         Details
       </h2>
       <div class="space-y-1.5">
@@ -27,10 +25,7 @@
           id="title"
           placeholder="e.g. Customer Satisfaction Survey"
           [class]="titleError() ? 'border-red-400 focus:ring-red-400' : ''"
-          [attr.maxlength]="titleMax + 1"
-          [value]="title()"
-          (input)="title.set($any($event.target).value)"
-          (blur)="titleTouched.set(true)"
+          [formField]="form.title"
         />
         <div class="flex items-center justify-between">
           @if (titleError()) {
@@ -41,19 +36,19 @@
           <p
             class="text-xs"
             [class]="
-              title().length > titleMax ? 'text-red-500' : 'text-[var(--color-muted-foreground)]'
+              model().title.length > titleMax
+                ? 'text-red-500'
+                : 'text-[var(--color-muted-foreground)]'
             "
           >
-            {{ title().length }}/{{ titleMax }}
+            {{ model().title.length }}/{{ titleMax }}
           </p>
         </div>
       </div>
     </div>
 
     <div class="space-y-4 rounded-xl border bg-[var(--color-card)] p-6 shadow-sm">
-      <h2
-        class="text-sm font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]"
-      >
+      <h2 class="text-sm font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]">
         Starting Template
       </h2>
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -104,9 +99,7 @@
     </div>
 
     @if (create.error()) {
-      <p class="text-right text-xs text-red-500">
-        Failed to create form. Please try again.
-      </p>
+      <p class="text-right text-xs text-red-500">Failed to create form. Please try again.</p>
     }
   </form>
 </div>

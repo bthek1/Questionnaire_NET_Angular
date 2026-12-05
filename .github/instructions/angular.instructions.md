@@ -12,7 +12,7 @@ Angular 22, standalone components, zoneless change detection, signals. It talks 
 - Unit tests: Vitest through `ng test`, files `*.spec.ts` next to the code. Globals are on. `vi.mock` module mocking is not available in the Angular builder: provide fakes through `TestBed` providers instead.
 - Page specs: `renderPage(Page, inputs, rendererHosts)` from `src/app/testing/page.ts` renders a page with the real services over `HttpTestingController` and a stub `SurveyRenderer`. Answer requests with `respond(method, url, body)` (a number body is an error status), call `settle()` after DOM events, and emit survey completion with `survey()!.complete.emit(answers)`. Fixtures live in `src/app/testing/fixtures.ts`. Do not use `fixture.whenStable()`: it waits for every open HTTP request.
 - Run some specs with `just fe test '--include=src/app/pages/**/*.spec.ts'`.
-- Controlled components such as `VisualEditor` emit a new object and expect the parent to pass it back. In a spec, subscribe to the output and call `setInput` with each emitted value, so edits build on each other.
+- `VisualEditor` binds its JSON through `surveyJson = model.required<Json>()`. Each edit sets the model, so edits build on each other without a round trip through the parent. In a spec, set the initial value with `setInput`, then record edits with `componentInstance.surveyJson.subscribe(...)`.
 - A cleared builder field sets its key to `undefined`, and `JSON.stringify` drops it on save. Assert on `JSON.parse(JSON.stringify(json))`, not on the raw object.
 - Scope DOM queries to a `data-testid` container. The survey settings panel also holds `select` elements, so a bare `querySelector('select')` finds the wrong one.
 - `survey/survey-renderer.spec.ts` is the only spec that renders the real `survey-angular-ui`. jsdom has no `ResizeObserver`, so that spec stubs it.
@@ -37,7 +37,12 @@ Angular 22, standalone components, zoneless change detection, signals. It talks 
 - Read data with `rxResource({ params, stream })` over a service call. Check `hasValue()` before `value()`: `value()` throws in the error state. Show the loading state only when `isLoading() && !hasValue()`, because `reload()` also sets `isLoading`.
 - Write with `mutation(fn)` from `lib/mutation.ts`, then call `.reload()` on the resources the change affects.
 - Route params and query params arrive as signal inputs (`id = input.required<string>()`) through `withComponentInputBinding()`.
-- Form state that starts from loaded data uses `linkedSignal(() => loaded()?.field ?? '')`.
+- Page forms use Signal Forms (`@angular/forms/signals`): `form(model, schema, { submission: { action } })`, `<form [formRoot]="form">`, and `[formField]="form.x"` on each control. Validation lives in the schema, and the action runs only when the form is valid. Never write `(input)="x.set($any($event.target).value)"`.
+- State seeded from an input uses `linkedSignal`, not `ngOnInit`. Form state that starts from loaded data uses a `linkedSignal` model: `model = linkedSignal(() => ({ title: loaded()?.title ?? '' }))`, then `form(this.model, ...)`.
+- `[formField]` sets native `required` and `maxlength` from the schema. Do not add them by hand. It listens for `input`, not `change`, so specs dispatch `input` on a `select`.
+- `required()` accepts whitespace. For a required text field, use `validate(p.x, ({ value }) => value().trim() ? undefined : { kind: 'required', message })`.
+- Builder fields are not Signal Forms, because the builder must patch only the key a field owns. Pass the value through a template reference, so handlers take a `string` or `boolean`, never an `Event`: `#f (input)="setText('title', f.value)"`.
+- Action controls that are not form state (the "add a form type" select in the battery type editor) read their value through a template reference: `#sel (change)="add(sel.value)"`.
 - To give a child a fresh instance when a key changes, render it in `@for (x of [item]; track x.key)`.
 - Pass a caller's classes with plain `class="..."`. The primitives merge them with `cn()`.
 - Component hosts are inline by default. A component placed in a `space-y-*` parent needs `host: { class: 'block' }`, or the spacing margins do nothing.

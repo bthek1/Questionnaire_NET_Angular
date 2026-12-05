@@ -6,128 +6,40 @@ using FormBuilder.Api.Json;
 
 namespace FormBuilder.Api.Tests;
 
-public class FieldsTests
+public class RequestTests
 {
-    private static Fields For(string json, bool partial = false) =>
-        new(JsonNode.Parse(json)!.AsObject(), partial);
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("x", true)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    public void Not_blank_allows_null_and_rejects_blank(string? value, bool valid) =>
+        Assert.Equal(valid, new NotBlankAttribute().IsValid(value));
 
-    private static string OnlyError(Fields f, string key) => Assert.Single(f.Errors[key]);
+    [Fact]
+    public void Not_blank_message_names_the_field() =>
+        Assert.Equal("The Title field may not be blank.", new NotBlankAttribute().FormatErrorMessage("Title"));
 
     [Theory]
-    [InlineData("""{"t": 42}""", "42")]
-    [InlineData("""{"t": 1.5}""", "1.5")]
-    [InlineData("""{"t": "  padded  "}""", "padded")]
-    public void Char_coerces_numbers_and_trims_like_drf(string json, string expected)
-    {
-        var f = For(json);
-        var t = f.Char("t");
-        Assert.True(f.IsValid);
-        Assert.Equal(new Opt<string?>(true, expected), t);
-    }
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("  ", null)]
+    [InlineData("  text  ", "text")]
+    public void Blank_to_null_trims_and_clears(string? value, string? expected) =>
+        Assert.Equal(expected, RequestText.BlankToNull(value));
 
     [Theory]
-    [InlineData("""{"t": true}""")]
-    [InlineData("""{"t": {"a": 1}}""")]
-    public void Char_rejects_bool_and_objects(string json)
-    {
-        var f = For(json);
-        Assert.False(f.Char("t").IsSet);
-        Assert.Equal("Not a valid string.", OnlyError(f, "t"));
-    }
+    [InlineData("[]", "[]")]
+    [InlineData("0", "0")]
+    [InlineData("false", "false")]
+    [InlineData("""{"a": [1, null]}""", """{"a": [1, null]}""")]
+    [InlineData("null", "fallback")]
+    public void Json_keeps_any_value_except_null(string json, string expected) =>
+        Assert.Equal(expected, RequestText.Json(ApiJson.Parse(json), "fallback"));
 
     [Fact]
-    public void Char_allow_null_returns_set_null()
-    {
-        var f = For("""{"t": null}""");
-        Assert.Equal(new Opt<string?>(true, null), f.Char("t", allowNull: true));
-        Assert.True(f.IsValid);
-    }
-
-    [Fact]
-    public void Char_allow_blank_keeps_empty_string()
-    {
-        var f = For("""{"t": "   "}""");
-        Assert.Equal(new Opt<string?>(true, ""), f.Char("t", allowBlank: true));
-        Assert.True(f.IsValid);
-    }
-
-    [Fact]
-    public void Char_max_length_counts_after_trimming()
-    {
-        var f = For($$"""{"ok": " {{new string('a', 5)}} ", "long": "{{new string('a', 6)}}"}""");
-        Assert.True(f.Char("ok", maxLength: 5).IsSet);
-        Assert.False(f.Char("long", maxLength: 5).IsSet);
-        Assert.Equal("Ensure this field has no more than 5 characters.", OnlyError(f, "long"));
-    }
-
-    [Fact]
-    public void Missing_optional_field_is_not_set_and_not_an_error()
-    {
-        var f = For("{}");
-        Assert.False(f.Char("t").IsSet);
-        Assert.False(f.Json("j").IsSet);
-        Assert.False(f.Uuid("u").IsSet);
-        Assert.True(f.IsValid);
-    }
-
-    [Fact]
-    public void Partial_skips_required_check_but_still_validates_present_fields()
-    {
-        var f = For("""{"b": ""}""", partial: true);
-        Assert.False(f.Char("a", required: true).IsSet);
-        Assert.False(f.Char("b", required: true).IsSet);
-        Assert.False(f.Errors.ContainsKey("a"));
-        Assert.Equal("This field may not be blank.", OnlyError(f, "b"));
-    }
-
-    [Fact]
-    public void Null_body_behaves_like_empty_object()
-    {
-        var f = new Fields(null);
-        f.Char("t", required: true);
-        Assert.Equal("This field is required.", OnlyError(f, "t"));
-    }
-
-    [Theory]
-    [InlineData("""{"j": []}""", "[]")]
-    [InlineData("""{"j": "text"}""", "\"text\"")]
-    [InlineData("""{"j": 0}""", "0")]
-    [InlineData("""{"j": false}""", "false")]
-    [InlineData("""{"j": {"a": [1, null]}}""", """{"a":[1,null]}""")]
-    public void Json_accepts_any_non_null_value(string json, string expected)
-    {
-        var f = For(json);
-        Assert.Equal(new Opt<string>(true, expected), f.Json("j"));
-        Assert.True(f.IsValid);
-    }
-
-    [Fact]
-    public void Json_required_reports_missing()
-    {
-        var f = For("{}");
-        f.Json("j", required: true);
-        Assert.Equal("This field is required.", OnlyError(f, "j"));
-    }
-
-    [Theory]
-    [InlineData("""{"u": 5}""")]
-    [InlineData("""{"u": ["6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10"]}""")]
-    [InlineData("""{"u": ""}""")]
-    public void Uuid_rejects_non_string_and_bad_strings(string json)
-    {
-        var f = For(json);
-        Assert.False(f.Uuid("u").IsSet);
-        Assert.Equal("Must be a valid UUID.", OnlyError(f, "u"));
-    }
-
-    [Fact]
-    public void Errors_accumulate_per_key_in_order()
-    {
-        var f = For("{}");
-        f.Add("k", "one");
-        f.Add("k", "two");
-        Assert.Equal(["one", "two"], f.Errors["k"]);
-    }
+    public void Json_without_a_value_uses_the_fallback() =>
+        Assert.Equal("{}", RequestText.Json(null, "{}"));
 }
 
 public class DrfDateTimeTests

@@ -38,7 +38,7 @@ describe('NewFormPage', () => {
   it('creates with the trimmed name and returns to the list', async () => {
     const { select, el, submit, respond, navigate, settle } = await setup()
     select.value = 'tA'
-    select.dispatchEvent(new Event('change'))
+    select.dispatchEvent(new Event('input'))
     const name = el.querySelector('#name') as HTMLInputElement
     name.value = '  Ada  '
     name.dispatchEvent(new Event('input'))

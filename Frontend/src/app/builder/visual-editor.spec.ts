@@ -17,18 +17,12 @@ const paged: Json = {
   ],
 }
 
-/**
- * VisualEditor is fully controlled: it emits a new JSON object and waits for the parent
- * to pass it back. The harness does the same, so several edits build on each other.
- */
+/** Records every value VisualEditor writes to its surveyJson model. */
 function setup(json: Json = paged) {
   const fixture = TestBed.createComponent(VisualEditor)
   const emitted: Json[] = []
-  fixture.componentInstance.changed.subscribe((next) => {
-    emitted.push(next)
-    fixture.componentRef.setInput('surveyJson', next)
-  })
   fixture.componentRef.setInput('surveyJson', json)
+  fixture.componentInstance.surveyJson.subscribe((next) => emitted.push(next))
   fixture.detectChanges()
   const el = fixture.nativeElement as HTMLElement
   const byTestId = <E extends HTMLElement>(id: string) =>

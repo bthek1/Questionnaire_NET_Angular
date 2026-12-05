@@ -30,7 +30,9 @@ The default database name and credentials stay `questionnaire_db` / `questionnai
 
 ## Migrations
 
-The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, and `RenameQuestionnaireToForm` moved every name to `forms_*`. Every existing database has these applied, so they stay. The code that adopted a Django-built database was removed in issue #12.
+The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, `RenameQuestionnaireToForm` moved every name to `forms_*`, and `RenameTablesToDotNetNames` moved them to the snake case convention names. Every existing database has these applied, so they stay. The code that adopted a Django-built database was removed in issue #12.
+
+Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EFCore.NamingConventions`), set in `AppDbContext.OnConfiguring`: tables `form_types`, `forms`, `battery_types`, `batteries`, and names such as `pk_forms`, `ak_forms_share_token`, `fk_forms_form_types_form_type_id`, `ix_forms_form_type_id`. Rename migrations use raw SQL so no key is dropped and rebuilt; `SchemaTests.Migrated_constraint_and_index_names_match_the_model` checks that the database names still match the model.
 
 ## Tests
 
@@ -49,5 +51,5 @@ How the harness works (`Infrastructure.cs`):
 | `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, one SQL query per list |
 | `ContractTests.cs` | `ContractTests` | contract edge cases: 404 bodies on every resource, non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer resolution with Python `str()` rules, Django date format, file name, the PDF endpoint |
-| `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), idempotent migrate, timestamps, constraints |
+| `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), database names match the model, idempotent migrate, timestamps, constraints |
 | `UnitTests.cs` | `FieldsTests`, `DrfDateTimeTests`, `ApiJsonTests`, `BatteryDtoTests` | DRF field rules in `Fields`, datetime read and write, JSON escaping, `Clock`, `BatteryDto` slot order |

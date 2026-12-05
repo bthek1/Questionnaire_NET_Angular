@@ -1,4 +1,5 @@
-import { Component, inject, input, linkedSignal, signal } from '@angular/core'
+import { Component, computed, inject, input, linkedSignal } from '@angular/core'
+import { form, FormField, FormRoot, required } from '@angular/forms/signals'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { Router } from '@angular/router'
 import { FormTypesService } from '@/api/form-types.service'
@@ -8,11 +9,11 @@ import { ButtonDirective } from '@/ui/button'
 import { FORM_FIELDS } from '@/ui/fields'
 
 @Component({
-  imports: [ButtonDirective, FORM_FIELDS],
+  imports: [FormField, FormRoot, ButtonDirective, FORM_FIELDS],
   template: `
     <div class="mx-auto max-w-md space-y-6">
       <h1 class="text-2xl font-semibold">New Deployment</h1>
-      <form class="space-y-4" (submit)="submit($event)">
+      <form class="space-y-4" [formRoot]="form">
         <div class="space-y-1.5">
           <label appLabel for="type">Form Type</label>
           @if (types.isLoading() && !types.hasValue()) {
@@ -21,11 +22,11 @@ import { FORM_FIELDS } from '@/ui/fields'
             <select
               id="type"
               class="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
-              (change)="selectedTypeId.set($any($event.target).value)"
+              [formField]="form.typeId"
             >
               <option value="">Select a type…</option>
               @for (t of types.hasValue() ? types.value() : []; track t.id) {
-                <option [value]="t.id" [selected]="t.id === selectedTypeId()">{{ t.title }}</option>
+                <option [value]="t.id" [selected]="t.id === model().typeId">{{ t.title }}</option>
               }
             </select>
           }
@@ -36,12 +37,11 @@ import { FORM_FIELDS } from '@/ui/fields'
             appInput
             id="name"
             placeholder="e.g. John Doe – April 2026"
-            [value]="name()"
-            (input)="name.set($any($event.target).value)"
+            [formField]="form.name"
           />
         </div>
-        @if (error()) {
-          <p class="text-xs text-red-500">{{ error() }}</p>
+        @if (typeError(); as error) {
+          <p class="text-xs text-red-500">{{ error }}</p>
         }
         @if (create.error()) {
           <p class="text-xs text-red-500">Failed to create. Please try again.</p>
@@ -63,23 +63,25 @@ export class NewFormPage {
   private router = inject(Router)
   private typesApi = inject(FormTypesService)
   protected readonly types = rxResource({ stream: () => this.typesApi.list() })
-  protected readonly selectedTypeId = linkedSignal(() => this.typeId() ?? '')
-  protected readonly name = signal('')
-  protected readonly error = signal<string | null>(null)
+  protected readonly model = linkedSignal(() => ({ typeId: this.typeId() ?? '', name: '' }))
+  protected readonly form = form(
+    this.model,
+    (p) => required(p.typeId, { message: 'Please select a form type.' }),
+    { submission: { action: () => this.save() } },
+  )
+  protected readonly typeError = computed(() =>
+    this.form.typeId().touched() ? (this.form.typeId().errors()[0]?.message ?? '') : '',
+  )
   protected readonly create = mutation(this.api.create.bind(this.api))
 
-  protected async submit(event: Event) {
-    event.preventDefault()
-    if (!this.selectedTypeId()) {
-      this.error.set('Please select a form type.')
-      return
-    }
-    this.error.set(null)
+  private async save() {
+    const { typeId, name } = this.model()
     const ok = await this.create
-      .run({ formTypeId: this.selectedTypeId(), name: this.name().trim() || undefined })
+      .run({ formTypeId: typeId, name: name.trim() || undefined })
       .then(() => true)
       .catch(() => false)
     if (ok) await this.router.navigate(['/forms'])
+    return undefined
   }
 
   protected cancel() {

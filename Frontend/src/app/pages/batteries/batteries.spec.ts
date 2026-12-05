@@ -58,7 +58,7 @@ describe('NewBatteryPage', () => {
     const deploy = button('Deploy')[0] as HTMLButtonElement
     expect(deploy.disabled).toBe(true)
     select.value = 'bt2'
-    select.dispatchEvent(new Event('change'))
+    select.dispatchEvent(new Event('input'))
     await settle()
     expect(deploy.disabled).toBe(false)
   })

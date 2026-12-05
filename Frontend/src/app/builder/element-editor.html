@@ -68,7 +68,8 @@
             placeholder="Question title"
             class="h-8 text-sm"
             [value]="title()"
-            (input)="setText('title', $event)"
+            #titleField
+            (input)="setText('title', titleField.value)"
           />
         </app-field-row>
         <div class="flex items-center gap-2">
@@ -78,7 +79,8 @@
             [id]="'req-' + name() + '-' + index()"
             [attr.data-testid]="'element-required-checkbox-' + index()"
             [checked]="el['isRequired'] === true"
-            (change)="setRequired($event)"
+            #requiredField
+            (change)="setRequired(requiredField.checked)"
           />
           <label [for]="'req-' + name() + '-' + index()" class="text-sm">Required</label>
         </div>
@@ -89,7 +91,8 @@
             rows="2"
             class="text-sm"
             [value]="str(el['description'])"
-            (input)="setText('description', $event)"
+            #descriptionField
+            (input)="setText('description', descriptionField.value)"
           ></textarea>
         </app-field-row>
         <app-field-row label="Visible if">
@@ -98,7 +101,8 @@
             placeholder="{question} = 'value'"
             class="h-8 font-mono text-sm"
             [value]="str(el['visibleIf'])"
-            (input)="setText('visibleIf', $event)"
+            #visibleIfField
+            (input)="setText('visibleIf', visibleIfField.value)"
           />
         </app-field-row>
 
@@ -113,12 +117,17 @@
                   rows="4"
                   class="text-sm"
                   [value]="choicesText()"
-                  (input)="setChoices($event)"
+                  #choicesField
+                  (input)="setChoices(choicesField.value)"
                 ></textarea>
               </app-field-row>
               @if (hasColCount()) {
                 <app-field-row label="Layout (columns)">
-                  <select [class]="selectClass" (change)="setColCount($event)">
+                  <select
+                    [class]="selectClass"
+                    #colCountField
+                    (change)="setColCount(colCountField.value)"
+                  >
                     @for (o of colOptions; track o.value) {
                       <option [value]="o.value" [selected]="o.value === colCount()">
                         {{ o.label }}
@@ -136,7 +145,8 @@
                   type="number"
                   class="h-8 w-20 text-sm"
                   [value]="num('rateMin', 1)"
-                  (input)="setNumber('rateMin', $event)"
+                  #rateMinField
+                  (input)="setNumber('rateMin', rateMinField.value)"
                 />
               </app-field-row>
               <app-field-row label="Max rating">
@@ -145,13 +155,18 @@
                   type="number"
                   class="h-8 w-20 text-sm"
                   [value]="num('rateMax', 5)"
-                  (input)="setNumber('rateMax', $event)"
+                  #rateMaxField
+                  (input)="setNumber('rateMax', rateMaxField.value)"
                 />
               </app-field-row>
             </div>
           } @else if (type() === 'text') {
             <app-field-row label="Input type">
-              <select [class]="selectClass" (change)="setInputType($event)">
+              <select
+                [class]="selectClass"
+                #inputTypeField
+                (change)="setInputType(inputTypeField.value)"
+              >
                 @for (t of textInputTypes; track t) {
                   <option [value]="t" [selected]="t === (str(el['inputType']) || 'text')">
                     {{ t }}
@@ -167,7 +182,8 @@
                 rows="3"
                 class="font-mono text-sm"
                 [value]="str(el['html'])"
-                (input)="setText('html', $event)"
+                #htmlField
+                (input)="setText('html', htmlField.value)"
               ></textarea>
             </app-field-row>
           } @else if (type() === 'expression') {
@@ -177,7 +193,8 @@
                 placeholder="{q1} + {q2}"
                 class="h-8 font-mono text-sm"
                 [value]="str(el['expression'])"
-                (input)="setText('expression', $event)"
+                #expressionField
+                (input)="setText('expression', expressionField.value)"
               />
             </app-field-row>
           }
@@ -198,8 +215,7 @@
           @if (othersExpanded()) {
             <div class="space-y-1 border-t border-[var(--color-border)] p-3">
               <p class="mb-2 text-xs text-[var(--color-muted-foreground)]">
-                These properties are preserved but not editable here. Use JSON mode to modify
-                them.
+                These properties are preserved but not editable here. Use JSON mode to modify them.
               </p>
               @for (entry of others(); track entry[0]) {
                 <div class="flex gap-2 font-mono text-xs">
