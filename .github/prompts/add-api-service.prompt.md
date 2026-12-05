@@ -31,4 +31,4 @@ Add an API service for the resource: **$args**
 
 3. **Spec**: add cases to [services.spec.ts](../../Frontend/src/app/api/services.spec.ts) with `setupHttp` and `expectRequest` from `api/testing.ts`. Check the method, URL and body of every call.
 
-4. **Verify**: run `just test`, `just lint` and `just build`, and fix every error.
+4. **Verify**: run `just lint`, `just build` and `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'` (a full `just test` can be OOM-killed; see [AGENTS.md](../../AGENTS.md#testing)), and fix every error.

@@ -17,7 +17,7 @@ export async function expectRequest<T>(
   call: Observable<T>,
   method: string,
   url: string,
-  response: Parameters<ReturnType<HttpTestingController["expectOne"]>["flush"]>[0] = null,
+  response: Parameters<ReturnType<HttpTestingController['expectOne']>['flush']>[0] = null,
 ) {
   const result = firstValueFrom(call)
   const req = http.expectOne({ method, url })

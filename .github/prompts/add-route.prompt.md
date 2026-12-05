@@ -14,7 +14,10 @@ Conventions are in [angular.instructions.md](../instructions/angular.instruction
    - Route params and query params are signal inputs: `readonly id = input.required<string>()`.
    - Read data with `rxResource({ params, stream })` over a service from `src/app/api/`. Show the loading state only when `isLoading() && !hasValue()`. Check `hasValue()` before `value()`.
    - Write with `mutation(fn)` from `lib/mutation.ts`, then `.reload()` the affected resources.
+   - Forms use Signal Forms: `form(model, schema, { submission: { action } })`, `<form [formRoot]="form">` and `[formField]` on each control. Never read `$any($event.target)`.
    - Style with the `ui/` directives (`appButton`, `appInput`, `appLabel`) and `var(--color-*)` tokens.
+   - Keep the template inline up to 50 lines; move a longer one to `<name>.page.html` with `templateUrl`.
+   - Build respondent URLs with `ShareLinks` (`lib/share-links.ts`). Do not use `window` or the global `document`.
 
 2. **Register the route** in [app.routes.ts](../../Frontend/src/app/app.routes.ts), above the `**` route:
    ```ts
@@ -34,4 +37,4 @@ Conventions are in [angular.instructions.md](../instructions/angular.instruction
 
 5. **Add an e2e step** in `Frontend/e2e/` if the page is part of a user flow. Use only URLs, roles, visible text and `data-testid`s.
 
-6. **Verify**: run `just test`, `just lint` and `just build`, and fix every error.
+6. **Verify**: run `just lint`, `just build` and `just test '--include=src/app/pages/**/*.spec.ts'` (a full `just test` can be OOM-killed; see [AGENTS.md](../../AGENTS.md#testing)), and fix every error.

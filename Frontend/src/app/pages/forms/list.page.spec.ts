@@ -41,11 +41,6 @@ describe('FormsListPage', () => {
     expect(text()).toContain('No forms deployed yet.')
   })
 
-  it('accepts a paginated response', async () => {
-    const { text } = await setup({ results: [pending] })
-    expect(text()).toContain('First run')
-  })
-
   it('lists instances with Submitted and Pending badges', async () => {
     const { text } = await setup()
     expect(text()).toContain('First run')

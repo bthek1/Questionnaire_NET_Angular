@@ -25,7 +25,7 @@ Angular 22, standalone components, zoneless change detection, signals. It talks 
 | Folder | Holds |
 |---|---|
 | `src/app/api/` | `HttpClient` services returning `Observable`s, `apiInterceptor` (Bearer token, error mapping), `API_BASE_URL` |
-| `src/app/lib/` | Framework-free modules: `utils.ts` (`cn`), `survey-patch.ts`, `metrics.ts`, `element-props.ts`, `format.ts`, and `mutation.ts` for writes |
+| `src/app/lib/` | Framework-free modules: `utils.ts` (`cn`), `survey-patch.ts`, `metrics.ts`, `element-props.ts`, `format.ts`, and `mutation.ts` for writes. Also `share-links.ts`, the `ShareLinks` injectable for respondent URLs |
 | `src/app/ui/` | Primitives as attribute directives: `button[appButton]`, `input[appInput]`, `textarea[appTextarea]`, `label[appLabel]`. See [ui-primitives.instructions.md](ui-primitives.instructions.md) |
 | `src/app/survey/` | `SurveyRenderer` on `survey-angular-ui`. See [surveyjs.instructions.md](surveyjs.instructions.md) |
 | `src/app/builder/` | The form builder: `TypeEditor` (JSON and visual modes, preview), `VisualEditor`, `ElementEditor`, `SurveySettings` |
@@ -45,6 +45,9 @@ Angular 22, standalone components, zoneless change detection, signals. It talks 
 - Action controls that are not form state (the "add a form type" select in the battery type editor) read their value through a template reference: `#sel (change)="add(sel.value)"`.
 - To give a child a fresh instance when a key changes, render it in `@for (x of [item]; track x.key)`.
 - Pass a caller's classes with plain `class="..."`. The primitives merge them with `cn()`.
+- Keep a template inline up to 50 lines. Move a longer one to a `.html` file next to the component (`templateUrl`).
+- Do not touch `window` or the global `document` in components. Inject `DOCUMENT`, and build respondent URLs with `ShareLinks`.
+- One component per file.
 - Component hosts are inline by default. A component placed in a `space-y-*` parent needs `host: { class: 'block' }`, or the spacing margins do nothing.
 - Dates: `localDate()` and `localDateTime()` from `lib/format.ts` (browser locale), not `DatePipe`.
 - Icons: `@lucide/angular` (`lucide-angular` does not support Angular 22).

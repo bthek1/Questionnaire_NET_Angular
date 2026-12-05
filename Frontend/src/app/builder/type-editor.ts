@@ -46,7 +46,7 @@ export class TypeEditor {
 
   private api = inject(FormTypesService)
   private injector = inject(Injector)
-  private renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput')
+  private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput')
   protected readonly update = mutation((payload: Partial<FormType>) =>
     this.api.update(this.id(), payload),
   )

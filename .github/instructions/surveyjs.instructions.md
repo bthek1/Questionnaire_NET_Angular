@@ -43,7 +43,7 @@ See [Docs/SurveyJS/README.md](../../Docs/SurveyJS/README.md) for the packages. T
 
 - `/take/:shareToken` and `/take-battery/:shareToken` are public. The API interceptor adds a token only when one is in `localStorage`.
 - In `TakePage`, check the local `submitted` flag before `submittedAt`. A reload after submit returns `submittedAt`, and the thank-you message must stay.
-- In `TakeBatteryPage`, each slot is its own `SlotSurvey`, rendered inside `@for (s of [slot]; track s.shareToken)` so the next slot gets a fresh component. After every slot, the last included, reload the battery. Never navigate to an owner page.
+- In `TakeBatteryPage`, each slot is its own `SlotSurvey` (`pages/take-battery/slot-survey.ts`), rendered inside `@for (s of [slot]; track s.shareToken)` so the next slot gets a fresh component. After every slot, the last included, reload the battery. Never navigate to an owner page.
 
 ## Results
 

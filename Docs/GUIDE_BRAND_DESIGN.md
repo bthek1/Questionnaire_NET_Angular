@@ -5,6 +5,8 @@
 **Inform** is a healthcare SaaS platform for mental health and allied health practices.
 The brand communicates clinical trust, data confidence, and professional warmth.
 
+This repo holds the Inform form builder, an Angular SPA. Items marked **legacy** describe the older Django-template Inform app. They are kept for brand consistency, but that code is not in this repo.
+
 ---
 
 ## Logo
@@ -61,6 +63,8 @@ The wordmark is SVG `<text>` with a system sans-serif stack, so it renders in th
 
 ### Dark Mode Tokens (SPA)
 
+The form builder has no dark mode yet: `Frontend/src/styles.css` defines light tokens only. These are the reference values for one.
+
 | Token | HSL | Description |
 |---|---|---|
 | `--background` | `198 100% 7%` | Very dark navy page background |
@@ -85,16 +89,16 @@ The wordmark is SVG `<text>` with a system sans-serif stack, so it renders in th
 
 | Context | Size | Notes |
 |---|---|---|
-| Base (mobile) | `14px` | Applied to `html` element |
-| Base (desktop >= 768px) | `16px` | Responsive breakpoint on `html` |
-| Body text | inherit (16px) | From Bootstrap 5 defaults |
+| Base (mobile) | `14px` | Legacy: applied to `html` element. The SPA keeps the browser default `16px` |
+| Base (desktop >= 768px) | `16px` | Legacy: responsive breakpoint on `html` |
+| Body text | inherit (16px) | Legacy: from Bootstrap 5 defaults |
 | Small/labels | `text-sm` / `0.875rem` | Used in form labels, secondary info |
 
 ### Font Stack
 
 - **Legacy (Django templates)**: Bootstrap 5 system font stack:
   `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`
-- **Angular SPA**: Tailwind CSS default sans-serif stack (same underlying system fonts)
+- **Angular SPA**: the same system font stack, set as `--font-sans` in `Frontend/src/styles.css`
 
 ### Text Color
 
@@ -113,7 +117,7 @@ The wordmark is SVG `<text>` with a system sans-serif stack, so it renders in th
 
 ## Spacing and Layout
 
-### Page Structure
+### Page Structure (legacy)
 
 ```
 +---------------------------------------+
@@ -131,8 +135,8 @@ The wordmark is SVG `<text>` with a system sans-serif stack, so it renders in th
 
 | Element | Value |
 |---|---|
-| Navbar logo height | `50px` |
-| Sidebar background | `#002738` with `transition: 0.3s ease` |
+| Navbar logo height | `50px` (legacy); `32px` (`h-8`) in the SPA |
+| Sidebar background (legacy) | `#002738` with `transition: 0.3s ease` |
 | Footer height | `60px` |
 | Footer line-height | `60px` |
 | Body margin-bottom | `60px` (reserves footer space) |
@@ -143,11 +147,12 @@ The wordmark is SVG `<text>` with a system sans-serif stack, so it renders in th
 
 | Element | Tailwind Classes |
 |---|---|
-| Page wrapper | `min-h-screen flex items-center justify-center p-4` |
-| Auth card max-width | `max-w-md` (28rem) |
-| Signup wizard max-width | `max-w-lg` (32rem) |
-| Card shadow | `shadow-lg` |
-| Inner card padding | `p-4` / `pb-2` |
+| App shell | `flex min-h-screen flex-col`: sticky navbar, `main`, footer |
+| Navbar and main content width | `mx-auto max-w-5xl px-4` |
+| Main content padding | `py-8` |
+| Form pages max-width | `max-w-md` (deploy, new battery type), `max-w-xl` (battery type editor), `max-w-2xl` (new form type) |
+| Card shadow | `shadow-sm` |
+| Inner card padding | `p-6` on form sections, `px-4 py-3` on rows |
 
 ### Spacing Scale
 
@@ -169,10 +174,11 @@ Follow Tailwind / Bootstrap 5 spacing scale (multiples of `4px`/`0.25rem`):
 ### Buttons
 
 - All buttons use Bootstrap 5 variants or `appButton` directive variants
-- Global hover: `filter: brightness(85%)` darkens on hover (legacy CSS)
+- Global hover: `filter: brightness(85%)` darkens on hover (legacy CSS). The SPA uses `hover:brightness-90`
 - Primary CTA: `btn-primary` / `variant="default"` - Deep Navy background
 - Destructive: `btn-danger` / `variant="destructive"` - Red
 - Secondary: `btn-secondary` / `variant="secondary"` - Light Blue-Gray
+- SPA only: `variant="outline"` (bordered, transparent), `variant="ghost"` and `variant="link"`
 
 **SPA button sizes**
 
@@ -186,12 +192,14 @@ Follow Tailwind / Bootstrap 5 spacing scale (multiples of `4px`/`0.25rem`):
 ### Navbar
 
 - Background: `#e0e6e7` (Light Blue-Gray)
-- Link color: `#5b6268`, hover text `#333333`, hover background `#ffffff`
+- Link color: `#5b6268`, hover text `#333333`. Legacy links also take a `#ffffff` hover background
+- Active link (SPA): Deep Navy, `font-medium`
 - Logo: mark (`favicon.svg`, 32px) plus "Inform" text; below the `sm` breakpoint only the mark shows
-- Dropdown background: `#5b6268`, dropdown text: `#fff4e5`
-- All transitions: `0.3s ease`
+- Dropdown background: `#5b6268`, dropdown text: `#fff4e5` (legacy; the SPA has no dropdowns)
+- All transitions: `0.3s ease` (legacy). The SPA uses Tailwind `transition-colors`
+- Position (SPA): sticky at the top, with a bottom border and `shadow-sm`
 
-### Sidebar
+### Sidebar (legacy)
 
 - Background: `#002738` (Deep Navy)
 - Transition: `background-color 0.3s ease`
@@ -200,36 +208,42 @@ Follow Tailwind / Bootstrap 5 spacing scale (multiples of `4px`/`0.25rem`):
 
 - Background: `#00354D` (Dark Teal)
 - Text: `#FFF4E5` (Warm White)
-- Height: `60px`, centered vertically via `line-height: 60px`
-- Position: `absolute bottom-0 width-100%`
+- Height: `60px`. Legacy centers text with `line-height: 60px`; the SPA uses `h-[60px]` with flex centering
+- Position: legacy uses `absolute bottom-0 width-100%`. In the SPA the footer is the last child of a `min-h-screen` flex column, so it sits at the bottom without absolute positioning
 
 ### Cards (SPA)
 
 - Background: `bg-card` (`#ffffff`)
-- Border: `border` token (`hsl(214.3 31.8% 91.4%)`)
-- Border radius: `rounded-lg` (`0.5rem`)
-- Shadow: `shadow-lg`
+- Border: `--color-border` token (`#d4d8d9`)
+- Border radius: `rounded-lg` (`0.5rem`); larger form sections use `rounded-xl`
+- Shadow: `shadow-sm`
 
 ### Form Inputs
 
-- Height: `h-10`
-- Border radius: `rounded-md`
+- Height: `h-9` (`input[appInput]`); textareas start at `min-h-[80px]`
+- Border radius: `rounded` (`0.25rem`)
 - Full width by default
-- Focus ring: Deep Navy (`#002738` / `--ring` token)
+- Focus ring: 1px Deep Navy (`--color-primary`) on `:focus-visible`
 
-### Toast Notifications
+### Toast Notifications (legacy)
+
+The SPA has no toasts. It shows inline status text, for example "Copied!" on the copy-link button and error lines under forms.
 
 - Position: fixed top-right (`top-0 end-0 p-3`)
 - Component: Bootstrap Toast
 - Trigger via `setToast(message, type)` in `static/app/js/toast.js`
 
-### Tables
+### Tables (legacy)
+
+The SPA uses plain Tailwind tables inside a bordered card, without sorting or search.
 
 - Component: DataTables 1.13.x with Bootstrap 5 theme
 - Sortable and searchable by default
 - Initialised via `static/app/js/tables.js`
 
-### Charts
+### Charts (legacy)
+
+The SPA has no charts. Results are metric cards (`text-3xl` value on a white card).
 
 - Library: Plotly 3.0.1
 - Used for interactive dashboards and outcome tracking visualisations
@@ -240,8 +254,9 @@ Follow Tailwind / Bootstrap 5 spacing scale (multiples of `4px`/`0.25rem`):
 
 | Library | Usage |
 |---|---|
-| Bootstrap Icons 1.10.5 | Primary icon set on Django-template pages |
-| Font Awesome 5.15.3 | Supplemental icons where Bootstrap Icons lacks coverage |
+| `@lucide/angular` | Icon set in the Angular SPA (`<svg lucideStar>` and similar) |
+| Bootstrap Icons 1.10.5 | Primary icon set on Django-template pages (legacy) |
+| Font Awesome 5.15.3 | Supplemental icons where Bootstrap Icons lacks coverage (legacy) |
 
 - Use icons at consistent sizes within a context (e.g. all nav icons 1rem)
 - Icons must have accessible labels (`aria-label` or accompanying visible text)
@@ -279,9 +294,10 @@ Follow Tailwind / Bootstrap 5 spacing scale (multiples of `4px`/`0.25rem`):
 | Logo (dark backgrounds) | `Frontend/public/logo-dark.svg` |
 | Mark and favicon | `Frontend/public/favicon.svg` |
 | PDF header mark | `Backend/src/FormBuilder.Api/Pdf/logo-mark.svg` |
-| Base CSS (legacy) | `static/css/base.css` |
+| Base CSS (legacy, not in this repo) | `static/css/base.css` |
 | SPA design tokens | `Frontend/src/styles.css` |
 | SPA UI primitives | `Frontend/src/app/ui/` |
-| Toast JS utility | `static/app/js/toast.js` |
-| Tables JS utility | `static/app/js/tables.js` |
-| Full design system docs | `docs/UI/STYLE_AND_DESIGN.md` |
+| Toast JS utility (legacy, not in this repo) | `static/app/js/toast.js` |
+| Tables JS utility (legacy, not in this repo) | `static/app/js/tables.js` |
+| Full design system docs (legacy, not in this repo) | `docs/UI/STYLE_AND_DESIGN.md` |
+| SPA primitives rules | `.github/instructions/ui-primitives.instructions.md` |

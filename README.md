@@ -10,6 +10,7 @@ An Angular 22 SPA for building, sharing and scoring forms with **SurveyJS**, bac
 | Routing | Angular Router, one lazy route per page |
 | Server state | `rxResource` reads, a small `mutation()` helper for writes |
 | HTTP | Angular `HttpClient` with an interceptor |
+| Forms | Signal Forms (`@angular/forms/signals`) |
 | Styling | Tailwind CSS v4, CVA variants on attribute directives |
 | Form builder | Own visual editor plus a raw JSON editor, with a live preview |
 | Survey renderer | `survey-angular-ui` 2.5.22 (patched for Angular 22) |
@@ -60,7 +61,7 @@ Frontend/
   src/app/
     api/               # HttpClient services and the interceptor
     builder/           # visual and JSON form editor
-    lib/               # framework-free helpers (metrics, JSON patching, mutation)
+    lib/               # framework-free helpers (metrics, JSON patching, mutation) and ShareLinks
     pages/             # one lazy component per route
     survey/            # SurveyRenderer
     testing/           # spec helpers and fixtures

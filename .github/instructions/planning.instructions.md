@@ -1,59 +1,58 @@
 ---
-description: "Use when planning new features, designing technical solutions, or starting any multi-phase implementation. Covers plan file structure, phase requirements, deliverables, and completion criteria."
-applyTo: "Docs/**"
+description: "Use when planning new features, designing technical solutions, or starting any multi-phase implementation. Covers where plans live, phase requirements, and completion steps."
 ---
 
 # Planning Guidelines
 
 ## Where Plans Live
 
-All feature planning and technical design must be documented as markdown files in `Docs/`.
+Plans are GitHub issues with the `plan` label, not files in `Docs/`. See issues #2 to #13 for examples.
 
-- **Location**: `Docs/` - use subdirectories to organize by status
-  - `Docs/In-progress/` - active work
-  - `Docs/Completed/` - finished features
-- **Format**: One markdown file per feature (e.g., `PLAN-07-feature-name.md`), numbered sequentially
-- **Phases**: Break every plan into clearly numbered phases
+- Create one with `gh issue create --label plan --title "Plan: <feature>" --body-file <file>`.
+- A larger feature gets a GitHub milestone (for example "Backend: Django to .NET"). Each plan in it is its own `plan` issue linked to the milestone.
+- Break every plan into numbered phases.
+
+## Issue Structure
+
+```markdown
+## Goal
+
+What the plan changes and what stays the same. One line on which checks every phase keeps green.
+
+## Scoreboard
+
+| Metric | Now | Target | Phase |
+|---|---|---|---|
+| <measured number, with how it was measured> | | | |
+
+## Phase N: <Short Title>
+
+- [ ] Deliverable 1
+- [ ] Deliverable 2 (include its tests)
+
+**Done when**: the measurable result and the checks that must pass.
+```
 
 ## Phase Requirements
 
 Each phase must:
 
-- Represent a **self-contained, deployable increment** - the codebase must remain functional after completing it
-- Include **specific deliverables** (models, views, APIs, templates, etc.)
-- Include **testing requirements** - unit tests and/or integration tests that verify stability
-- Be **completable independently** before the next phase begins
+- Leave the repo working and tested. The checks in the Goal pass at the end of every phase.
+- List specific deliverables, with tests where possible.
+- Have a measurable "Done when" line. Measure the baseline before the plan starts.
+- Be completable before the next phase starts.
 
-## Phase Template
+## Working a Plan
 
-```markdown
-## Phase N: <Short Title>
-
-**Status**: Not started | 🔄 In Progress | ✅ Completed <date>
-
-**Goal**: One-sentence description of what this phase delivers.
-
-**Deliverables**:
-
-- [ ] Item 1
-- [ ] Item 2
-
-**Tests**:
-
-- [ ] Test coverage for item 1
-- [ ] Test coverage for item 2
-
-**Stability Criteria**: What must pass before this phase is considered complete.
-
-**Notes**: Deviations, decisions, or follow-up items (fill in when completing the phase).
-```
+1. Measure the baseline numbers for the Scoreboard.
+2. After each phase, run `just lint`, `just build`, the two `just test` batches (see [AGENTS.md](../../AGENTS.md#testing)) and, if the phase touches UI or API flows, `just test-e2e`. Report the commands and results.
+3. Tick the phase's checkboxes in the issue body (`gh issue edit <n> --body-file ...`).
+4. Post a comment: what changed, what was found (deviations, behaviour changes), the check results and the updated numbers.
+5. After the last phase, update `AGENTS.md` and the docs that describe the changed behaviour, post the final Scoreboard, and close the issue.
 
 ## Rules
 
-- **DO plan in phases** - never design a feature as a single monolithic block
-- **DO write the plan file first** before starting implementation
-- **DO update the plan after every phase** - mark the phase complete, add status notes, mark the next phase as in progress, and record what was actually built (deviations, decisions, follow-up items) in the phase's **Notes** section
-- **DO NOT skip testing requirements** - each phase must have passing tests before the next begins
-- Plans are living documents; move the file from `Docs/In-progress/` to `Docs/Completed/` when done
-- **AT THE END OF EVERY PLAN**: run `pnpm build` and `pnpm lint` and fix any errors before considering the plan complete
-- **UPDATE RELEVANT DOCS**: after completing a plan, update `AGENTS.md` and any `Docs/` files that describe the changed behaviour - do not leave docs out of sync with the implementation
+- Plan in phases. Never design a feature as one block.
+- Create the issue before starting implementation.
+- Never skip the tests of a phase. A failing check blocks the next phase.
+- Say plainly in the comment when a check was skipped, hung (exit 124 or 137) or was run by someone else.

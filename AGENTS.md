@@ -1,6 +1,6 @@
 # Form Builder — Agent Instructions
 
-Angular 22 SPA (`Frontend/`) for building, sharing and scoring forms with **SurveyJS**, on an ASP.NET Core API (`Backend/`). See [PLAN.md](Docs/Completed/PLAN.md) for project history and [Docs/SurveyJS/](Docs/SurveyJS/README.md) for the SurveyJS packages.
+Angular 22 SPA (`Frontend/`) for building, sharing and scoring forms with **SurveyJS**, on an ASP.NET Core API (`Backend/`). Project history is in the closed `plan` issues (`gh issue list --label plan --state closed`) and the milestone "Backend: Django to .NET". See [Docs/SurveyJS/](Docs/SurveyJS/README.md) for the SurveyJS packages.
 
 ---
 
@@ -221,7 +221,7 @@ When any of the triggers below apply, create the file immediately alongside the 
 | [`.github/instructions/survey-json.instructions.md`](.github/instructions/survey-json.instructions.md) | Survey definition JSON, response data shapes, calculated values, conditional logic, DB column mapping |
 | [`.github/instructions/ui-primitives.instructions.md`](.github/instructions/ui-primitives.instructions.md) | Attribute-directive primitives, CVA, `cn()`, Tailwind v4 theming |
 | [`.github/instructions/execute-and-analyze-tests.instructions.md`](.github/instructions/execute-and-analyze-tests.instructions.md) | Running tests and reporting coverage |
-| [`.github/instructions/planning.instructions.md`](.github/instructions/planning.instructions.md) | Plan structure and phases |
+| [`.github/instructions/planning.instructions.md`](.github/instructions/planning.instructions.md) | Plans as GitHub `plan` issues: structure, phases, per-phase checks and comments |
 | [`.github/instructions/git-safety.instructions.md`](.github/instructions/git-safety.instructions.md) | No git write operations |
 | [`.github/prompts/add-route.prompt.md`](.github/prompts/add-route.prompt.md) | Scaffold a lazy page route and its spec |
 | [`.github/prompts/add-api-service.prompt.md`](.github/prompts/add-api-service.prompt.md) | Add an `HttpClient` service, types and spec |
