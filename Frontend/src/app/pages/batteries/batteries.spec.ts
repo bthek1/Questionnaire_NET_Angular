@@ -39,7 +39,10 @@ describe('BatteriesListPage', () => {
 })
 
 describe('NewBatteryPage', () => {
-  const types = [makeBatteryType({ id: 'bt1', title: 'Intake' }), makeBatteryType({ id: 'bt2', title: 'Exit' })]
+  const types = [
+    makeBatteryType({ id: 'bt1', title: 'Intake' }),
+    makeBatteryType({ id: 'bt2', title: 'Exit' }),
+  ]
 
   async function setup(inputs: Record<string, unknown> = {}) {
     const page = await renderPage(NewBatteryPage, inputs)
@@ -76,7 +79,7 @@ describe('NewBatteryPage', () => {
     await settle()
     await submit()
     const req = await respond('POST', '/batteries/', makeBattery({ id: 'new-b' }))
-    expect(req.body).toEqual({ battery_type: 'bt1', name: 'Cohort A' })
+    expect(req.body).toEqual({ batteryTypeId: 'bt1', name: 'Cohort A' })
     expect(navigate).toHaveBeenCalledWith(['/batteries', 'new-b'])
   })
 
@@ -105,7 +108,12 @@ describe('BatteryDetailPage', () => {
       makeBattery({
         name: 'Cohort A',
         forms: [
-          makeSlot({ order: 0, formId: 'q1', formTypeName: 'Alpha', submittedAt: '2026-01-03T00:00:00Z' }),
+          makeSlot({
+            order: 0,
+            formId: 'q1',
+            formTypeName: 'Alpha',
+            submittedAt: '2026-01-03T00:00:00Z',
+          }),
           makeSlot({ order: 1, formId: 'q2', formTypeName: 'Beta' }),
         ],
       }),

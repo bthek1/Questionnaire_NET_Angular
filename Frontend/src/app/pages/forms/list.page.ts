@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/ui/confirm-dialog'
 import { CopyButton } from '@/ui/copy-button'
 import { Skeleton } from '@/ui/skeleton'
 import { StatusBadge } from '@/ui/status-badge'
+import { ShareLinks } from '@/lib/share-links'
 
 @Component({
   imports: [RouterLink, ButtonDirective, ConfirmDialog, CopyButton, Skeleton, StatusBadge],
@@ -27,7 +28,7 @@ export class FormsListPage {
   protected readonly selectedTypeId = signal<string | null>(null)
   protected readonly pendingDelete = signal<string | null>(null)
   protected readonly remove = mutation((id: string) => this.api.delete(id))
-  protected readonly origin = window.location.origin
+  protected readonly links = inject(ShareLinks)
 
   protected readonly filtered = computed(() => {
     const id = this.selectedTypeId()

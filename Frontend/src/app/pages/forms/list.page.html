@@ -109,7 +109,7 @@
                     <app-copy-button
                       [id]="inst.shareToken"
                       label="Copy Link"
-                      [shareUrl]="origin + '/take/' + inst.shareToken"
+                      [shareUrl]="links.form(inst.shareToken)"
                     />
                     @if (hasMetrics(inst)) {
                       <a

@@ -135,7 +135,7 @@ public class PdfEndpointTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Returns_pdf_with_attachment_file_name()
     {
         var type = await Seed(NewType());
-        var q = await Seed(new Form { FormTypeId = type.Id, AnswersJson = """{"q1": "Answer text"}""", SubmittedAt = Clock.UtcNow() });
+        var q = await Seed(new Form { FormTypeId = type.Id, AnswersJson = """{"q1": "Answer text"}""", SubmittedAt = TimeProvider.System.GetUtcNowMicros() });
         var r = await Client.GetAsync(PdfUrl(q.Id));
         Assert.Equal(200, (int)r.StatusCode);
         Assert.Equal("application/pdf", r.Content.Headers.ContentType?.MediaType);
@@ -193,7 +193,7 @@ public class PdfEndpointTests(PostgresFixture fx) : ApiTest(fx)
         var survey = new JsonObject { ["pages"] = new JsonArray(new JsonObject { ["elements"] = elements }) };
 
         var type = await Seed(NewType("Long", survey.ToJsonString()));
-        var q = await Seed(new Form { FormTypeId = type.Id, AnswersJson = answers.ToJsonString(), SubmittedAt = Clock.UtcNow() });
+        var q = await Seed(new Form { FormTypeId = type.Id, AnswersJson = answers.ToJsonString(), SubmittedAt = TimeProvider.System.GetUtcNowMicros() });
         var r2 = await Client.GetAsync(PdfUrl(q.Id));
         Assert.True(r2.IsSuccessStatusCode, await r2.Content.ReadAsStringAsync());
         var text = Encoding.Latin1.GetString(await r2.Content.ReadAsByteArrayAsync());

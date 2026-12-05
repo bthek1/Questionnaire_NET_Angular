@@ -79,7 +79,7 @@ export class NewBatteryPage {
   private async save() {
     const { typeId, name } = this.model()
     const created = await this.create
-      .run({ battery_type: typeId, name: name.trim() || undefined })
+      .run({ batteryTypeId: typeId, name: name.trim() || undefined })
       .catch(() => null)
     if (created) await this.router.navigate(['/batteries', created.id])
     return undefined

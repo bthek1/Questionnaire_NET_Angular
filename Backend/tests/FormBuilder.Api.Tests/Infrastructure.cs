@@ -63,6 +63,11 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
         builder.UseSetting("ConnectionStrings:Default", connectionString);
 }
 
+public sealed class FixedTime(DateTimeOffset now) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => now;
+}
+
 [CollectionDefinition("db")]
 public sealed class DbCollection : ICollectionFixture<PostgresFixture>;
 
@@ -103,6 +108,17 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
         var body = await Body(r);
         Assert.Equal(status, (int?)body["status"]);
         Assert.Equal(detail, (string?)body["detail"]);
+    }
+
+    protected Task<HttpResponseMessage> PostJson(string url, string json) =>
+        Client.PostAsync(url, new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+
+    // A body that does not bind (wrong JSON type) is a 400 problem without an "errors" map.
+    protected static async Task AssertUnreadableBody(HttpResponseMessage r)
+    {
+        Assert.Equal(400, (int)r.StatusCode);
+        Assert.Equal("application/problem+json", r.Content.Headers.ContentType?.MediaType);
+        Assert.Null((await Body(r))["errors"]);
     }
 
     protected Task<HttpResponseMessage> Patch(string url, object body) =>

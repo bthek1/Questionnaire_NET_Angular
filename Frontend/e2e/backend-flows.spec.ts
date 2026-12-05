@@ -1,5 +1,15 @@
 import { test, expect } from '@playwright/test'
-import { API, Cleanup, get, post, shoot, trackConsoleErrors, typeAnswer, uniqueName, type Entity } from './helpers'
+import {
+  API,
+  Cleanup,
+  get,
+  post,
+  shoot,
+  trackConsoleErrors,
+  typeAnswer,
+  uniqueName,
+  type Entity,
+} from './helpers'
 
 // Respondent and owner flows against the real backend behind /api.
 // Data is seeded through the API; the UI under test is only the respondent and results pages.
@@ -46,10 +56,11 @@ test('respondent completes a form and the owner sees results', async ({ page, re
   await expect(page.getByRole('heading', { name: 'Thank you!' })).toBeVisible()
   await shoot(page, 'take-form-done')
 
-  const saved = await get<{ submittedAt: string | null; answers: Record<string, unknown>; surveyJsonSnapshot: object }>(
-    request,
-    `/forms/${instance.id}/`,
-  )
+  const saved = await get<{
+    submittedAt: string | null
+    answers: Record<string, unknown>
+    surveyJsonSnapshot: object
+  }>(request, `/forms/${instance.id}/`)
   expect(saved.submittedAt).not.toBeNull()
   expect(saved.answers).toMatchObject({ q1: 'Ada', q2: '1' })
   expect(saved.surveyJsonSnapshot).toEqual(surveyJson)
@@ -58,7 +69,7 @@ test('respondent completes a form and the owner sees results', async ({ page, re
   await expect(page.getByRole('heading', { name: 'Already submitted' })).toBeVisible()
 
   await page.goto(`/forms/${instance.id}/results`)
-  await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Download PDF' })).toBeVisible()
   await expect(page.getByText('Mood score')).toBeVisible()
   await expect(page.getByText('1', { exact: true })).toBeVisible()
   await shoot(page, 'results')
@@ -76,11 +87,25 @@ test('take page shows not found for an unknown token', async ({ page }) => {
 
 test('respondent completes a battery and the owner sees it complete', async ({ page, request }) => {
   const errors = trackConsoleErrors(page)
-  const one = { pages: [{ name: 'p1', elements: [{ type: 'text', name: 'a', title: 'First survey question' }] }] }
-  const two = { pages: [{ name: 'p1', elements: [{ type: 'text', name: 'b', title: 'Second survey question' }] }] }
-  const typeA = await post<Entity>(request, '/form-types/', { title: uniqueName('E2E A'), formJson: one })
+  const one = {
+    pages: [
+      { name: 'p1', elements: [{ type: 'text', name: 'a', title: 'First survey question' }] },
+    ],
+  }
+  const two = {
+    pages: [
+      { name: 'p1', elements: [{ type: 'text', name: 'b', title: 'Second survey question' }] },
+    ],
+  }
+  const typeA = await post<Entity>(request, '/form-types/', {
+    title: uniqueName('E2E A'),
+    formJson: one,
+  })
   cleanup.track('/form-types/', typeA.id)
-  const typeB = await post<Entity>(request, '/form-types/', { title: uniqueName('E2E B'), formJson: two })
+  const typeB = await post<Entity>(request, '/form-types/', {
+    title: uniqueName('E2E B'),
+    formJson: two,
+  })
   cleanup.track('/form-types/', typeB.id)
   const batteryType = await post<Entity>(request, '/battery-types/', {
     title: uniqueName('E2E Battery'),
@@ -127,7 +152,10 @@ test('list pages render backend data', async ({ page, request }) => {
   const instance = await post<Entity>(request, '/forms/', { formTypeId: type.id, name: runName })
   cleanup.track('/forms/', instance.id)
   const btTitle = uniqueName('E2E List Battery')
-  const bt = await post<Entity>(request, '/battery-types/', { title: btTitle, formTypeIds: [type.id] })
+  const bt = await post<Entity>(request, '/battery-types/', {
+    title: btTitle,
+    formTypeIds: [type.id],
+  })
   cleanup.track('/battery-types/', bt.id)
   const bName = uniqueName('E2E list battery run')
   const b = await post<Entity>(request, '/batteries/', { battery_type: bt.id, name: bName })

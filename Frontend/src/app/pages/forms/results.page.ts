@@ -10,52 +10,7 @@ import { StatusBadge } from '@/ui/status-badge'
 
 @Component({
   imports: [RouterLink, ButtonDirective, Skeleton, StatusBadge],
-  template: `
-    @if (instance.isLoading() && !instance.hasValue()) {
-      <app-skeleton />
-    } @else if (!instance.hasValue()) {
-      <div class="flex min-h-[40vh] items-center justify-center">
-        <p class="text-red-600">Form not found.</p>
-      </div>
-    } @else {
-      @let q = instance.value();
-      <div class="space-y-6">
-        <div class="flex flex-wrap items-center gap-3">
-          <a appButton size="sm" variant="outline" routerLink="/forms">← Back</a>
-          <h1 class="text-2xl font-semibold">
-            {{ q.formType?.title ?? 'Results' }}{{ q.name ? ' — ' + q.name : '' }}
-          </h1>
-          <app-status-badge [done]="!!q.submittedAt">{{
-            q.submittedAt ? 'Submitted ' + localDate(q.submittedAt) : 'Pending'
-          }}</app-status-badge>
-          @if (q.submittedAt) {
-            <button appButton size="sm" variant="outline" type="button" (click)="downloadPdf()">
-              Download PDF
-            </button>
-          }
-        </div>
-
-        @if (metrics().length === 0) {
-          <div
-            class="rounded-lg border border-dashed p-12 text-center text-[var(--color-muted-foreground)]"
-          >
-            <p>No metrics available.</p>
-          </div>
-        } @else {
-          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            @for (m of metrics(); track m.name) {
-              <div class="rounded-lg border bg-[var(--color-card)] px-6 py-5 shadow-sm">
-                <p class="mb-1 text-sm text-[var(--color-muted-foreground)]">{{ m.label }}</p>
-                <p class="text-3xl font-bold text-[var(--color-primary)]">
-                  {{ m.value !== null && m.value !== undefined ? '' + m.value : '—' }}
-                </p>
-              </div>
-            }
-          </div>
-        }
-      </div>
-    }
-  `,
+  templateUrl: './results.page.html',
 })
 export class ResultsPage {
   readonly id = input.required<string>()
@@ -76,7 +31,5 @@ export class ResultsPage {
     return evaluateMetrics(json, q.answers)
   })
 
-  protected downloadPdf() {
-    window.open(`/api/forms/${this.id()}/pdf/`)
-  }
+  protected readonly pdfUrl = computed(() => `/api/forms/${this.id()}/pdf/`)
 }

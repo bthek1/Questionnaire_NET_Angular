@@ -102,7 +102,12 @@ describe('TakePage', () => {
 
   it('passes a JSON with a recipient page through unchanged', async () => {
     const q = instance()
-    const json = { pages: [{ name: 'recipient_page', elements: [] }, { name: 'p1', elements: [] }] }
+    const json = {
+      pages: [
+        { name: 'recipient_page', elements: [] },
+        { name: 'p1', elements: [] },
+      ],
+    }
     q.formType!.formJson = json
     const { survey } = await setup(q)
     expect(survey()?.surveyJson()).toEqual(json)

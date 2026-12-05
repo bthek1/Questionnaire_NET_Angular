@@ -17,7 +17,9 @@ describe('FormTypesService', () => {
   const base = '/api/form-types/'
 
   it('lists, unwrapping pagination', async () => {
-    const { result } = await expectRequest(http, api().list(), 'GET', base, { results: [{ id: '1' }] })
+    const { result } = await expectRequest(http, api().list(), 'GET', base, {
+      results: [{ id: '1' }],
+    })
     expect(result).toEqual([{ id: '1' }])
   })
 
@@ -33,7 +35,13 @@ describe('FormTypesService', () => {
   })
 
   it('patches', async () => {
-    const { req } = await expectRequest(http, api().update('1', { title: 'N' }), 'PATCH', `${base}1/`, {})
+    const { req } = await expectRequest(
+      http,
+      api().update('1', { title: 'N' }),
+      'PATCH',
+      `${base}1/`,
+      {},
+    )
     expect(req.body).toEqual({ title: 'N' })
   })
 
@@ -65,7 +73,13 @@ describe('FormsService', () => {
       {},
     )
     expect(created.req.body).toEqual({ formTypeId: 't', name: 'n' })
-    const renamed = await expectRequest(http, api().update('a', { name: 'm' }), 'PATCH', `${base}a/`, {})
+    const renamed = await expectRequest(
+      http,
+      api().update('a', { name: 'm' }),
+      'PATCH',
+      `${base}a/`,
+      {},
+    )
     expect(renamed.req.body).toEqual({ name: 'm' })
   })
 
@@ -150,15 +164,15 @@ describe('BatteriesService', () => {
     await expectRequest(http, api().getByToken('tok'), 'GET', `${base}by-token/tok/`, {})
   })
 
-  it('creates with the snake_case battery_type field', async () => {
+  it('creates with the batteryTypeId field', async () => {
     const { req } = await expectRequest(
       http,
-      api().create({ battery_type: 'bt', name: 'run' }),
+      api().create({ batteryTypeId: 'bt', name: 'run' }),
       'POST',
       base,
       {},
     )
-    expect(req.body).toEqual({ battery_type: 'bt', name: 'run' })
+    expect(req.body).toEqual({ batteryTypeId: 'bt', name: 'run' })
   })
 
   it('deletes', async () => {

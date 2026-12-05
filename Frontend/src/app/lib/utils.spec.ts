@@ -1,4 +1,4 @@
-import { cn, buildShareUrl } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 
 describe('cn()', () => {
   it('merges class names', () => {
@@ -20,17 +20,5 @@ describe('cn()', () => {
 
   it('returns empty string when no classes given', () => {
     expect(cn()).toBe('')
-  })
-})
-
-describe('buildShareUrl()', () => {
-  it('returns the take URL for a given id', () => {
-    expect(buildShareUrl('abc-123')).toBe('http://localhost:3000/take/abc-123')
-  })
-
-  it('uses window.location.origin', () => {
-    const originalOrigin = window.location.origin
-    // jsdom default is http://localhost
-    expect(buildShareUrl('xyz')).toBe(`${originalOrigin}/take/xyz`)
   })
 })

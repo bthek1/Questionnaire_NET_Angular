@@ -73,16 +73,15 @@ public class FormTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Theory]
-    [InlineData("{}", "This field is required.")]
-    [InlineData("""{"formTypeId": null}""", "This field may not be null.")]
-    [InlineData("""{"formTypeId": "nope"}""", "Must be a valid UUID.")]
-    [InlineData("""{"formTypeId": "6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10"}""", "Invalid pk \"6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10\" - object does not exist.")]
-    public async Task Create_invalid_type_id_returns_400(string payload, string message)
-    {
-        var r = await Client.PostAsync(List, new StringContent(payload, System.Text.Encoding.UTF8, "application/json"));
-        Assert.Equal(400, (int)r.StatusCode);
-        Assert.Equal(message, (string?)(await Errors(r))["formTypeId"]![0]);
-    }
+    [InlineData("{}", "The FormTypeId field is required.")]
+    [InlineData("""{"formTypeId": null}""", "The FormTypeId field is required.")]
+    [InlineData("""{"formTypeId": "6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10"}""", "Form type \"6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10\" does not exist.")]
+    public async Task Create_missing_or_unknown_type_id_returns_400(string payload, string message) =>
+        Assert.Equal(message, (string?)(await Errors(await PostJson(List, payload)))["formTypeId"]![0]);
+
+    [Fact]
+    public async Task Create_non_uuid_type_id_returns_400() =>
+        await AssertUnreadableBody(await PostJson(List, """{"formTypeId": "nope"}"""));
 
     [Fact]
     public async Task Retrieve_and_delete()
@@ -107,7 +106,9 @@ public class FormTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Patch_unknown_type_returns_400()
     {
         var (_, q) = await SeedPair();
-        Assert.Equal(400, (int)(await Patch(Detail(q.Id), new { formTypeId = Guid.NewGuid() })).StatusCode);
+        var unknown = Guid.NewGuid();
+        var r = await Patch(Detail(q.Id), new { formTypeId = unknown });
+        Assert.Equal($"Form type \"{unknown}\" does not exist.", (string?)(await Errors(r))["formTypeId"]![0]);
     }
 
     [Fact]
@@ -203,7 +204,7 @@ public class FormTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Submitted_at_serializes_like_drf()
+    public async Task Submitted_at_serializes_as_iso_8601_utc()
     {
         var type = await Seed(NewType());
         await Seed(new Form
@@ -221,7 +222,7 @@ public class FormTests(PostgresFixture fx) : ApiTest(fx)
         var (_, q) = await SeedPair();
         const string text = "caf\u00e9 \u65e5\u672c <b>&amp;</b>";
         await Patch(Submit(q.ShareToken), new { answers = new { q1 = text } });
-        var raw = await (await Client.GetAsync(ByToken(q.ShareToken))).Content.ReadAsStringAsync();
-        Assert.Contains(text, raw);
+        var body = await Body(await Client.GetAsync(ByToken(q.ShareToken)));
+        Assert.Equal(text, (string?)body["answers"]!["q1"]);
     }
 }

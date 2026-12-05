@@ -10,102 +10,7 @@ import { FORM_FIELDS } from '@/ui/fields'
 
 @Component({
   imports: [FormField, FormRoot, ButtonDirective, FORM_FIELDS],
-  template: `
-    @if (batteryType.isLoading() && !batteryType.hasValue()) {
-      <div class="h-32 animate-pulse rounded-lg bg-[var(--color-muted)]"></div>
-    } @else if (!batteryType.hasValue()) {
-      <p class="text-[var(--color-muted-foreground)]">Battery type not found.</p>
-    } @else {
-      <div class="mx-auto max-w-xl space-y-6">
-        <h1 class="text-2xl font-semibold">Edit Battery Type</h1>
-        <form class="space-y-4" [formRoot]="form">
-          <div class="space-y-1.5">
-            <label appLabel for="title">Title</label>
-            <input appInput id="title" [formField]="form.title" />
-          </div>
-          <div class="space-y-1.5">
-            <label appLabel for="description">Description (optional)</label>
-            <textarea
-              appTextarea
-              id="description"
-              rows="2"
-              [formField]="form.description"
-            ></textarea>
-          </div>
-
-          <div class="space-y-2">
-            <label appLabel for="add-type-select">Form Types (in order)</label>
-            @if (selectedIds().length === 0) {
-              <p class="text-sm text-[var(--color-muted-foreground)]">No surveys added yet.</p>
-            } @else {
-              <div class="space-y-1">
-                @for (qtId of selectedIds(); track qtId; let i = $index) {
-                  <div
-                    class="flex items-center gap-2 rounded border bg-[var(--color-card)] px-3 py-2 text-sm"
-                  >
-                    <span class="flex-1">{{ titleOf(qtId) }}</span>
-                    <button
-                      appButton
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      (click)="move(i, -1)"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      appButton
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      (click)="move(i, 1)"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      appButton
-                      type="button"
-                      size="sm"
-                      variant="destructive"
-                      (click)="removeAt(i)"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                }
-              </div>
-            }
-
-            @if (availableToAdd().length > 0) {
-              <div class="flex items-center gap-2">
-                <select
-                  id="add-type-select"
-                  class="flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
-                  #addSelect
-                  (change)="add(addSelect.value); addSelect.value = ''"
-                >
-                  <option value="">Add a survey…</option>
-                  @for (t of availableToAdd(); track t.id) {
-                    <option [value]="t.id">{{ t.title }}</option>
-                  }
-                </select>
-              </div>
-            }
-          </div>
-
-          @if (update.error()) {
-            <p class="text-xs text-red-500">Failed to save. Please try again.</p>
-          }
-          <div class="flex gap-2">
-            <button appButton type="submit" [disabled]="form().invalid() || update.pending()">
-              {{ update.pending() ? 'Saving…' : 'Save' }}
-            </button>
-            <button appButton type="button" variant="outline" (click)="cancel()">Cancel</button>
-          </div>
-        </form>
-      </div>
-    }
-  `,
+  templateUrl: './edit.page.html',
 })
 export class BatteryTypeEditPage {
   readonly id = input.required<string>()
@@ -145,7 +50,7 @@ export class BatteryTypeEditPage {
     this.allTypes().filter((t) => !this.selectedIds().includes(t.id)),
   )
   protected readonly update = mutation(
-    (payload: { title: string; description?: string; formTypeIds: string[] }) =>
+    (payload: { title: string; description: string; formTypeIds: string[] }) =>
       this.api.update(this.id(), payload),
   )
 
@@ -176,7 +81,8 @@ export class BatteryTypeEditPage {
     const ok = await this.update
       .run({
         title: title.trim(),
-        description: description.trim() || undefined,
+        // An empty string clears the description; undefined would leave it unchanged.
+        description: description.trim(),
         formTypeIds: this.selectedIds(),
       })
       .then(() => true)

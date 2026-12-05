@@ -21,7 +21,7 @@ export class BatteriesService {
     return this.http.get<Battery>(`${this.url}by-token/${shareToken}/`)
   }
 
-  create(payload: { battery_type: string; name?: string }): Observable<Battery> {
+  create(payload: { batteryTypeId: string; name?: string }): Observable<Battery> {
     return this.http.post<Battery>(this.url, payload)
   }
 

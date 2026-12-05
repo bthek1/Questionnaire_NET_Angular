@@ -2,8 +2,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FormBuilder.Api.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+// TimeProvider comes from DI in the app; tests that build the context directly get the system clock.
+public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? time = null) : DbContext(options)
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
     public DbSet<FormType> FormTypes => Set<FormType>();
     public DbSet<Form> Forms => Set<Form>();
     public DbSet<BatteryType> BatteryTypes => Set<BatteryType>();
@@ -73,7 +76,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     private void StampTimes()
     {
-        var now = Clock.UtcNow();
+        var now = _time.GetUtcNowMicros();
         foreach (var entry in ChangeTracker.Entries<ITimestamped>())
         {
             if (entry.State == EntityState.Added)

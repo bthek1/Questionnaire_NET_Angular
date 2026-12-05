@@ -41,19 +41,16 @@ describe('ResultsPage', () => {
     expect(text()).not.toContain('Download PDF')
   })
 
-  it('shows Submitted and opens the PDF from the button', async () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  it('shows Submitted and links to the PDF in a new tab', async () => {
     const { text, button } = await setup(makeInstance({ submittedAt: '2026-01-03T00:00:00Z' }))
     expect(text()).toContain('Submitted')
-    button('Download PDF')[0].click()
-    expect(open).toHaveBeenCalledWith('/api/forms/q1/pdf/')
-    open.mockRestore()
+    const link = button('Download PDF')[0] as HTMLAnchorElement
+    expect(link.getAttribute('href')).toBe('/api/forms/q1/pdf/')
+    expect(link.target).toBe('_blank')
   })
 
   it('shows No metrics available without calculated values', async () => {
-    const { text } = await setup(
-      makeInstance({ formType: makeType({ formJson: { pages: [] } }) }),
-    )
+    const { text } = await setup(makeInstance({ formType: makeType({ formJson: { pages: [] } }) }))
     expect(text()).toContain('No metrics available.')
   })
 

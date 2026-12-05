@@ -114,7 +114,7 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Create_accepts_camel_case_key_and_defaults_name()
+    public async Task Create_defaults_name_to_empty()
     {
         var (bt, _, _) = await SetupTwo();
         var body = await Body(await Client.PostAsJsonAsync(List, new { batteryTypeId = bt.Id }));
@@ -131,14 +131,15 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Theory]
-    [InlineData("{}")]
-    [InlineData("""{"battery_type": "nope"}""")]
-    [InlineData("""{"battery_type": "6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10"}""")]
-    public async Task Create_unknown_battery_type_returns_404(string payload)
-    {
-        var r = await Client.PostAsync(List, new StringContent(payload, System.Text.Encoding.UTF8, "application/json"));
-        Assert.Equal(404, (int)r.StatusCode);
-    }
+    [InlineData("{}", "The BatteryTypeId field is required.")]
+    [InlineData("""{"batteryTypeId": null}""", "The BatteryTypeId field is required.")]
+    [InlineData("""{"batteryTypeId": "6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10"}""", "Battery type \"6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10\" does not exist.")]
+    public async Task Create_missing_or_unknown_battery_type_returns_400(string payload, string message) =>
+        Assert.Equal(message, (string?)(await Errors(await PostJson(List, payload)))["batteryTypeId"]![0]);
+
+    [Fact]
+    public async Task Create_with_non_uuid_battery_type_returns_400() =>
+        await AssertUnreadableBody(await PostJson(List, """{"batteryTypeId": "nope"}"""));
 
     [Fact]
     public async Task Create_with_unknown_form_type_returns_400_and_writes_nothing()
@@ -173,13 +174,13 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
         var id = await CreateBattery(bt.Id);
         await using (var db = Db())
         {
-            await db.Forms.Where(q => q.BatteryOrder == 0).ExecuteUpdateAsync(s => s.SetProperty(q => q.SubmittedAt, Clock.UtcNow()));
+            await db.Forms.Where(q => q.BatteryOrder == 0).ExecuteUpdateAsync(s => s.SetProperty(q => q.SubmittedAt, TimeProvider.System.GetUtcNowMicros()));
         }
         Assert.False((bool)(await Body(await Client.GetAsync(Detail(id))))["isComplete"]!);
 
         await using (var db = Db())
         {
-            await db.Forms.ExecuteUpdateAsync(s => s.SetProperty(q => q.SubmittedAt, Clock.UtcNow()));
+            await db.Forms.ExecuteUpdateAsync(s => s.SetProperty(q => q.SubmittedAt, TimeProvider.System.GetUtcNowMicros()));
         }
         Assert.True((bool)(await Body(await Client.GetAsync(Detail(id))))["isComplete"]!);
     }

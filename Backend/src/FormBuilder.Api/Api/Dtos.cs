@@ -4,8 +4,6 @@ using FormBuilder.Api.Json;
 
 namespace FormBuilder.Api.Api;
 
-// Property order matches the DRF serializer field order.
-
 public record FormTypeDto(
     Guid Id, string Title, JsonElement FormJson, DateTime CreatedAt, DateTime UpdatedAt)
 {

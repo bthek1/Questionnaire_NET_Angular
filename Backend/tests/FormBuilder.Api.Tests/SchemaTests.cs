@@ -93,6 +93,19 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
+    public async Task Timestamps_come_from_the_injected_time_provider()
+    {
+        var at = new DateTimeOffset(2030, 5, 6, 7, 8, 9, TimeSpan.Zero);
+        await using var db = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Fx.ConnectionString).Options, new FixedTime(at));
+        var type = NewType();
+        db.Add(type);
+        await db.SaveChangesAsync();
+        Assert.Equal(at.UtcDateTime, type.CreatedAt);
+        Assert.Equal(at.UtcDateTime, type.UpdatedAt);
+    }
+
+    [Fact]
     public async Task Updated_at_changes_on_save_and_created_at_does_not()
     {
         var type = await Seed(NewType());

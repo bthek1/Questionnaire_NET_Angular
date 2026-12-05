@@ -10,16 +10,11 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
 {
     private const string Unknown = "6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10";
 
-    private Task<HttpResponseMessage> PostJson(string url, string json) =>
-        Client.PostAsync(url, new StringContent(json, Encoding.UTF8, "application/json"));
-
     private Task<HttpResponseMessage> PatchJson(string url, string json) =>
         Client.PatchAsync(url, new StringContent(json, Encoding.UTF8, "application/json"));
 
-    private static async Task<string> OnlyError(HttpResponseMessage r, string key)
-    {
-        return (string)(await Errors(r))[key]!.AsArray().Single()!;
-    }
+    private static async Task<string> OnlyError(HttpResponseMessage r, string key) =>
+        (string)(await Errors(r))[key]!.AsArray().Single()!;
 
     [Theory]
     [InlineData("form-types", "Form type")]
@@ -55,12 +50,13 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(404, (int)(await Client.GetAsync(url)).StatusCode);
 
     [Fact]
-    public async Task Patch_form_null_type_returns_400()
+    public async Task Patch_form_null_type_keeps_the_type()
     {
         var type = await Seed(NewType());
         var q = await Seed(new Form { FormTypeId = type.Id });
         var r = await PatchJson($"/api/forms/{q.Id}/", """{"formTypeId": null}""");
-        Assert.Equal("This field may not be null.", await OnlyError(r, "formTypeId"));
+        Assert.Equal(200, (int)r.StatusCode);
+        Assert.Equal(type.Id.ToString(), (string?)(await Body(r))["formTypeId"]);
     }
 
     [Fact]
@@ -91,7 +87,7 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
 
         var tooLong = await Client.PostAsJsonAsync("/api/forms/",
             new { formTypeId = type.Id, name = new string('n', 256) });
-        Assert.Equal("Ensure this field has no more than 255 characters.", await OnlyError(tooLong, "name"));
+        Assert.Equal("The field Name must be a string or array type with a maximum length of '255'.", await OnlyError(tooLong, "name"));
     }
 
     [Theory]
@@ -133,7 +129,7 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         var other = await Seed(NewType("Other"));
         await Seed(new Form
         {
-            FormTypeId = other.Id, AnswersJson = """{"q1": "other"}""", SubmittedAt = Clock.UtcNow(),
+            FormTypeId = other.Id, AnswersJson = """{"q1": "other"}""", SubmittedAt = TimeProvider.System.GetUtcNowMicros(),
         });
         var current = await Seed(new Form { FormTypeId = mine.Id });
 
@@ -203,17 +199,20 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Battery_type_description_allows_blank_long_and_null()
+    public async Task Battery_type_description_blank_clears_and_null_keeps()
     {
-        var created = await Body(await Client.PostAsJsonAsync("/api/battery-types/", new { title = "BT", description = "" }));
-        Assert.Equal("", (string?)created["description"]);
+        var created = await Body(await Client.PostAsJsonAsync("/api/battery-types/", new { title = "BT", description = "  " }));
+        Assert.Null(created["description"]);
         var id = (string)created["id"]!;
 
         var longText = new string('d', 5000);
-        var patched = await Body(await Patch($"/api/battery-types/{id}/", new { description = longText }));
+        var patched = await Body(await Patch($"/api/battery-types/{id}/", new { description = $" {longText} " }));
         Assert.Equal(longText, (string?)patched["description"]);
 
-        var cleared = await Body(await PatchJson($"/api/battery-types/{id}/", """{"description": null}"""));
+        var kept = await Body(await PatchJson($"/api/battery-types/{id}/", """{"description": null}"""));
+        Assert.Equal(longText, (string?)kept["description"]);
+
+        var cleared = await Body(await PatchJson($"/api/battery-types/{id}/", """{"description": ""}"""));
         Assert.Null(cleared["description"]);
         Assert.Equal("BT", (string?)cleared["title"]);
     }
@@ -222,7 +221,7 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Battery_type_title_too_long_returns_400()
     {
         var r = await Client.PostAsJsonAsync("/api/battery-types/", new { title = new string('t', 256) });
-        Assert.Equal("Ensure this field has no more than 255 characters.", await OnlyError(r, "title"));
+        Assert.Equal("The field Title must be a string or array type with a maximum length of '255'.", await OnlyError(r, "title"));
     }
 
     [Fact]

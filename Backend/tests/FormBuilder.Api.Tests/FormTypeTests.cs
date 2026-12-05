@@ -82,32 +82,32 @@ public class FormTypeTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Theory]
-    [InlineData("{}", "This field is required.")]
-    [InlineData("""{"title": ""}""", "This field may not be blank.")]
-    [InlineData("""{"title": "   "}""", "This field may not be blank.")]
-    [InlineData("""{"title": null}""", "This field may not be null.")]
-    [InlineData("""{"title": ["x"]}""", "Not a valid string.")]
-    public async Task Create_invalid_title_returns_drf_error(string payload, string message)
-    {
-        var r = await Client.PostAsync(List, new StringContent(payload, System.Text.Encoding.UTF8, "application/json"));
-        Assert.Equal(400, (int)r.StatusCode);
-        Assert.Equal(message, (string?)(await Errors(r))["title"]![0]);
-    }
+    [InlineData("{}")]
+    [InlineData("""{"title": ""}""")]
+    [InlineData("""{"title": "   "}""")]
+    [InlineData("""{"title": null}""")]
+    public async Task Create_missing_or_blank_title_returns_400(string payload) =>
+        Assert.Equal("The Title field is required.", (string?)(await Errors(await PostJson(List, payload)))["title"]![0]);
+
+    [Theory]
+    [InlineData("""{"title": ["x"]}""")]
+    [InlineData("""{"title": 42}""")]
+    public async Task Create_non_string_title_returns_400(string payload) =>
+        await AssertUnreadableBody(await PostJson(List, payload));
 
     [Fact]
     public async Task Create_title_too_long_returns_400()
     {
         var r = await Client.PostAsJsonAsync(List, new { title = new string('x', 256) });
-        Assert.Equal(400, (int)r.StatusCode);
-        Assert.Equal("Ensure this field has no more than 255 characters.", (string?)(await Errors(r))["title"]![0]);
+        Assert.Equal("The field Title must be a string or array type with a maximum length of '255'.", (string?)(await Errors(r))["title"]![0]);
     }
 
     [Fact]
-    public async Task Create_null_form_json_returns_400()
+    public async Task Create_null_form_json_stores_an_empty_object()
     {
         var r = await Client.PostAsJsonAsync(List, new { title = "T", formJson = (object?)null });
-        Assert.Equal(400, (int)r.StatusCode);
-        Assert.NotNull((await Errors(r))["formJson"]);
+        Assert.Equal(201, (int)r.StatusCode);
+        Assert.True(JsonEquals((await Body(r))["formJson"], "{}"));
     }
 
     [Fact]

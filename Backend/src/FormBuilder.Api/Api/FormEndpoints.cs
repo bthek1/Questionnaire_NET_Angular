@@ -56,7 +56,7 @@ public static class FormEndpoints
                 ? ApiResults.NotFound(Model)
                 : Results.NoContent());
 
-        g.MapGet("{id:guid}/pdf", async (Guid id, AppDbContext db) =>
+        g.MapGet("{id:guid}/pdf", async (Guid id, AppDbContext db, TimeProvider time) =>
         {
             var q = await WithType(db).FirstOrDefaultAsync(x => x.Id == id);
             if (q is null) return ApiResults.NotFound(Model);
@@ -69,7 +69,7 @@ public static class FormEndpoints
             {
                 return ApiResults.BadRequest(e.Message);
             }
-            return Results.File(pdf, "application/pdf", ResponsePdf.FileName(q.FormType.Title, DateTime.UtcNow));
+            return Results.File(pdf, "application/pdf", ResponsePdf.FileName(q.FormType.Title, time.GetUtcNow().UtcDateTime));
         });
 
         g.MapGet("by-token/{token:guid}", async (Guid token, AppDbContext db) =>
@@ -92,13 +92,13 @@ public static class FormEndpoints
             return Results.Ok(new { answers = ApiJson.Parse(prior ?? "{}") });
         });
 
-        g.MapPatch("by-token/{token:guid}/submit", async (Guid token, SubmitFormRequest? req, AppDbContext db) =>
+        g.MapPatch("by-token/{token:guid}/submit", async (Guid token, SubmitFormRequest? req, AppDbContext db, TimeProvider time) =>
         {
             if (!await db.Forms.AnyAsync(x => x.ShareToken == token)) return ApiResults.NotFound(Model);
 
             var answers = RequestText.Json(req?.Answers, "{}");
             var metrics = RequestText.Json(req?.Metrics, "{}");
-            var now = Clock.UtcNow();
+            var now = time.GetUtcNowMicros();
 
             // One conditional UPDATE, so two concurrent submits cannot both win.
             // Raw SQL because EF 10 ExecuteUpdate cannot set a column from a navigation.

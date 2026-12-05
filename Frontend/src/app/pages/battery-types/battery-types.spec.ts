@@ -138,7 +138,7 @@ describe('BatteryTypeEditPage', () => {
     submitForm(el)
     await settle()
     const req = await respond('PATCH', '/battery-types/bt1/', makeBatteryType())
-    expect(req.body).toEqual({ title: 'Intake', formTypeIds: ['c', 'b'] })
+    expect(req.body).toEqual({ title: 'Intake', description: '', formTypeIds: ['c', 'b'] })
     expect(navigate).toHaveBeenCalledWith(['/battery-types'])
   })
 

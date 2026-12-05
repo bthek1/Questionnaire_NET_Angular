@@ -17,15 +17,14 @@
       <h1 class="text-2xl font-semibold">Thank you!</h1>
       <p class="text-[var(--color-muted-foreground)]">
         You have completed
-        <span class="font-medium">{{ q.formType?.title ?? 'the form' }}</span>.
+        <span class="font-medium">{{ q.formType?.title ?? 'the form' }}</span
+        >.
       </p>
     </div>
   } @else if (q.submittedAt) {
     <div class="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
       <h1 class="text-2xl font-semibold">Already submitted</h1>
-      <p class="text-[var(--color-muted-foreground)]">
-        This form has already been completed.
-      </p>
+      <p class="text-[var(--color-muted-foreground)]">This form has already been completed.</p>
     </div>
   } @else if (submit.error()) {
     <div class="flex min-h-[50vh] flex-col items-center justify-center gap-4">
@@ -52,9 +51,7 @@
     </div>
   } @else {
     <div class="flex min-h-[50vh] items-center justify-center">
-      <p class="text-[var(--color-muted-foreground)]">
-        This form has no survey content yet.
-      </p>
+      <p class="text-[var(--color-muted-foreground)]">This form has no survey content yet.</p>
     </div>
   }
 }

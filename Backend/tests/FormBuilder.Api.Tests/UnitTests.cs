@@ -42,7 +42,7 @@ public class RequestTests
         Assert.Equal("{}", RequestText.Json(null, "{}"));
 }
 
-public class DrfDateTimeTests
+public class ApiJsonTests
 {
     private static readonly JsonSerializerOptions Options = Configured();
 
@@ -54,54 +54,23 @@ public class DrfDateTimeTests
     }
 
     [Theory]
-    [InlineData("2026-09-04T13:05:00.123456Z", "2026-09-04T13:05:00.123456Z")]
-    [InlineData("2026-09-04T23:05:00+10:00", "2026-09-04T13:05:00Z")]
-    [InlineData("2026-09-04T13:05:00", "2026-09-04T13:05:00Z")]
-    public void Read_returns_utc(string input, string expected)
+    [InlineData(1230, "\"2026-01-02T03:04:05.000123Z\"")]
+    [InlineData(0, "\"2026-01-02T03:04:05Z\"")]
+    public void Utc_datetime_is_iso_8601_with_z(long ticks, string expected)
     {
-        var value = JsonSerializer.Deserialize<DateTime>($"\"{input}\"", Options);
-        Assert.Equal(DateTimeKind.Utc, value.Kind);
-        Assert.Equal(expected, DrfDateTimeConverter.Format(value));
+        var value = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc).AddTicks(ticks);
+        var json = JsonSerializer.Serialize(value, Options);
+        Assert.Equal(expected, json);
+        Assert.Equal(value, JsonSerializer.Deserialize<DateTime>(json, Options));
     }
 
     [Fact]
-    public void Write_round_trips_through_read()
+    public void Camel_case_and_text_round_trips()
     {
-        var original = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc).AddTicks(1230);
-        var json = JsonSerializer.Serialize(original, Options);
-        Assert.Equal("\"2026-01-02T03:04:05.000123Z\"", json);
-        Assert.Equal(original, JsonSerializer.Deserialize<DateTime>(json, Options));
-    }
-
-    [Fact]
-    public void Local_kind_is_converted_to_utc()
-    {
-        var utc = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
-        Assert.Equal("2026-06-01T12:00:00Z", DrfDateTimeConverter.Format(utc.ToLocalTime()));
-    }
-
-    [Fact]
-    public void Sub_microsecond_ticks_do_not_produce_a_fraction()
-    {
-        var value = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc).AddTicks(9);
-        Assert.Equal("2026-06-01T12:00:00Z", DrfDateTimeConverter.Format(value));
-    }
-
-    [Fact]
-    public void Nullable_datetime_uses_the_converter() =>
-        Assert.Equal("""{"at":null,"b":"2026-06-01T12:00:00Z"}""", JsonSerializer.Serialize(
-            new { At = (DateTime?)null, B = (DateTime?)new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc) }, Options));
-}
-
-public class ApiJsonTests
-{
-    [Fact]
-    public void Camel_case_and_non_ascii_is_not_escaped()
-    {
-        var o = new JsonSerializerOptions();
-        ApiJson.Configure(o);
         const string text = "<\u00e9 \u2713 'x' & \u65e5\u672c>";
-        Assert.Equal("{\"someField\":\"" + text + "\"}", JsonSerializer.Serialize(new { SomeField = text }, o));
+        var json = JsonSerializer.Serialize(new { SomeField = text }, Options);
+        Assert.StartsWith("{\"someField\":", json);
+        Assert.Equal(text, JsonNode.Parse(json)!["someField"]!.GetValue<string>());
     }
 
     [Fact]
@@ -112,11 +81,12 @@ public class ApiJsonTests
     }
 
     [Fact]
-    public void Clock_is_utc_and_microsecond_aligned()
+    public void Utc_now_micros_is_utc_and_microsecond_aligned()
     {
-        var now = Clock.UtcNow();
+        var now = new FixedTime(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(10)).AddTicks(1239))
+            .GetUtcNowMicros();
         Assert.Equal(DateTimeKind.Utc, now.Kind);
-        Assert.Equal(0, now.Ticks % 10);
+        Assert.Equal(new DateTime(2026, 1, 1, 17, 4, 5, DateTimeKind.Utc).AddTicks(1230), now);
     }
 }
 
