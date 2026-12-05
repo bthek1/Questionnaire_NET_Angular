@@ -1,0 +1,38 @@
+name: api-types
+
+# Fails when Frontend/src/app/api/schema.d.ts does not match the committed
+# OpenAPI document. The backend workflow's ContractTests catch a DTO change
+# that was made without regenerating the document.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Backend/openapi/**"
+      - "Frontend/src/app/api/schema.d.ts"
+      - "Frontend/package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/api-types.yml"
+  pull_request:
+    paths:
+      - "Backend/openapi/**"
+      - "Frontend/src/app/api/schema.d.ts"
+      - "Frontend/package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/api-types.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: Frontend/.nvmrc
+      # Same pnpm as the justfile: the version pinned in packageManager.
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter form-builder run api-types:check

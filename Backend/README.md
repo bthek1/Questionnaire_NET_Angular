@@ -9,7 +9,7 @@ ASP.NET Core 10 Minimal API with EF Core 10 on PostgreSQL. It replaced the origi
 | Errors | RFC 9457 `application/problem+json` for every error: `detail` for 404, 409 and the PDF 400, an `errors` map (camelCase keys) for validation | `Api/ApiResults.cs`, `AddProblemDetails` in `Program.cs` |
 | Request bodies | Records validated by `AddValidation()` (`[Required]`, `[MaxLength]`, `[NotBlank]`). On PATCH, null or missing means unchanged. Checks that need the database return `ApiResults.Invalid` | `Api/Requests.cs` |
 | Responses | `TypedResults` with `Results<...>` return types, `WithName`, and `ProducesProblem` for problem statuses | `Api/*Endpoints.cs` |
-| OpenAPI | Document at `/openapi/v1.json` in Development | `MapOpenApi()` in `Program.cs` |
+| OpenAPI | Document at `/openapi/v1.json` in Development. `just api-types` also writes it to `Backend/openapi/FormBuilder.Api.json` at build time (`Microsoft.Extensions.ApiDescription.Server`); the frontend types are generated from that file ([openapi-types.instructions.md](../.github/instructions/openapi-types.instructions.md)) | `MapOpenApi()` in `Program.cs`, `ApiJson.DescribeJsonElement` |
 | Dates | `DateTime` with `Kind = Utc`, ISO 8601 with `Z`. Clock is the injected `TimeProvider`, truncated to microseconds | `Data/TimeProviderExtensions.cs` |
 | Names | Snake case tables and columns from `UseSnakeCaseNamingConvention` | `AppDbContext.OnConfiguring` |
 
@@ -62,7 +62,7 @@ How the harness works (`Infrastructure.cs`):
 | `FormTypeTests.cs` | `FormTypeTests` | `/api/form-types` CRUD, field order, validation problems, no-op PATCH keeps `updatedAt`, trailing slash, CORS |
 | `FormTests.cs` | `FormTests` | `/api/forms` CRUD, by-token, submit (snapshot, 409 on resubmit, concurrent submits), prior answers, ISO 8601 datetime output |
 | `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, one SQL query per list |
-| `ContractTests.cs` | `ContractTests` | contract edge cases: 404 problems on every resource, malformed JSON, OpenAPI document, non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
+| `ContractTests.cs` | `ContractTests` | contract edge cases: 404 problems on every resource, malformed JSON, OpenAPI document (typed schemas, matches the committed file), non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer formatting (Yes/No, lists, objects), choice matching, date format, file name, the PDF endpoint |
 | `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), database names match the model, old history columns renamed, idempotent migrate, `TimeProvider` timestamps, constraints |
 | `UnitTests.cs` | `RequestTests`, `ApiJsonTests`, `BatteryDtoTests` | `[NotBlank]` and `RequestText`, datetime output, JSON round trip, `GetUtcNowMicros`, `BatteryDto` slot order |

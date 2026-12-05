@@ -8,7 +8,10 @@ Add an API service for the resource: **$args**
 
 ## Steps
 
-1. **Types**: add the interface to [types/index.ts](../../Frontend/src/app/types/index.ts). Field names follow the JSON the backend sends (mostly camelCase; check `Backend/` and keep its contract).
+1. **Types**: the types come from the backend ([openapi-types.instructions.md](../instructions/openapi-types.instructions.md)).
+   - Add the endpoints, DTO and request records in `Backend/` first.
+   - Run `just api-types`. It regenerates `Backend/openapi/FormBuilder.Api.json` and `Frontend/src/app/api/schema.d.ts`.
+   - Add aliases to [types/index.ts](../../Frontend/src/app/types/index.ts): `export type Tag = Schemas['TagDto']` and `export type CreateTagRequest = Schemas['CreateTagRequest']`. Do not write interfaces by hand.
 
 2. **Service**: create `Frontend/src/app/api/<resource>s.service.ts`. Follow [battery-types.service.ts](../../Frontend/src/app/api/battery-types.service.ts):
    ```ts
@@ -26,9 +29,10 @@ Add an API service for the resource: **$args**
    }
    ```
    - Return `Observable`s. Pages turn them into `rxResource` reads and `mutation` writes.
+   - Type request bodies with the request aliases, for example `create(payload: CreateTagRequest)`.
    - URLs end with `/`, like the other services. The backend accepts both forms.
    - Do not add auth headers or error mapping: `apiInterceptor` in `api/http.ts` does both, and turns problem+json errors into an `Error` with the server's message.
 
 3. **Spec**: add cases to [services.spec.ts](../../Frontend/src/app/api/services.spec.ts) with `setupHttp` and `expectRequest` from `api/testing.ts`. Check the method, URL and body of every call.
 
-4. **Verify**: run `just lint`, `just build` and `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'` (a full `just test` can be OOM-killed; see [AGENTS.md](../../AGENTS.md#testing)), and fix every error.
+4. **Verify**: run `just api-types-check`, `just net-test`, `just lint`, `just build` and `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'` (a full `just test` can be OOM-killed; see [AGENTS.md](../../AGENTS.md#testing)), and fix every error.

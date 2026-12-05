@@ -24,8 +24,10 @@ export class ResultsPage {
   protected readonly metrics = computed((): MetricResult[] => {
     if (!this.instance.hasValue()) return []
     const q = this.instance.value()
-    // Prefer the snapshot taken at submit time; fall back to the live type definition.
-    const json = q.surveyJsonSnapshot ?? q.formType?.formJson
+    // Prefer the snapshot taken at submit time. The API sends {} before submit,
+    // so fall back to the live type definition then.
+    const hasSnapshot = Object.keys(q.surveyJsonSnapshot).length > 0
+    const json = hasSnapshot ? q.surveyJsonSnapshot : q.formType.formJson
     if (!json || !q.answers) return []
     if (q.metrics && Object.keys(q.metrics).length > 0) return metricsFromStored(json, q.metrics)
     return evaluateMetrics(json, q.answers)

@@ -1,4 +1,7 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.OpenApi;
+using Microsoft.OpenApi;
 
 namespace FormBuilder.Api.Json;
 
@@ -7,6 +10,23 @@ public static class ApiJson
     public static void Configure(JsonSerializerOptions o)
     {
         o.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+        // The Web defaults read numbers from strings, which makes every int an
+        // integer|string union in the OpenAPI document. No client sends that.
+        o.NumberHandling = JsonNumberHandling.Strict;
+    }
+
+    // A JsonElement has no shape, so the document would give it an empty schema
+    // (unknown in TypeScript). Every JsonElement the API exposes is a JSON object.
+    // A bare object schema allows any properties; openapi-typescript maps it to
+    // Record<string, unknown> with --empty-objects-unknown.
+    public static Task DescribeJsonElement(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken _)
+    {
+        var type = context.JsonTypeInfo.Type;
+        if (type == typeof(JsonElement) || type == typeof(JsonElement?))
+        {
+            schema.Type = type == typeof(JsonElement) ? JsonSchemaType.Object : JsonSchemaType.Object | JsonSchemaType.Null;
+        }
+        return Task.CompletedTask;
     }
 
     // AddValidation() keys errors by the C# member name ("Title"). Use the JSON

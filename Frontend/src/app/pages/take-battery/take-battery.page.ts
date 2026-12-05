@@ -58,7 +58,7 @@ export class TakeBatteryPage {
   private readonly unsubmitted = computed(() =>
     this.slots()
       .filter((s) => !s.submittedAt)
-      .sort((a, b) => a.order - b.order),
+      .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || 0),
   )
   protected readonly current = computed(() => this.unsubmitted()[0])
   protected readonly total = computed(() => this.slots().length)

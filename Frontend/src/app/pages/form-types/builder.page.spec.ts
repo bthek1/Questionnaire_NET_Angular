@@ -22,7 +22,7 @@ const json = {
   calculatedValues: [{ name: 'score', expression: '{q1}' }],
 }
 
-async function setup(formJson: object = json) {
+async function setup(formJson: Record<string, unknown> = json) {
   const page = await renderPage(BuilderPage, { id: 't1' }, [TypeEditor])
   await page.respond('GET', URL, makeType({ id: 't1', formJson }))
   const el = page.fixture.nativeElement as HTMLElement

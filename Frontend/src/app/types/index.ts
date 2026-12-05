@@ -1,50 +1,21 @@
-export interface FormType {
-  id: string
-  title: string
-  formJson?: object
-  createdAt: string
-  updatedAt: string
-}
+// Generated from the backend OpenAPI document by `just api-types`. Do not
+// declare API shapes by hand here; alias them from the schema.
+import type { components } from '@/api/schema'
 
-export interface Form {
-  id: string
-  formTypeId: string
-  formType?: FormType
-  name: string
-  shareToken: string
-  answers: Record<string, unknown>
-  metrics?: Record<string, unknown>
-  submittedAt: string | null
-  surveyJsonSnapshot?: object
-  createdAt: string
-  updatedAt: string
-}
+type Schemas = components['schemas']
 
-export interface BatteryType {
-  id: string
-  title: string
-  description?: string
-  formTypeIds: string[]
-  createdAt: string
-  updatedAt: string
-}
+export type FormType = Schemas['FormTypeDto']
+export type Form = Schemas['FormDto']
+export type BatteryType = Schemas['BatteryTypeDto']
+export type BatterySlot = Schemas['BatterySlotDto']
+export type Battery = Schemas['BatteryDto']
 
-export interface BatterySlot {
-  order: number
-  formId: string
-  shareToken: string
-  formTypeName: string
-  submittedAt: string | null
-}
-
-export interface Battery {
-  id: string
-  batteryTypeId: string
-  batteryTypeName: string
-  name: string
-  shareToken: string
-  forms: BatterySlot[]
-  isComplete: boolean
-  createdAt: string
-  updatedAt: string
-}
+export type CreateFormTypeRequest = Schemas['CreateFormTypeRequest']
+export type UpdateFormTypeRequest = Schemas['UpdateFormTypeRequest']
+export type CreateFormRequest = Schemas['CreateFormRequest']
+export type UpdateFormRequest = Schemas['UpdateFormRequest']
+export type SubmitFormRequest = Schemas['SubmitFormRequest']
+export type CreateBatteryTypeRequest = Schemas['CreateBatteryTypeRequest']
+export type UpdateBatteryTypeRequest = Schemas['UpdateBatteryTypeRequest']
+export type CreateBatteryRequest = Schemas['CreateBatteryRequest']
+export type PriorAnswers = Schemas['PriorAnswersDto']

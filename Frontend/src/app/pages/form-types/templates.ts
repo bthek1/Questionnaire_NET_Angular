@@ -3,7 +3,7 @@ export interface Template {
   label: string
   description: string
   icon: 'blank' | 'satisfaction' | 'feedback' | 'quiz'
-  formJson: object
+  formJson: Record<string, unknown>
 }
 
 export const TEMPLATES: Template[] = [

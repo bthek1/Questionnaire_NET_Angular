@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import type { Observable } from 'rxjs'
-import type { Battery } from '@/types'
+import type { Battery, CreateBatteryRequest } from '@/types'
 import { API_BASE_URL } from './http'
 
 @Injectable({ providedIn: 'root' })
@@ -21,7 +21,7 @@ export class BatteriesService {
     return this.http.get<Battery>(`${this.url}by-token/${shareToken}/`)
   }
 
-  create(payload: { batteryTypeId: string; name?: string }): Observable<Battery> {
+  create(payload: CreateBatteryRequest): Observable<Battery> {
     return this.http.post<Battery>(this.url, payload)
   }
 

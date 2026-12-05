@@ -13,7 +13,7 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
     options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>())));
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ApiJson.CamelCaseErrorKeys);
 builder.Services.AddValidation();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(o => o.AddSchemaTransformer(ApiJson.DescribeJsonElement));
 builder.Services.ConfigureHttpJsonOptions(o => ApiJson.Configure(o.SerializerOptions));
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins((builder.Configuration["CORS_ALLOWED_ORIGINS"] ?? "http://localhost:4200").Split(','))
@@ -37,7 +37,7 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 app.UseStatusCodePages();
 app.UseCors();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
-app.MapGet("/api/health", () => new { status = "ok" }).WithName("Health");
+app.MapGet("/api/health", () => new HealthDto("ok")).WithName("Health");
 app.MapFormTypeEndpoints();
 app.MapFormEndpoints();
 app.MapBatteryTypeEndpoints();

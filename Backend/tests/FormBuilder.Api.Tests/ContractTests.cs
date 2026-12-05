@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using FormBuilder.Api.Data;
 
@@ -185,6 +186,18 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Theory]
+    [InlineData("[5, \"junk\", \"" + Unknown + "\"]", "[\"" + Unknown + "\"]")]
+    [InlineData("{}", "[]")]
+    public async Task Battery_type_with_bad_stored_ids_lists_only_the_valid_uuids(string stored, string shown)
+    {
+        var bt = await Seed(new BatteryType { Title = "BT", FormTypeIds = stored });
+
+        var body = await Body(await Client.GetAsync($"/api/battery-types/{bt.Id}/"));
+
+        Assert.True(JsonEquals(body["formTypeIds"], shown));
+    }
+
+    [Theory]
     [InlineData("""{"name": null}""", "")]
     [InlineData("""{"name": "  Ward 3  "}""", "Ward 3")]
     public async Task Battery_name_null_or_padded(string extra, string expected)
@@ -279,5 +292,51 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         var submit = operations.Single(op => (string?)op["operationId"] == "SubmitForm");
         Assert.Equal(["200", "400", "404", "409"], submit["responses"]!.AsObject().Select(r => r.Key).Order());
         Assert.Contains("application/problem+json", submit["responses"]!["409"]!["content"]!.AsObject().Select(c => c.Key));
+    }
+
+    // `just api-types` writes Backend/openapi/FormBuilder.Api.json. This fails when
+    // a contract change was made without regenerating it.
+    [Fact]
+    public async Task Openapi_document_matches_the_committed_file()
+    {
+        var live = (await Body(await Client.GetAsync("/openapi/v1.json"))).AsObject();
+        live.Remove("servers");
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir.FullName, "openapi", "FormBuilder.Api.json"))) dir = dir.Parent!;
+        var committed = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(dir.FullName, "openapi", "FormBuilder.Api.json")));
+
+        Assert.True(JsonNode.DeepEquals(live, committed),
+            "Backend/openapi/FormBuilder.Api.json is out of date. Run `just api-types` and commit the result.");
+    }
+
+    // The frontend types are generated from this document, so every schema must
+    // say what it holds.
+    [Fact]
+    public async Task Openapi_document_schemas_are_typed_for_generated_clients()
+    {
+        var schemas = (await Body(await Client.GetAsync("/openapi/v1.json")))["components"]!["schemas"]!;
+
+        var untyped = new List<string>();
+        var unions = new List<string>();
+        foreach (var (name, schema) in schemas.AsObject())
+        {
+            if (schema!["type"] is null) untyped.Add(name);
+            foreach (var (prop, value) in schema["properties"]?.AsObject() ?? [])
+            {
+                var types = value!["type"] is JsonArray a ? a.Select(t => (string?)t).ToList() : [(string?)value["type"]];
+                if (value["type"] is null && value["$ref"] is null) untyped.Add($"{name}.{prop}");
+                if (types.Contains("integer") && types.Contains("string")) unions.Add($"{name}.{prop}");
+            }
+        }
+        Assert.Empty(untyped);
+        Assert.Empty(unions);
+        Assert.DoesNotContain(schemas.AsObject(), s => s.Key.StartsWith("AnonymousType"));
+
+        var ids = schemas["BatteryTypeDto"]!["properties"]!["formTypeIds"]!;
+        Assert.Equal("array", (string?)ids["type"]);
+        Assert.Equal("uuid", (string?)ids["items"]!["format"]);
+
+        Assert.Null(schemas["UpdateFormTypeRequest"]!["required"]);
+        Assert.Equal(["title"], schemas["CreateFormTypeRequest"]!["required"]!.AsArray().Select(r => (string?)r));
     }
 }

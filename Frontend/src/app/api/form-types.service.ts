@@ -1,10 +1,8 @@
 import { HttpClient } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import type { Observable } from 'rxjs'
-import type { FormType } from '@/types'
+import type { CreateFormTypeRequest, FormType, UpdateFormTypeRequest } from '@/types'
 import { API_BASE_URL } from './http'
-
-type Payload = Omit<FormType, 'id' | 'createdAt' | 'updatedAt'>
 
 @Injectable({ providedIn: 'root' })
 export class FormTypesService {
@@ -19,11 +17,11 @@ export class FormTypesService {
     return this.http.get<FormType>(`${this.url}${id}/`)
   }
 
-  create(payload: Payload): Observable<FormType> {
+  create(payload: CreateFormTypeRequest): Observable<FormType> {
     return this.http.post<FormType>(this.url, payload)
   }
 
-  update(id: string, payload: Partial<Payload>): Observable<FormType> {
+  update(id: string, payload: UpdateFormTypeRequest): Observable<FormType> {
     return this.http.patch<FormType>(`${this.url}${id}/`, payload)
   }
 

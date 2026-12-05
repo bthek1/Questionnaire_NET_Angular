@@ -23,7 +23,9 @@ export function makeInstance(overrides: Partial<Form> = {}): Form {
     name: 'Run',
     shareToken: 'token-abc',
     answers: {},
+    metrics: {},
     submittedAt: null,
+    surveyJsonSnapshot: {},
     createdAt: '2026-01-02T00:00:00Z',
     updatedAt: '2026-01-02T00:00:00Z',
     ...overrides,
@@ -34,6 +36,7 @@ export function makeBatteryType(overrides: Partial<BatteryType> = {}): BatteryTy
   return {
     id: 'bt1',
     title: 'Intake',
+    description: null,
     formTypeIds: ['t1'],
     createdAt: '2026-01-02T00:00:00Z',
     updatedAt: '2026-01-02T00:00:00Z',

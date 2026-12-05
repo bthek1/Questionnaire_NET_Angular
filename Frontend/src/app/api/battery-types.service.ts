@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import type { Observable } from 'rxjs'
-import type { BatteryType } from '@/types'
+import type { BatteryType, CreateBatteryTypeRequest, UpdateBatteryTypeRequest } from '@/types'
 import { API_BASE_URL } from './http'
 
 @Injectable({ providedIn: 'root' })
@@ -17,18 +17,11 @@ export class BatteryTypesService {
     return this.http.get<BatteryType>(`${this.url}${id}/`)
   }
 
-  create(payload: {
-    title: string
-    description?: string
-    formTypeIds?: string[]
-  }): Observable<BatteryType> {
+  create(payload: CreateBatteryTypeRequest): Observable<BatteryType> {
     return this.http.post<BatteryType>(this.url, payload)
   }
 
-  update(
-    id: string,
-    payload: Partial<Pick<BatteryType, 'title' | 'description' | 'formTypeIds'>>,
-  ): Observable<BatteryType> {
+  update(id: string, payload: UpdateBatteryTypeRequest): Observable<BatteryType> {
     return this.http.patch<BatteryType>(`${this.url}${id}/`, payload)
   }
 

@@ -39,7 +39,7 @@
         <tbody class="divide-y">
           @for (slot of b.forms; track slot.formId) {
             <tr class="bg-[var(--color-card)]">
-              <td class="px-4 py-3 text-[var(--color-muted-foreground)]">{{ slot.order + 1 }}</td>
+              <td class="px-4 py-3 text-[var(--color-muted-foreground)]">{{ $index + 1 }}</td>
               <td class="px-4 py-3 font-medium">{{ slot.formTypeName }}</td>
               <td class="px-4 py-3">
                 <span

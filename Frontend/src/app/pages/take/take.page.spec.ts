@@ -24,7 +24,9 @@ function instance(overrides: Partial<Form> = {}): Form {
     name: 'Run',
     shareToken: TOKEN,
     answers: {},
+    metrics: {},
     submittedAt: null,
+    surveyJsonSnapshot: {},
     createdAt: '',
     updatedAt: '',
     ...overrides,
@@ -58,7 +60,7 @@ describe('TakePage', () => {
 
   it('shows a message when the type has no survey content', async () => {
     const q = instance()
-    q.formType!.formJson = undefined as unknown as object
+    q.formType!.formJson = undefined as unknown as Record<string, unknown>
     const { text } = await setup(q)
     expect(text()).toContain('This form has no survey content yet.')
   })

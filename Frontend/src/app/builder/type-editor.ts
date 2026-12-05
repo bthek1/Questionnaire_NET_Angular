@@ -108,7 +108,7 @@ export class TypeEditor {
   }
 
   protected async save() {
-    let parsed: object
+    let parsed: Record<string, unknown>
     try {
       parsed = JSON.parse(this.jsonText())
     } catch {

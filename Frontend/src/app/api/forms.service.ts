@@ -1,7 +1,13 @@
 import { HttpClient } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import { map, type Observable } from 'rxjs'
-import type { Form } from '@/types'
+import type {
+  CreateFormRequest,
+  Form,
+  PriorAnswers,
+  SubmitFormRequest,
+  UpdateFormRequest,
+} from '@/types'
 import { API_BASE_URL } from './http'
 
 @Injectable({ providedIn: 'root' })
@@ -21,11 +27,11 @@ export class FormsService {
     return this.http.get<Form>(`${this.url}by-token/${shareToken}/`)
   }
 
-  create(payload: { formTypeId: string; name?: string }): Observable<Form> {
+  create(payload: CreateFormRequest): Observable<Form> {
     return this.http.post<Form>(this.url, payload)
   }
 
-  update(id: string, payload: Partial<Pick<Form, 'name'>>): Observable<Form> {
+  update(id: string, payload: UpdateFormRequest): Observable<Form> {
     return this.http.patch<Form>(`${this.url}${id}/`, payload)
   }
 
@@ -35,7 +41,7 @@ export class FormsService {
 
   priorAnswers(shareToken: string): Observable<Record<string, unknown>> {
     return this.http
-      .get<{ answers: Record<string, unknown> }>(`${this.url}by-token/${shareToken}/prior-answers/`)
+      .get<PriorAnswers>(`${this.url}by-token/${shareToken}/prior-answers/`)
       .pipe(map((data) => data.answers))
   }
 
@@ -44,9 +50,7 @@ export class FormsService {
     answers: Record<string, unknown>,
     metrics: Record<string, unknown> = {},
   ): Observable<Form> {
-    return this.http.patch<Form>(`${this.url}by-token/${shareToken}/submit/`, {
-      answers,
-      metrics,
-    })
+    const body: SubmitFormRequest = { answers, metrics }
+    return this.http.patch<Form>(`${this.url}by-token/${shareToken}/submit/`, body)
   }
 }

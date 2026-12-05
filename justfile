@@ -131,6 +131,18 @@ net-coverage:
     {{test_lock}} dotnet test {{net_dir}} --nologo -v q --collect:"XPlat Code Coverage" --results-directory {{net_dir}}/TestResults/coverage
     uv run --no-project --with rich {{net_dir}}/scripts/coverage.py {{net_dir}}/TestResults/coverage
 
+# Regenerate the OpenAPI document and the frontend API types. Run after any DTO or request change.
+[group('dotnet')]
+api-types:
+    dotnet build {{net_api}} -v q --nologo -p:OpenApiGenerateDocumentsOnBuild=true
+    just fe api-types
+
+# Fail if schema.d.ts differs from the committed OpenAPI document (the backend
+# test Openapi_document_matches_the_committed_file guards the document itself)
+[group('dotnet')]
+api-types-check:
+    just fe api-types:check
+
 # Add an EF migration: just net-migration AddSomething
 [group('dotnet')]
 net-migration name:

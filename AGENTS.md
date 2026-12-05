@@ -34,12 +34,14 @@ just net-migrate    # EF migrations
 just net-migration Name   # add an EF migration
 just net-test       # xUnit + Testcontainers Postgres, under the shared test lock
 just net-coverage   # same tests plus a per-file line coverage table (99.2% at last run)
+just api-types      # regenerate Backend/openapi/FormBuilder.Api.json and Frontend/src/app/api/schema.d.ts
+just api-types-check  # fail if schema.d.ts differs from the committed document (also the api-types workflow)
 ```
 
 - EF SQL logging (`Microsoft.EntityFrameworkCore.Database.Command`) is at `Warning` in `appsettings*.json`. Set it to `Information` to see the SQL. Development logs are single-line with a timestamp.
 - `just dev` frees ports 8000 and 4200 when it exits. Do not run it while other agents use servers on those ports.
 - `Backend/docker-compose.yml` holds Postgres and an opt-in `api` service (`--profile api`, built from `Backend/Dockerfile`). The compose project name `backend` comes from the folder name and owns the dev DB volume, so do not move the file.
-- API conventions (problem+json errors, typed requests with `AddValidation()`, `TypedResults`, OpenAPI at `/openapi/v1.json`, `TimeProvider`, snake case names) are in [Backend/README.md](Backend/README.md#api-conventions). The Angular app is the only client: change the API, the Angular service and spec, and the e2e seeds in the same step.
+- API conventions (problem+json errors, typed requests with `AddValidation()`, `TypedResults`, OpenAPI at `/openapi/v1.json`, `TimeProvider`, snake case names) are in [Backend/README.md](Backend/README.md#api-conventions). The Angular app is the only client: change the API, run `just api-types`, then change the Angular service and spec and the e2e seeds in the same step. See [openapi-types.instructions.md](.github/instructions/openapi-types.instructions.md).
 - Rename migrations are hand-written SQL renames (EF would drop and rebuild keys). `SchemaTests.Migrated_constraint_and_index_names_match_the_model` fails if the database names drift from the model.
 - Use "form", never "questionnaire", in new code, routes, tables and UI text. Only these keep the old word: the DB name and credentials (`questionnaire_db`, renaming orphans the Docker volume) and the migrations up to and including `RenameQuestionnaireToForm`.
 
@@ -58,7 +60,7 @@ just net-coverage   # same tests plus a per-file line coverage table (99.2% at l
 | Forms | Signal Forms (`form()`, `[formRoot]`, `[formField]`) on pages; template references in the builder | `Frontend/src/app/pages/**/new.page.ts` |
 | HTTP | `HttpClient` + `apiInterceptor` (Bearer token, error mapping) | `Frontend/src/app/api/http.ts` |
 | Styling | Tailwind CSS v4, CVA variants on attribute directives | `Frontend/src/styles.css`, `Frontend/src/app/ui/` |
-| Types | Central interfaces | `Frontend/src/app/types/index.ts` |
+| Types | Generated from the backend OpenAPI document (`openapi-typescript`); `types/index.ts` holds aliases only | `Frontend/src/app/api/schema.d.ts`, `Frontend/src/app/types/index.ts` |
 | Builder | `TypeEditor`: visual or raw JSON mode, live preview, theme, rename | `Frontend/src/app/builder/` |
 | JSON patch helpers | Pure functions | `Frontend/src/app/lib/survey-patch.ts` |
 | Survey renderer | `survey-angular-ui` (patched) | `Frontend/src/app/survey/survey-renderer.ts` |
@@ -144,7 +146,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 179 frontend unit tests (23 files), 174 backend tests (`just net-test`), 12 Playwright tests.
+- **Counts**: 179 frontend unit tests (23 files), 178 backend tests (`just net-test`), 12 Playwright tests.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
   - Coverage: `just coverage` runs the same two batches with `@vitest/coverage-v8`, keeps one Istanbul JSON report per batch in `Frontend/coverage/batches/`, and merges them with `Frontend/scripts/coverage.py`. The table counts TypeScript lines only. V8 does not map compiled templates back to inline `template:` lines, so they always read as missed; the script skips them.
@@ -220,6 +222,7 @@ When any of the triggers below apply, create the file immediately alongside the 
 | [`.github/instructions/surveyjs.instructions.md`](.github/instructions/surveyjs.instructions.md) | SurveyJS packages, the patch, `SurveyRenderer`, respondent pages |
 | [`.github/instructions/survey-json.instructions.md`](.github/instructions/survey-json.instructions.md) | Survey definition JSON, response data shapes, calculated values, conditional logic, DB column mapping |
 | [`.github/instructions/ui-primitives.instructions.md`](.github/instructions/ui-primitives.instructions.md) | Attribute-directive primitives, CVA, `cn()`, Tailwind v4 theming |
+| [`.github/instructions/openapi-types.instructions.md`](.github/instructions/openapi-types.instructions.md) | Generated API types: `just api-types`, drift checks, backend rules that keep the document accurate |
 | [`.github/instructions/execute-and-analyze-tests.instructions.md`](.github/instructions/execute-and-analyze-tests.instructions.md) | Running tests and reporting coverage |
 | [`.github/instructions/planning.instructions.md`](.github/instructions/planning.instructions.md) | Plans as GitHub `plan` issues: structure, phases, per-phase checks and comments |
 | [`.github/instructions/git-safety.instructions.md`](.github/instructions/git-safety.instructions.md) | No git write operations |
