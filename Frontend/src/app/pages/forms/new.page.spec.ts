@@ -6,7 +6,7 @@ const types = [makeType({ id: 'tA', title: 'Alpha' }), makeType({ id: 'tB', titl
 
 async function setup(inputs: Record<string, unknown> = {}) {
   const page = await renderPage(NewFormPage, inputs)
-  await page.respond('GET', '/form-types/', types)
+  await page.respond('GET', '/form-types', types)
   const el = page.fixture.nativeElement as HTMLElement
   const select = el.querySelector('select') as HTMLSelectElement
   const submit = () => {
@@ -44,7 +44,7 @@ describe('NewFormPage', () => {
     name.dispatchEvent(new Event('input'))
     await settle()
     await submit()
-    const req = await respond('POST', '/forms/', { id: 'new' })
+    const req = await respond('POST', '/forms', { id: 'new' })
     expect(req.body).toEqual({ formTypeId: 'tA', name: 'Ada' })
     expect(navigate).toHaveBeenCalledWith(['/forms'])
   })
@@ -52,7 +52,7 @@ describe('NewFormPage', () => {
   it('omits a blank name', async () => {
     const { submit, respond } = await setup({ typeId: 'tA' })
     await submit()
-    const req = await respond('POST', '/forms/', { id: 'new' })
+    const req = await respond('POST', '/forms', { id: 'new' })
     expect(req.body).toEqual({ formTypeId: 'tA' })
   })
 
@@ -60,7 +60,7 @@ describe('NewFormPage', () => {
     const { submit, respond, text, navigate } = await setup({ typeId: 'tA' })
     await submit()
     expect(text()).toContain('Creating…')
-    await respond('POST', '/forms/', 500)
+    await respond('POST', '/forms', 500)
     expect(text()).toContain('Failed to create. Please try again.')
     expect(navigate).not.toHaveBeenCalled()
   })

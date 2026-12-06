@@ -142,7 +142,7 @@ public class QuestionResolverTests
 
 public class PdfEndpointTests(PostgresFixture fx) : ApiTest(fx)
 {
-    private static string PdfUrl(Guid id) => $"/api/forms/{id}/pdf/";
+    private static string PdfUrl(Guid id) => $"/api/forms/{id}/pdf";
 
     [Fact]
     public async Task Returns_pdf_with_attachment_file_name()

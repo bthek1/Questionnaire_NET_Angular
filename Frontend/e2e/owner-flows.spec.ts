@@ -1,5 +1,14 @@
 import { test, expect } from '@playwright/test'
-import { Cleanup, get, idFromUrl, post, shoot, trackConsoleErrors, uniqueName, type Entity } from './helpers'
+import {
+  Cleanup,
+  get,
+  idFromUrl,
+  post,
+  shoot,
+  trackConsoleErrors,
+  uniqueName,
+  type Entity,
+} from './helpers'
 
 // Owner flows driven through the UI: build, deploy, share, battery setup, redirects.
 
@@ -21,10 +30,12 @@ test('create a form type from a template and open the builder', async ({ page })
   await page.getByRole('button', { name: /Customer Satisfaction/ }).click()
   await page.getByRole('button', { name: 'Create & Open Editor' }).click()
   await expect(page).toHaveURL(/\/form-types\/[^/]+\/json$/)
-  cleanup.track('/form-types/', idFromUrl(page, /form-types\/([^/]+)\/json/))
+  cleanup.track('/form-types', idFromUrl(page, /form-types\/([^/]+)\/json/))
 
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
-  await expect(page.getByTestId('survey-preview').getByText('How likely are you to recommend us?')).toBeVisible()
+  await expect(
+    page.getByTestId('survey-preview').getByText('How likely are you to recommend us?'),
+  ).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -39,8 +50,11 @@ test('visual editor edits save and keep unknown properties', async ({ page, requ
       },
     ],
   }
-  const type = await post<Entity>(request, '/form-types/', { title: uniqueName('E2E Visual'), formJson: json })
-  cleanup.track('/form-types/', type.id)
+  const type = await post<Entity>(request, '/form-types', {
+    title: uniqueName('E2E Visual'),
+    formJson: json,
+  })
+  cleanup.track('/form-types', type.id)
 
   await page.goto(`/form-types/${type.id}/json`)
   await expect(page.getByTestId('unknown-props-badge')).toBeVisible()
@@ -57,7 +71,7 @@ test('visual editor edits save and keep unknown properties', async ({ page, requ
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('Saved successfully.')).toBeVisible()
 
-  const saved = await get<TypeDetail>(request, `/form-types/${type.id}/`)
+  const saved = await get<TypeDetail>(request, `/form-types/${type.id}`)
   expect(saved.formJson).toEqual({
     customTopLevel: { keep: [1, 2, 3] },
     title: 'Visual title',
@@ -79,11 +93,11 @@ test('visual editor edits save and keep unknown properties', async ({ page, requ
 
 test('JSON mode validates, previews and saves', async ({ page, request }) => {
   const errors = trackConsoleErrors(page)
-  const type = await post<Entity>(request, '/form-types/', {
+  const type = await post<Entity>(request, '/form-types', {
     title: uniqueName('E2E Json'),
     formJson: { pages: [{ name: 'p1', elements: [] }] },
   })
-  cleanup.track('/form-types/', type.id)
+  cleanup.track('/form-types', type.id)
 
   await page.goto(`/form-types/${type.id}/json`)
   await page.getByRole('button', { name: 'JSON', exact: true }).click()
@@ -92,14 +106,16 @@ test('JSON mode validates, previews and saves', async ({ page, request }) => {
   await expect(page.getByText('Invalid JSON')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
 
-  const next = { pages: [{ name: 'p1', elements: [{ type: 'comment', name: 'c1', title: 'Typed in JSON' }] }] }
+  const next = {
+    pages: [{ name: 'p1', elements: [{ type: 'comment', name: 'c1', title: 'Typed in JSON' }] }],
+  }
   await box.fill(JSON.stringify(next, null, 2))
   await expect(page.getByText('Invalid JSON')).toBeHidden()
   await expect(page.getByTestId('survey-preview').getByText('Typed in JSON')).toBeVisible()
   await shoot(page, 'builder-json')
   await page.keyboard.press('Control+s')
   await expect(page.getByText('Saved successfully.')).toBeVisible()
-  expect((await get<TypeDetail>(request, `/form-types/${type.id}/`)).formJson).toEqual(next)
+  expect((await get<TypeDetail>(request, `/form-types/${type.id}`)).formJson).toEqual(next)
 
   await page.getByRole('button', { name: 'Visual', exact: true }).click()
   await expect(page.getByTestId('element-expand-btn-0')).toHaveText(/Typed in JSON/)
@@ -108,11 +124,11 @@ test('JSON mode validates, previews and saves', async ({ page, request }) => {
 
 test('builder rename and preview theme persist', async ({ page, request }) => {
   const errors = trackConsoleErrors(page)
-  const type = await post<Entity>(request, '/form-types/', {
+  const type = await post<Entity>(request, '/form-types', {
     title: uniqueName('E2E Rename'),
     formJson: { pages: [{ name: 'p1', elements: [{ type: 'text', name: 'q1', title: 'Q' }] }] },
   })
-  cleanup.track('/form-types/', type.id)
+  cleanup.track('/form-types', type.id)
   const renamed = uniqueName('E2E Renamed')
 
   await page.goto(`/form-types/${type.id}/json`)
@@ -122,7 +138,7 @@ test('builder rename and preview theme persist', async ({ page, request }) => {
   await page.getByRole('textbox').first().fill(renamed)
   await page.getByRole('button', { name: 'Save', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: renamed })).toBeVisible()
-  expect((await get<TypeDetail>(request, `/form-types/${type.id}/`)).title).toBe(renamed)
+  expect((await get<TypeDetail>(request, `/form-types/${type.id}`)).title).toBe(renamed)
 
   await page.getByTestId('preview-theme-select').selectOption('Sharp')
   await page.reload()
@@ -135,11 +151,11 @@ test('deploy a form and copy its share link', async ({ page, context, request })
   const errors = trackConsoleErrors(page)
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const title = uniqueName('E2E Deploy')
-  const type = await post<Entity>(request, '/form-types/', {
+  const type = await post<Entity>(request, '/form-types', {
     title,
     formJson: { pages: [{ name: 'p1', elements: [{ type: 'text', name: 'q1', title: 'Q' }] }] },
   })
-  cleanup.track('/form-types/', type.id)
+  cleanup.track('/form-types', type.id)
   const runName = uniqueName('E2E deployed run')
 
   await page.goto('/forms/new')
@@ -152,10 +168,10 @@ test('deploy a form and copy its share link', async ({ page, context, request })
 
   const row = page.getByRole('row').filter({ hasText: runName })
   await expect(row.getByText('Pending', { exact: true })).toBeVisible()
-  const list = await get<(Entity & { name: string })[]>(request, '/forms/')
+  const list = await get<(Entity & { name: string })[]>(request, '/forms')
   const created = list.find((q) => q.name === runName)
   expect(created).toBeDefined()
-  cleanup.track('/forms/', created!.id)
+  cleanup.track('/forms', created!.id)
 
   await row.getByRole('button', { name: 'Copy Link' }).click()
   await expect(row.getByRole('button', { name: 'Copied!' })).toBeVisible()
@@ -175,11 +191,11 @@ test('build a battery type, reorder it and deploy a battery', async ({ page, req
   const titles = [uniqueName('E2E Slot A'), uniqueName('E2E Slot B'), uniqueName('E2E Slot C')]
   const types: Entity[] = []
   for (const title of titles) {
-    const t = await post<Entity>(request, '/form-types/', {
+    const t = await post<Entity>(request, '/form-types', {
       title,
       formJson: { pages: [{ name: 'p1', elements: [{ type: 'text', name: 'q1', title }] }] },
     })
-    cleanup.track('/form-types/', t.id)
+    cleanup.track('/form-types', t.id)
     types.push(t)
   }
   const btTitle = uniqueName('E2E Built Battery')
@@ -190,7 +206,7 @@ test('build a battery type, reorder it and deploy a battery', async ({ page, req
   await page.getByRole('button', { name: 'Create & Add Surveys' }).click()
   await expect(page.getByRole('heading', { name: 'Edit Battery Type' })).toBeVisible()
   const btId = idFromUrl(page, /battery-types\/([^/]+)$/)
-  cleanup.track('/battery-types/', btId)
+  cleanup.track('/battery-types', btId)
   await expect(page.getByText('No surveys added yet.')).toBeVisible()
 
   const add = page.locator('#add-type-select')
@@ -208,7 +224,7 @@ test('build a battery type, reorder it and deploy a battery', async ({ page, req
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page).toHaveURL(/\/battery-types$/)
 
-  const bt = await get<{ formTypeIds: string[] }>(request, `/battery-types/${btId}/`)
+  const bt = await get<{ formTypeIds: string[] }>(request, `/battery-types/${btId}`)
   expect(bt.formTypeIds).toEqual([types[2].id, types[1].id])
 
   const runName = uniqueName('E2E deployed battery')
@@ -219,7 +235,7 @@ test('build a battery type, reorder it and deploy a battery', async ({ page, req
   await shoot(page, 'battery-new')
   await page.getByRole('button', { name: /^Deploy/ }).click()
   await expect(page).toHaveURL(/\/batteries\/[^/]+$/)
-  cleanup.track('/batteries/', idFromUrl(page, /batteries\/([^/]+)$/))
+  cleanup.track('/batteries', idFromUrl(page, /batteries\/([^/]+)$/))
   await expect(page.getByRole('heading', { name: runName })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: titles[2] })).toContainText('Pending')
   await expect(page.getByRole('row').filter({ hasText: titles[1] })).toContainText('Pending')
@@ -227,13 +243,13 @@ test('build a battery type, reorder it and deploy a battery', async ({ page, req
 })
 
 test('id routes redirect to their default child page', async ({ page, request }) => {
-  const type = await post<Entity>(request, '/form-types/', {
+  const type = await post<Entity>(request, '/form-types', {
     title: uniqueName('E2E Redirect'),
     formJson: { pages: [{ name: 'p1', elements: [] }] },
   })
-  cleanup.track('/form-types/', type.id)
-  const instance = await post<Entity>(request, '/forms/', { formTypeId: type.id, name: 'r' })
-  cleanup.track('/forms/', instance.id)
+  cleanup.track('/form-types', type.id)
+  const instance = await post<Entity>(request, '/forms', { formTypeId: type.id, name: 'r' })
+  cleanup.track('/forms', instance.id)
 
   await page.goto(`/forms/${instance.id}`)
   await expect(page).toHaveURL(new RegExp(`/forms/${instance.id}/results$`))

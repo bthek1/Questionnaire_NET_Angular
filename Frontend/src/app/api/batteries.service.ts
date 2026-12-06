@@ -7,18 +7,18 @@ import { API_BASE_URL } from './http'
 @Injectable({ providedIn: 'root' })
 export class BatteriesService {
   private http = inject(HttpClient)
-  private url = `${inject(API_BASE_URL)}/batteries/`
+  private url = `${inject(API_BASE_URL)}/batteries`
 
   list(): Observable<Battery[]> {
     return this.http.get<Battery[]>(this.url)
   }
 
   get(id: string): Observable<Battery> {
-    return this.http.get<Battery>(`${this.url}${id}/`)
+    return this.http.get<Battery>(`${this.url}/${id}`)
   }
 
   getByToken(shareToken: string): Observable<Battery> {
-    return this.http.get<Battery>(`${this.url}by-token/${shareToken}/`)
+    return this.http.get<Battery>(`${this.url}/by-token/${shareToken}`)
   }
 
   create(payload: CreateBatteryRequest): Observable<Battery> {
@@ -26,6 +26,6 @@ export class BatteriesService {
   }
 
   delete(id: string): Observable<void> {
-    return this.http.delete<void>(`${this.url}${id}/`)
+    return this.http.delete<void>(`${this.url}/${id}`)
   }
 }

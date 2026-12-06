@@ -7,8 +7,8 @@ namespace FormBuilder.Api.Tests;
 
 public class FormTypeTests(PostgresFixture fx) : ApiTest(fx)
 {
-    private const string List = "/api/form-types/";
-    private static string Detail(Guid id) => $"/api/form-types/{id}/";
+    private const string List = "/api/form-types";
+    private static string Detail(Guid id) => $"/api/form-types/{id}";
 
     [Fact]
     public async Task List_empty()
@@ -26,12 +26,6 @@ public class FormTypeTests(PostgresFixture fx) : ApiTest(fx)
         var body = (await Body(await Client.GetAsync(List))).AsArray();
         Assert.Equal(["Second", "First"], body.Select(x => (string)x!["title"]!));
     }
-
-    [Theory]
-    [InlineData("/api/form-types/")]
-    [InlineData("/api/form-types")]
-    public async Task Trailing_slash_is_optional(string url) =>
-        Assert.Equal(200, (int)(await Client.GetAsync(url)).StatusCode);
 
     [Fact]
     public async Task Create_valid_returns_exact_fields_in_order()
@@ -135,7 +129,7 @@ public class FormTypeTests(PostgresFixture fx) : ApiTest(fx)
 
     [Fact]
     public async Task Retrieve_invalid_id_returns_404() =>
-        Assert.Equal(404, (int)(await Client.GetAsync("/api/form-types/not-a-uuid/")).StatusCode);
+        Assert.Equal(404, (int)(await Client.GetAsync("/api/form-types/not-a-uuid")).StatusCode);
 
     [Fact]
     public async Task Patch_title_only_keeps_json_and_bumps_updated_at()

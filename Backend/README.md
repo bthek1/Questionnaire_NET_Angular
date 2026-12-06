@@ -1,6 +1,6 @@
 # Form Builder API (.NET)
 
-ASP.NET Core 10 Minimal API with EF Core 10 on PostgreSQL. It replaced the original Django backend. Issue #11 renamed "questionnaire" to "form" in the routes (`/api/form-types/`, `/api/forms/`) and the JSON fields (`formJson`, `formTypeIds`). Issue #12 removed the Django compatibility layer (DRF error bodies, DRF field parsing, Python date and PDF formatting, Django table names).
+ASP.NET Core 10 Minimal API with EF Core 10 on PostgreSQL. It replaced the original Django backend. Issue #11 renamed "questionnaire" to "form" in the routes (`/api/form-types`, `/api/forms`) and the JSON fields (`formJson`, `formTypeIds`). Issue #12 removed the Django compatibility layer (DRF error bodies, DRF field parsing, Python date and PDF formatting, Django table names).
 
 ## API conventions
 
@@ -43,7 +43,7 @@ The default database name and credentials stay `questionnaire_db` / `questionnai
 
 ## Migrations
 
-The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, `RenameQuestionnaireToForm` moved every name to `forms_*`, and `RenameTablesToDotNetNames` moved them to the snake case convention names. Every existing database has these applied, so they stay. The code that adopted a Django-built database was removed in issue #12. `Database.MigrateAsync` renames the history table columns (`MigrationId` to `migration_id`) once on databases migrated before the naming convention, because the convention applies to that table too.
+The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, `RenameQuestionnaireToForm` moved every name to `forms_*`, and `RenameTablesToDotNetNames` moved them to the snake case convention names. Every existing database has these applied, so they stay. `FormTypeIdsToUuidArray` changed `battery_types.form_type_ids` from a Django-style `jsonb` list to `uuid[]` (`List<Guid>` in the model) and dropped any non-UUID items. The code that adopted a Django-built database was removed in issue #12. `Database.MigrateAsync` renames the history table columns (`MigrationId` to `migration_id`) once on databases migrated before the naming convention, because the convention applies to that table too.
 
 Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EFCore.NamingConventions`), set in `AppDbContext.OnConfiguring`: tables `form_types`, `forms`, `battery_types`, `batteries`, and names such as `pk_forms`, `ak_forms_share_token`, `fk_forms_form_types_form_type_id`, `ix_forms_form_type_id`. Rename migrations use raw SQL so no key is dropped and rebuilt; `SchemaTests.Migrated_constraint_and_index_names_match_the_model` checks that the database names still match the model.
 
@@ -59,10 +59,10 @@ How the harness works (`Infrastructure.cs`):
 
 | File | Classes | Covers |
 |---|---|---|
-| `FormTypeTests.cs` | `FormTypeTests` | `/api/form-types` CRUD, field order, validation problems, no-op PATCH keeps `updatedAt`, trailing slash, CORS |
+| `FormTypeTests.cs` | `FormTypeTests` | `/api/form-types` CRUD, field order, validation problems, no-op PATCH keeps `updatedAt`, CORS |
 | `FormTests.cs` | `FormTests` | `/api/forms` CRUD, by-token, submit (snapshot, 409 on resubmit, concurrent submits), prior answers, ISO 8601 datetime output |
 | `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, one SQL query per list |
 | `ContractTests.cs` | `ContractTests` | contract edge cases: 404 problems on every resource, malformed JSON, OpenAPI document (typed schemas, matches the committed file), non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer formatting (Yes/No, lists, objects), choice matching, date format, file name, the PDF endpoint |
-| `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), database names match the model, old history columns renamed, idempotent migrate, `TimeProvider` timestamps, constraints |
+| `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), database names match the model, old history columns renamed, idempotent migrate, `form_type_ids` jsonb to `uuid[]` conversion, `TimeProvider` timestamps, constraints |
 | `UnitTests.cs` | `RequestTests`, `ApiJsonTests`, `BatteryDtoTests` | `[NotBlank]` and `RequestText`, datetime output, JSON round trip, `GetUtcNowMicros`, `BatteryDto` slot order |

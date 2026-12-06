@@ -10,8 +10,8 @@ namespace FormBuilder.Api.Tests;
 
 public class BatteryTypeTests(PostgresFixture fx) : ApiTest(fx)
 {
-    private const string List = "/api/battery-types/";
-    private static string Detail(Guid id) => $"/api/battery-types/{id}/";
+    private const string List = "/api/battery-types";
+    private static string Detail(Guid id) => $"/api/battery-types/{id}";
 
     [Fact]
     public async Task List_empty() =>
@@ -66,15 +66,15 @@ public class BatteryTypeTests(PostgresFixture fx) : ApiTest(fx)
 
 public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
 {
-    private const string List = "/api/batteries/";
-    private static string Detail(Guid id) => $"/api/batteries/{id}/";
-    private static string ByToken(Guid t) => $"/api/batteries/by-token/{t}/";
+    private const string List = "/api/batteries";
+    private static string Detail(Guid id) => $"/api/batteries/{id}";
+    private static string ByToken(Guid t) => $"/api/batteries/by-token/{t}";
 
     private async Task<(BatteryType Bt, FormType A, FormType B)> SetupTwo()
     {
         var a = await Seed(NewType("Survey A"));
         var b = await Seed(NewType("Survey B"));
-        var bt = await Seed(new BatteryType { Title = "Two Survey Battery", FormTypeIds = $"[\"{a.Id}\", \"{b.Id}\"]" });
+        var bt = await Seed(new BatteryType { Title = "Two Survey Battery", FormTypeIds = [a.Id, b.Id] });
         return (bt, a, b);
     }
 
@@ -145,26 +145,13 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Create_with_unknown_form_type_returns_400_and_writes_nothing()
     {
         var a = await Seed(NewType("A"));
-        var bt = await Seed(new BatteryType { Title = "Broken", FormTypeIds = $"[\"{a.Id}\", \"{Guid.NewGuid()}\", \"junk\"]" });
+        var bt = await Seed(new BatteryType { Title = "Broken", FormTypeIds = [a.Id, Guid.NewGuid(), Guid.NewGuid()] });
         var r = await Client.PostAsJsonAsync(List, new { batteryTypeId = bt.Id });
         Assert.Equal(400, (int)r.StatusCode);
         Assert.Equal(2, (await Errors(r))["formTypeIds"]!.AsArray().Count);
         await using var db = Db();
         Assert.False(await db.Batteries.AnyAsync());
         Assert.False(await db.Forms.AnyAsync());
-    }
-
-    [Theory]
-    [InlineData("{}")]
-    [InlineData("\"abc\"")]
-    public async Task Create_with_non_list_type_ids_returns_400_and_writes_nothing(string ids)
-    {
-        var bt = await Seed(new BatteryType { Title = "Odd", FormTypeIds = ids });
-        var r = await Client.PostAsJsonAsync(List, new { batteryTypeId = bt.Id });
-        Assert.Equal(400, (int)r.StatusCode);
-        Assert.Equal("Battery type formTypeIds must be a list.", (string?)(await Errors(r))["formTypeIds"]![0]);
-        await using var db = Db();
-        Assert.False(await db.Batteries.AnyAsync());
     }
 
     [Fact]

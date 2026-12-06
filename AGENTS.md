@@ -42,6 +42,7 @@ just api-types-check  # fail if schema.d.ts differs from the committed document 
 - `just dev` frees ports 8000 and 4200 when it exits. Do not run it while other agents use servers on those ports.
 - `Backend/docker-compose.yml` holds Postgres and an opt-in `api` service (`--profile api`, built from `Backend/Dockerfile`). The compose project name `backend` comes from the folder name and owns the dev DB volume, so do not move the file.
 - API conventions (problem+json errors, typed requests with `AddValidation()`, `TypedResults`, OpenAPI at `/openapi/v1.json`, `TimeProvider`, snake case names) are in [Backend/README.md](Backend/README.md#api-conventions). The Angular app is the only client: change the API, run `just api-types`, then change the Angular service and spec and the e2e seeds in the same step. See [openapi-types.instructions.md](.github/instructions/openapi-types.instructions.md).
+- API routes have no trailing slash (DRF needed one; ASP.NET routing does not). Write URLs without it in services, specs and e2e seeds.
 - Rename migrations are hand-written SQL renames (EF would drop and rebuild keys). `SchemaTests.Migrated_constraint_and_index_names_match_the_model` fails if the database names drift from the model.
 - Use "form", never "questionnaire", in new code, routes, tables and UI text. Only these keep the old word: the DB name and credentials (`questionnaire_db`, renaming orphans the Docker volume) and the migrations up to and including `RenameQuestionnaireToForm`.
 
@@ -51,6 +52,8 @@ just api-types-check  # fail if schema.d.ts differs from the committed document 
 
 ## Architecture
 
+Overview diagram (frontend, API routes, DB schema): [Docs/architecture.svg](Docs/architecture.svg). Update it when you add a route, table or column.
+
 | Concern | Tool | Key file |
 |---------|------|----------|
 | Routing | Angular Router, lazy `loadComponent` per page | `Frontend/src/app/app.routes.ts` |
@@ -58,7 +61,7 @@ just api-types-check  # fail if schema.d.ts differs from the committed document 
 | Reads | `rxResource` over a service | `Frontend/src/app/pages/**` |
 | Writes | `mutation(fn)`, then `.reload()` | `Frontend/src/app/lib/mutation.ts` |
 | Forms | Signal Forms (`form()`, `[formRoot]`, `[formField]`) on pages; template references in the builder | `Frontend/src/app/pages/**/new.page.ts` |
-| HTTP | `HttpClient` + `apiInterceptor` (Bearer token, error mapping) | `Frontend/src/app/api/http.ts` |
+| HTTP | `HttpClient` + `apiInterceptor` (error mapping; the API has no auth yet) | `Frontend/src/app/api/http.ts` |
 | Styling | Tailwind CSS v4, CVA variants on attribute directives | `Frontend/src/styles.css`, `Frontend/src/app/ui/` |
 | Types | Generated from the backend OpenAPI document (`openapi-typescript`); `types/index.ts` holds aliases only | `Frontend/src/app/api/schema.d.ts`, `Frontend/src/app/types/index.ts` |
 | Builder | `TypeEditor`: visual or raw JSON mode, live preview, theme, rename | `Frontend/src/app/builder/` |
@@ -66,10 +69,10 @@ just api-types-check  # fail if schema.d.ts differs from the committed document 
 | Survey renderer | `survey-angular-ui` (patched) | `Frontend/src/app/survey/survey-renderer.ts` |
 | Metrics | Pure functions over `calculatedValues` | `Frontend/src/app/lib/metrics.ts` |
 | Results | Metric cards | `Frontend/src/app/pages/forms/results.page.ts` |
-| PDF export | Server side | `GET /api/forms/:id/pdf/` |
+| PDF export | Server side | `GET /api/forms/:id/pdf` |
 | Brand assets | SVG logo, wordmark and favicon ([brand guide](Docs/GUIDE_BRAND_DESIGN.md#logo)); the PDF embeds a copy of the mark | `Frontend/public/*.svg`, `Backend/src/FormBuilder.Api/Pdf/logo-mark.svg` |
 
-Services in `Frontend/src/app/api/`: `FormTypesService` (`/form-types/`), `FormsService` (`/forms/`, plus `by-token/:token/`, `prior-answers/` and `submit/`), `BatteryTypesService` (`/battery-types/`), `BatteriesService` (`/batteries/`, `by-token/:token/`; create takes `{ batteryTypeId, name }`).
+Services in `Frontend/src/app/api/`: `FormTypesService` (`/form-types`), `FormsService` (`/forms`, plus `by-token/:token`, `prior-answers` and `submit`), `BatteryTypesService` (`/battery-types`), `BatteriesService` (`/batteries`, `by-token/:token`; create takes `{ batteryTypeId, name }`).
 
 ---
 
@@ -82,7 +85,7 @@ Two-level model: `FormType` (the SurveyJS definition) and `Form` (a deployed ins
                visual or JSON editing of formJson, PATCH on Save or Ctrl+S
 
 2. Respondent  /take/:shareToken, /take-battery/:shareToken   (public, no auth)
-               SurveyRenderer -> evaluateMetrics -> PATCH /forms/by-token/:token/submit/
+               SurveyRenderer -> evaluateMetrics -> PATCH /forms/by-token/:token/submit
 
 3. Owner       /forms/:id/results
                metric cards from stored or live metrics, PDF from the backend
@@ -146,7 +149,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 179 frontend unit tests (23 files), 178 backend tests (`just net-test`), 12 Playwright tests.
+- **Counts**: 177 frontend unit tests (23 files), 172 backend tests (`just net-test`), 12 Playwright tests.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
   - Coverage: `just coverage` runs the same two batches with `@vitest/coverage-v8`, keeps one Istanbul JSON report per batch in `Frontend/coverage/batches/`, and merges them with `Frontend/scripts/coverage.py`. The table counts TypeScript lines only. V8 does not map compiled templates back to inline `template:` lines, so they always read as missed; the script skips them.
@@ -167,7 +170,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 | File | Covers |
 |------|--------|
-| `api/http.spec.ts` | interceptor: token header, problem `detail` and validation `errors` mapping |
+| `api/http.spec.ts` | interceptor: problem `detail` and validation `errors` mapping |
 | `api/services.spec.ts` | every service call: method, URL, body |
 | `lib/survey-patch.spec.ts` | `patchSurveyJson`, `spliceJsonArray`, `getNestedValue` |
 | `lib/metrics.spec.ts` | `evaluateMetrics`, `metricsFromStored`, `formatLabel` on the real Model |

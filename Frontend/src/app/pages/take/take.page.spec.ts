@@ -3,8 +3,8 @@ import { renderPage } from '@/testing/page'
 import type { Form } from '@/types'
 
 const TOKEN = 'token-abc'
-const BY_TOKEN = `/forms/by-token/${TOKEN}/`
-const PRIOR = `${BY_TOKEN}prior-answers/`
+const BY_TOKEN = `/forms/by-token/${TOKEN}`
+const PRIOR = `${BY_TOKEN}/prior-answers`
 
 function instance(overrides: Partial<Form> = {}): Form {
   return {
@@ -75,7 +75,7 @@ describe('TakePage', () => {
     const { survey, respond, text, settle } = await setup()
     survey()!.complete.emit({ mood: 4 })
     await settle()
-    const req = await respond('PATCH', `${BY_TOKEN}submit/`, instance({ submittedAt: 'now' }))
+    const req = await respond('PATCH', `${BY_TOKEN}/submit`, instance({ submittedAt: 'now' }))
     expect(req.body).toEqual({ answers: { mood: 4 }, metrics: { mood_score: 8 } })
     expect(text()).toContain('Thank you!')
     expect(text()).not.toContain('Already submitted')
@@ -87,7 +87,7 @@ describe('TakePage', () => {
     const { survey, respond, settle } = await setup(q)
     survey()!.complete.emit({ a: 1 })
     await settle()
-    const req = await respond('PATCH', `${BY_TOKEN}submit/`, q)
+    const req = await respond('PATCH', `${BY_TOKEN}/submit`, q)
     expect(req.body).toEqual({ answers: { a: 1 }, metrics: {} })
   })
 
@@ -95,7 +95,7 @@ describe('TakePage', () => {
     const { survey, respond, text, settle, fixture } = await setup()
     survey()!.complete.emit({ mood: 1 })
     await settle()
-    await respond('PATCH', `${BY_TOKEN}submit/`, 500)
+    await respond('PATCH', `${BY_TOKEN}/submit`, 500)
     expect(text()).toContain('Something went wrong submitting your response.')
     ;(fixture.nativeElement as HTMLElement).querySelector('button')!.click()
     await settle()

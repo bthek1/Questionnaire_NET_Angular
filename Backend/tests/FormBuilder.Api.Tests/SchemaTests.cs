@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using FormBuilder.Api.Data;
 
@@ -11,7 +12,7 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Health_returns_ok()
     {
-        var r = await Client.GetAsync("/api/health/");
+        var r = await Client.GetAsync("/api/health");
         Assert.Equal(200, (int)r.StatusCode);
         Assert.Equal("ok", (string?)(await Body(r))["status"]);
     }
@@ -89,11 +90,35 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
+    public async Task Form_type_ids_migrate_from_jsonb_keeping_order_and_dropping_junk()
+    {
+        var cs = await Fx.CreateDatabaseAsync("schema_uuid_array");
+        var (a, b) = (Guid.NewGuid(), Guid.NewGuid());
+        await using (var db = Fx.NewDb(cs))
+        {
+            await db.GetService<IMigrator>().MigrateAsync("RenameTablesToDotNetNames");
+            await using var conn = new NpgsqlConnection(cs);
+            await conn.OpenAsync();
+            await using var insert = new NpgsqlCommand($$"""
+                INSERT INTO battery_types (id, title, form_type_ids, created_at, updated_at) VALUES
+                ('{{Guid.NewGuid()}}', 'list', '["{{b}}", 5, "junk", "{{a}}", "{{b}}"]', now(), now()),
+                ('{{Guid.NewGuid()}}', 'object', '{}', now(), now());
+                """, conn);
+            await insert.ExecuteNonQueryAsync();
+            await Database.MigrateAsync(db);
+        }
+
+        await using var check = Fx.NewDb(cs);
+        var ids = await check.BatteryTypes.OrderBy(x => x.Title).Select(x => x.FormTypeIds).ToListAsync();
+        Assert.Equal([[b, a, b], []], ids);
+    }
+
+    [Fact]
     public async Task Entities_round_trip_with_nested_json_and_utc_timestamps()
     {
         var json = """{"pages": [{"name": "p1", "elements": [{"type": "matrix", "rows": ["a", "b"], "nested": {"x": [1, 2.5, null, true]}}]}]}""";
         var type = await Seed(NewType("Round trip", json));
-        var bt = await Seed(new BatteryType { Title = "BT", FormTypeIds = $"[\"{type.Id}\"]" });
+        var bt = await Seed(new BatteryType { Title = "BT", FormTypeIds = [type.Id] });
         var battery = await Seed(new Battery { BatteryTypeId = bt.Id, Name = "B" });
         var q = await Seed(new Form
         {

@@ -24,8 +24,8 @@ const scored = makeInstance({
 
 async function setup(instances: unknown = [pending, submitted, scored]) {
   const page = await renderPage(FormsListPage)
-  await page.respond('GET', '/form-types/', [typeA, typeB])
-  await page.respond('GET', '/forms/', instances)
+  await page.respond('GET', '/form-types', [typeA, typeB])
+  await page.respond('GET', '/forms', instances)
   return page
 }
 
@@ -79,8 +79,8 @@ describe('FormsListPage', () => {
     expect(text()).toContain('Delete deployment?')
     button('Delete').at(-1)!.click()
     await settle()
-    await respond('DELETE', '/forms/i1/')
-    await respond('GET', '/forms/', [submitted, scored])
+    await respond('DELETE', '/forms/i1')
+    await respond('GET', '/forms', [submitted, scored])
     expect(text()).not.toContain('First run')
     expect(text()).not.toContain('Delete deployment?')
   })

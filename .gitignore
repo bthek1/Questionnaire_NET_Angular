@@ -9,7 +9,6 @@ lerna-debug.log*
 
 node_modules
 dist
-dist-ssr
 *.local
 
 # Angular CLI build cache, and the Vite cache its dev server and test builder write
@@ -24,58 +23,16 @@ dist-ssr
 *.suo
 *.ntvs*
 *.njsproj
-*.sln
 *.sw?
 
-# Python
+# Python: the coverage scripts run under uv
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-*.egg
-*.egg-info/
-dist/
-build/
-eggs/
-parts/
-var/
-sdist/
-develop-eggs/
-.installed.cfg
-lib/
-!Frontend/src/app/lib/
-lib64/
-wheels/
-
-# Virtual environments
-.venv/
-venv/
-env/
-ENV/
 
 # Environment variables
 .env
 .env.*
 !.env.example
-
-# Coverage / testing
-.coverage
-.coverage.*
-htmlcov/
-.tox/
-.pytest_cache/
-coverage.xml
-*.cover
-
-# mypy / type checkers
-.mypy_cache/
-.dmypy.json
-dmypy.json
-.pytype/
-
-# Celery
-celerybeat-schedule
-celerybeat.pid
 
 # Playwright output
 test-results/

@@ -14,13 +14,13 @@ describe('FormTypesListPage', () => {
 
   it('shows the empty state', async () => {
     const { respond, text } = await renderPage(FormTypesListPage)
-    await respond('GET', '/form-types/', [])
+    await respond('GET', '/form-types', [])
     expect(text()).toContain('No forms yet.')
   })
 
   it('lists types with an Edit link to the builder', async () => {
     const { respond, text, button } = await renderPage(FormTypesListPage)
-    await respond('GET', '/form-types/', [alpha, beta])
+    await respond('GET', '/form-types', [alpha, beta])
     expect(text()).toContain('Alpha')
     expect(text()).toContain('Beta')
     expect(button('Edit').map((a) => a.getAttribute('href'))).toEqual([
@@ -31,7 +31,7 @@ describe('FormTypesListPage', () => {
 
   it('cancels a delete without a request', async () => {
     const { respond, button, settle, text, http } = await renderPage(FormTypesListPage)
-    await respond('GET', '/form-types/', [alpha])
+    await respond('GET', '/form-types', [alpha])
     button('Delete')[0].click()
     await settle()
     expect(text()).toContain('Delete form?')
@@ -43,13 +43,13 @@ describe('FormTypesListPage', () => {
 
   it('deletes after confirmation and reloads', async () => {
     const { respond, button, settle, text } = await renderPage(FormTypesListPage)
-    await respond('GET', '/form-types/', [alpha, beta])
+    await respond('GET', '/form-types', [alpha, beta])
     button('Delete')[0].click()
     await settle()
     button('Delete').at(-1)!.click()
     await settle()
-    await respond('DELETE', '/form-types/a1/')
-    await respond('GET', '/form-types/', [beta])
+    await respond('DELETE', '/form-types/a1')
+    await respond('GET', '/form-types', [beta])
     expect(text()).not.toContain('Alpha')
   })
 })

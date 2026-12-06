@@ -14,7 +14,7 @@ afterEach(() => http.verify())
 
 describe('FormTypesService', () => {
   const api = () => TestBed.inject(FormTypesService)
-  const base = '/api/form-types/'
+  const base = '/api/form-types'
 
   it('lists', async () => {
     const { result } = await expectRequest(http, api().list(), 'GET', base, [{ id: '1' }])
@@ -22,7 +22,7 @@ describe('FormTypesService', () => {
   })
 
   it('gets one', async () => {
-    const { result } = await expectRequest(http, api().get('1'), 'GET', `${base}1/`, { id: '1' })
+    const { result } = await expectRequest(http, api().get('1'), 'GET', `${base}/1`, { id: '1' })
     expect(result).toEqual({ id: '1' })
   })
 
@@ -37,20 +37,20 @@ describe('FormTypesService', () => {
       http,
       api().update('1', { title: 'N' }),
       'PATCH',
-      `${base}1/`,
+      `${base}/1`,
       {},
     )
     expect(req.body).toEqual({ title: 'N' })
   })
 
   it('deletes', async () => {
-    await expectRequest(http, api().delete('1'), 'DELETE', `${base}1/`)
+    await expectRequest(http, api().delete('1'), 'DELETE', `${base}/1`)
   })
 })
 
 describe('FormsService', () => {
   const api = () => TestBed.inject(FormsService)
-  const base = '/api/forms/'
+  const base = '/api/forms'
 
   it('lists plain arrays', async () => {
     const { result } = await expectRequest(http, api().list(), 'GET', base, [{ id: 'a' }])
@@ -58,8 +58,8 @@ describe('FormsService', () => {
   })
 
   it('gets one and by token', async () => {
-    await expectRequest(http, api().get('a'), 'GET', `${base}a/`, {})
-    await expectRequest(http, api().getByToken('tok'), 'GET', `${base}by-token/tok/`, {})
+    await expectRequest(http, api().get('a'), 'GET', `${base}/a`, {})
+    await expectRequest(http, api().getByToken('tok'), 'GET', `${base}/by-token/tok`, {})
   })
 
   it('creates and renames', async () => {
@@ -75,14 +75,14 @@ describe('FormsService', () => {
       http,
       api().update('a', { name: 'm' }),
       'PATCH',
-      `${base}a/`,
+      `${base}/a`,
       {},
     )
     expect(renamed.req.body).toEqual({ name: 'm' })
   })
 
   it('deletes', async () => {
-    await expectRequest(http, api().delete('a'), 'DELETE', `${base}a/`)
+    await expectRequest(http, api().delete('a'), 'DELETE', `${base}/a`)
   })
 
   it('reads prior answers', async () => {
@@ -90,7 +90,7 @@ describe('FormsService', () => {
       http,
       api().priorAnswers('tok'),
       'GET',
-      `${base}by-token/tok/prior-answers/`,
+      `${base}/by-token/tok/prior-answers`,
       { answers: { q1: 1 } },
     )
     expect(result).toEqual({ q1: 1 })
@@ -101,7 +101,7 @@ describe('FormsService', () => {
       http,
       api().submitAnswers('tok', { q1: 'x' }, { score: 3 }),
       'PATCH',
-      `${base}by-token/tok/submit/`,
+      `${base}/by-token/tok/submit`,
       {},
     )
     expect(req.body).toEqual({ answers: { q1: 'x' }, metrics: { score: 3 } })
@@ -112,7 +112,7 @@ describe('FormsService', () => {
       http,
       api().submitAnswers('tok', {}),
       'PATCH',
-      `${base}by-token/tok/submit/`,
+      `${base}/by-token/tok/submit`,
       {},
     )
     expect(req.body).toEqual({ answers: {}, metrics: {} })
@@ -121,11 +121,11 @@ describe('FormsService', () => {
 
 describe('BatteryTypesService', () => {
   const api = () => TestBed.inject(BatteryTypesService)
-  const base = '/api/battery-types/'
+  const base = '/api/battery-types'
 
   it('lists and gets', async () => {
     await expectRequest(http, api().list(), 'GET', base, [])
-    await expectRequest(http, api().get('b'), 'GET', `${base}b/`, {})
+    await expectRequest(http, api().get('b'), 'GET', `${base}/b`, {})
   })
 
   it('creates and updates', async () => {
@@ -141,25 +141,25 @@ describe('BatteryTypesService', () => {
       http,
       api().update('b', { formTypeIds: ['y', 'x'] }),
       'PATCH',
-      `${base}b/`,
+      `${base}/b`,
       {},
     )
     expect(updated.req.body).toEqual({ formTypeIds: ['y', 'x'] })
   })
 
   it('deletes', async () => {
-    await expectRequest(http, api().delete('b'), 'DELETE', `${base}b/`)
+    await expectRequest(http, api().delete('b'), 'DELETE', `${base}/b`)
   })
 })
 
 describe('BatteriesService', () => {
   const api = () => TestBed.inject(BatteriesService)
-  const base = '/api/batteries/'
+  const base = '/api/batteries'
 
   it('lists, gets and gets by token', async () => {
     await expectRequest(http, api().list(), 'GET', base, [])
-    await expectRequest(http, api().get('c'), 'GET', `${base}c/`, {})
-    await expectRequest(http, api().getByToken('tok'), 'GET', `${base}by-token/tok/`, {})
+    await expectRequest(http, api().get('c'), 'GET', `${base}/c`, {})
+    await expectRequest(http, api().getByToken('tok'), 'GET', `${base}/by-token/tok`, {})
   })
 
   it('creates with the batteryTypeId field', async () => {
@@ -174,6 +174,6 @@ describe('BatteriesService', () => {
   })
 
   it('deletes', async () => {
-    await expectRequest(http, api().delete('c'), 'DELETE', `${base}c/`)
+    await expectRequest(http, api().delete('c'), 'DELETE', `${base}/c`)
   })
 })

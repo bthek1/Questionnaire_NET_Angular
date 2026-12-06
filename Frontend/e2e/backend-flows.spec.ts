@@ -41,10 +41,10 @@ test.afterEach(async ({ request }) => cleanup.run(request))
 test('respondent completes a form and the owner sees results', async ({ page, request }) => {
   const errors = trackConsoleErrors(page)
   const title = uniqueName('E2E Survey')
-  const type = await post<Entity>(request, '/form-types/', { title, formJson: surveyJson })
-  cleanup.track('/form-types/', type.id)
-  const instance = await post<Entity>(request, '/forms/', { formTypeId: type.id, name: 'E2E run' })
-  cleanup.track('/forms/', instance.id)
+  const type = await post<Entity>(request, '/form-types', { title, formJson: surveyJson })
+  cleanup.track('/form-types', type.id)
+  const instance = await post<Entity>(request, '/forms', { formTypeId: type.id, name: 'E2E run' })
+  cleanup.track('/forms', instance.id)
 
   await page.goto(`/take/${instance.shareToken}`)
   await expect(page.getByText('Your name')).toBeVisible()
@@ -60,7 +60,7 @@ test('respondent completes a form and the owner sees results', async ({ page, re
     submittedAt: string | null
     answers: Record<string, unknown>
     surveyJsonSnapshot: object
-  }>(request, `/forms/${instance.id}/`)
+  }>(request, `/forms/${instance.id}`)
   expect(saved.submittedAt).not.toBeNull()
   expect(saved.answers).toMatchObject({ q1: 'Ada', q2: '1' })
   expect(saved.surveyJsonSnapshot).toEqual(surveyJson)
@@ -74,7 +74,7 @@ test('respondent completes a form and the owner sees results', async ({ page, re
   await expect(page.getByText('1', { exact: true })).toBeVisible()
   await shoot(page, 'results')
 
-  const pdf = await request.get(`${API}/forms/${instance.id}/pdf/`)
+  const pdf = await request.get(`${API}/forms/${instance.id}/pdf`)
   expect(pdf.headers()['content-type']).toBe('application/pdf')
 
   expect(errors).toEqual([])
@@ -97,27 +97,27 @@ test('respondent completes a battery and the owner sees it complete', async ({ p
       { name: 'p1', elements: [{ type: 'text', name: 'b', title: 'Second survey question' }] },
     ],
   }
-  const typeA = await post<Entity>(request, '/form-types/', {
+  const typeA = await post<Entity>(request, '/form-types', {
     title: uniqueName('E2E A'),
     formJson: one,
   })
-  cleanup.track('/form-types/', typeA.id)
-  const typeB = await post<Entity>(request, '/form-types/', {
+  cleanup.track('/form-types', typeA.id)
+  const typeB = await post<Entity>(request, '/form-types', {
     title: uniqueName('E2E B'),
     formJson: two,
   })
-  cleanup.track('/form-types/', typeB.id)
-  const batteryType = await post<Entity>(request, '/battery-types/', {
+  cleanup.track('/form-types', typeB.id)
+  const batteryType = await post<Entity>(request, '/battery-types', {
     title: uniqueName('E2E Battery'),
     formTypeIds: [typeA.id, typeB.id],
   })
-  cleanup.track('/battery-types/', batteryType.id)
+  cleanup.track('/battery-types', batteryType.id)
   const batteryName = uniqueName('E2E battery run')
-  const battery = await post<Entity & { forms: unknown[] }>(request, '/batteries/', {
+  const battery = await post<Entity & { forms: unknown[] }>(request, '/batteries', {
     batteryTypeId: batteryType.id,
     name: batteryName,
   })
-  cleanup.track('/batteries/', battery.id)
+  cleanup.track('/batteries', battery.id)
   expect(battery.forms).toHaveLength(2)
 
   await page.goto(`/take-battery/${battery.shareToken}`)
@@ -132,7 +132,7 @@ test('respondent completes a battery and the owner sees it complete', async ({ p
   await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible()
   await shoot(page, 'take-battery-done')
 
-  const saved = await get<{ isComplete: boolean }>(request, `/batteries/${battery.id}/`)
+  const saved = await get<{ isComplete: boolean }>(request, `/batteries/${battery.id}`)
   expect(saved.isComplete).toBe(true)
 
   await page.goto(`/batteries/${battery.id}`)
@@ -146,20 +146,20 @@ test('respondent completes a battery and the owner sees it complete', async ({ p
 test('list pages render backend data', async ({ page, request }) => {
   const errors = trackConsoleErrors(page)
   const title = uniqueName('E2E List Survey')
-  const type = await post<Entity>(request, '/form-types/', { title, formJson: surveyJson })
-  cleanup.track('/form-types/', type.id)
+  const type = await post<Entity>(request, '/form-types', { title, formJson: surveyJson })
+  cleanup.track('/form-types', type.id)
   const runName = uniqueName('E2E list run')
-  const instance = await post<Entity>(request, '/forms/', { formTypeId: type.id, name: runName })
-  cleanup.track('/forms/', instance.id)
+  const instance = await post<Entity>(request, '/forms', { formTypeId: type.id, name: runName })
+  cleanup.track('/forms', instance.id)
   const btTitle = uniqueName('E2E List Battery')
-  const bt = await post<Entity>(request, '/battery-types/', {
+  const bt = await post<Entity>(request, '/battery-types', {
     title: btTitle,
     formTypeIds: [type.id],
   })
-  cleanup.track('/battery-types/', bt.id)
+  cleanup.track('/battery-types', bt.id)
   const bName = uniqueName('E2E list battery run')
-  const b = await post<Entity>(request, '/batteries/', { batteryTypeId: bt.id, name: bName })
-  cleanup.track('/batteries/', b.id)
+  const b = await post<Entity>(request, '/batteries', { batteryTypeId: bt.id, name: bName })
+  cleanup.track('/batteries', b.id)
 
   for (const [name, path, text] of [
     ['form-types', '/form-types', title],

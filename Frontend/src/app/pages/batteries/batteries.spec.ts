@@ -7,13 +7,13 @@ import { renderPage } from '@/testing/page'
 describe('BatteriesListPage', () => {
   it('shows the empty state', async () => {
     const { respond, text } = await renderPage(BatteriesListPage)
-    await respond('GET', '/batteries/', [])
+    await respond('GET', '/batteries', [])
     expect(text()).toContain('No batteries deployed yet.')
   })
 
   it('lists batteries with Complete and Pending badges and a View link', async () => {
     const { respond, text, button } = await renderPage(BatteriesListPage)
-    await respond('GET', '/batteries/', [
+    await respond('GET', '/batteries', [
       makeBattery({ id: 'b1', name: 'Cohort A', isComplete: true }),
       makeBattery({ id: 'b2', name: '', isComplete: false }),
     ])
@@ -26,14 +26,14 @@ describe('BatteriesListPage', () => {
 
   it('deletes after confirmation and reloads', async () => {
     const { respond, button, settle, text } = await renderPage(BatteriesListPage)
-    await respond('GET', '/batteries/', [makeBattery()])
+    await respond('GET', '/batteries', [makeBattery()])
     button('Delete')[0].click()
     await settle()
     expect(text()).toContain('Delete Battery?')
     button('Delete').at(-1)!.click()
     await settle()
-    await respond('DELETE', '/batteries/b1/')
-    await respond('GET', '/batteries/', [])
+    await respond('DELETE', '/batteries/b1')
+    await respond('GET', '/batteries', [])
     expect(text()).toContain('No batteries deployed yet.')
   })
 })
@@ -46,7 +46,7 @@ describe('NewBatteryPage', () => {
 
   async function setup(inputs: Record<string, unknown> = {}) {
     const page = await renderPage(NewBatteryPage, inputs)
-    await page.respond('GET', '/battery-types/', types)
+    await page.respond('GET', '/battery-types', types)
     const el = page.fixture.nativeElement as HTMLElement
     const select = el.querySelector('#battery-type') as HTMLSelectElement
     const submit = () => {
@@ -78,7 +78,7 @@ describe('NewBatteryPage', () => {
     name.dispatchEvent(new Event('input'))
     await settle()
     await submit()
-    const req = await respond('POST', '/batteries/', makeBattery({ id: 'new-b' }))
+    const req = await respond('POST', '/batteries', makeBattery({ id: 'new-b' }))
     expect(req.body).toEqual({ batteryTypeId: 'bt1', name: 'Cohort A' })
     expect(navigate).toHaveBeenCalledWith(['/batteries', 'new-b'])
   })
@@ -87,7 +87,7 @@ describe('NewBatteryPage', () => {
     const { submit, respond, text, navigate } = await setup({ batteryTypeId: 'bt1' })
     await submit()
     expect(text()).toContain('Deploying…')
-    await respond('POST', '/batteries/', 500)
+    await respond('POST', '/batteries', 500)
     expect(text()).toContain('Failed to deploy. Please try again.')
     expect(navigate).not.toHaveBeenCalled()
   })
@@ -96,7 +96,7 @@ describe('NewBatteryPage', () => {
 describe('BatteryDetailPage', () => {
   it('shows not found when the fetch fails', async () => {
     const { respond, text } = await renderPage(BatteryDetailPage, { id: 'b1' })
-    await respond('GET', '/batteries/b1/', 404)
+    await respond('GET', '/batteries/b1', 404)
     expect(text()).toContain('Battery not found.')
   })
 
@@ -104,7 +104,7 @@ describe('BatteryDetailPage', () => {
     const { respond, text, button } = await renderPage(BatteryDetailPage, { id: 'b1' })
     await respond(
       'GET',
-      '/batteries/b1/',
+      '/batteries/b1',
       makeBattery({
         name: 'Cohort A',
         forms: [
@@ -130,7 +130,7 @@ describe('BatteryDetailPage', () => {
 
   it('falls back to the type name when the battery has no name', async () => {
     const { respond, fixture } = await renderPage(BatteryDetailPage, { id: 'b1' })
-    await respond('GET', '/batteries/b1/', makeBattery({ name: '' }))
+    await respond('GET', '/batteries/b1', makeBattery({ name: '' }))
     expect((fixture.nativeElement as HTMLElement).querySelector('h1')!.textContent).toBe('Intake')
   })
 })

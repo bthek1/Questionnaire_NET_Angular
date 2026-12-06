@@ -31,7 +31,7 @@ public static class FormEndpoints
             };
             db.Add(q);
             await db.SaveChangesAsync();
-            return TypedResults.Created($"/api/forms/{q.Id}/", FormDto.From(await WithType(db).SingleAsync(x => x.Id == q.Id)));
+            return TypedResults.Created($"/api/forms/{q.Id}", FormDto.From(await WithType(db).SingleAsync(x => x.Id == q.Id)));
         })
             .WithName("CreateForm")
             .ProducesValidationProblem();

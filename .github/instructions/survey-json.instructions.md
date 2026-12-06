@@ -198,7 +198,7 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 When saving from the JSON editor (`/form-types/:id/json`, `TypeEditor.save()` in `Frontend/src/app/builder/type-editor.ts`):
 
 1. Parse the editor text with `JSON.parse`. On failure show "Invalid JSON" inline and do not send.
-2. `PATCH /api/form-types/:id/` with `{ formJson: parsed }` through the `update` mutation.
+2. `PATCH /api/form-types/:id` with `{ formJson: parsed }` through the `update` mutation.
 3. On success emit `updated`; the builder page calls `type.reload()` on its `rxResource`.
 4. The live preview reads the last valid JSON signal, so a parse error does not blank the preview.
 

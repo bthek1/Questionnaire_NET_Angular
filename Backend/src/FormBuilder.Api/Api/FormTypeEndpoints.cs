@@ -22,7 +22,7 @@ public static class FormTypeEndpoints
             var type = new FormType { Title = req.Title!.Trim(), FormJson = RequestText.Json(req.FormJson, "{}") };
             db.Add(type);
             await db.SaveChangesAsync();
-            return TypedResults.Created($"/api/form-types/{type.Id}/", FormTypeDto.From(type));
+            return TypedResults.Created($"/api/form-types/{type.Id}", FormTypeDto.From(type));
         })
             .WithName("CreateFormType")
             .ProducesValidationProblem();

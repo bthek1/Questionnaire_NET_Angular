@@ -3,7 +3,7 @@ import { TakeBatteryPage } from './take-battery.page'
 import { makeBattery, makeInstance, makeSlot, makeType } from '@/testing/fixtures'
 import { renderPage } from '@/testing/page'
 
-const BATTERY = '/batteries/by-token/battery-token/'
+const BATTERY = '/batteries/by-token/battery-token'
 const slotA = makeSlot({ order: 0, shareToken: 'tok-a', formTypeName: 'Alpha' })
 const slotB = makeSlot({ order: 1, shareToken: 'tok-b', formTypeName: 'Beta' })
 const done = { submittedAt: '2026-01-03T00:00:00Z' }
@@ -46,23 +46,23 @@ describe('TakeBatteryPage', () => {
     expect(text()).toContain('Survey 2 of 2')
     expect(text()).toContain('Beta')
     expect(text()).toContain('Loading survey…')
-    await respond('GET', '/forms/by-token/tok-b/', instanceFor('tok-b', 'Beta survey'))
+    await respond('GET', '/forms/by-token/tok-b', instanceFor('tok-b', 'Beta survey'))
     expect(survey()?.surveyJson()).toEqual({ title: 'Beta survey' })
   })
 
   it('submits a slot, shows Submitting, then moves to the next slot', async () => {
     const { respond, survey, settle, text } = await setup(makeBattery({ forms: [slotA, slotB] }))
-    await respond('GET', '/forms/by-token/tok-a/', instanceFor('tok-a', 'Alpha survey'))
+    await respond('GET', '/forms/by-token/tok-a', instanceFor('tok-a', 'Alpha survey'))
     survey()!.complete.emit({ q: 1 })
     await settle()
     expect(text()).toContain('Submitting…')
-    const req = await respond('PATCH', '/forms/by-token/tok-a/submit/', makeInstance())
+    const req = await respond('PATCH', '/forms/by-token/tok-a/submit', makeInstance())
     expect(req.body).toEqual({ answers: { q: 1 }, metrics: {} })
 
     await respond('GET', BATTERY, makeBattery({ forms: [{ ...slotA, ...done }, slotB] }))
     expect(text()).toContain('Survey 2 of 2')
     // The keyed slot component is new, so it loads the next form fresh.
-    await respond('GET', '/forms/by-token/tok-b/', instanceFor('tok-b', 'Beta survey'))
+    await respond('GET', '/forms/by-token/tok-b', instanceFor('tok-b', 'Beta survey'))
     expect(survey()?.surveyJson()).toEqual({ title: 'Beta survey' })
   })
 
@@ -70,10 +70,10 @@ describe('TakeBatteryPage', () => {
     const { respond, survey, settle, text, navigate, navigateByUrl } = await setup(
       makeBattery({ forms: [slotA] }),
     )
-    await respond('GET', '/forms/by-token/tok-a/', instanceFor('tok-a', 'Alpha survey'))
+    await respond('GET', '/forms/by-token/tok-a', instanceFor('tok-a', 'Alpha survey'))
     survey()!.complete.emit({ q: 1 })
     await settle()
-    await respond('PATCH', '/forms/by-token/tok-a/submit/', makeInstance())
+    await respond('PATCH', '/forms/by-token/tok-a/submit', makeInstance())
     await respond('GET', BATTERY, makeBattery({ forms: [{ ...slotA, ...done }] }))
     expect(text()).toContain('All done!')
     expect(navigate).not.toHaveBeenCalled()
@@ -82,10 +82,10 @@ describe('TakeBatteryPage', () => {
 
   it('stays on the slot when submitting fails', async () => {
     const { respond, survey, settle, http } = await setup(makeBattery({ forms: [slotA] }))
-    await respond('GET', '/forms/by-token/tok-a/', instanceFor('tok-a', 'Alpha survey'))
+    await respond('GET', '/forms/by-token/tok-a', instanceFor('tok-a', 'Alpha survey'))
     survey()!.complete.emit({ q: 1 })
     await settle()
-    await respond('PATCH', '/forms/by-token/tok-a/submit/', 500)
+    await respond('PATCH', '/forms/by-token/tok-a/submit', 500)
     expect(survey()).toBeDefined()
     http.verify()
   })

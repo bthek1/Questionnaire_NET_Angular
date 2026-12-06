@@ -20,11 +20,9 @@ export function problemMessage(body: unknown): string | undefined {
   return Object.values(problem.errors ?? {}).find((messages) => messages?.length)?.[0]
 }
 
-// Bearer token from localStorage, and every failure surfaces as a plain Error with the backend's message.
-export const apiInterceptor: HttpInterceptorFn = (req, next) => {
-  const token = localStorage.getItem('access_token')
-  const authed = token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req
-  return next(authed).pipe(
+// Every failure surfaces as a plain Error with the backend's message.
+export const apiInterceptor: HttpInterceptorFn = (req, next) =>
+  next(req).pipe(
     catchError((error: unknown) => {
       const message =
         error instanceof HttpErrorResponse
@@ -35,4 +33,3 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
       return throwError(() => new Error(message || 'An error occurred'))
     }),
   )
-}

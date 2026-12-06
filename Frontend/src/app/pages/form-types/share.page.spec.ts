@@ -11,13 +11,13 @@ describe('ShareLinksPage', () => {
 
   it('shows the empty state', async () => {
     const { respond, text } = await renderPage(ShareLinksPage)
-    await respond('GET', '/form-types/', [])
+    await respond('GET', '/form-types', [])
     expect(text()).toContain('No forms yet.')
   })
 
   it('lists one respondent URL per type', async () => {
     const { respond, text, fixture } = await renderPage(ShareLinksPage)
-    await respond('GET', '/form-types/', [
+    await respond('GET', '/form-types', [
       makeType({ id: 'a1', title: 'Alpha' }),
       makeType({ id: 'b2', title: 'Beta' }),
     ])

@@ -26,8 +26,8 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     {
         foreach (var r in new[]
                  {
-                     await Client.GetAsync($"/api/{resource}/{Unknown}/"),
-                     await Client.DeleteAsync($"/api/{resource}/{Unknown}/"),
+                     await Client.GetAsync($"/api/{resource}/{Unknown}"),
+                     await Client.DeleteAsync($"/api/{resource}/{Unknown}"),
                  })
         {
             await AssertProblem(r, 404, $"{model} not found.");
@@ -39,14 +39,14 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     [InlineData("forms")]
     [InlineData("battery-types")]
     public async Task Patch_unknown_id_returns_404(string resource) =>
-        Assert.Equal(404, (int)(await Patch($"/api/{resource}/{Unknown}/", new { name = "x" })).StatusCode);
+        Assert.Equal(404, (int)(await Patch($"/api/{resource}/{Unknown}", new { name = "x" })).StatusCode);
 
     [Theory]
-    [InlineData("/api/forms/not-a-guid/")]
-    [InlineData("/api/battery-types/not-a-guid/")]
-    [InlineData("/api/batteries/not-a-guid/")]
-    [InlineData("/api/batteries/by-token/not-a-guid/")]
-    [InlineData("/api/forms/by-token/not-a-guid/prior-answers/")]
+    [InlineData("/api/forms/not-a-guid")]
+    [InlineData("/api/battery-types/not-a-guid")]
+    [InlineData("/api/batteries/not-a-guid")]
+    [InlineData("/api/batteries/by-token/not-a-guid")]
+    [InlineData("/api/forms/by-token/not-a-guid/prior-answers")]
     public async Task Non_guid_ids_return_404(string url) =>
         Assert.Equal(404, (int)(await Client.GetAsync(url)).StatusCode);
 
@@ -55,7 +55,7 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     {
         var type = await Seed(NewType());
         var q = await Seed(new Form { FormTypeId = type.Id });
-        var r = await PatchJson($"/api/forms/{q.Id}/", """{"formTypeId": null}""");
+        var r = await PatchJson($"/api/forms/{q.Id}", """{"formTypeId": null}""");
         Assert.Equal(200, (int)r.StatusCode);
         Assert.Equal(type.Id.ToString(), (string?)(await Body(r))["formTypeId"]);
     }
@@ -67,7 +67,7 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         var b = await Seed(NewType("B"));
         var q = await Seed(new Form { FormTypeId = a.Id });
 
-        var r = await Patch($"/api/forms/{q.Id}/",
+        var r = await Patch($"/api/forms/{q.Id}",
             new { formTypeId = b.Id, answers = new { q1 = "x" }, metrics = new { score = 3 } });
 
         Assert.Equal(200, (int)r.StatusCode);
@@ -82,11 +82,11 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Form_name_is_trimmed_and_length_checked()
     {
         var type = await Seed(NewType());
-        var ok = await Body(await Client.PostAsJsonAsync("/api/forms/",
+        var ok = await Body(await Client.PostAsJsonAsync("/api/forms",
             new { formTypeId = type.Id, name = "  Alice  " }));
         Assert.Equal("Alice", (string?)ok["name"]);
 
-        var tooLong = await Client.PostAsJsonAsync("/api/forms/",
+        var tooLong = await Client.PostAsJsonAsync("/api/forms",
             new { formTypeId = type.Id, name = new string('n', 256) });
         Assert.Equal("The field Name must be a string or array type with a maximum length of '255'.", await OnlyError(tooLong, "name"));
     }
@@ -99,7 +99,7 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         var type = await Seed(NewType());
         var q = await Seed(new Form { FormTypeId = type.Id, AnswersJson = """{"old": 1}""" });
 
-        var r = await PatchJson($"/api/forms/by-token/{q.ShareToken}/submit/", payload);
+        var r = await PatchJson($"/api/forms/by-token/{q.ShareToken}/submit", payload);
 
         Assert.Equal(200, (int)r.StatusCode);
         var body = await Body(r);
@@ -114,11 +114,11 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     {
         var type = await Seed(NewType(json: """{"pages": [{"name": "v1"}]}"""));
         var q = await Seed(new Form { FormTypeId = type.Id });
-        await Patch($"/api/forms/by-token/{q.ShareToken}/submit/", new { answers = new { q1 = "a" } });
+        await Patch($"/api/forms/by-token/{q.ShareToken}/submit", new { answers = new { q1 = "a" } });
 
-        await Patch($"/api/form-types/{type.Id}/", new { formJson = new { pages = new[] { new { name = "v2" } } } });
+        await Patch($"/api/form-types/{type.Id}", new { formJson = new { pages = new[] { new { name = "v2" } } } });
 
-        var body = await Body(await Client.GetAsync($"/api/forms/{q.Id}/"));
+        var body = await Body(await Client.GetAsync($"/api/forms/{q.Id}"));
         Assert.True(JsonEquals(body["surveyJsonSnapshot"], """{"pages": [{"name": "v1"}]}"""));
         Assert.True(JsonEquals(body["formType"]!["formJson"], """{"pages": [{"name": "v2"}]}"""));
     }
@@ -134,13 +134,13 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         });
         var current = await Seed(new Form { FormTypeId = mine.Id });
 
-        var body = await Body(await Client.GetAsync($"/api/forms/by-token/{current.ShareToken}/prior-answers/"));
+        var body = await Body(await Client.GetAsync($"/api/forms/by-token/{current.ShareToken}/prior-answers"));
         Assert.True(JsonEquals(body, """{"answers": {}}"""));
     }
 
     [Fact]
     public async Task Prior_answers_unknown_token_returns_404() =>
-        Assert.Equal(404, (int)(await Client.GetAsync($"/api/forms/by-token/{Unknown}/prior-answers/")).StatusCode);
+        Assert.Equal(404, (int)(await Client.GetAsync($"/api/forms/by-token/{Unknown}/prior-answers")).StatusCode);
 
     [Fact]
     public async Task Lists_are_newest_first()
@@ -152,9 +152,9 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         var b1 = await Seed(new Battery { BatteryTypeId = bt.Id, Name = "first" });
         var b2 = await Seed(new Battery { BatteryTypeId = bt.Id, Name = "second" });
 
-        var qs = (await Body(await Client.GetAsync("/api/forms/"))).AsArray();
+        var qs = (await Body(await Client.GetAsync("/api/forms"))).AsArray();
         Assert.Equal([q2.Id.ToString(), q1.Id.ToString()], qs.Select(x => (string)x!["id"]!));
-        var bs = (await Body(await Client.GetAsync("/api/batteries/"))).AsArray();
+        var bs = (await Body(await Client.GetAsync("/api/batteries"))).AsArray();
         Assert.Equal([b2.Id.ToString(), b1.Id.ToString()], bs.Select(x => (string)x!["id"]!));
     }
 
@@ -162,39 +162,15 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Battery_with_repeated_type_gets_one_slot_per_entry()
     {
         var type = await Seed(NewType("Repeat"));
-        var bt = await Seed(new BatteryType { Title = "BT", FormTypeIds = $"[\"{type.Id}\", \"{type.Id}\"]" });
+        var bt = await Seed(new BatteryType { Title = "BT", FormTypeIds = [type.Id, type.Id] });
 
-        var r = await Client.PostAsJsonAsync("/api/batteries/", new { batteryTypeId = bt.Id });
+        var r = await Client.PostAsJsonAsync("/api/batteries", new { batteryTypeId = bt.Id });
 
         Assert.Equal(201, (int)r.StatusCode);
         var slots = (await Body(r))["forms"]!.AsArray();
         Assert.Equal([0, 1], slots.Select(s => (int)s!["order"]!));
         Assert.All(slots, s => Assert.Equal("Repeat", (string?)s!["formTypeName"]));
         Assert.NotEqual((string?)slots[0]!["shareToken"], (string?)slots[1]!["shareToken"]);
-    }
-
-    [Fact]
-    public async Task Battery_with_non_uuid_type_entry_returns_400_and_writes_nothing()
-    {
-        var bt = await Seed(new BatteryType { Title = "BT", FormTypeIds = "[5]" });
-
-        var r = await Client.PostAsJsonAsync("/api/batteries/", new { batteryTypeId = bt.Id });
-
-        Assert.Equal("\"5\" is not a valid UUID.", await OnlyError(r, "formTypeIds"));
-        await using var db = Db();
-        Assert.Equal(0, await db.Batteries.CountAsync());
-    }
-
-    [Theory]
-    [InlineData("[5, \"junk\", \"" + Unknown + "\"]", "[\"" + Unknown + "\"]")]
-    [InlineData("{}", "[]")]
-    public async Task Battery_type_with_bad_stored_ids_lists_only_the_valid_uuids(string stored, string shown)
-    {
-        var bt = await Seed(new BatteryType { Title = "BT", FormTypeIds = stored });
-
-        var body = await Body(await Client.GetAsync($"/api/battery-types/{bt.Id}/"));
-
-        Assert.True(JsonEquals(body["formTypeIds"], shown));
     }
 
     [Theory]
@@ -205,7 +181,7 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         var bt = await Seed(new BatteryType { Title = "BT" });
         var payload = extra.Replace("{", $"{{\"batteryTypeId\": \"{bt.Id}\", ");
 
-        var r = await PostJson("/api/batteries/", payload);
+        var r = await PostJson("/api/batteries", payload);
 
         Assert.Equal(201, (int)r.StatusCode);
         Assert.Equal(expected, (string?)(await Body(r))["name"]);
@@ -214,18 +190,18 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Battery_type_description_blank_clears_and_null_keeps()
     {
-        var created = await Body(await Client.PostAsJsonAsync("/api/battery-types/", new { title = "BT", description = "  " }));
+        var created = await Body(await Client.PostAsJsonAsync("/api/battery-types", new { title = "BT", description = "  " }));
         Assert.Null(created["description"]);
         var id = (string)created["id"]!;
 
         var longText = new string('d', 5000);
-        var patched = await Body(await Patch($"/api/battery-types/{id}/", new { description = $" {longText} " }));
+        var patched = await Body(await Patch($"/api/battery-types/{id}", new { description = $" {longText} " }));
         Assert.Equal(longText, (string?)patched["description"]);
 
-        var kept = await Body(await PatchJson($"/api/battery-types/{id}/", """{"description": null}"""));
+        var kept = await Body(await PatchJson($"/api/battery-types/{id}", """{"description": null}"""));
         Assert.Equal(longText, (string?)kept["description"]);
 
-        var cleared = await Body(await PatchJson($"/api/battery-types/{id}/", """{"description": ""}"""));
+        var cleared = await Body(await PatchJson($"/api/battery-types/{id}", """{"description": ""}"""));
         Assert.Null(cleared["description"]);
         Assert.Equal("BT", (string?)cleared["title"]);
     }
@@ -233,14 +209,14 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Battery_type_title_too_long_returns_400()
     {
-        var r = await Client.PostAsJsonAsync("/api/battery-types/", new { title = new string('t', 256) });
+        var r = await Client.PostAsJsonAsync("/api/battery-types", new { title = new string('t', 256) });
         Assert.Equal("The field Title must be a string or array type with a maximum length of '255'.", await OnlyError(r, "title"));
     }
 
     [Fact]
     public async Task Cors_does_not_allow_unknown_origin()
     {
-        var req = new HttpRequestMessage(HttpMethod.Options, "/api/form-types/");
+        var req = new HttpRequestMessage(HttpMethod.Options, "/api/form-types");
         req.Headers.Add("Origin", "http://evil.example");
         req.Headers.Add("Access-Control-Request-Method", "PATCH");
         var r = await Client.SendAsync(req);
@@ -265,12 +241,12 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Malformed_json_and_unknown_routes_return_problems()
     {
-        var bad = await Client.PostAsync("/api/form-types/",
+        var bad = await Client.PostAsync("/api/form-types",
             new StringContent("{not json", System.Text.Encoding.UTF8, "application/json"));
         Assert.Equal(400, (int)bad.StatusCode);
         Assert.Equal("application/problem+json", bad.Content.Headers.ContentType?.MediaType);
 
-        var missing = await Client.GetAsync("/api/nothing-here/");
+        var missing = await Client.GetAsync("/api/nothing-here");
         Assert.Equal(404, (int)missing.StatusCode);
         Assert.Equal("application/problem+json", missing.Content.Headers.ContentType?.MediaType);
     }

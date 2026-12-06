@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using FormBuilder.Api.Data;
 using FormBuilder.Api.Json;
 
@@ -38,15 +37,7 @@ public record BatteryTypeDto(
     DateTime CreatedAt, DateTime UpdatedAt)
 {
     public static BatteryTypeDto From(BatteryType t) =>
-        new(t.Id, t.Title, t.Description, ValidIds(t.FormTypeIds), t.CreatedAt, t.UpdatedAt);
-
-    // Rows written before typed requests may hold a non-list or non-UUID items.
-    // Show the valid ids; deploying the type reports the rest as errors.
-    private static List<Guid> ValidIds(string json) =>
-        JsonNode.Parse(json) is JsonArray array
-            ? array.Select(n => n is JsonValue v && v.TryGetValue<string>(out var s) && Guid.TryParse(s, out var id) ? id : (Guid?)null)
-                .OfType<Guid>().ToList()
-            : [];
+        new(t.Id, t.Title, t.Description, t.FormTypeIds, t.CreatedAt, t.UpdatedAt);
 }
 
 public record BatterySlotDto(

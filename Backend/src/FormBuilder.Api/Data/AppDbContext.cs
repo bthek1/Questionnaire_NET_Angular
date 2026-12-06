@@ -31,7 +31,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
         {
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Title).HasMaxLength(255);
-            e.Property(x => x.FormTypeIds).HasColumnType("jsonb");
         });
 
         b.Entity<Battery>(e =>

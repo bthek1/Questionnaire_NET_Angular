@@ -41,7 +41,7 @@ public class BatteryType : ITimestamped
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Title { get; set; } = "";
     public string? Description { get; set; }
-    public string FormTypeIds { get; set; } = "[]";
+    public List<Guid> FormTypeIds { get; set; } = [];
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

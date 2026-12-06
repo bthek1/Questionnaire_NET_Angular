@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="400" font-family="sans-serif" font-size="13">
+  <defs><marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#444"/></marker></defs>
+  <rect width="860" height="400" fill="#fff"/>
+  <text x="20" y="24" font-weight="bold">Take page layout (desktop)</text>
+  <rect x="20" y="36" width="380" height="300" rx="8" fill="#f7f7f7" stroke="#999"/>
+  <text x="210" y="60" text-anchor="middle">SurveyRenderer</text>
+  <rect x="40" y="76" width="340" height="40" rx="4" fill="#fff" stroke="#ccc"/><text x="50" y="100">Q1 Name: Alice</text>
+  <rect x="40" y="124" width="340" height="40" rx="4" fill="#fff" stroke="#ccc"/><text x="50" y="148">Q2 Pain level: 7</text>
+  <rect x="40" y="172" width="340" height="40" rx="4" fill="#fff" stroke="#ccc"/><text x="50" y="196">Q3 Smoker: No</text>
+  <rect x="415" y="36" width="190" height="300" rx="8" fill="#eef3fd" stroke="#4a6cd4"/>
+  <text x="510" y="60" text-anchor="middle" font-weight="bold">Edit history</text>
+  <text x="430" y="88">0  Start</text>
+  <text x="430" y="112">1  Name = Alice</text>
+  <text x="430" y="136">2  Pain = 4</text>
+  <rect x="424" y="144" width="172" height="22" rx="4" fill="#4a6cd4"/>
+  <text x="430" y="160" fill="#fff">3  Pain = 7   (current)</text>
+  <text x="430" y="184" fill="#999">4  Smoker = Yes</text>
+  <text x="430" y="208" fill="#999">5  Smoker = No</text>
+  <text x="425" y="240" font-size="11" fill="#555">Grey = after the cursor.</text>
+  <text x="425" y="256" font-size="11" fill="#555">A new edit drops them.</text>
+  <text x="640" y="24" font-weight="bold">Data flow</text>
+  <rect x="640" y="40" width="200" height="44" rx="6" fill="#fdeee6" stroke="#d4744a"/>
+  <text x="740" y="58" text-anchor="middle">Model.onValueChanged</text><text x="740" y="74" text-anchor="middle">(skipped while restoring)</text>
+  <rect x="640" y="120" width="200" height="56" rx="6" fill="#e6f6ea" stroke="#3f9a56"/>
+  <text x="740" y="140" text-anchor="middle">EditHistory (pure)</text><text x="740" y="156" text-anchor="middle">entries[] + cursor</text><text x="740" y="170" text-anchor="middle" font-size="11">record / jumpTo</text>
+  <rect x="640" y="214" width="200" height="44" rx="6" fill="#eef3fd" stroke="#4a6cd4"/>
+  <text x="740" y="232" text-anchor="middle">EditHistoryPanel</text><text x="740" y="248" text-anchor="middle">click entry n</text>
+  <rect x="640" y="296" width="200" height="44" rx="6" fill="#fdeee6" stroke="#d4744a"/>
+  <text x="740" y="314" text-anchor="middle">renderer.restore(entry)</text><text x="740" y="330" text-anchor="middle" font-size="11">model.data + currentPageNo</text>
+  <line x1="740" y1="84" x2="740" y2="118" stroke="#444" marker-end="url(#a)"/>
+  <line x1="740" y1="176" x2="740" y2="212" stroke="#444" marker-end="url(#a)"/>
+  <line x1="740" y1="258" x2="740" y2="294" stroke="#444" marker-end="url(#a)"/>
+  <path d="M640,318 C610,318 610,62 638,62" fill="none" stroke="#444" stroke-dasharray="4 3" marker-end="url(#a)"/>
+  <text x="20" y="372" fill="#555">Each entry stores a full copy of the answers, so a jump is one assignment. A phone layout puts the panel in a drawer under a "History (n)" button.</text>
+</svg>

@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using FormBuilder.Api.Data;
@@ -24,11 +22,11 @@ public static class BatteryEndpoints
             {
                 Title = req.Title!.Trim(),
                 Description = RequestText.BlankToNull(req.Description),
-                FormTypeIds = JsonSerializer.Serialize(req.FormTypeIds ?? []),
+                FormTypeIds = req.FormTypeIds ?? [],
             };
             db.Add(type);
             await db.SaveChangesAsync();
-            return TypedResults.Created($"/api/battery-types/{type.Id}/", BatteryTypeDto.From(type));
+            return TypedResults.Created($"/api/battery-types/{type.Id}", BatteryTypeDto.From(type));
         })
             .WithName("CreateBatteryType")
             .ProducesValidationProblem();
@@ -47,7 +45,7 @@ public static class BatteryEndpoints
 
             if (req.Title is not null) type.Title = req.Title.Trim();
             if (req.Description is not null) type.Description = RequestText.BlankToNull(req.Description);
-            if (req.FormTypeIds is not null) type.FormTypeIds = JsonSerializer.Serialize(req.FormTypeIds);
+            if (req.FormTypeIds is not null) type.FormTypeIds = req.FormTypeIds;
             await db.SaveChangesAsync();
             return TypedResults.Ok(BatteryTypeDto.From(type));
         })
@@ -79,7 +77,8 @@ public static class BatteryEndpoints
             if (batteryType is null)
                 return ApiResults.Invalid("batteryTypeId", $"Battery type \"{req.BatteryTypeId}\" does not exist.");
 
-            var (slotTypeIds, errors) = await ResolveSlotTypes(batteryType, db);
+            var slotTypeIds = batteryType.FormTypeIds;
+            var errors = await MissingFormTypes(slotTypeIds, db);
             if (errors.Count > 0) return ApiResults.Invalid("formTypeIds", [.. errors]);
 
             await using var tx = await db.Database.BeginTransactionAsync();
@@ -92,7 +91,7 @@ public static class BatteryEndpoints
             await db.SaveChangesAsync();
             await tx.CommitAsync();
 
-            return TypedResults.Created($"/api/batteries/{battery.Id}/", BatteryDto.From(await Full(db).SingleAsync(x => x.Id == battery.Id)));
+            return TypedResults.Created($"/api/batteries/{battery.Id}", BatteryDto.From(await Full(db).SingleAsync(x => x.Id == battery.Id)));
         })
             .WithName("CreateBattery")
             .ProducesValidationProblem();
@@ -125,33 +124,12 @@ public static class BatteryEndpoints
             .Include(x => x.BatteryType)
             .Include(x => x.Forms).ThenInclude(x => x.FormType);
 
-    private static Guid? ParseGuid(JsonNode? node) =>
-        node is JsonValue v && v.GetValueKind() == JsonValueKind.String && Guid.TryParse(v.GetValue<string>(), out var id)
-            ? id
-            : null;
-
-    // The stored list can still name a form type that was deleted later, and rows
-    // written before typed requests may hold anything. Check before inserting,
-    // instead of failing on the foreign key mid-insert.
-    private static async Task<(List<Guid> Ids, List<string> Errors)> ResolveSlotTypes(BatteryType type, AppDbContext db)
+    // The stored list can name a form type that was deleted later. Check before
+    // inserting, instead of failing on the foreign key mid-insert.
+    private static async Task<List<string>> MissingFormTypes(List<Guid> ids, AppDbContext db)
     {
-        var errors = new List<string>();
-        if (JsonNode.Parse(type.FormTypeIds) is not JsonArray array)
-        {
-            return ([], ["Battery type formTypeIds must be a list."]);
-        }
-
-        var ids = new List<Guid>();
-        foreach (var item in array)
-        {
-            if (ParseGuid(item) is { } id) ids.Add(id);
-            else errors.Add($"\"{item?.ToJsonString()}\" is not a valid UUID.");
-        }
-
         var distinct = ids.Distinct().ToList();
         var existing = await db.FormTypes.Where(x => distinct.Contains(x.Id)).Select(x => x.Id).ToListAsync();
-        foreach (var missing in distinct.Except(existing))
-            errors.Add($"Form type \"{missing}\" does not exist.");
-        return (ids, errors);
+        return distinct.Except(existing).Select(missing => $"Form type \"{missing}\" does not exist.").ToList();
     }
 }

@@ -55,7 +55,7 @@ export async function get<T>(request: APIRequestContext, path: string): Promise<
 
 // The suite runs against a developer database, so every spec deletes what it
 // created. Order matters: batteries before battery types before form types.
-const CLEANUP_ORDER = ['/batteries/', '/forms/', '/battery-types/', '/form-types/'] as const
+const CLEANUP_ORDER = ['/batteries', '/forms', '/battery-types', '/form-types'] as const
 type Collection = (typeof CLEANUP_ORDER)[number]
 
 export class Cleanup {
@@ -69,8 +69,8 @@ export class Cleanup {
     for (const collection of CLEANUP_ORDER) {
       for (const [c, id] of this.created) {
         if (c !== collection) continue
-        const res = await request.delete(`${API}${c}${id}/`)
-        expect([204, 404], `DELETE ${c}${id}/`).toContain(res.status())
+        const res = await request.delete(`${API}${c}/${id}`)
+        expect([204, 404], `DELETE ${c}/${id}`).toContain(res.status())
       }
     }
     this.created = []

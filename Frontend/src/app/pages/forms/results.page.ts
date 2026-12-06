@@ -33,5 +33,5 @@ export class ResultsPage {
     return evaluateMetrics(json, q.answers)
   })
 
-  protected readonly pdfUrl = computed(() => `/api/forms/${this.id()}/pdf/`)
+  protected readonly pdfUrl = computed(() => `/api/forms/${this.id()}/pdf`)
 }

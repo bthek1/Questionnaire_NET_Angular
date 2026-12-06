@@ -19,13 +19,13 @@ function submitForm(el: HTMLElement) {
 describe('BatteryTypesListPage', () => {
   it('shows the empty state', async () => {
     const { respond, text } = await renderPage(BatteryTypesListPage)
-    await respond('GET', '/battery-types/', [])
+    await respond('GET', '/battery-types', [])
     expect(text()).toContain('No battery types yet.')
   })
 
   it('lists types with survey counts, Edit and Deploy links', async () => {
     const { respond, text, button } = await renderPage(BatteryTypesListPage)
-    await respond('GET', '/battery-types/', [
+    await respond('GET', '/battery-types', [
       makeBatteryType({ id: 'bt1', title: 'Intake', formTypeIds: ['a', 'b'] }),
     ])
     expect(text()).toContain('Intake')
@@ -36,14 +36,14 @@ describe('BatteryTypesListPage', () => {
 
   it('deletes after confirmation and reloads', async () => {
     const { respond, button, settle, text } = await renderPage(BatteryTypesListPage)
-    await respond('GET', '/battery-types/', [makeBatteryType()])
+    await respond('GET', '/battery-types', [makeBatteryType()])
     button('Delete')[0].click()
     await settle()
     expect(text()).toContain('Delete Battery Type?')
     button('Delete').at(-1)!.click()
     await settle()
-    await respond('DELETE', '/battery-types/bt1/')
-    await respond('GET', '/battery-types/', [])
+    await respond('DELETE', '/battery-types/bt1')
+    await respond('GET', '/battery-types', [])
     expect(text()).toContain('No battery types yet.')
   })
 })
@@ -66,7 +66,7 @@ describe('NewBatteryTypePage', () => {
     await settle()
     submitForm(el)
     await settle()
-    const req = await respond('POST', '/battery-types/', makeBatteryType({ id: 'new-bt' }))
+    const req = await respond('POST', '/battery-types', makeBatteryType({ id: 'new-bt' }))
     expect(req.body).toEqual({ title: 'Intake', formTypeIds: [] })
     expect(navigate).toHaveBeenCalledWith(['/battery-types', 'new-bt'])
   })
@@ -78,7 +78,7 @@ describe('NewBatteryTypePage', () => {
     await settle()
     submitForm(el)
     await settle()
-    await respond('POST', '/battery-types/', 500)
+    await respond('POST', '/battery-types', 500)
     expect(text()).toContain('Failed to create. Please try again.')
     expect(navigate).not.toHaveBeenCalled()
   })
@@ -93,8 +93,8 @@ describe('BatteryTypeEditPage', () => {
 
   async function setup() {
     const page = await renderPage(BatteryTypeEditPage, { id: 'bt1' })
-    await page.respond('GET', '/battery-types/bt1/', makeBatteryType({ formTypeIds: ['a', 'b'] }))
-    await page.respond('GET', '/form-types/', all)
+    await page.respond('GET', '/battery-types/bt1', makeBatteryType({ formTypeIds: ['a', 'b'] }))
+    await page.respond('GET', '/form-types', all)
     const el = page.fixture.nativeElement as HTMLElement
     const rows = () =>
       [...el.querySelectorAll('.flex-1')]
@@ -105,7 +105,7 @@ describe('BatteryTypeEditPage', () => {
 
   it('shows not found when the fetch fails', async () => {
     const { respond, text, http } = await renderPage(BatteryTypeEditPage, { id: 'bt1' })
-    await respond('GET', '/battery-types/bt1/', 404)
+    await respond('GET', '/battery-types/bt1', 404)
     expect(text()).toContain('Battery type not found.')
     http.match(() => true)
   })
@@ -137,7 +137,7 @@ describe('BatteryTypeEditPage', () => {
 
     submitForm(el)
     await settle()
-    const req = await respond('PATCH', '/battery-types/bt1/', makeBatteryType())
+    const req = await respond('PATCH', '/battery-types/bt1', makeBatteryType())
     expect(req.body).toEqual({ title: 'Intake', description: '', formTypeIds: ['c', 'b'] })
     expect(navigate).toHaveBeenCalledWith(['/battery-types'])
   })
@@ -146,7 +146,7 @@ describe('BatteryTypeEditPage', () => {
     const { el, settle, respond, text, navigate } = await setup()
     submitForm(el)
     await settle()
-    await respond('PATCH', '/battery-types/bt1/', 500)
+    await respond('PATCH', '/battery-types/bt1', 500)
     expect(text()).toContain('Failed to save. Please try again.')
     expect(navigate).not.toHaveBeenCalled()
   })

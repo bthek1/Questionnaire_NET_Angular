@@ -13,18 +13,18 @@ import { API_BASE_URL } from './http'
 @Injectable({ providedIn: 'root' })
 export class FormsService {
   private http = inject(HttpClient)
-  private url = `${inject(API_BASE_URL)}/forms/`
+  private url = `${inject(API_BASE_URL)}/forms`
 
   list(): Observable<Form[]> {
     return this.http.get<Form[]>(this.url)
   }
 
   get(id: string): Observable<Form> {
-    return this.http.get<Form>(`${this.url}${id}/`)
+    return this.http.get<Form>(`${this.url}/${id}`)
   }
 
   getByToken(shareToken: string): Observable<Form> {
-    return this.http.get<Form>(`${this.url}by-token/${shareToken}/`)
+    return this.http.get<Form>(`${this.url}/by-token/${shareToken}`)
   }
 
   create(payload: CreateFormRequest): Observable<Form> {
@@ -32,16 +32,16 @@ export class FormsService {
   }
 
   update(id: string, payload: UpdateFormRequest): Observable<Form> {
-    return this.http.patch<Form>(`${this.url}${id}/`, payload)
+    return this.http.patch<Form>(`${this.url}/${id}`, payload)
   }
 
   delete(id: string): Observable<void> {
-    return this.http.delete<void>(`${this.url}${id}/`)
+    return this.http.delete<void>(`${this.url}/${id}`)
   }
 
   priorAnswers(shareToken: string): Observable<Record<string, unknown>> {
     return this.http
-      .get<PriorAnswers>(`${this.url}by-token/${shareToken}/prior-answers/`)
+      .get<PriorAnswers>(`${this.url}/by-token/${shareToken}/prior-answers`)
       .pipe(map((data) => data.answers))
   }
 
@@ -51,6 +51,6 @@ export class FormsService {
     metrics: Record<string, unknown> = {},
   ): Observable<Form> {
     const body: SubmitFormRequest = { answers, metrics }
-    return this.http.patch<Form>(`${this.url}by-token/${shareToken}/submit/`, body)
+    return this.http.patch<Form>(`${this.url}/by-token/${shareToken}/submit`, body)
   }
 }

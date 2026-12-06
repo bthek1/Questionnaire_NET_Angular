@@ -47,7 +47,7 @@ See [Docs/SurveyJS/README.md](../../Docs/SurveyJS/README.md) for the packages. T
 
 ## Results
 
-`/forms/:id/results` shows metric cards. It prefers `surveyJsonSnapshot` over the live definition, and stored `metrics` over live evaluation. The PDF is `GET /api/forms/:id/pdf/`.
+`/forms/:id/results` shows metric cards. It prefers `surveyJsonSnapshot` over the live definition, and stored `metrics` over live evaluation. The PDF is `GET /api/forms/:id/pdf`.
 
 ## Testing
 

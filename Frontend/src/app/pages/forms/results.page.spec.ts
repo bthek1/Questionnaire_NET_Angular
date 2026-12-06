@@ -3,7 +3,7 @@ import { makeInstance, makeType } from '@/testing/fixtures'
 import { renderPage } from '@/testing/page'
 import type { Form } from '@/types'
 
-const URL = '/forms/q1/'
+const URL = '/forms/q1'
 const scored = {
   pages: [{ name: 'p1', elements: [{ type: 'rating', name: 'mood' }] }],
   calculatedValues: [
@@ -45,7 +45,7 @@ describe('ResultsPage', () => {
     const { text, button } = await setup(makeInstance({ submittedAt: '2026-01-03T00:00:00Z' }))
     expect(text()).toContain('Submitted')
     const link = button('Download PDF')[0] as HTMLAnchorElement
-    expect(link.getAttribute('href')).toBe('/api/forms/q1/pdf/')
+    expect(link.getAttribute('href')).toBe('/api/forms/q1/pdf')
     expect(link.target).toBe('_blank')
   })
 

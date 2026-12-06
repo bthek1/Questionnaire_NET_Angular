@@ -3,7 +3,7 @@ import { TypeEditor } from '@/builder/type-editor'
 import { makeType } from '@/testing/fixtures'
 import { renderPage } from '@/testing/page'
 
-const URL = '/form-types/t1/'
+const URL = '/form-types/t1'
 
 // Properties the visual editor does not know about, at every level.
 const json = {
