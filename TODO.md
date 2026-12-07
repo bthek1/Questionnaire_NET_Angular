@@ -3,8 +3,6 @@
 
 - [ ] multi tenant architexture
 
-
-- [ ] CQRS
-- [ ] Event sourcing
+- [x] CQRS
+- [x] Event sourcing
 - [ ] RabbitMQ pub/sub
-p
