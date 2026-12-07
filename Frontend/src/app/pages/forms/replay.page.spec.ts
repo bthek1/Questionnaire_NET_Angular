@@ -144,11 +144,13 @@ describe('ReplayPage', () => {
     await settle()
     expect(position()).toContain('#3 of 4')
 
+    // Newest first, without the derived #2: #4, #3, #1, #0. The shown row is disabled.
     const rows = el.querySelectorAll<HTMLButtonElement>('[data-testid="history-row"]')
-    rows[1].click()
+    expect(rows[1].disabled).toBe(true)
+    rows[2].click()
     await settle()
     expect(position()).toContain('#1 of 4')
-    expect(rows[1].getAttribute('aria-current')).toBe('step')
+    expect(rows[2].getAttribute('aria-current')).toBe('step')
   })
 
   it('plays with the real gaps, capped at 2 s and divided by the speed', async () => {

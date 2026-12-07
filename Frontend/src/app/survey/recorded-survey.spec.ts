@@ -108,7 +108,7 @@ describe('RecordedSurvey', () => {
     expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining('Start')])
   })
 
-  it('shows each answer as a row with its title and value', async () => {
+  it('shows each answer as a row with its title and value, newest first', async () => {
     const { model, rows, el } = await setup()
     expect(el.textContent).toContain('Your answers will appear here')
     model().setValue('age', 4)
@@ -117,10 +117,22 @@ describe('RecordedSurvey', () => {
     const text = rows().map((r) => r.textContent!.replace(/\s+/g, ' '))
     expect(text).toHaveLength(3)
     // #1 is the expression result, logged before the answer and not listed.
+    expect(text[0]).toMatch(/tags\s*a, c/)
     expect(text[1]).toMatch(/#2\s*Age\s*4/)
-    expect(text[2]).toMatch(/tags\s*a, c/)
+    expect(text[2]).toContain('Start')
     expect(el.textContent).toContain('2 edits')
-    expect(rows()[2].getAttribute('aria-current')).toBe('step')
+    expect(rows()[0].getAttribute('aria-current')).toBe('step')
+  })
+
+  it('does not let the latest row be clicked, so it never logs a no-op jump', async () => {
+    const { model, rows, log } = await setup()
+    model().setValue('age', 4)
+    const before = log().length
+
+    expect(rows()[0].disabled).toBe(true)
+    expect(rows()[1].disabled).toBe(false)
+    rows()[0].click()
+    expect(log()).toHaveLength(before)
   })
 
   it('records expression results but does not list them', async () => {
@@ -136,13 +148,14 @@ describe('RecordedSurvey', () => {
     model().nextPage()
     model().setValue('ok', true)
 
-    rows()[1].click()
+    // Newest first: ok, Page 2, Age, Start.
+    rows()[2].click()
 
     expect(model().data).toEqual({ name: 'Anon', age: 4, double: 8 })
     expect(model().currentPageNo).toBe(0)
     expect(log().at(-1)).toEqual(expect.objectContaining({ type: 'jumped', payload: { toSeq: 2 } }))
-    expect(rows().at(-1)!.textContent).toContain('Back to #2')
-    expect(rows().at(-1)!.getAttribute('aria-current')).toBe('step')
+    expect(rows()[0].textContent).toContain('Back to #2')
+    expect(rows()[0].getAttribute('aria-current')).toBe('step')
   })
 
   it('logs page changes', async () => {
@@ -151,7 +164,7 @@ describe('RecordedSurvey', () => {
     expect(log().at(-1)).toEqual(
       expect.objectContaining({ type: 'page_changed', payload: { pageNo: 1 } }),
     )
-    expect(rows().at(-1)!.textContent).toContain('Page 2')
+    expect(rows()[0].textContent).toContain('Page 2')
   })
 
   it('logs completed, then emits the answers', async () => {
@@ -204,7 +217,7 @@ describe('RecordedSurvey', () => {
     TestBed.tick()
     expect(panel().classList).not.toContain('hidden')
 
-    rows()[0].click()
+    rows().at(-1)!.click()
     TestBed.tick()
     expect(panel().classList).toContain('hidden')
   })

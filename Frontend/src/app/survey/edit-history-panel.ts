@@ -19,7 +19,10 @@ interface Row {
   edit: boolean
 }
 
-/** The event log as a clickable list. A click asks to restore the state after that event. */
+/**
+ * The event log as a clickable list, newest first. A click asks to restore the state after
+ * that event. The row being shown cannot be clicked, so it never records a no-op jump.
+ */
 @Component({
   selector: 'app-edit-history-panel',
   template: `
@@ -36,7 +39,7 @@ interface Row {
             type="button"
             data-testid="history-row"
             [attr.aria-current]="row.seq === currentSeq() ? 'step' : null"
-            [disabled]="!interactive()"
+            [disabled]="!interactive() || row.seq === currentSeq()"
             [class]="rowClass(row.seq)"
             (click)="jump.emit(row.seq)"
           >
@@ -61,7 +64,7 @@ interface Row {
 })
 export class EditHistoryPanel {
   readonly events = input.required<readonly FormEvent[]>()
-  /** The row to highlight. Defaults to the last visible row. */
+  /** The row to highlight. Defaults to the newest visible row. */
   readonly current = input<number | undefined>(undefined)
   /** False on a finished response: rows show but do not restore. */
   readonly interactive = input(true)
@@ -69,9 +72,9 @@ export class EditHistoryPanel {
 
   private readonly list = viewChild<ElementRef<HTMLElement>>('list')
 
-  protected readonly rows = computed(() => this.events().flatMap((e) => toRow(e) ?? []))
+  protected readonly rows = computed(() => this.events().flatMap((e) => toRow(e) ?? []).reverse())
   protected readonly edits = computed(() => this.rows().filter((r) => r.edit).length)
-  protected readonly currentSeq = computed(() => this.current() ?? this.rows().at(-1)?.seq)
+  protected readonly currentSeq = computed(() => this.current() ?? this.rows()[0]?.seq)
 
   constructor() {
     afterRenderEffect(() => {
@@ -79,8 +82,8 @@ export class EditHistoryPanel {
       const current = this.current()
       const el = this.list()?.nativeElement
       if (!el) return
-      // Live: follow the newest row. Replay: keep the row being shown in view.
-      if (current === undefined) el.scrollTop = el.scrollHeight
+      // Live: follow the newest row, at the top. Replay: keep the row being shown in view.
+      if (current === undefined) el.scrollTop = 0
       else el.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest' })
     })
   }

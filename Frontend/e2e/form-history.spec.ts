@@ -67,23 +67,25 @@ test('the history panel lists edits and a click moves the survey back', async ({
   await typeAnswer(page, 'Your name', 'Ada')
   await page.getByText('Good', { exact: true }).click()
   await page.getByText('Bad', { exact: true }).click()
+  // Newest first: bad, good, Ada, Start. The latest row is the current state.
   await expect(rows(page)).toHaveCount(4)
-  await expect(rows(page).nth(1)).toContainText('Your name')
-  await expect(rows(page).nth(1)).toContainText('Ada')
-  await expect(rows(page).nth(3)).toContainText('bad')
-  await expect(rows(page).nth(3)).toHaveAttribute('aria-current', 'step')
+  await expect(rows(page).nth(2)).toContainText('Your name')
+  await expect(rows(page).nth(2)).toContainText('Ada')
+  await expect(rows(page).first()).toContainText('bad')
+  await expect(rows(page).first()).toHaveAttribute('aria-current', 'step')
+  await expect(rows(page).first()).toBeDisabled()
 
   await page.getByRole('button', { name: 'Next' }).click()
   await expect(page.getByRole('textbox', { name: 'Notes' })).toBeVisible()
-  await expect(rows(page).last()).toContainText('Page 2')
+  await expect(rows(page).first()).toContainText('Page 2')
   await shoot(page, 'history-rows')
 
   // Back to the state right after "Mood = good": page 1, mood good.
   await rows(page).nth(2).click()
   await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveValue('Ada')
   await expect(page.getByRole('radio', { name: 'Good' })).toBeChecked()
-  await expect(rows(page).last()).toContainText('Back to #2')
-  await expect(rows(page).last()).toHaveAttribute('aria-current', 'step')
+  await expect(rows(page).first()).toContainText('Back to #2')
+  await expect(rows(page).first()).toHaveAttribute('aria-current', 'step')
   await shoot(page, 'history-jumped')
 
   // On a phone the panel is a drawer behind a button.
@@ -123,7 +125,7 @@ test('a reload restores answers, page and history from the stored log', async ({
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Notes' })).toBeVisible()
   await expect(rows(page)).toHaveCount(4)
-  await expect(rows(page).nth(1)).toContainText('Ada')
+  await expect(rows(page).nth(2)).toContainText('Ada')
   await page.getByRole('button', { name: 'Previous' }).click()
   await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveValue('Ada')
   await expect(page.getByRole('radio', { name: 'Good' })).toBeChecked()
@@ -160,7 +162,9 @@ test('the owner replays a response, and the replay ends in the submitted answers
   await typeAnswer(page, 'Your name', 'Ada')
   await page.getByText('Bad', { exact: true }).click()
   await page.getByText('Good', { exact: true }).click()
-  await rows(page).nth(2).click()
+  // Newest first: good, bad, Ada, Start. Wait for all four, since a new row shifts the rest.
+  await expect(rows(page)).toHaveCount(4)
+  await rows(page).nth(1).click()
   await expect(page.getByRole('radio', { name: 'Bad' })).toBeChecked()
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('textbox', { name: 'Notes' }).fill('Felt better')

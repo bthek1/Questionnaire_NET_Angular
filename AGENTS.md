@@ -53,7 +53,7 @@ just events-report  # event log reliability on the dev DB: mismatch and gap rate
 
 ## Architecture
 
-Overview diagram (frontend, API routes, DB schema): [Docs/architecture.svg](Docs/architecture.svg). Update it when you add a route, table or column.
+Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/architecture.svg](Docs/architecture.svg). Update it when you add a route, endpoint, table or column.
 
 | Concern | Tool | Key file |
 |---------|------|----------|
@@ -104,6 +104,7 @@ Every respondent interaction is an event (`started`, `value_changed`, `page_chan
 - `fold` exists in TypeScript and C#. Both run `testdata/form-events.json`. Change them together; [add-form-event-type.prompt.md](.github/prompts/add-form-event-type.prompt.md) lists every file.
 - The invariant is `fold(log).at(-1).data == answers`. The submit sets `forms.events_match` and `forms.event_gaps`; `just events-report` prints the rates (target 0%).
 - The log is append-only. Going back appends `jumped`. Restores record SurveyJS expression recomputes as `derived` events.
+- `EditHistoryPanel` lists rows newest first, and the row being shown is disabled, so a click on it never logs a no-op `jumped`. A new row shifts every index: in specs, wait for the row count (or filter by text) before clicking `nth(i)`.
 - `EventBuffer` (`lib/event-buffer.ts`) sends batches of at most 500, keeps a failed batch for the next flush, and beacons on page hide. The POST is idempotent on `(form_id, seq)`.
 
 Respondent URLs come from `ShareLinks` (`lib/share-links.ts`): `form(token)` gives `<origin>/take/<token>`, and `battery(token)` gives `<origin>/take-battery/<token>`.
