@@ -3,10 +3,10 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { FormsService } from '@/api/forms.service'
 import { evaluateMetrics } from '@/lib/metrics'
 import { mutation } from '@/lib/mutation'
-import { SurveyRenderer } from '@/survey/survey-renderer'
+import { RecordedSurvey } from '@/survey/recorded-survey'
 
 @Component({
-  imports: [SurveyRenderer],
+  imports: [RecordedSurvey],
   templateUrl: './take.page.html',
 })
 export class TakePage {
@@ -18,7 +18,7 @@ export class TakePage {
     params: () => this.id(),
     stream: ({ params }) => this.api.getByToken(params),
   })
-  private readonly prior = rxResource({
+  protected readonly prior = rxResource({
     params: () => this.id(),
     stream: ({ params }) => this.api.priorAnswers(params),
   })

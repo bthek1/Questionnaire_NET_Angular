@@ -11,6 +11,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
     public DbSet<Form> Forms => Set<Form>();
     public DbSet<BatteryType> BatteryTypes => Set<BatteryType>();
     public DbSet<Battery> Batteries => Set<Battery>();
+    public DbSet<FormEvent> FormEvents => Set<FormEvent>();
 
     // Snake case names from the DbSet and property names: form_types,
     // pk_form_types, ix_forms_form_type_id, ... Set here, not by each caller,
@@ -58,6 +59,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
             e.HasOne(x => x.Battery).WithMany(x => x.Forms)
                 .HasForeignKey(x => x.BatteryId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<FormEvent>(e =>
+        {
+            e.ToTable(t => t.HasCheckConstraint("ck_form_events_seq", "seq >= 0"));
+            e.Property(x => x.Type).HasMaxLength(32);
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.FormId, x.Seq }).IsUnique();
+            e.HasOne<Form>().WithMany()
+                .HasForeignKey(x => x.FormId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 

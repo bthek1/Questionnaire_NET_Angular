@@ -33,6 +33,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/forms/results.page').then((m) => m.ResultsPage),
   },
   {
+    path: 'forms/:id/replay',
+    loadComponent: () => import('./pages/forms/replay.page').then((m) => m.ReplayPage),
+  },
+  {
     path: 'forms/:id/view',
     loadComponent: () => import('./pages/forms/view.page').then((m) => m.FormViewPage),
   },

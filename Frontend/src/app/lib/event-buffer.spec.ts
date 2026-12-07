@@ -1,0 +1,110 @@
+import { BATCH_SIZE, EventBuffer, type EventSink } from './event-buffer'
+import { nextEvent, type FormEvent } from './form-events'
+
+function events(n: number, from = 0): FormEvent[] {
+  return Array.from({ length: n }, (_, i) => ({
+    ...nextEvent([], 'page_changed', { pageNo: 0 }),
+    seq: from + i,
+  }))
+}
+
+function sink(fail: () => boolean = () => false) {
+  const sent: number[][] = []
+  const beacons: number[][] = []
+  const s: EventSink = {
+    send: async (batch) => {
+      await Promise.resolve()
+      if (fail()) throw new Error('offline')
+      sent.push(batch.map((e) => e.seq))
+    },
+    beacon: (batch) => beacons.push(batch.map((e) => e.seq)),
+  }
+  return { s, sent, beacons }
+}
+
+describe('EventBuffer', () => {
+  it('sends queued events in order and empties the queue', async () => {
+    const { s, sent } = sink()
+    const buffer = new EventBuffer(s)
+    events(3).forEach((e) => buffer.push(e))
+
+    expect(await buffer.flush()).toBe(true)
+    expect(sent).toEqual([[0, 1, 2]])
+    expect(buffer.size).toBe(0)
+  })
+
+  it('does nothing when the queue is empty', async () => {
+    const { s, sent } = sink()
+    expect(await new EventBuffer(s).flush()).toBe(true)
+    expect(sent).toEqual([])
+  })
+
+  it('splits a long queue into batches the backend accepts', async () => {
+    const { s, sent } = sink()
+    const buffer = new EventBuffer(s)
+    events(BATCH_SIZE + 2).forEach((e) => buffer.push(e))
+    await buffer.flush()
+    expect(sent.map((b) => b.length)).toEqual([BATCH_SIZE, 2])
+  })
+
+  it('keeps a failed batch and sends it with the next flush', async () => {
+    let offline = true
+    const { s, sent } = sink(() => offline)
+    const buffer = new EventBuffer(s)
+    events(2).forEach((e) => buffer.push(e))
+
+    expect(await buffer.flush()).toBe(false)
+    expect(buffer.failures).toBe(1)
+    expect(buffer.size).toBe(2)
+
+    offline = false
+    buffer.push(events(1, 2)[0])
+    expect(await buffer.flush()).toBe(true)
+    expect(sent).toEqual([[0, 1, 2]])
+  })
+
+  it('keeps events pushed while a send is in flight', async () => {
+    const sent: number[][] = []
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const buffer = new EventBuffer({
+      send: async (batch) => {
+        sent.push(batch.map((e) => e.seq))
+        await gate
+      },
+      beacon: () => undefined,
+    })
+    buffer.push(events(1)[0])
+    const first = buffer.flush()
+    await vi.waitFor(() => expect(sent).toEqual([[0]]))
+    buffer.push(events(1, 1)[0])
+    release()
+    await first
+    expect(sent).toEqual([[0], [1]])
+    expect(buffer.size).toBe(0)
+  })
+
+  it('runs overlapping flushes one after another', async () => {
+    const { s, sent } = sink()
+    const buffer = new EventBuffer(s)
+    buffer.push(events(1)[0])
+    const a = buffer.flush()
+    const b = buffer.flush()
+    await Promise.all([a, b])
+    expect(sent).toEqual([[0]])
+  })
+
+  it('beacons the queue on page hide but keeps it for the next flush', async () => {
+    const { s, sent, beacons } = sink()
+    const buffer = new EventBuffer(s)
+    buffer.beacon()
+    expect(beacons).toEqual([])
+
+    events(2).forEach((e) => buffer.push(e))
+    buffer.beacon()
+    expect(beacons).toEqual([[0, 1]])
+    expect(buffer.size).toBe(2)
+    await buffer.flush()
+    expect(sent).toEqual([[0, 1]])
+  })
+})

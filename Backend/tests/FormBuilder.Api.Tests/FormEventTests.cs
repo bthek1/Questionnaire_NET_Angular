@@ -1,0 +1,264 @@
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using FormBuilder.Api.Data;
+
+namespace FormBuilder.Api.Tests;
+
+public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
+{
+    private static string Events(Guid t) => $"/api/forms/by-token/{t}/events";
+
+    private async Task<Form> SeedForm(DateTime? submittedAt = null)
+    {
+        var type = await Seed(NewType());
+        return await Seed(new Form { FormTypeId = type.Id, SubmittedAt = submittedAt });
+    }
+
+    private static object Event(int seq, string type = "value_changed", object? payload = null, string at = "2026-01-01T00:00:00Z") =>
+        new { seq, type, at, payload = payload ?? new { name = "q1", value = seq } };
+
+    private Task<HttpResponseMessage> Append(Guid token, params object[] events) =>
+        Client.PostAsJsonAsync(Events(token), new { events });
+
+    private async Task<int> Stored(Guid formId)
+    {
+        await using var db = Db();
+        return await db.FormEvents.CountAsync(x => x.FormId == formId);
+    }
+
+    [Fact]
+    public async Task Append_then_list_returns_events_in_seq_order_with_exact_fields()
+    {
+        var form = await SeedForm();
+        var r = await Append(form.ShareToken,
+            Event(1, payload: new { name = "q1", value = "a", title = "Question 1" }),
+            Event(0, "started", new { data = new { }, pageNo = 0, formHash = "abc" }));
+        Assert.Equal(204, (int)r.StatusCode);
+
+        var body = (await Body(await Client.GetAsync(Events(form.ShareToken)))).AsArray();
+        Assert.Equal([0, 1], body.Select(e => (int)e!["seq"]!));
+        Assert.Equal(["seq", "type", "at", "payload"], body[0]!.AsObject().Select(p => p.Key));
+        Assert.Equal("started", (string?)body[0]!["type"]);
+        Assert.True(JsonEquals(body[1]!["payload"], """{"name": "q1", "value": "a", "title": "Question 1"}"""));
+        Assert.Equal("2026-01-01T00:00:00Z", (string?)body[1]!["at"]);
+    }
+
+    [Fact]
+    public async Task List_is_empty_for_a_form_without_events()
+    {
+        var form = await SeedForm();
+        Assert.Equal("[]", (await Body(await Client.GetAsync(Events(form.ShareToken)))).ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_retried_batch_stores_nothing_twice()
+    {
+        var form = await SeedForm();
+        await Append(form.ShareToken, Event(0), Event(1));
+        var retry = await Append(form.ShareToken, Event(0), Event(1), Event(2));
+        Assert.Equal(204, (int)retry.StatusCode);
+        Assert.Equal(3, await Stored(form.Id));
+    }
+
+    [Fact]
+    public async Task A_retry_keeps_the_first_copy_of_an_event()
+    {
+        var form = await SeedForm();
+        await Append(form.ShareToken, Event(0, payload: new { name = "q1", value = "first" }));
+        await Append(form.ShareToken, Event(0, payload: new { name = "q1", value = "second" }));
+        var body = await Body(await Client.GetAsync(Events(form.ShareToken)));
+        Assert.Equal("first", (string?)body[0]!["payload"]!["value"]);
+    }
+
+    [Fact]
+    public async Task An_empty_batch_is_accepted()
+    {
+        var form = await SeedForm();
+        Assert.Equal(204, (int)(await Append(form.ShareToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Client_time_with_an_offset_is_stored_as_utc()
+    {
+        var form = await SeedForm();
+        await Append(form.ShareToken, Event(0, at: "2026-01-01T10:00:00+10:00"));
+        var body = await Body(await Client.GetAsync(Events(form.ShareToken)));
+        Assert.Equal("2026-01-01T00:00:00Z", (string?)body[0]!["at"]);
+    }
+
+    [Fact]
+    public async Task Server_time_is_recorded_separately()
+    {
+        var form = await SeedForm();
+        await Append(form.ShareToken, Event(0, at: "2020-01-01T00:00:00Z"));
+        await using var db = Db();
+        var stored = await db.FormEvents.SingleAsync(x => x.FormId == form.Id);
+        Assert.Equal(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), stored.ClientAt);
+        Assert.True(stored.ServerAt > stored.ClientAt);
+    }
+
+    [Fact]
+    public async Task Unknown_token_returns_404()
+    {
+        var token = Guid.NewGuid();
+        await AssertProblem(await Client.GetAsync(Events(token)), 404, "Form not found.");
+        await AssertProblem(await Append(token, Event(0)), 404, "Form not found.");
+    }
+
+    [Fact]
+    public async Task Append_after_submit_returns_409_and_stores_nothing()
+    {
+        var form = await SeedForm(submittedAt: DateTime.UtcNow);
+        await AssertProblem(await Append(form.ShareToken, Event(0)), 409, "This form was already submitted.");
+        Assert.Equal(0, await Stored(form.Id));
+    }
+
+    [Fact]
+    public async Task Submitted_form_still_lists_its_events()
+    {
+        var form = await SeedForm();
+        await Append(form.ShareToken, Event(0));
+        await Client.PatchAsJsonAsync($"/api/forms/by-token/{form.ShareToken}/submit", new { answers = new { q1 = 0 } });
+        Assert.Single((await Body(await Client.GetAsync(Events(form.ShareToken)))).AsArray());
+    }
+
+    [Theory]
+    [InlineData("{}", "events", "The Events field is required.")]
+    [InlineData("""{"events": [{"type": "started", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "events[0].seq", "The Seq field is required.")]
+    [InlineData("""{"events": [{"seq": -1, "type": "started", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "events[0].seq", "The field Seq must be between 0 and 2147483647.")]
+    [InlineData("""{"events": [{"seq": 0, "type": "deleted", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "events[0].type", "The Type field must be started, value_changed, page_changed, jumped or completed.")]
+    [InlineData("""{"events": [{"seq": 0, "type": "started", "payload": {}}]}""", "events[0].at", "The At field is required.")]
+    [InlineData("""{"events": [{"seq": 0, "type": "started", "at": "2026-01-01T00:00:00Z"}]}""", "events[0].payload", "The Payload field is required.")]
+    [InlineData("""{"events": [{"seq": 0, "type": "started", "at": "2026-01-01T00:00:00Z", "payload": [1]}]}""", "events[0].payload", "The payload must be a JSON object.")]
+    [InlineData("""{"events": [{"seq": 0, "type": "started", "at": "2026-01-01T00:00:00Z", "payload": {}}, {"seq": 0, "type": "completed", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "events", "Each seq may appear only once in a batch.")]
+    public async Task Invalid_batches_return_400_with_the_field_error(string payload, string field, string message)
+    {
+        var form = await SeedForm();
+        var errors = (await Errors(await PostJson(Events(form.ShareToken), payload))).AsObject();
+        Assert.True(errors.ContainsKey(field), $"errors has {string.Join(", ", errors.Select(e => e.Key))}");
+        Assert.Equal(message, (string?)errors[field]![0]);
+        Assert.Equal(0, await Stored(form.Id));
+    }
+
+    [Fact]
+    public async Task A_batch_over_500_events_returns_400()
+    {
+        var form = await SeedForm();
+        var events = Enumerable.Range(0, 501).Select(i => Event(i)).ToArray();
+        var errors = await Errors(await Append(form.ShareToken, events));
+        Assert.Equal("A batch holds at most 500 events.", (string?)errors["events"]![0]);
+    }
+
+    [Fact]
+    public async Task A_payload_over_64_kb_returns_400()
+    {
+        var form = await SeedForm();
+        var errors = await Errors(await Append(form.ShareToken, Event(0, payload: new { name = "q1", value = new string('x', 64 * 1024) })));
+        Assert.Equal("The payload may be at most 64 KB.", (string?)errors["events[0].payload"]![0]);
+    }
+
+    [Fact]
+    public async Task A_form_stores_at_most_5000_events_but_accepts_resends()
+    {
+        var form = await SeedForm();
+        await using (var db = Db())
+        {
+            db.FormEvents.AddRange(Enumerable.Range(0, 5000).Select(i => new FormEvent
+            {
+                FormId = form.Id, Seq = i, Type = "page_changed", PayloadJson = """{"pageNo": 0}""",
+                ClientAt = DateTime.UtcNow, ServerAt = DateTime.UtcNow,
+            }));
+            await db.SaveChangesAsync();
+        }
+
+        await AssertProblem(await Append(form.ShareToken, Event(5000)), 400, "A form stores at most 5000 events.");
+        Assert.Equal(204, (int)(await Append(form.ShareToken, Event(4999))).StatusCode);
+        Assert.Equal(5000, await Stored(form.Id));
+    }
+
+    [Fact]
+    public async Task The_owner_lists_events_by_form_id()
+    {
+        var form = await SeedForm();
+        var other = await SeedForm();
+        await Append(form.ShareToken, Event(1), Event(0));
+        await Append(other.ShareToken, Event(0));
+
+        var body = (await Body(await Client.GetAsync($"/api/forms/{form.Id}/events"))).AsArray();
+        Assert.Equal([0, 1], body.Select(e => (int)e!["seq"]!));
+        await AssertProblem(await Client.GetAsync($"/api/forms/{Guid.NewGuid()}/events"), 404, "Form not found.");
+    }
+
+    private Task<HttpResponseMessage> SubmitForm(Guid token, object answers) =>
+        Client.PatchAsJsonAsync($"/api/forms/by-token/{token}/submit", new { answers });
+
+    private async Task<Form> Reload(Guid id)
+    {
+        await using var db = Db();
+        return await db.Forms.SingleAsync(x => x.Id == id);
+    }
+
+    private static object Started(object? data = null) =>
+        Event(0, "started", new { data = data ?? new { }, pageNo = 0, formHash = "x" });
+
+    [Fact]
+    public async Task Submit_records_a_match_when_the_log_folds_to_the_answers()
+    {
+        var form = await SeedForm();
+        await Append(form.ShareToken, Started(new { name = "Anon" }),
+            Event(1, payload: new { name = "mood", value = 3 }),
+            Event(2, payload: new { name = "tags", value = new[] { "a" } }),
+            Event(3, "completed", new { }));
+        Assert.Equal(200, (int)(await SubmitForm(form.ShareToken, new { tags = new[] { "a" }, mood = 3, name = "Anon" })).StatusCode);
+
+        var saved = await Reload(form.Id);
+        Assert.True(saved.EventsMatch);
+        Assert.Equal(0, saved.EventGaps);
+    }
+
+    [Fact]
+    public async Task Submit_still_succeeds_when_the_log_differs_and_records_the_mismatch()
+    {
+        var form = await SeedForm();
+        await Append(form.ShareToken, Started(), Event(1, payload: new { name = "mood", value = 3 }));
+        var r = await SubmitForm(form.ShareToken, new { mood = 4 });
+        Assert.Equal(200, (int)r.StatusCode);
+        Assert.Equal(4, (int?)(await Body(r))["answers"]!["mood"]);
+
+        var saved = await Reload(form.Id);
+        Assert.False(saved.EventsMatch);
+        Assert.Equal(0, saved.EventGaps);
+    }
+
+    [Fact]
+    public async Task Submit_counts_missing_seqs_as_gaps()
+    {
+        var form = await SeedForm();
+        await Append(form.ShareToken, Started(), Event(3, payload: new { name = "mood", value = 3 }));
+        await SubmitForm(form.ShareToken, new { mood = 3 });
+
+        var saved = await Reload(form.Id);
+        Assert.True(saved.EventsMatch);
+        Assert.Equal(2, saved.EventGaps);
+    }
+
+    [Fact]
+    public async Task Submit_without_a_log_leaves_the_check_empty()
+    {
+        var form = await SeedForm();
+        await SubmitForm(form.ShareToken, new { mood = 3 });
+        var saved = await Reload(form.Id);
+        Assert.Null(saved.EventsMatch);
+        Assert.Null(saved.EventGaps);
+    }
+
+    [Fact]
+    public async Task Deleting_the_form_deletes_its_events()
+    {
+        var form = await SeedForm();
+        await Append(form.ShareToken, Event(0), Event(1));
+        Assert.Equal(204, (int)(await Client.DeleteAsync($"/api/forms/{form.Id}")).StatusCode);
+        Assert.Equal(0, await Stored(form.Id));
+    }
+}

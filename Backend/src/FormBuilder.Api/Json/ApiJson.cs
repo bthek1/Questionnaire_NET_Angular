@@ -34,7 +34,10 @@ public static class ApiJson
     public static void CamelCaseErrorKeys(ProblemDetailsContext context)
     {
         if (context.ProblemDetails is not HttpValidationProblemDetails problem) return;
-        var errors = problem.Errors.ToDictionary(e => JsonNamingPolicy.CamelCase.ConvertName(e.Key), e => e.Value);
+        // Each segment of a nested key: "Events[0].Seq" becomes "events[0].seq", like the body.
+        var errors = problem.Errors.ToDictionary(
+            e => string.Join('.', e.Key.Split('.').Select(JsonNamingPolicy.CamelCase.ConvertName)),
+            e => e.Value);
         problem.Errors.Clear();
         foreach (var (key, messages) in errors) problem.Errors[key] = messages;
     }

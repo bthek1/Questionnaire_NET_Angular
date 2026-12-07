@@ -1,10 +1,12 @@
 import { TakePage } from './take.page'
 import { renderPage } from '@/testing/page'
+import { RecordedSurvey } from '@/survey/recorded-survey'
 import type { Form } from '@/types'
 
 const TOKEN = 'token-abc'
 const BY_TOKEN = `/forms/by-token/${TOKEN}`
 const PRIOR = `${BY_TOKEN}/prior-answers`
+const EVENTS = `${BY_TOKEN}/events`
 
 function instance(overrides: Partial<Form> = {}): Form {
   return {
@@ -34,15 +36,18 @@ function instance(overrides: Partial<Form> = {}): Form {
 }
 
 async function setup(q: Form | number = instance()) {
-  const page = await renderPage(TakePage, { id: TOKEN })
+  const page = await renderPage(TakePage, { id: TOKEN }, [RecordedSurvey])
   await page.respond('GET', PRIOR, { answers: {} })
   await page.respond('GET', BY_TOKEN, q)
+  // RecordedSurvey loads the stored log only when it renders the survey.
+  for (const req of page.http.match({ method: 'GET', url: `/api${EVENTS}` })) req.flush([])
+  await page.settle()
   return page
 }
 
 describe('TakePage', () => {
   it('shows the loading state while fetching', async () => {
-    const { text, http } = await renderPage(TakePage, { id: TOKEN })
+    const { text, http } = await renderPage(TakePage, { id: TOKEN }, [RecordedSurvey])
     expect(text()).toContain('Loading form')
     http.match(() => true)
   })
@@ -65,6 +70,24 @@ describe('TakePage', () => {
     expect(text()).toContain('This form has no survey content yet.')
   })
 
+  it('waits for prior answers before rendering the survey', async () => {
+    const page = await renderPage(TakePage, { id: TOKEN }, [RecordedSurvey])
+    await page.respond('GET', BY_TOKEN, instance())
+    expect(page.text()).toContain('Mood Check')
+    expect(page.survey()).toBeUndefined()
+    await page.respond('GET', PRIOR, { answers: { mood: 3 } })
+    await page.respond('GET', EVENTS, [])
+    expect(page.survey()?.priorAnswers()).toEqual({ mood: 3 })
+  })
+
+  it('renders the survey with the history panel', async () => {
+    const { survey, fixture } = await setup()
+    expect(survey()).toBeDefined()
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="history-panel"]'),
+    ).not.toBeNull()
+  })
+
   it('renders the title and the survey', async () => {
     const { text, survey } = await setup()
     expect(text()).toContain('Mood Check')
@@ -75,6 +98,11 @@ describe('TakePage', () => {
     const { survey, respond, text, settle } = await setup()
     survey()!.complete.emit({ mood: 4 })
     await settle()
+    // The log goes first, so the server can compare it with the answers.
+    const sent = await respond('POST', EVENTS)
+    expect((sent.body as { events: { type: string }[] }).events.map((e) => e.type)).toEqual([
+      'completed',
+    ])
     const req = await respond('PATCH', `${BY_TOKEN}/submit`, instance({ submittedAt: 'now' }))
     expect(req.body).toEqual({ answers: { mood: 4 }, metrics: { mood_score: 8 } })
     expect(text()).toContain('Thank you!')
@@ -87,6 +115,7 @@ describe('TakePage', () => {
     const { survey, respond, settle } = await setup(q)
     survey()!.complete.emit({ a: 1 })
     await settle()
+    await respond('POST', EVENTS)
     const req = await respond('PATCH', `${BY_TOKEN}/submit`, q)
     expect(req.body).toEqual({ answers: { a: 1 }, metrics: {} })
   })
@@ -95,10 +124,12 @@ describe('TakePage', () => {
     const { survey, respond, text, settle, fixture } = await setup()
     survey()!.complete.emit({ mood: 1 })
     await settle()
+    await respond('POST', EVENTS)
     await respond('PATCH', `${BY_TOKEN}/submit`, 500)
     expect(text()).toContain('Something went wrong submitting your response.')
     ;(fixture.nativeElement as HTMLElement).querySelector('button')!.click()
     await settle()
+    await respond('GET', EVENTS, [])
     expect(survey()).toBeDefined()
   })
 

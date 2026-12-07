@@ -1,0 +1,90 @@
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+
+namespace FormBuilder.Api.Data;
+
+/// <summary>
+/// The C# copy of <c>fold</c> in Frontend/src/app/lib/form-events.ts. Both are tested
+/// against testdata/form-events.json, so change them together.
+/// </summary>
+public static class FormEventFold
+{
+    public sealed record Step(JsonObject Data, int PageNo);
+
+    /// <summary>The state after each event, in the order given.</summary>
+    public static List<Step> Fold(IEnumerable<FormEvent> events)
+    {
+        var bySeq = new Dictionary<int, Step>();
+        var steps = new List<Step>();
+        var cur = new Step([], 0);
+        foreach (var e in events)
+        {
+            var payload = JsonNode.Parse(e.PayloadJson) as JsonObject ?? [];
+            switch (e.Type)
+            {
+                case "started":
+                    cur = new Step(payload["data"]?.DeepClone() as JsonObject ?? [], (int?)payload["pageNo"] ?? 0);
+                    break;
+                case "value_changed":
+                    var data = (JsonObject)cur.Data.DeepClone();
+                    var name = (string?)payload["name"] ?? "";
+                    var value = payload["value"];
+                    if (IsEmpty(value)) data.Remove(name);
+                    else data[name] = value!.DeepClone();
+                    cur = cur with { Data = data };
+                    break;
+                case "page_changed":
+                    cur = cur with { PageNo = (int?)payload["pageNo"] ?? cur.PageNo };
+                    break;
+                case "jumped":
+                    // A jump to an unknown or later seq keeps the state, like the frontend.
+                    if ((int?)payload["toSeq"] is { } to && bySeq.TryGetValue(to, out var target)) cur = target;
+                    break;
+            }
+            bySeq[e.Seq] = cur;
+            steps.Add(cur);
+        }
+        return steps;
+    }
+
+    // SurveyJS drops empty answers from its data, so the fold does too.
+    public static bool IsEmpty(JsonNode? value) => value switch
+    {
+        null => true,
+        JsonArray a => a.Count == 0,
+        JsonObject o => o.Count == 0,
+        JsonValue v when v.TryGetValue<string>(out var s) => s.Length == 0,
+        _ => false,
+    };
+
+    /// <summary>The first answer name whose value differs, or null when they match.</summary>
+    public static string? FirstDifference(JsonObject expected, JsonObject actual) =>
+        expected.Select(p => p.Key).Union(actual.Select(p => p.Key)).Order(StringComparer.Ordinal)
+            .FirstOrDefault(k => !JsonNode.DeepEquals(expected[k], actual[k]));
+}
+
+/// <summary>
+/// At submit, compares the stored log with the submitted answers. The result is a
+/// reliability metric (`just events-report`); it never blocks a submit.
+/// </summary>
+public static class FormEventCheck
+{
+    public static async Task RecordAsync(AppDbContext db, Guid formId, string answersJson, ILogger logger)
+    {
+        var events = await db.FormEvents.AsNoTracking()
+            .Where(x => x.FormId == formId).OrderBy(x => x.Seq).ToListAsync();
+        if (events.Count == 0) return;
+
+        var folded = FormEventFold.Fold(events)[^1].Data;
+        var answers = JsonNode.Parse(answersJson) as JsonObject ?? [];
+        var difference = FormEventFold.FirstDifference(folded, answers);
+        var gaps = events[^1].Seq + 1 - events.Count;
+
+        await db.Forms.Where(x => x.Id == formId).ExecuteUpdateAsync(s => s
+            .SetProperty(x => x.EventsMatch, difference is null)
+            .SetProperty(x => x.EventGaps, gaps));
+        if (difference is not null)
+            logger.LogWarning("Form {FormId}: the event log differs from the submitted answers at {Key} ({Gaps} missing seqs)",
+                formId, difference, gaps);
+    }
+}

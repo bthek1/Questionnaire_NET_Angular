@@ -193,6 +193,25 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 
 ---
 
+## Form Event Log
+
+`RecordedSurvey` (`Frontend/src/app/survey/recorded-survey.ts`) records each respondent interaction in `form_events.payload_json`. Each event is `{ seq, type, at, payload }`. `seq` counts from 0 per form, and `at` is the client time.
+
+| `type` | `payload` | Fold effect |
+|---|---|---|
+| `started` | `{ data, pageNo, formHash }` | State becomes `data` on `pageNo`. `formHash` is FNV-1a over the key-sorted definition |
+| `value_changed` | `{ name, value?, title?, derived? }` | Sets `data[name]`. A missing, `null`, `""`, `[]` or `{}` value removes the key, as SurveyJS does. `derived: true` marks an expression or trigger result; the panel hides it |
+| `page_changed` | `{ pageNo }` | Sets the page |
+| `jumped` | `{ toSeq }` | State becomes the state after event `toSeq`. An unknown or later seq keeps the state |
+| `completed` | `{}` | No change |
+
+- The log is append-only. Time travel appends `jumped` and never deletes events, so the replay shows the respondent going back.
+- After a restore, SurveyJS recomputes expressions. `RecordedSurvey` records the difference as `derived` `value_changed` events, so the fold still matches the model.
+- `fold(events).at(-1).data` must equal the submitted `answers`. The backend checks this at submit (`forms.events_match`, `forms.event_gaps`).
+- `fold` exists twice: `Frontend/src/app/lib/form-events.ts` and `Backend/src/FormBuilder.Api/Data/FormEventFold.cs`. Both run the cases in `testdata/form-events.json`. To add a type, follow [add-form-event-type.prompt.md](../prompts/add-form-event-type.prompt.md).
+
+---
+
 ## Checklist — JSON Editor Route
 
 When saving from the JSON editor (`/form-types/:id/json`, `TypeEditor.save()` in `Frontend/src/app/builder/type-editor.ts`):

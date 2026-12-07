@@ -1,9 +1,12 @@
 import { HttpClient } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import { map, type Observable } from 'rxjs'
+import type { FormEvent } from '@/lib/form-events'
 import type {
+  AppendFormEventsRequest,
   CreateFormRequest,
   Form,
+  FormEventDto,
   PriorAnswers,
   SubmitFormRequest,
   UpdateFormRequest,
@@ -52,5 +55,30 @@ export class FormsService {
   ): Observable<Form> {
     const body: SubmitFormRequest = { answers, metrics }
     return this.http.patch<Form>(`${this.url}/by-token/${shareToken}/submit`, body)
+  }
+
+  /** The respondent's interaction log, in seq order. */
+  listEvents(shareToken: string): Observable<FormEvent[]> {
+    // The API keeps payloads as plain JSON; form-events.ts gives each type its shape.
+    return this.http
+      .get<FormEventDto[]>(this.eventsUrl(shareToken))
+      .pipe(map((events) => events as FormEvent[]))
+  }
+
+  /** The same log by form id, for the owner's replay. */
+  listEventsForForm(id: string): Observable<FormEvent[]> {
+    return this.http
+      .get<FormEventDto[]>(`${this.url}/${id}/events`)
+      .pipe(map((events) => events as FormEvent[]))
+  }
+
+  appendEvents(shareToken: string, events: FormEvent[]): Observable<void> {
+    const body: AppendFormEventsRequest = { events }
+    return this.http.post<void>(this.eventsUrl(shareToken), body)
+  }
+
+  /** For a keepalive fetch, which cannot go through HttpClient. */
+  eventsUrl(shareToken: string): string {
+    return `${this.url}/by-token/${shareToken}/events`
   }
 }

@@ -121,6 +121,14 @@ namespace FormBuilder.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<int?>("EventGaps")
+                        .HasColumnType("integer")
+                        .HasColumnName("event_gaps");
+
+                    b.Property<bool?>("EventsMatch")
+                        .HasColumnType("boolean")
+                        .HasColumnName("events_match");
+
                     b.Property<string>("FormJsonSnapshot")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -168,6 +176,55 @@ namespace FormBuilder.Api.Data.Migrations
                     b.ToTable("forms", null, t =>
                         {
                             t.HasCheckConstraint("ck_forms_battery_order", "battery_order >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("FormBuilder.Api.Data.FormEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("ClientAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("client_at");
+
+                    b.Property<Guid>("FormId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("form_id");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload_json");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("integer")
+                        .HasColumnName("seq");
+
+                    b.Property<DateTime>("ServerAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("server_at");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_form_events");
+
+                    b.HasIndex("FormId", "Seq")
+                        .IsUnique()
+                        .HasDatabaseName("ix_form_events_form_id_seq");
+
+                    b.ToTable("form_events", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_form_events_seq", "seq >= 0");
                         });
                 });
 
@@ -232,6 +289,16 @@ namespace FormBuilder.Api.Data.Migrations
                     b.Navigation("Battery");
 
                     b.Navigation("FormType");
+                });
+
+            modelBuilder.Entity("FormBuilder.Api.Data.FormEvent", b =>
+                {
+                    b.HasOne("FormBuilder.Api.Data.Form", null)
+                        .WithMany()
+                        .HasForeignKey("FormId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_form_events_forms_form_id");
                 });
 
             modelBuilder.Entity("FormBuilder.Api.Data.Battery", b =>

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1120" viewBox="0 0 1440 1120" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/>
@@ -20,13 +20,13 @@
     </style>
   </defs>
 
-  <rect width="1440" height="900" fill="#0d1117"/>
+  <rect width="1440" height="1120" fill="#0d1117"/>
 
   <text x="20" y="34" class="h1">Form Builder: current architecture</text>
-  <text x="20" y="54" class="sub">Angular SPA calls the ASP.NET Core API over HTTP. The API reads and writes PostgreSQL through EF Core. Drawn from the working tree on 2026-12-05.</text>
+  <text x="20" y="54" class="sub">Angular SPA calls the ASP.NET Core API over HTTP. The API reads and writes PostgreSQL through EF Core. Drawn from the working tree on 2026-12-06.</text>
 
   <!-- ============ Frontend ============ -->
-  <rect x="20" y="70" width="400" height="810" rx="10" fill="#2a1218" stroke="#e8435f" stroke-width="1.5"/>
+  <rect x="20" y="70" width="400" height="1030" rx="10" fill="#2a1218" stroke="#e8435f" stroke-width="1.5"/>
   <text x="35" y="97" class="col" fill="#ff7b8f">Frontend: Angular 22 SPA</text>
   <text x="35" y="114" class="colsub">Frontend/src/app, ng serve :4200</text>
 
@@ -37,6 +37,7 @@
   <text x="47" y="206" class="mono">/forms</text><text x="210" y="206" class="mono dim">list, new, :id/results</text>
   <text x="47" y="223" class="mono">/battery-types</text><text x="210" y="223" class="mono dim">list, new, :id</text>
   <text x="47" y="240" class="mono">/batteries</text><text x="210" y="240" class="mono dim">list, new, :id</text>
+  <text x="47" y="257" class="mono">/forms/:id/replay</text><text x="210" y="257" class="mono dim">playback of the event log</text>
 
   <rect x="35" y="280" width="370" height="80" rx="6" class="box" stroke="#e8435f"/>
   <text x="47" y="300" class="bt">Respondent pages (public, no auth)</text>
@@ -60,17 +61,22 @@
   <text x="47" y="642" class="mono">survey-core + survey-angular-ui 2.5.22</text>
   <text x="47" y="659" class="mono dim">patched; evaluateMetrics at submit</text>
 
-  <rect x="35" y="695" width="370" height="65" rx="6" class="box" stroke="#e8435f"/>
-  <text x="47" y="715" class="bt">Generated types</text>
-  <text x="47" y="737" class="mono">api/schema.d.ts (openapi-typescript)</text>
+  <rect x="35" y="695" width="370" height="80" rx="6" class="box" stroke="#e8435f"/>
+  <text x="47" y="715" class="bt">Event log (survey/, lib/)</text>
+  <text x="47" y="737" class="mono">RecordedSurvey: history panel, jump, resume</text>
+  <text x="47" y="754" class="mono dim">EventBuffer batches; fold(log) == answers</text>
 
-  <rect x="35" y="775" width="370" height="80" rx="6" class="box" stroke="#e8435f"/>
-  <text x="47" y="795" class="bt">State and forms</text>
-  <text x="47" y="817" class="mono">rxResource reads, mutation() writes</text>
-  <text x="47" y="834" class="mono dim">Signal Forms, route params as inputs</text>
+  <rect x="35" y="790" width="370" height="65" rx="6" class="box" stroke="#e8435f"/>
+  <text x="47" y="810" class="bt">Generated types</text>
+  <text x="47" y="832" class="mono">api/schema.d.ts (openapi-typescript)</text>
+
+  <rect x="35" y="870" width="370" height="80" rx="6" class="box" stroke="#e8435f"/>
+  <text x="47" y="890" class="bt">State and forms</text>
+  <text x="47" y="912" class="mono">rxResource reads, mutation() writes</text>
+  <text x="47" y="929" class="mono dim">Signal Forms, route params as inputs</text>
 
   <!-- ============ Backend ============ -->
-  <rect x="520" y="70" width="400" height="810" rx="10" fill="#1d1630" stroke="#8b6cf0" stroke-width="1.5"/>
+  <rect x="520" y="70" width="400" height="1030" rx="10" fill="#1d1630" stroke="#8b6cf0" stroke-width="1.5"/>
   <text x="535" y="97" class="col" fill="#a78bfa">Backend: ASP.NET Core 10 API</text>
   <text x="535" y="114" class="colsub">Backend/src/FormBuilder.Api, :8000</text>
 
@@ -79,7 +85,7 @@
   <text x="547" y="172" class="mono">ProblemDetails (RFC 9457), AddValidation()</text>
   <text x="547" y="189" class="mono dim">CORS, TimeProvider, snake_case JSON</text>
 
-  <rect x="535" y="225" width="370" height="380" rx="6" class="box" stroke="#8b6cf0" stroke-width="2"/>
+  <rect x="535" y="225" width="370" height="431" rx="6" class="box" stroke="#8b6cf0" stroke-width="2"/>
   <text x="547" y="245" class="bt">Minimal API endpoints (Api/)</text>
   <g class="mono">
     <text x="547" y="268" class="grp">/api/form-types</text>
@@ -93,35 +99,39 @@
     <text x="560" y="391">GET</text><text x="680" y="391" class="pub">/by-token/{token}</text>
     <text x="560" y="408">GET</text><text x="680" y="408" class="pub">/by-token/{token}/prior-answers</text>
     <text x="560" y="425">PATCH</text><text x="680" y="425" class="pub">/by-token/{token}/submit</text>
+    <text x="560" y="442">GET</text><text x="680" y="442" class="pub">/by-token/{token}/events</text>
+    <text x="560" y="459">POST</text><text x="680" y="459" class="pub">/by-token/{token}/events</text>
+    <text x="560" y="476">GET</text><text x="680" y="476">/{id}/events</text><text x="770" y="476" class="dim">owner replay</text>
 
-    <text x="547" y="446" class="grp">/api/battery-types</text>
-    <text x="560" y="463">GET POST</text><text x="680" y="463" class="dim">list, create</text>
-    <text x="560" y="480">GET PATCH DELETE</text><text x="680" y="480">/{id}</text>
+    <text x="547" y="497" class="grp">/api/battery-types</text>
+    <text x="560" y="514">GET POST</text><text x="680" y="514" class="dim">list, create</text>
+    <text x="560" y="531">GET PATCH DELETE</text><text x="680" y="531">/{id}</text>
 
-    <text x="547" y="501" class="grp">/api/batteries</text>
-    <text x="560" y="518">GET POST</text><text x="680" y="518" class="dim">list, deploy</text>
-    <text x="560" y="535">GET DELETE</text><text x="680" y="535">/{id}</text>
-    <text x="560" y="552">GET</text><text x="680" y="552" class="pub">/by-token/{token}</text>
+    <text x="547" y="552" class="grp">/api/batteries</text>
+    <text x="560" y="569">GET POST</text><text x="680" y="569" class="dim">list, deploy</text>
+    <text x="560" y="586">GET DELETE</text><text x="680" y="586">/{id}</text>
+    <text x="560" y="603">GET</text><text x="680" y="603" class="pub">/by-token/{token}</text>
 
-    <text x="547" y="573" class="grp">/api/health</text>
-    <text x="560" y="590">GET</text><text x="680" y="590" class="dim">liveness</text>
+    <text x="547" y="624" class="grp">/api/health</text>
+    <text x="560" y="641">GET</text><text x="680" y="641" class="dim">liveness</text>
   </g>
 
-  <rect x="535" y="620" width="370" height="60" rx="6" class="box" stroke="#8b6cf0"/>
-  <text x="547" y="640" class="bt">PDF export (Pdf/)</text>
-  <text x="547" y="662" class="mono">QuestPDF: ResponsePdf + QuestionResolver</text>
+  <rect x="535" y="671" width="370" height="60" rx="6" class="box" stroke="#8b6cf0"/>
+  <text x="547" y="691" class="bt">PDF export (Pdf/)</text>
+  <text x="547" y="713" class="mono">QuestPDF: ResponsePdf + QuestionResolver</text>
 
-  <rect x="535" y="695" width="370" height="65" rx="6" class="box" stroke="#8b6cf0"/>
-  <text x="547" y="715" class="bt">OpenAPI document</text>
-  <text x="547" y="737" class="mono">/openapi/v1.json, Backend/openapi/*.json</text>
+  <rect x="535" y="746" width="370" height="65" rx="6" class="box" stroke="#8b6cf0"/>
+  <text x="547" y="766" class="bt">OpenAPI document</text>
+  <text x="547" y="788" class="mono">/openapi/v1.json, Backend/openapi/*.json</text>
 
-  <rect x="535" y="775" width="370" height="80" rx="6" class="box" stroke="#8b6cf0"/>
-  <text x="547" y="795" class="bt">EF Core 10 + Npgsql (Data/)</text>
-  <text x="547" y="817" class="mono">AppDbContext, migrations (just net-migrate)</text>
-  <text x="547" y="834" class="mono dim">SurveyJS JSON stored as raw jsonb text</text>
+  <rect x="535" y="826" width="370" height="97" rx="6" class="box" stroke="#8b6cf0"/>
+  <text x="547" y="846" class="bt">EF Core 10 + Npgsql (Data/)</text>
+  <text x="547" y="868" class="mono">AppDbContext, migrations (just net-migrate)</text>
+  <text x="547" y="885" class="mono dim">SurveyJS JSON stored as raw jsonb text</text>
+  <text x="547" y="902" class="mono">FormEventFold: submit check, events_match</text>
 
   <!-- ============ Database ============ -->
-  <rect x="1020" y="70" width="400" height="810" rx="10" fill="#111d2c" stroke="#4a86c5" stroke-width="1.5"/>
+  <rect x="1020" y="70" width="400" height="1030" rx="10" fill="#111d2c" stroke="#4a86c5" stroke-width="1.5"/>
   <text x="1035" y="97" class="col" fill="#79b8ff">Database: PostgreSQL 16</text>
   <text x="1035" y="114" class="colsub">questionnaire_db, Backend/docker-compose.yml</text>
 
@@ -137,7 +147,7 @@
   </g>
 
   <!-- forms -->
-  <rect x="1045" y="275" width="270" height="221" rx="5" class="box" stroke="#4a86c5"/>
+  <rect x="1045" y="275" width="270" height="255" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1045,299 V280 a5,5 0 0 1 5,-5 H1310 a5,5 0 0 1 5,5 V299 z" fill="#2f5f8f"/>
   <text x="1055" y="292" class="tname">forms</text>
   <g class="mono">
@@ -151,56 +161,75 @@
     <text x="1055" y="434">form_json_snapshot</text><text x="1195" y="434" class="dim">jsonb</text>
     <text x="1055" y="451">metrics_json</text><text x="1195" y="451" class="dim">jsonb</text>
     <text x="1055" y="468">submitted_at</text><text x="1195" y="468" class="dim">timestamptz null</text>
-    <text x="1055" y="485">created/updated_at</text><text x="1195" y="485" class="dim">timestamptz</text>
+    <text x="1055" y="485">events_match</text><text x="1195" y="485" class="dim">bool null</text>
+    <text x="1055" y="502">event_gaps</text><text x="1195" y="502" class="dim">int null</text>
+    <text x="1055" y="519">created/updated_at</text><text x="1195" y="519" class="dim">timestamptz</text>
   </g>
 
   <!-- batteries -->
-  <rect x="1045" y="535" width="270" height="119" rx="5" class="box" stroke="#4a86c5"/>
-  <path d="M1045,559 V540 a5,5 0 0 1 5,-5 H1310 a5,5 0 0 1 5,5 V559 z" fill="#2f5f8f"/>
-  <text x="1055" y="552" class="tname">batteries</text>
+  <rect x="1045" y="575" width="270" height="119" rx="5" class="box" stroke="#4a86c5"/>
+  <path d="M1045,599 V580 a5,5 0 0 1 5,-5 H1310 a5,5 0 0 1 5,5 V599 z" fill="#2f5f8f"/>
+  <text x="1055" y="592" class="tname">batteries</text>
   <g class="mono">
-    <text x="1055" y="575">id</text><text x="1195" y="575" class="dim">uuid PK</text>
-    <text x="1055" y="592">battery_type_id</text><text x="1195" y="592" class="dim">uuid FK</text>
-    <text x="1055" y="609">name</text><text x="1195" y="609" class="dim">varchar(255)</text>
-    <text x="1055" y="626">share_token</text><text x="1195" y="626" class="dim">uuid</text>
-    <text x="1055" y="643">created/updated_at</text><text x="1195" y="643" class="dim">timestamptz</text>
+    <text x="1055" y="615">id</text><text x="1195" y="615" class="dim">uuid PK</text>
+    <text x="1055" y="632">battery_type_id</text><text x="1195" y="632" class="dim">uuid FK</text>
+    <text x="1055" y="649">name</text><text x="1195" y="649" class="dim">varchar(255)</text>
+    <text x="1055" y="666">share_token</text><text x="1195" y="666" class="dim">uuid</text>
+    <text x="1055" y="683">created/updated_at</text><text x="1195" y="683" class="dim">timestamptz</text>
   </g>
 
   <!-- battery_types -->
-  <rect x="1045" y="695" width="270" height="119" rx="5" class="box" stroke="#4a86c5"/>
-  <path d="M1045,719 V700 a5,5 0 0 1 5,-5 H1310 a5,5 0 0 1 5,5 V719 z" fill="#2f5f8f"/>
-  <text x="1055" y="712" class="tname">battery_types</text>
+  <rect x="1045" y="735" width="270" height="119" rx="5" class="box" stroke="#4a86c5"/>
+  <path d="M1045,759 V740 a5,5 0 0 1 5,-5 H1310 a5,5 0 0 1 5,5 V759 z" fill="#2f5f8f"/>
+  <text x="1055" y="752" class="tname">battery_types</text>
   <g class="mono">
-    <text x="1055" y="735">id</text><text x="1195" y="735" class="dim">uuid PK</text>
-    <text x="1055" y="752">title</text><text x="1195" y="752" class="dim">varchar(255)</text>
-    <text x="1055" y="769">description</text><text x="1195" y="769" class="dim">text null</text>
-    <text x="1055" y="786">form_type_ids</text><text x="1195" y="786" class="dim">uuid[] (ordered)</text>
-    <text x="1055" y="803">created/updated_at</text><text x="1195" y="803" class="dim">timestamptz</text>
+    <text x="1055" y="775">id</text><text x="1195" y="775" class="dim">uuid PK</text>
+    <text x="1055" y="792">title</text><text x="1195" y="792" class="dim">varchar(255)</text>
+    <text x="1055" y="809">description</text><text x="1195" y="809" class="dim">text null</text>
+    <text x="1055" y="826">form_type_ids</text><text x="1195" y="826" class="dim">uuid[] (ordered)</text>
+    <text x="1055" y="843">created/updated_at</text><text x="1195" y="843" class="dim">timestamptz</text>
+  </g>
+
+  <!-- form_events -->
+  <rect x="1045" y="890" width="270" height="153" rx="5" class="box" stroke="#4a86c5"/>
+  <path d="M1045,914 V895 a5,5 0 0 1 5,-5 H1310 a5,5 0 0 1 5,5 V914 z" fill="#2f5f8f"/>
+  <text x="1055" y="907" class="tname">form_events</text>
+  <g class="mono">
+    <text x="1055" y="930">id</text><text x="1195" y="930" class="dim">bigint PK</text>
+    <text x="1055" y="947">form_id</text><text x="1195" y="947" class="dim">uuid FK</text>
+    <text x="1055" y="964">seq</text><text x="1195" y="964" class="dim">int &gt;= 0, unique</text>
+    <text x="1055" y="981">type</text><text x="1195" y="981" class="dim">varchar(32)</text>
+    <text x="1055" y="998">payload_json</text><text x="1195" y="998" class="dim">jsonb</text>
+    <text x="1055" y="1015">client_at</text><text x="1195" y="1015" class="dim">timestamptz</text>
+    <text x="1055" y="1032">server_at</text><text x="1195" y="1032" class="dim">timestamptz</text>
   </g>
 
   <!-- relationships -->
   <path d="M1315,328 H1345 V171 H1318" class="link" marker-end="url(#arrow)"/>
   <text x="1351" y="254" class="lbl">cascade</text>
-  <path d="M1315,345 H1375 V571 H1318" class="link" marker-end="url(#arrow)"/>
+  <path d="M1315,345 H1375 V611 H1318" class="link" marker-end="url(#arrow)"/>
   <text x="1369" y="462" class="lbl" text-anchor="end">set null</text>
-  <path d="M1315,588 H1345 V731 H1318" class="link" marker-end="url(#arrow)"/>
-  <text x="1351" y="664" class="lbl">cascade</text>
-  <path d="M1045,782 H1032 V175 H1042" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <path d="M1315,628 H1345 V771 H1318" class="link" marker-end="url(#arrow)"/>
+  <text x="1351" y="704" class="lbl">cascade</text>
+  <path d="M1045,822 H1032 V175 H1042" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
 
-  <line x1="1035" y1="843" x2="1075" y2="843" class="link" marker-end="url(#arrow)"/>
-  <text x="1083" y="847" class="lbl">FK to referenced id (many to one); label = on delete</text>
-  <line x1="1035" y1="865" x2="1075" y2="865" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
-  <text x="1083" y="869" class="lbl">ordered id list, no FK constraint</text>
+  <path d="M1315,943 H1400 V311 H1318" class="link" marker-end="url(#arrow)"/>
+  <text x="1394" y="866" class="lbl" text-anchor="end">cascade</text>
+
+  <line x1="1035" y1="1062" x2="1075" y2="1062" class="link" marker-end="url(#arrow)"/>
+  <text x="1083" y="1066" class="lbl">FK to referenced id (many to one); label = on delete</text>
+  <line x1="1035" y1="1084" x2="1075" y2="1084" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <text x="1083" y="1088" class="lbl">ordered id list, no FK constraint</text>
 
   <!-- ============ Cross-tier flows ============ -->
   <path d="M405,432 H533" class="link" marker-end="url(#arrow)"/>
   <text x="470" y="424" class="lbl" text-anchor="middle">HTTP + JSON</text>
   <text x="470" y="448" class="lbl" text-anchor="middle">/api/*</text>
 
-  <path d="M535,727 H408" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
-  <text x="470" y="719" class="lbl" text-anchor="middle">just</text>
-  <text x="470" y="743" class="lbl" text-anchor="middle">api-types</text>
+  <path d="M535,800 H408" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <text x="470" y="792" class="lbl" text-anchor="middle">just</text>
+  <text x="470" y="816" class="lbl" text-anchor="middle">api-types</text>
 
-  <path d="M905,815 H1018" class="link" marker-end="url(#arrow)"/>
-  <text x="962" y="807" class="lbl" text-anchor="middle">SQL (Npgsql)</text>
+  <path d="M905,875 H1018" class="link" marker-end="url(#arrow)"/>
+  <text x="962" y="867" class="lbl" text-anchor="middle">SQL (Npgsql)</text>
 </svg>

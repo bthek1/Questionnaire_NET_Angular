@@ -31,6 +31,29 @@ public record UpdateFormRequest(
 
 public record SubmitFormRequest(JsonElement? Answers = null, JsonElement? Metrics = null);
 
+public record AppendFormEventsRequest(
+    [Required, MaxLength(FormEventLimits.BatchSize, ErrorMessage = "A batch holds at most 500 events.")]
+    List<FormEventInput>? Events);
+
+public record FormEventInput(
+    [Required, Range(0, int.MaxValue)] int? Seq,
+    [Required, AllowedValues("started", "value_changed", "page_changed", "jumped", "completed",
+        ErrorMessage = "The Type field must be started, value_changed, page_changed, jumped or completed.")]
+    string? Type,
+    [Required] DateTimeOffset? At,
+    // Not nullable: a nullable JsonElement in a nested record has no schema type, which
+    // the generated frontend types cannot use. The handler reports a missing payload.
+    JsonElement Payload);
+
+// Guesses until measured against real forms: the share token is the only protection
+// on the append endpoint, so these stop one link from filling the table.
+public static class FormEventLimits
+{
+    public const int BatchSize = 500;
+    public const int PerForm = 5000;
+    public const int PayloadBytes = 64 * 1024;
+}
+
 // A blank Description clears it.
 public record CreateBatteryTypeRequest(
     [Required, MaxLength(255)] string? Title,

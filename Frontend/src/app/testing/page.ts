@@ -5,7 +5,8 @@ import { TestBed } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
 import { provideRouter, Router } from '@angular/router'
 import { apiInterceptor } from '@/api/http'
-import { SurveyRenderer } from '@/survey/survey-renderer'
+import { SurveyRenderer, type ValueChange } from '@/survey/survey-renderer'
+import type { Step } from '@/lib/form-events'
 
 /** Stands in for SurveyRenderer so page specs do not render SurveyJS in jsdom. */
 @Component({
@@ -17,6 +18,12 @@ export class StubSurveyRenderer {
   readonly theme = input('')
   readonly priorAnswers = input<Record<string, unknown> | undefined>(undefined)
   readonly complete = output<object>()
+  readonly ready = output<Step>()
+  readonly valueChanged = output<ValueChange>()
+  readonly pageChanged = output<number>()
+  readonly readOnly = input(false)
+  readonly restore = vi.fn((step: Step) => step)
+  readonly reveal = vi.fn<(name: string) => void>()
   protected title() {
     return (this.surveyJson() as { title?: string }).title ?? ''
   }

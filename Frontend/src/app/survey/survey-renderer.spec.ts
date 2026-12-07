@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing'
 import type { Model } from 'survey-core'
-import { SurveyRenderer } from './survey-renderer'
+import { SurveyRenderer, type ValueChange } from './survey-renderer'
+import type { Step } from '@/lib/form-events'
 
 // jsdom has no ResizeObserver, and survey-angular-ui's scroll container needs one.
 beforeAll(() => {
@@ -20,8 +21,12 @@ function setup(surveyJson: object, inputs: Record<string, unknown> = {}) {
   fixture.detectChanges()
   const completed: object[] = []
   fixture.componentInstance.complete.subscribe((data) => completed.push(data))
+  const changes: ValueChange[] = []
+  fixture.componentInstance.valueChanged.subscribe((c) => changes.push(c))
+  const pages: number[] = []
+  fixture.componentInstance.pageChanged.subscribe((p) => pages.push(p))
   const model = () => (fixture.componentInstance as unknown as { model: () => Model }).model()
-  return { fixture, el: fixture.nativeElement as HTMLElement, completed, model }
+  return { fixture, el: fixture.nativeElement as HTMLElement, completed, changes, pages, model }
 }
 
 const json = {
@@ -67,5 +72,131 @@ describe('SurveyRenderer', () => {
     const themeJson = { cssVariables: { '--sjs-primary-backcolor': 'rgb(1, 2, 3)' } }
     const { model } = setup({ ...json, themeJson }, { theme: 'Flat' })
     expect(model().themeVariables['--sjs-primary-backcolor']).toBe('rgb(1, 2, 3)')
+  })
+
+  it('shows answers read-only without page navigation', () => {
+    const { model } = setup(json, { readOnly: true })
+    expect(model().mode).toBe('display')
+    expect(model().showNavigationButtons).toBe(false)
+  })
+
+  describe('change events', () => {
+    const paged = {
+      pages: [
+        {
+          name: 'p1',
+          elements: [
+            { type: 'text', name: 'name', title: 'Your name', defaultValue: 'Anon' },
+            { type: 'text', name: 'age', inputType: 'number' },
+            { type: 'expression', name: 'double', expression: '{age} * 2' },
+          ],
+        },
+        { name: 'p2', elements: [{ type: 'boolean', name: 'ok' }] },
+      ],
+    }
+
+    function readySteps(surveyJson: object) {
+      const fixture = TestBed.createComponent(SurveyRenderer)
+      const ready: Step[] = []
+      fixture.componentInstance.ready.subscribe((s) => ready.push(s))
+      fixture.componentRef.setInput('surveyJson', surveyJson)
+      fixture.detectChanges()
+      TestBed.tick()
+      return { fixture, ready }
+    }
+
+    it('emits ready with defaults applied, once per model', () => {
+      const { fixture, ready } = readySteps(paged)
+      // An expression with no input is stored as 0.
+      expect(ready).toEqual([{ data: { name: 'Anon', double: 0 }, pageNo: 0 }])
+
+      fixture.componentRef.setInput('surveyJson', { ...paged, title: 'Again' })
+      fixture.detectChanges()
+      TestBed.tick()
+      expect(ready).toHaveLength(2)
+    })
+
+    it('emits a value change with the question title', () => {
+      const { model, changes } = setup(paged)
+      model().setValue('name', 'Ada')
+      expect(changes).toContainEqual({
+        name: 'name',
+        value: 'Ada',
+        title: 'Your name',
+        derived: false,
+      })
+    })
+
+    it('marks expression results as derived', () => {
+      const { model, changes } = setup(paged)
+      model().setValue('age', 4)
+      expect(changes).toContainEqual({ name: 'double', value: 8, title: 'double', derived: true })
+    })
+
+    it('emits the new page number', () => {
+      const { model, pages } = setup(paged)
+      model().nextPage()
+      model().prevPage()
+      expect(pages).toEqual([1, 0])
+    })
+
+    it('restores answers and page without emitting events', () => {
+      const { fixture, model, changes, pages } = setup(paged)
+      fixture.componentInstance.restore({ data: { name: 'Bo', age: 3, ok: true }, pageNo: 1 })
+
+      expect(model().data).toEqual({ name: 'Bo', age: 3, ok: true, double: 6 })
+      expect(model().currentPageNo).toBe(1)
+      expect(changes).toEqual([])
+      expect(pages).toEqual([])
+    })
+
+    it('a restore replaces answers, it does not merge them', () => {
+      const { fixture, model } = setup(paged)
+      model().setValue('age', 9)
+      const actual = fixture.componentInstance.restore({ data: { name: 'Bo' }, pageNo: 0 })
+      expect(model().data).toEqual({ name: 'Bo', double: 0 })
+      expect(actual).toEqual({ data: { name: 'Bo', double: 0 }, pageNo: 0 })
+    })
+
+    it('emits changes after a restore again', () => {
+      const { fixture, model, changes } = setup(paged)
+      fixture.componentInstance.restore({ data: {}, pageNo: 0 })
+      model().setValue('name', 'Cy')
+      expect(changes.map((c) => c.name)).toEqual(['name'])
+    })
+
+    // Findings about SurveyJS that decide which events the log must record.
+    it('reports a hidden answer cleared on complete as a value change', () => {
+      const { model, changes } = setup({
+        elements: [
+          { type: 'boolean', name: 'smoker' },
+          { type: 'text', name: 'packs', visibleIf: '{smoker} = true' },
+        ],
+      })
+      model().setValue('smoker', true)
+      model().setValue('packs', '3')
+      model().setValue('smoker', false)
+      changes.length = 0
+      model().doComplete()
+      expect(model().data).toEqual({ smoker: false })
+      expect(changes.map((c) => [c.name, c.value])).toEqual([['packs', undefined]])
+    })
+
+    // The trigger's change arrives before the change that fired it. Expressions behave
+    // the same way, so a log can hold a derived value before its source.
+    it('reports a value set by a trigger as a value change, before its cause', () => {
+      const { model, changes } = setup({
+        elements: [
+          { type: 'text', name: 'a' },
+          { type: 'text', name: 'b' },
+        ],
+        triggers: [{ type: 'setvalue', expression: "{a} = 'x'", setToName: 'b', setValue: 'y' }],
+      })
+      model().setValue('a', 'x')
+      expect(changes.map((c) => [c.name, c.value])).toEqual([
+        ['b', 'y'],
+        ['a', 'x'],
+      ])
+    })
   })
 })

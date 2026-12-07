@@ -32,6 +32,9 @@ public class Form : ITimestamped
     public string FormJsonSnapshot { get; set; } = "{}";
     public string MetricsJson { get; set; } = "{}";
     public DateTime? SubmittedAt { get; set; }
+    // Set at submit when the form has an event log (FormEventCheck); null otherwise.
+    public bool? EventsMatch { get; set; }
+    public int? EventGaps { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
@@ -56,4 +59,17 @@ public class Battery : ITimestamped
     public List<Form> Forms { get; set; } = [];
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+}
+
+// One respondent interaction (Frontend/src/app/lib/form-events.ts). Append-only: rows
+// are never updated, and (form_id, seq) is unique so a retried batch stores nothing twice.
+public class FormEvent
+{
+    public long Id { get; set; }
+    public Guid FormId { get; set; }
+    public int Seq { get; set; }
+    public string Type { get; set; } = "";
+    public string PayloadJson { get; set; } = "{}";
+    public DateTime ClientAt { get; set; }
+    public DateTime ServerAt { get; set; }
 }

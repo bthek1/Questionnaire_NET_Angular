@@ -1,5 +1,6 @@
-import { Component, computed, input, output } from '@angular/core'
+import { Component, computed, effect, input, output, untracked } from '@angular/core'
 import { Model } from 'survey-core'
+import type { Step } from '@/lib/form-events'
 import {
   BorderlessLight,
   DefaultLight,
@@ -23,6 +24,18 @@ export const SURVEY_THEMES: Record<string, SurveyTheme> = {
 
 export const DEFAULT_THEME_KEY = 'Default'
 
+export interface ValueChange {
+  name: string
+  value: unknown
+  title: string
+  /** An expression question: SurveyJS computes it, the respondent does not set it. */
+  derived: boolean
+}
+
+function snapshot(m: Model): Step {
+  return { data: structuredClone(m.data) as Step['data'], pageNo: m.currentPageNo }
+}
+
 // survey-core CSS and survey-theme.css are global styles (angular.json).
 @Component({
   selector: 'app-survey-renderer',
@@ -38,13 +51,68 @@ export class SurveyRenderer {
    * Each key becomes a survey variable `prior_<key>` for use in defaultValueExpression.
    */
   readonly priorAnswers = input<Record<string, unknown> | undefined>(undefined)
+  /** Shows answers without letting anyone change them (SurveyJS display mode). */
+  readonly readOnly = input(false)
   readonly complete = output<object>()
+  /** A new model is built: its answers and page after defaults and prior answers apply. */
+  readonly ready = output<Step>()
+  readonly valueChanged = output<ValueChange>()
+  readonly pageChanged = output<number>()
+
+  // restore() writes into the model; its changes are not the respondent's.
+  private restoring = false
+
+  constructor() {
+    effect(() => {
+      const m = this.model()
+      untracked(() => this.ready.emit(snapshot(m)))
+    })
+  }
+
+  /**
+   * Puts the model back to a recorded step without emitting change events, and returns
+   * the state the model ended in: expressions may recompute to other values.
+   */
+  restore(step: Step): Step {
+    const m = this.model()
+    this.restoring = true
+    try {
+      m.data = structuredClone(step.data)
+      m.currentPageNo = step.pageNo
+    } finally {
+      this.restoring = false
+    }
+    return snapshot(m)
+  }
+
+  /** Scrolls the named question into view, if it is on the current page. */
+  reveal(name: string) {
+    const question = this.model().getQuestionByName(name)
+    document.getElementById(question?.id ?? '')?.scrollIntoView?.({ block: 'nearest' })
+  }
 
   // A new Model only when an input changes.
   protected readonly model = computed(() => {
     const json = this.surveyJson()
     const m = new Model(json)
+    if (this.readOnly()) {
+      m.mode = 'display'
+      // The caller drives the page (replay); SurveyJS buttons would move it out of step.
+      m.showNavigationButtons = false
+    }
     m.onComplete.add((sender) => this.complete.emit(sender.data as object))
+    m.onValueChanged.add((_, o) => {
+      if (this.restoring) return
+      this.valueChanged.emit({
+        name: o.name,
+        value: o.value,
+        title: o.question?.title ?? o.name,
+        derived: o.question?.getType() === 'expression',
+      })
+    })
+    m.onCurrentPageChanged.add((sender) => {
+      if (!this.restoring) this.pageChanged.emit(sender.currentPageNo)
+    })
     for (const [key, value] of Object.entries(this.priorAnswers() ?? {})) {
       m.setVariable(`prior_${key}`, value as string | number | boolean)
     }

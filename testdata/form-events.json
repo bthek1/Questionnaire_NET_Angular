@@ -1,0 +1,102 @@
+[
+  {
+    "name": "edits and a page change",
+    "events": [
+      {"seq": 0, "at": "2026-01-01T00:00:00.000Z", "type": "started", "payload": {"data": {"a": 1}, "pageNo": 0, "formHash": "x"}},
+      {"seq": 1, "at": "2026-01-01T00:00:01.000Z", "type": "value_changed", "payload": {"name": "b", "value": "hi", "title": "B"}},
+      {"seq": 2, "at": "2026-01-01T00:00:02.000Z", "type": "value_changed", "payload": {"name": "a", "value": 2}},
+      {"seq": 3, "at": "2026-01-01T00:00:03.000Z", "type": "page_changed", "payload": {"pageNo": 1}}
+    ],
+    "steps": [
+      {"data": {"a": 1}, "pageNo": 0},
+      {"data": {"a": 1, "b": "hi"}, "pageNo": 0},
+      {"data": {"a": 2, "b": "hi"}, "pageNo": 0},
+      {"data": {"a": 2, "b": "hi"}, "pageNo": 1}
+    ]
+  },
+  {
+    "name": "an empty value clears the key: missing, null, empty string, empty list, empty object",
+    "events": [
+      {"seq": 0, "at": "2026-01-01T00:00:00.000Z", "type": "started", "payload": {"data": {"a": 1, "b": 2, "c": 3, "d": 4, "e": 5}, "pageNo": 0, "formHash": "x"}},
+      {"seq": 1, "at": "2026-01-01T00:00:01.000Z", "type": "value_changed", "payload": {"name": "a"}},
+      {"seq": 2, "at": "2026-01-01T00:00:02.000Z", "type": "value_changed", "payload": {"name": "b", "value": null}},
+      {"seq": 3, "at": "2026-01-01T00:00:03.000Z", "type": "value_changed", "payload": {"name": "c", "value": ""}},
+      {"seq": 4, "at": "2026-01-01T00:00:04.000Z", "type": "value_changed", "payload": {"name": "d", "value": []}},
+      {"seq": 5, "at": "2026-01-01T00:00:05.000Z", "type": "value_changed", "payload": {"name": "e", "value": {}}},
+      {"seq": 6, "at": "2026-01-01T00:00:06.000Z", "type": "value_changed", "payload": {"name": "f", "value": 0}},
+      {"seq": 7, "at": "2026-01-01T00:00:07.000Z", "type": "value_changed", "payload": {"name": "g", "value": false}}
+    ],
+    "steps": [
+      {"data": {"a": 1, "b": 2, "c": 3, "d": 4, "e": 5}, "pageNo": 0},
+      {"data": {"b": 2, "c": 3, "d": 4, "e": 5}, "pageNo": 0},
+      {"data": {"c": 3, "d": 4, "e": 5}, "pageNo": 0},
+      {"data": {"d": 4, "e": 5}, "pageNo": 0},
+      {"data": {"e": 5}, "pageNo": 0},
+      {"data": {}, "pageNo": 0},
+      {"data": {"f": 0}, "pageNo": 0},
+      {"data": {"f": 0, "g": false}, "pageNo": 0}
+    ]
+  },
+  {
+    "name": "a jump restores answers and page, and a jump to a jump follows it",
+    "events": [
+      {"seq": 0, "at": "2026-01-01T00:00:00.000Z", "type": "started", "payload": {"data": {}, "pageNo": 0, "formHash": "x"}},
+      {"seq": 1, "at": "2026-01-01T00:00:01.000Z", "type": "value_changed", "payload": {"name": "a", "value": 1}},
+      {"seq": 2, "at": "2026-01-01T00:00:02.000Z", "type": "value_changed", "payload": {"name": "a", "value": 2}},
+      {"seq": 3, "at": "2026-01-01T00:00:03.000Z", "type": "page_changed", "payload": {"pageNo": 1}},
+      {"seq": 4, "at": "2026-01-01T00:00:04.000Z", "type": "jumped", "payload": {"toSeq": 1}},
+      {"seq": 5, "at": "2026-01-01T00:00:05.000Z", "type": "value_changed", "payload": {"name": "b", "value": 3}},
+      {"seq": 6, "at": "2026-01-01T00:00:06.000Z", "type": "jumped", "payload": {"toSeq": 4}},
+      {"seq": 7, "at": "2026-01-01T00:00:07.000Z", "type": "completed", "payload": {}}
+    ],
+    "steps": [
+      {"data": {}, "pageNo": 0},
+      {"data": {"a": 1}, "pageNo": 0},
+      {"data": {"a": 2}, "pageNo": 0},
+      {"data": {"a": 2}, "pageNo": 1},
+      {"data": {"a": 1}, "pageNo": 0},
+      {"data": {"a": 1, "b": 3}, "pageNo": 0},
+      {"data": {"a": 1}, "pageNo": 0},
+      {"data": {"a": 1}, "pageNo": 0}
+    ]
+  },
+  {
+    "name": "a jump to an unknown or later seq keeps the state",
+    "events": [
+      {"seq": 0, "at": "2026-01-01T00:00:00.000Z", "type": "started", "payload": {"data": {"a": 1}, "pageNo": 0, "formHash": "x"}},
+      {"seq": 1, "at": "2026-01-01T00:00:01.000Z", "type": "jumped", "payload": {"toSeq": 99}},
+      {"seq": 2, "at": "2026-01-01T00:00:02.000Z", "type": "jumped", "payload": {"toSeq": 2}}
+    ],
+    "steps": [
+      {"data": {"a": 1}, "pageNo": 0},
+      {"data": {"a": 1}, "pageNo": 0},
+      {"data": {"a": 1}, "pageNo": 0}
+    ]
+  },
+  {
+    "name": "gaps in seq: a jump finds its target by seq, not by position",
+    "events": [
+      {"seq": 0, "at": "2026-01-01T00:00:00.000Z", "type": "started", "payload": {"data": {}, "pageNo": 0, "formHash": "x"}},
+      {"seq": 2, "at": "2026-01-01T00:00:02.000Z", "type": "value_changed", "payload": {"name": "a", "value": "x"}},
+      {"seq": 5, "at": "2026-01-01T00:00:05.000Z", "type": "value_changed", "payload": {"name": "a", "value": "y"}},
+      {"seq": 6, "at": "2026-01-01T00:00:06.000Z", "type": "jumped", "payload": {"toSeq": 2}}
+    ],
+    "steps": [
+      {"data": {}, "pageNo": 0},
+      {"data": {"a": "x"}, "pageNo": 0},
+      {"data": {"a": "y"}, "pageNo": 0},
+      {"data": {"a": "x"}, "pageNo": 0}
+    ]
+  },
+  {
+    "name": "no started event: the log starts from empty answers",
+    "events": [
+      {"seq": 0, "at": "2026-01-01T00:00:00.000Z", "type": "value_changed", "payload": {"name": "list", "value": ["a", "b"]}},
+      {"seq": 1, "at": "2026-01-01T00:00:01.000Z", "type": "value_changed", "payload": {"name": "matrix", "value": {"row1": "col2"}}}
+    ],
+    "steps": [
+      {"data": {"list": ["a", "b"]}, "pageNo": 0},
+      {"data": {"list": ["a", "b"], "matrix": {"row1": "col2"}}, "pageNo": 0}
+    ]
+  }
+]

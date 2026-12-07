@@ -3,13 +3,13 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { FormsService } from '@/api/forms.service'
 import { evaluateMetrics } from '@/lib/metrics'
 import { mutation } from '@/lib/mutation'
-import { SurveyRenderer } from '@/survey/survey-renderer'
+import { RecordedSurvey } from '@/survey/recorded-survey'
 import type { BatterySlot } from '@/types'
 
 /** One battery slot: loads its form by token and submits it. */
 @Component({
   selector: 'app-slot-survey',
-  imports: [SurveyRenderer],
+  imports: [RecordedSurvey],
   template: `
     @if (instance.isLoading() && !instance.hasValue()) {
       <div class="flex min-h-[40vh] items-center justify-center">
@@ -22,7 +22,12 @@ import type { BatterySlot } from '@/types'
         <span class="text-[var(--color-muted-foreground)]">Submitting…</span>
       </div>
     } @else if (json(); as json) {
-      <app-survey-renderer [surveyJson]="json" (complete)="onComplete($event)" />
+      <!-- One log per slot: each slot is its own form with its own share token. -->
+      <app-recorded-survey
+        [surveyJson]="json"
+        [shareToken]="slot().shareToken"
+        (complete)="onComplete($event)"
+      />
     } @else {
       <p class="text-red-600">Survey has no questions.</p>
     }

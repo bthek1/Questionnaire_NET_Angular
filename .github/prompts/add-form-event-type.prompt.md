@@ -1,0 +1,30 @@
+---
+description: "Add a new form event type to the event log: both folds, the shared fixtures, the API whitelist and the history panel"
+argument-hint: "Event type and payload, e.g. comment_added { name, text }"
+agent: "agent"
+---
+
+Add a form event type: **$args**
+
+The event log design is in [survey-json.instructions.md](../instructions/survey-json.instructions.md#form-event-log) and [Backend/README.md](../../Backend/README.md#form-event-log). The two folds must stay identical, or the submit check reports false mismatches.
+
+## Steps
+
+1. **Type**: add a member to the `FormEvent` union in [form-events.ts](../../Frontend/src/app/lib/form-events.ts). Use a snake case `type` and a payload object.
+2. **Frontend fold**: handle the type in `fold` in the same file. A type that does not change answers or page still records its step.
+3. **Backend fold**: add the same case to `FormEventFold.Fold` in [FormEventFold.cs](../../Backend/src/FormBuilder.Api/Data/FormEventFold.cs).
+4. **Fixtures**: add a case to [testdata/form-events.json](../../testdata/form-events.json) with `events` and the expected `steps`. Both `lib/form-events.spec.ts` and `FormEventFoldTests` read this file.
+5. **API**: add the type to `AllowedValues` and its `ErrorMessage` on `FormEventInput` in [Requests.cs](../../Backend/src/FormBuilder.Api/Api/Requests.cs). Update the exact message in `FormEventTests`. Run `just api-types` if the document changes.
+6. **Recording**: call `record('<type>', payload)` from the right SurveyJS handler in [recorded-survey.ts](../../Frontend/src/app/survey/recorded-survey.ts). Add the handler output in `survey-renderer.ts` and the stub in `testing/page.ts` if needed.
+7. **Panel**: add a `case` with a label to `toRow` in [edit-history-panel.ts](../../Frontend/src/app/survey/edit-history-panel.ts). Set `edit: true` only if the respondent can jump back to it.
+8. **Docs**: add a row to the event table in survey-json.instructions.md.
+
+## Verify
+
+Run each under the shared test lock, one at a time:
+
+1. `just net-test`
+2. `just test` (two batches on an 8 GB machine, see AGENTS.md)
+3. `just lint` and `just build`
+
+Fix any errors. Then run `just test-e2e e2e/form-history.spec.ts`; the replay test asserts `fold(log) == answers` against the real API.

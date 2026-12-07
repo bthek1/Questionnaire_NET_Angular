@@ -11,6 +11,7 @@ import { NewFormTypePage } from './pages/form-types/new.page'
 import { ShareLinksPage } from './pages/form-types/share.page'
 import { NewFormPage } from './pages/forms/new.page'
 import { FormViewPage } from './pages/forms/view.page'
+import { ReplayPage } from './pages/forms/replay.page'
 
 // Pages request data when they load. Those requests stay unanswered, because these tests
 // check only where the router ends up.
@@ -46,6 +47,7 @@ describe('app routes', () => {
     ['/form-types/share', ShareLinksPage],
     ['/forms/new', NewFormPage],
     ['/forms/q1/view', FormViewPage],
+    ['/forms/q1/replay', ReplayPage],
     ['/battery-types/new', NewBatteryTypePage],
     ['/batteries/new', NewBatteryPage],
   ])('opens %s on its own page', async (url, page) => {

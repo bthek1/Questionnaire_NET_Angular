@@ -165,6 +165,26 @@ db-down:
 db-reset:
     docker compose -f {{net_dir}}/docker-compose.yml down -v
 
+# Reliability of the form event log: submits whose stored log folds to the
+# submitted answers (events_match) and submits with missing seqs (event_gaps)
+[group('database')]
+events-report:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    psql() { docker compose -f {{net_dir}}/docker-compose.yml exec -T db psql -U questionnaire_user -d questionnaire_db "$@"; }
+    psql -c "
+      SELECT count(*) AS submitted,
+             count(events_match) AS with_log,
+             count(*) FILTER (WHERE NOT events_match) AS mismatched,
+             round(100.0 * count(*) FILTER (WHERE NOT events_match) / nullif(count(events_match), 0), 1) AS mismatch_pct,
+             count(*) FILTER (WHERE event_gaps > 0) AS with_gaps,
+             round(100.0 * count(*) FILTER (WHERE event_gaps > 0) / nullif(count(events_match), 0), 1) AS gap_pct
+      FROM forms WHERE submitted_at IS NOT NULL"
+    psql -c "
+      SELECT id, submitted_at, events_match, event_gaps
+      FROM forms WHERE NOT events_match OR event_gaps > 0
+      ORDER BY submitted_at DESC LIMIT 10"
+
 # Show Postgres container logs
 [group('database')]
 db-logs:

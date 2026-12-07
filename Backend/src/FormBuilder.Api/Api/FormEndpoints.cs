@@ -110,7 +110,7 @@ public static class FormEndpoints
             .WithName("GetPriorAnswers")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, AppDbContext db, TimeProvider time) =>
+        g.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, AppDbContext db, TimeProvider time, ILoggerFactory logs) =>
         {
             if (!await db.Forms.AnyAsync(x => x.ShareToken == token)) return ApiResults.NotFound(Model);
 
@@ -132,7 +132,9 @@ public static class FormEndpoints
                 """);
             if (updated == 0) return ApiResults.Conflict("This form was already submitted.");
 
-            return TypedResults.Ok(FormDto.From(await WithType(db).SingleAsync(x => x.ShareToken == token)));
+            var form = FormDto.From(await WithType(db).SingleAsync(x => x.ShareToken == token));
+            await FormEventCheck.RecordAsync(db, form.Id, answers, logs.CreateLogger("FormBuilder.Api.FormEvents"));
+            return TypedResults.Ok(form);
         })
             .WithName("SubmitForm")
             .ProducesValidationProblem()

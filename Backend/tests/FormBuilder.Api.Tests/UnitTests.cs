@@ -124,3 +124,58 @@ public class BatteryDtoTests
     public void One_pending_slot_makes_battery_incomplete() =>
         Assert.False(BatteryDto.From(With(Slot("A", 0, true), Slot("B", 1, false))).IsComplete);
 }
+
+// The C# fold must agree with Frontend/src/app/lib/form-events.ts on the shared fixtures.
+public class FormEventFoldTests
+{
+    public static TheoryData<string> Cases() => [.. Fixtures().Select(c => (string)c!["name"]!)];
+
+    private static JsonArray Fixtures()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir.FullName, "testdata", "form-events.json"))) dir = dir.Parent!;
+        return JsonNode.Parse(File.ReadAllText(Path.Combine(dir.FullName, "testdata", "form-events.json")))!.AsArray();
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void Fold_matches_the_shared_fixture(string name)
+    {
+        var c = Fixtures().Single(x => (string)x!["name"]! == name)!;
+        var events = c["events"]!.AsArray().Select(e => new FormEvent
+        {
+            Seq = (int)e!["seq"]!,
+            Type = (string)e["type"]!,
+            PayloadJson = e["payload"]!.ToJsonString(),
+        });
+        var steps = FormEventFold.Fold(events);
+        var expected = c["steps"]!.AsArray();
+        Assert.Equal(expected.Count, steps.Count);
+        for (var i = 0; i < steps.Count; i++)
+        {
+            Assert.True(JsonNode.DeepEquals(expected[i]!["data"], steps[i].Data), $"step {i}: {steps[i].Data.ToJsonString()}");
+            Assert.Equal((int)expected[i]!["pageNo"]!, steps[i].PageNo);
+        }
+    }
+
+    [Fact]
+    public void First_difference_ignores_key_order_and_names_the_first_key()
+    {
+        var a = JsonNode.Parse("""{"b": {"x": 1, "y": [1, 2]}, "a": "same"}""")!.AsObject();
+        var b = JsonNode.Parse("""{"a": "same", "b": {"y": [1, 2], "x": 1}}""")!.AsObject();
+        Assert.Null(FormEventFold.FirstDifference(a, b));
+        Assert.Equal("b", FormEventFold.FirstDifference(a, JsonNode.Parse("""{"a": "same", "b": 1, "c": 2}""")!.AsObject()));
+        Assert.Equal("c", FormEventFold.FirstDifference(a, JsonNode.Parse("""{"a": "same", "b": {"x": 1, "y": [1, 2]}, "c": 2}""")!.AsObject()));
+    }
+
+    [Theory]
+    [InlineData("null", true)]
+    [InlineData("\"\"", true)]
+    [InlineData("[]", true)]
+    [InlineData("{}", true)]
+    [InlineData("0", false)]
+    [InlineData("false", false)]
+    [InlineData("\" \"", false)]
+    public void Empty_values_match_surveyjs(string json, bool empty) =>
+        Assert.Equal(empty, FormEventFold.IsEmpty(JsonNode.Parse(json)));
+}

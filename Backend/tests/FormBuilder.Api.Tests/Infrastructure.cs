@@ -40,7 +40,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         await using var db = NewDb();
         await db.Database.ExecuteSqlRawAsync(
-            "TRUNCATE forms, batteries, battery_types, form_types");
+            "TRUNCATE form_events, forms, batteries, battery_types, form_types");
     }
 
     public async Task<string> CreateDatabaseAsync(string name)

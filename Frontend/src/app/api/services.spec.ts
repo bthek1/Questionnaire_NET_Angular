@@ -117,6 +117,38 @@ describe('FormsService', () => {
     )
     expect(req.body).toEqual({ answers: {}, metrics: {} })
   })
+
+  it('lists and appends the event log by token', async () => {
+    const event = { seq: 0, at: 'now', type: 'completed', payload: {} } as const
+    const listed = await expectRequest(
+      http,
+      api().listEvents('tok'),
+      'GET',
+      `${base}/by-token/tok/events`,
+      [event],
+    )
+    expect(listed.result).toEqual([event])
+
+    const { req } = await expectRequest(
+      http,
+      api().appendEvents('tok', [event]),
+      'POST',
+      `${base}/by-token/tok/events`,
+    )
+    expect(req.body).toEqual({ events: [event] })
+    expect(api().eventsUrl('tok')).toBe(`${base}/by-token/tok/events`)
+  })
+
+  it('lists the event log by form id', async () => {
+    const { result } = await expectRequest(
+      http,
+      api().listEventsForForm('a'),
+      'GET',
+      `${base}/a/events`,
+      [],
+    )
+    expect(result).toEqual([])
+  })
 })
 
 describe('BatteryTypesService', () => {

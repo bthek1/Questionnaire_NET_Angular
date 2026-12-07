@@ -17,7 +17,7 @@ just lint           # ng lint
 just lint-fix       # ng lint --fix
 just format         # Prettier on src/ and e2e/
 just test           # unit tests (Vitest through ng test), under the shared test lock
-just coverage       # unit tests in two batches + merged TypeScript line coverage table (95.2% at last run)
+just coverage       # unit tests in two batches + merged TypeScript line coverage table (96.1% at last run)
 just test-e2e       # Playwright, under the lock; needs an API on :8000
 just fe <script> [args]   # any pnpm script in Frontend/, arguments passed quoted
 ```
@@ -36,6 +36,7 @@ just net-test       # xUnit + Testcontainers Postgres, under the shared test loc
 just net-coverage   # same tests plus a per-file line coverage table (99.2% at last run)
 just api-types      # regenerate Backend/openapi/FormBuilder.Api.json and Frontend/src/app/api/schema.d.ts
 just api-types-check  # fail if schema.d.ts differs from the committed document (also the api-types workflow)
+just events-report  # event log reliability on the dev DB: mismatch and gap rates, latest problem forms
 ```
 
 - EF SQL logging (`Microsoft.EntityFrameworkCore.Database.Command`) is at `Warning` in `appsettings*.json`. Set it to `Information` to see the SQL. Development logs are single-line with a timestamp.
@@ -70,9 +71,11 @@ Overview diagram (frontend, API routes, DB schema): [Docs/architecture.svg](Docs
 | Metrics | Pure functions over `calculatedValues` | `Frontend/src/app/lib/metrics.ts` |
 | Results | Metric cards | `Frontend/src/app/pages/forms/results.page.ts` |
 | PDF export | Server side | `GET /api/forms/:id/pdf` |
+| Event log | `RecordedSurvey` records each interaction, shows the history panel and resumes; `fold` replays a log to answers | `Frontend/src/app/survey/recorded-survey.ts`, `Frontend/src/app/lib/form-events.ts` |
+| Replay | Read-only renderer driven by the folded log, with playback controls | `Frontend/src/app/pages/forms/replay.page.ts` |
 | Brand assets | SVG logo, wordmark and favicon ([brand guide](Docs/GUIDE_BRAND_DESIGN.md#logo)); the PDF embeds a copy of the mark | `Frontend/public/*.svg`, `Backend/src/FormBuilder.Api/Pdf/logo-mark.svg` |
 
-Services in `Frontend/src/app/api/`: `FormTypesService` (`/form-types`), `FormsService` (`/forms`, plus `by-token/:token`, `prior-answers` and `submit`), `BatteryTypesService` (`/battery-types`), `BatteriesService` (`/batteries`, `by-token/:token`; create takes `{ batteryTypeId, name }`).
+Services in `Frontend/src/app/api/`: `FormTypesService` (`/form-types`), `FormsService` (`/forms`, plus `by-token/:token`, `prior-answers`, `submit`, and the event log at `by-token/:token/events` and `:id/events`), `BatteryTypesService` (`/battery-types`), `BatteriesService` (`/batteries`, `by-token/:token`; create takes `{ batteryTypeId, name }`).
 
 ---
 
@@ -85,11 +88,23 @@ Two-level model: `FormType` (the SurveyJS definition) and `Form` (a deployed ins
                visual or JSON editing of formJson, PATCH on Save or Ctrl+S
 
 2. Respondent  /take/:shareToken, /take-battery/:shareToken   (public, no auth)
-               SurveyRenderer -> evaluateMetrics -> PATCH /forms/by-token/:token/submit
+               RecordedSurvey (history panel, jump back, resume) -> SurveyRenderer
+               events batched to POST /forms/by-token/:token/events every 3 s
+               -> evaluateMetrics -> PATCH /forms/by-token/:token/submit
 
 3. Owner       /forms/:id/results
                metric cards from stored or live metrics, PDF from the backend
+               /forms/:id/replay: step or play through the recorded events
 ```
+
+### Event log
+
+Every respondent interaction is an event (`started`, `value_changed`, `page_changed`, `jumped`, `completed`) in `form_events`. `answers` stays the source of truth; the log is for history, resume and replay. Payloads and fold rules: [survey-json.instructions.md](.github/instructions/survey-json.instructions.md#form-event-log). Endpoints, limits and the submit check: [Backend/README.md](Backend/README.md#form-event-log).
+
+- `fold` exists in TypeScript and C#. Both run `testdata/form-events.json`. Change them together; [add-form-event-type.prompt.md](.github/prompts/add-form-event-type.prompt.md) lists every file.
+- The invariant is `fold(log).at(-1).data == answers`. The submit sets `forms.events_match` and `forms.event_gaps`; `just events-report` prints the rates (target 0%).
+- The log is append-only. Going back appends `jumped`. Restores record SurveyJS expression recomputes as `derived` events.
+- `EventBuffer` (`lib/event-buffer.ts`) sends batches of at most 500, keeps a failed batch for the next flush, and beacons on page hide. The POST is idempotent on `(form_id, seq)`.
 
 Respondent URLs come from `ShareLinks` (`lib/share-links.ts`): `form(token)` gives `<origin>/take/<token>`, and `battery(token)` gives `<origin>/take-battery/<token>`.
 
@@ -108,6 +123,7 @@ forms/new              deploy (?typeId= preselects)
 forms/:id              -> redirect to results
 forms/:id/results      metric cards + Download PDF
 forms/:id/view         placeholder, linked from the list's View button
+forms/:id/replay       replay of the recorded events, linked from results
 forms/:id/:responseId  -> redirect to results
 take/:id                        public respondent view (:id is the share token)
 battery-types                   list (Edit, Deploy, Delete)
@@ -149,7 +165,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 177 frontend unit tests (23 files), 172 backend tests (`just net-test`), 12 Playwright tests.
+- **Counts**: 251 frontend unit tests (27 files), 213 backend tests (`just net-test`), 16 Playwright tests.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
   - Coverage: `just coverage` runs the same two batches with `@vitest/coverage-v8`, keeps one Istanbul JSON report per batch in `Frontend/coverage/batches/`, and merges them with `Frontend/scripts/coverage.py`. The table counts TypeScript lines only. V8 does not map compiled templates back to inline `template:` lines, so they always read as missed; the script skips them.
@@ -158,6 +174,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
   - Use only URLs, roles, visible text and `data-testid`s.
   - `E2E_BASE_URL` targets a running frontend; `E2E_API_URL` targets a backend directly. Helpers are in `e2e/helpers.ts`.
   - Specs seed through the API with `uniqueName()` and delete what they create (`Cleanup`), because they run against the dev database.
+  - `form-history.spec.ts`: history panel and jump back, resume after reload, owner replay with the `fold(log) == answers` check, battery slot logs.
   - `backend-flows.spec.ts`: respondent take, battery take, results, list pages. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect.
   - Screenshots at 1280 px and 390 px go to `Frontend/test-results/screenshots/`.
 - **PDF text**: `QuestionResolver.Format` prints answers for people (Yes/No, lists joined with `, `, objects as `key: value`). `Key` matches answers to choice values by text, so `2` matches `"2"`.
@@ -177,14 +194,17 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `lib/utils.spec.ts` | `cn()` |
 | `lib/share-links.spec.ts` | `ShareLinks`: form and battery take URLs on the current origin |
 | `lib/element-props.spec.ts` | choices text conversion, other-property helpers |
+| `lib/form-events.spec.ts` | `fold` on the shared fixtures, `isEmpty`, `nextEvent`, `diffAnswers`, `formHash`, `formatValue` |
+| `lib/event-buffer.spec.ts` | `EventBuffer`: order, batches of 500, keep and resend after failure, in-flight pushes, beacon |
 | `lib/mutation.spec.ts` | `mutation()`: pending, success, error, empty 204 response, `reset()` |
 | `ui/ui.spec.ts` | `CopyButton` (Clipboard API, `execCommand` fallback, 2 s reset), `ConfirmDialog` |
-| `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson` |
+| `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson`, change events, `restore`, read-only, SurveyJS event order findings |
+| `survey/recorded-survey.spec.ts` | `RecordedSurvey`: live panel, jump back, derived recomputes, resume, flush before complete, resend, 3 s timer, beacon, randomized `fold == data` runs |
 | `builder/visual-editor.spec.ts` | `VisualEditor` and `ElementEditor`: add, move and delete questions and pages, flat surveys, every field editor, cleared fields drop their key |
 | `app.routes.spec.ts` | redirects, literal routes win over `:id`, Not Found |
 | `pages/form-types/*.spec.ts` | list, new (templates, validation), share, builder (unknown properties survive a visual edit) |
-| `pages/forms/*.spec.ts` | list (filter, badges, delete), new (deploy), results (snapshot and stored metrics) |
-| `pages/take/take.page.spec.ts` | respondent view, submit with metrics, thank-you after refetch |
+| `pages/forms/*.spec.ts` | list (filter, badges, delete), new (deploy), results (snapshot and stored metrics, Replay link), replay (snapshot vs live JSON, form changed warning, step, seek, play speeds) |
+| `pages/take/take.page.spec.ts` | respondent view, events flushed before submit, submit with metrics, thank-you after refetch |
 | `pages/battery-types/battery-types.spec.ts` | list, new, edit (add, reorder, remove, save) |
 | `pages/batteries/batteries.spec.ts` | list, new (`batteryTypeId`), detail |
 | `pages/take-battery/take-battery.page.spec.ts` | progress, slot order, next slot after submit, "All done!" |

@@ -41,6 +41,11 @@ describe('ResultsPage', () => {
     expect(text()).not.toContain('Download PDF')
   })
 
+  it('links to the replay, before and after submit', async () => {
+    const { button } = await setup(makeInstance())
+    expect(button('Replay')[0].getAttribute('href')).toBe('/forms/q1/replay')
+  })
+
   it('shows Submitted and links to the PDF in a new tab', async () => {
     const { text, button } = await setup(makeInstance({ submittedAt: '2026-01-03T00:00:00Z' }))
     expect(text()).toContain('Submitted')

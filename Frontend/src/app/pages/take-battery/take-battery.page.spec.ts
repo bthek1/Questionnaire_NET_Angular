@@ -1,6 +1,7 @@
 import { SlotSurvey } from './slot-survey'
 import { TakeBatteryPage } from './take-battery.page'
 import { makeBattery, makeInstance, makeSlot, makeType } from '@/testing/fixtures'
+import { RecordedSurvey } from '@/survey/recorded-survey'
 import { renderPage } from '@/testing/page'
 
 const BATTERY = '/batteries/by-token/battery-token'
@@ -13,15 +14,24 @@ function instanceFor(token: string, title: string) {
 }
 
 async function setup(battery: unknown) {
-  const page = await renderPage(TakeBatteryPage, { shareToken: 'battery-token' }, [SlotSurvey])
+  const page = await renderPage(TakeBatteryPage, { shareToken: 'battery-token' }, [
+    SlotSurvey,
+    RecordedSurvey,
+  ])
   await page.respond('GET', BATTERY, battery)
-  return page
+  /** Loads a slot's form, then its stored log. */
+  const loadSlot = async (token: string, title: string) => {
+    await page.respond('GET', `/forms/by-token/${token}`, instanceFor(token, title))
+    await page.respond('GET', `/forms/by-token/${token}/events`, [])
+  }
+  return { ...page, loadSlot }
 }
 
 describe('TakeBatteryPage', () => {
   it('shows the loading state', async () => {
     const { text, http } = await renderPage(TakeBatteryPage, { shareToken: 'battery-token' }, [
       SlotSurvey,
+      RecordedSurvey,
     ])
     expect(text()).toContain('Loading battery…')
     http.match(() => true)
@@ -40,39 +50,44 @@ describe('TakeBatteryPage', () => {
 
   it('shows progress and the first unsubmitted slot in order', async () => {
     // Out of order on purpose: the page sorts by `order`.
-    const { text, respond, survey } = await setup(
+    const { text, loadSlot, survey } = await setup(
       makeBattery({ forms: [slotB, makeSlot({ ...slotA, ...done })] }),
     )
     expect(text()).toContain('Survey 2 of 2')
     expect(text()).toContain('Beta')
     expect(text()).toContain('Loading survey…')
-    await respond('GET', '/forms/by-token/tok-b', instanceFor('tok-b', 'Beta survey'))
+    await loadSlot('tok-b', 'Beta survey')
     expect(survey()?.surveyJson()).toEqual({ title: 'Beta survey' })
   })
 
   it('submits a slot, shows Submitting, then moves to the next slot', async () => {
-    const { respond, survey, settle, text } = await setup(makeBattery({ forms: [slotA, slotB] }))
-    await respond('GET', '/forms/by-token/tok-a', instanceFor('tok-a', 'Alpha survey'))
+    const { respond, survey, settle, text, loadSlot } = await setup(
+      makeBattery({ forms: [slotA, slotB] }),
+    )
+    await loadSlot('tok-a', 'Alpha survey')
     survey()!.complete.emit({ q: 1 })
     await settle()
+    // The slot's log goes first, to its own form.
+    await respond('POST', '/forms/by-token/tok-a/events')
     expect(text()).toContain('Submitting…')
     const req = await respond('PATCH', '/forms/by-token/tok-a/submit', makeInstance())
     expect(req.body).toEqual({ answers: { q: 1 }, metrics: {} })
 
     await respond('GET', BATTERY, makeBattery({ forms: [{ ...slotA, ...done }, slotB] }))
     expect(text()).toContain('Survey 2 of 2')
-    // The keyed slot component is new, so it loads the next form fresh.
-    await respond('GET', '/forms/by-token/tok-b', instanceFor('tok-b', 'Beta survey'))
+    // The keyed slot component is new, so it loads the next form and its log fresh.
+    await loadSlot('tok-b', 'Beta survey')
     expect(survey()?.surveyJson()).toEqual({ title: 'Beta survey' })
   })
 
   it('refreshes after the last slot and shows All done instead of leaving the page', async () => {
-    const { respond, survey, settle, text, navigate, navigateByUrl } = await setup(
+    const { respond, survey, settle, text, navigate, navigateByUrl, loadSlot } = await setup(
       makeBattery({ forms: [slotA] }),
     )
-    await respond('GET', '/forms/by-token/tok-a', instanceFor('tok-a', 'Alpha survey'))
+    await loadSlot('tok-a', 'Alpha survey')
     survey()!.complete.emit({ q: 1 })
     await settle()
+    await respond('POST', '/forms/by-token/tok-a/events')
     await respond('PATCH', '/forms/by-token/tok-a/submit', makeInstance())
     await respond('GET', BATTERY, makeBattery({ forms: [{ ...slotA, ...done }] }))
     expect(text()).toContain('All done!')
@@ -81,11 +96,14 @@ describe('TakeBatteryPage', () => {
   })
 
   it('stays on the slot when submitting fails', async () => {
-    const { respond, survey, settle, http } = await setup(makeBattery({ forms: [slotA] }))
-    await respond('GET', '/forms/by-token/tok-a', instanceFor('tok-a', 'Alpha survey'))
+    const { respond, survey, settle, http, loadSlot } = await setup(makeBattery({ forms: [slotA] }))
+    await loadSlot('tok-a', 'Alpha survey')
     survey()!.complete.emit({ q: 1 })
     await settle()
+    await respond('POST', '/forms/by-token/tok-a/events')
     await respond('PATCH', '/forms/by-token/tok-a/submit', 500)
+    // The survey comes back and resumes from the stored log.
+    await respond('GET', '/forms/by-token/tok-a/events', [])
     expect(survey()).toBeDefined()
     http.verify()
   })

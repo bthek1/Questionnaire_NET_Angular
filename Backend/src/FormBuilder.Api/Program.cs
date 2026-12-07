@@ -40,6 +40,7 @@ if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.MapGet("/api/health", () => new HealthDto("ok")).WithName("Health");
 app.MapFormTypeEndpoints();
 app.MapFormEndpoints();
+app.MapFormEventEndpoints();
 app.MapBatteryTypeEndpoints();
 app.MapBatteryEndpoints();
 

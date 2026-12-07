@@ -39,15 +39,19 @@
     </div>
   } @else if (q.formType?.formJson; as json) {
     <!-- The live definition is rendered; the snapshot is only for results after submit. -->
-    <div class="mx-auto max-w-2xl">
+    <div class="mx-auto max-w-5xl">
       @if (q.formType?.title; as title) {
         <h1 class="mb-6 text-2xl font-semibold">{{ title }}</h1>
       }
-      <app-survey-renderer
-        [surveyJson]="json"
-        [priorAnswers]="priorAnswers()"
-        (complete)="onComplete($event)"
-      />
+      <!-- Wait for prior answers: they set defaults, and the log starts from those. -->
+      @if (!prior.isLoading()) {
+        <app-recorded-survey
+          [surveyJson]="json"
+          [priorAnswers]="priorAnswers()"
+          [shareToken]="id()"
+          (complete)="onComplete($event)"
+        />
+      }
     </div>
   } @else {
     <div class="flex min-h-[50vh] items-center justify-center">
