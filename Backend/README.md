@@ -64,7 +64,7 @@ Limits (`FormEventLimits` in `Api/Requests.cs`):
 | Events per batch | 500 | 400 validation problem on `events` |
 | Events per form | 5000 | 400 problem |
 | Payload size | 64 KB | 400 validation problem on `events[i].payload` |
-| Event types | `started`, `value_changed`, `page_changed`, `jumped`, `completed` | 400 validation problem on `events[i].type` |
+| Event types | `started`, `value_changed`, `page_changed`, `jumped`, `completed`, `opened`, `closed` | 400 validation problem on `events[i].type` |
 
 Payload shapes are in [survey-json.instructions.md](../.github/instructions/survey-json.instructions.md#form-event-log). To add an event type, follow [add-form-event-type.prompt.md](../.github/prompts/add-form-event-type.prompt.md).
 

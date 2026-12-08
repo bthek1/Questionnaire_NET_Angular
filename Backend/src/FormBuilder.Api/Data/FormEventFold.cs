@@ -40,6 +40,7 @@ public static class FormEventFold
                     // A jump to an unknown or later seq keeps the state, like the frontend.
                     if ((int?)payload["toSeq"] is { } to && bySeq.TryGetValue(to, out var target)) cur = target;
                     break;
+                // completed, opened and closed keep the state.
             }
             bySeq[e.Seq] = cur;
             steps.Add(cur);

@@ -37,8 +37,8 @@ public record AppendFormEventsRequest(
 
 public record FormEventInput(
     [Required, Range(0, int.MaxValue)] int? Seq,
-    [Required, AllowedValues("started", "value_changed", "page_changed", "jumped", "completed",
-        ErrorMessage = "The Type field must be started, value_changed, page_changed, jumped or completed.")]
+    [Required, AllowedValues("started", "value_changed", "page_changed", "jumped", "completed", "opened", "closed",
+        ErrorMessage = "The Type field must be started, value_changed, page_changed, jumped, completed, opened or closed.")]
     string? Type,
     [Required] DateTimeOffset? At,
     // Not nullable: a nullable JsonElement in a nested record has no schema type, which

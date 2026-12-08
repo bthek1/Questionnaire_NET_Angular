@@ -127,7 +127,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
     [InlineData("{}", "events", "The Events field is required.")]
     [InlineData("""{"events": [{"type": "started", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "events[0].seq", "The Seq field is required.")]
     [InlineData("""{"events": [{"seq": -1, "type": "started", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "events[0].seq", "The field Seq must be between 0 and 2147483647.")]
-    [InlineData("""{"events": [{"seq": 0, "type": "deleted", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "events[0].type", "The Type field must be started, value_changed, page_changed, jumped or completed.")]
+    [InlineData("""{"events": [{"seq": 0, "type": "deleted", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "events[0].type", "The Type field must be started, value_changed, page_changed, jumped, completed, opened or closed.")]
     [InlineData("""{"events": [{"seq": 0, "type": "started", "payload": {}}]}""", "events[0].at", "The At field is required.")]
     [InlineData("""{"events": [{"seq": 0, "type": "started", "at": "2026-01-01T00:00:00Z"}]}""", "events[0].payload", "The Payload field is required.")]
     [InlineData("""{"events": [{"seq": 0, "type": "started", "at": "2026-01-01T00:00:00Z", "payload": [1]}]}""", "events[0].payload", "The payload must be a JSON object.")]

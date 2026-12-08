@@ -184,6 +184,8 @@ describe('RecordedSurvey', () => {
     TestBed.tick()
     expect(model().data).toEqual({ name: 'Anon', age: 5, double: 10 })
     expect(log().filter((e) => e.type === 'started')).toHaveLength(1)
+    // A rebuild in the same page load is not a new open.
+    expect(log().some((e) => e.type === 'opened')).toBe(false)
   })
 
   it('logs what an expression recomputes to after a jump', async () => {
@@ -240,15 +242,16 @@ describe('RecordedSurvey', () => {
 
       TestBed.resetTestingModule()
       const second = await setup(json, { stored: log })
-      expect(second.log()).toEqual(log)
+      expect(second.log().slice(0, -1)).toEqual(log)
+      expect(second.log().at(-1)).toEqual(expect.objectContaining({ seq: 5, type: 'opened' }))
       expect(second.model().data).toEqual({ name: 'Anon', age: 4, double: 8, ok: true })
       expect(second.model().currentPageNo).toBe(1)
-      expect(second.rows()).toHaveLength(4)
+      expect(second.rows()[0].textContent).toContain('Opened again')
 
       // New events continue the stored seqs.
       second.model().setValue('pick', 'x')
       void second.fixture.componentInstance.flush()
-      expect(await second.appended()).toEqual([5])
+      expect(await second.appended()).toEqual([5, 6])
     })
 
     it('sends the log before it emits the answers', async () => {
@@ -302,6 +305,41 @@ describe('RecordedSurvey', () => {
 
       fixture.destroy()
       expect(fetch).toHaveBeenCalledTimes(2)
+      const last = JSON.parse(
+        (fetch.mock.calls[1] as unknown as [string, RequestInit])[1].body as string,
+      ) as { events: FormEvent[] }
+      expect(last.events.map((e) => [e.seq, e.type])).toEqual([
+        [0, 'started'],
+        [1, 'closed'],
+      ])
+    })
+
+    it('records closed on page hide, opened on a back/forward cache restore, once each', async () => {
+      const fetch = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })))
+      vi.stubGlobal('fetch', fetch)
+      const { log } = await setup(json, { stored: [] })
+      const types = () => log().map((e) => e.type)
+
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+      expect(types()).toEqual(['started', 'closed'])
+      expect(fetch).toHaveBeenCalledTimes(2)
+
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }))
+      expect(types()).toEqual(['started', 'closed'])
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+      expect(types()).toEqual(['started', 'closed', 'opened'])
+    })
+
+    it('does not record closed after completed', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 204 }))))
+      const { model, fixture, log, appended, settle } = await setup(json, { stored: [] })
+      model().doComplete()
+      await settle()
+      await appended()
+      fixture.destroy()
+      expect(log().map((e) => e.type)).toEqual(['started', 'completed'])
     })
   })
 

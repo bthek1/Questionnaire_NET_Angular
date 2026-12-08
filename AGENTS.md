@@ -99,7 +99,7 @@ Two-level model: `FormType` (the SurveyJS definition) and `Form` (a deployed ins
 
 ### Event log
 
-Every respondent interaction is an event (`started`, `value_changed`, `page_changed`, `jumped`, `completed`) in `form_events`. `answers` stays the source of truth; the log is for history, resume and replay. Payloads and fold rules: [survey-json.instructions.md](.github/instructions/survey-json.instructions.md#form-event-log). Endpoints, limits and the submit check: [Backend/README.md](Backend/README.md#form-event-log).
+Every respondent interaction is an event (`started`, `value_changed`, `page_changed`, `jumped`, `completed`, `opened`, `closed`) in `form_events`. `answers` stays the source of truth; the log is for history, resume and replay. Payloads and fold rules: [survey-json.instructions.md](.github/instructions/survey-json.instructions.md#form-event-log). Endpoints, limits and the submit check: [Backend/README.md](Backend/README.md#form-event-log).
 
 - `fold` exists in TypeScript and C#. Both run `testdata/form-events.json`. Change them together; [add-form-event-type.prompt.md](.github/prompts/add-form-event-type.prompt.md) lists every file.
 - The invariant is `fold(log).at(-1).data == answers`. The submit sets `forms.events_match` and `forms.event_gaps`; `just events-report` prints the rates (target 0%).

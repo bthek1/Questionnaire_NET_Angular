@@ -98,5 +98,26 @@
       {"data": {"list": ["a", "b"]}, "pageNo": 0},
       {"data": {"list": ["a", "b"], "matrix": {"row1": "col2"}}, "pageNo": 0}
     ]
+  },
+  {
+    "name": "opened and closed keep the state, and a jump to one restores the state at that point",
+    "events": [
+      {"seq": 0, "at": "2026-01-01T00:00:00.000Z", "type": "started", "payload": {"data": {}, "pageNo": 0, "formHash": "x"}},
+      {"seq": 1, "at": "2026-01-01T00:00:01.000Z", "type": "value_changed", "payload": {"name": "a", "value": 1}},
+      {"seq": 2, "at": "2026-01-01T00:00:02.000Z", "type": "page_changed", "payload": {"pageNo": 1}},
+      {"seq": 3, "at": "2026-01-01T00:00:03.000Z", "type": "closed", "payload": {}},
+      {"seq": 4, "at": "2026-01-01T00:00:09.000Z", "type": "opened", "payload": {}},
+      {"seq": 5, "at": "2026-01-01T00:00:10.000Z", "type": "value_changed", "payload": {"name": "a", "value": 2}},
+      {"seq": 6, "at": "2026-01-01T00:00:11.000Z", "type": "jumped", "payload": {"toSeq": 3}}
+    ],
+    "steps": [
+      {"data": {}, "pageNo": 0},
+      {"data": {"a": 1}, "pageNo": 0},
+      {"data": {"a": 1}, "pageNo": 1},
+      {"data": {"a": 1}, "pageNo": 1},
+      {"data": {"a": 1}, "pageNo": 1},
+      {"data": {"a": 2}, "pageNo": 1},
+      {"data": {"a": 1}, "pageNo": 1}
+    ]
   }
 ]

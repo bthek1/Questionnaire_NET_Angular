@@ -103,7 +103,9 @@ export class RecordedSurvey {
     stream: ({ params }) => (params ? this.api.listEvents(params) : of([])),
   })
   // A failed load leaves the stored seqs unknown; sending new ones could collide with them.
-  private readonly persist = computed(() => !!this.shareToken() && this.stored.hasValue())
+  // Set in onReady, not computed: the resource is torn down before the destroy hook records
+  // `closed`, and a computed would then read false.
+  private persist = false
   private readonly buffer = new EventBuffer({
     send: (events) => firstValueFrom(this.api.appendEvents(this.shareToken()!, events)),
     beacon: (events) =>
@@ -123,6 +125,8 @@ export class RecordedSurvey {
     () => this.events().filter((e) => e.type === 'value_changed' && !e.payload.derived).length,
   )
   protected readonly historyOpen = signal(false)
+  // True between this page load's first or `opened` event and its `closed` or `completed`.
+  private isOpen = false
 
   /** The log so far, for callers that store or check it. */
   readonly log = this.events.asReadonly()
@@ -132,10 +136,25 @@ export class RecordedSurvey {
     const onHide = () => {
       if (document.visibilityState === 'hidden') this.buffer.beacon()
     }
+    // pagehide, not visibilitychange: switching tabs hides the page but does not close it.
+    // Beacon at once: the page may be gone before the next flush.
+    const onPageHide = () => {
+      this.close()
+      this.buffer.beacon()
+    }
+    // A page restored from the back/forward cache is a new open with the same log.
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) this.open()
+    }
     document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', onPageHide)
+    window.addEventListener('pageshow', onPageShow)
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('pagehide', onPageHide)
+      window.removeEventListener('pageshow', onPageShow)
+      this.close()
       this.buffer.beacon()
     })
   }
@@ -143,20 +162,23 @@ export class RecordedSurvey {
   record<T extends FormEventType>(type: T, payload: PayloadOf<T>) {
     const event = nextEvent(this.events(), type, payload)
     this.events.update((events) => [...events, event])
-    if (this.persist()) this.buffer.push(event)
+    if (this.persist) this.buffer.push(event)
   }
 
   /** Sends the queued events. Resolves true when none are left. */
   flush(): Promise<boolean> {
-    return this.persist() ? this.buffer.flush() : Promise.resolve(true)
+    return this.persist ? this.buffer.flush() : Promise.resolve(true)
   }
 
   protected onReady(step: Step) {
+    this.persist = !!this.shareToken() && this.stored.hasValue()
     // A reload: continue the stored log instead of starting a new one.
     if (this.events().length === 0 && this.stored.hasValue()) this.events.set(this.stored.value())
     if (this.events().length === 0) {
       this.record('started', { ...step, formHash: formHash(this.surveyJson()) })
+      this.isOpen = true
     } else {
+      this.open()
       // The model was rebuilt under an existing log: put the respondent back where they were.
       this.restoreTo(this.steps().at(-1)!)
     }
@@ -176,6 +198,18 @@ export class RecordedSurvey {
     this.historyOpen.set(false)
   }
 
+  private open() {
+    if (this.isOpen || this.events().at(-1)?.type === 'completed') return
+    this.record('opened', {})
+    this.isOpen = true
+  }
+
+  private close() {
+    if (!this.isOpen) return
+    this.isOpen = false
+    this.record('closed', {})
+  }
+
   private restoreTo(step: Step) {
     const actual = this.renderer().restore(step)
     for (const change of diffAnswers(step.data, actual.data)) {
@@ -185,6 +219,8 @@ export class RecordedSurvey {
 
   protected async onComplete(data: object) {
     this.record('completed', {})
+    // The server refuses events after submit, so a completed log is never closed.
+    this.isOpen = false
     // Send the log before the answers, so the server can compare the two at submit.
     await this.flush()
     this.complete.emit(data)

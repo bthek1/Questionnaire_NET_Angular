@@ -122,10 +122,13 @@ test('a reload restores answers, page and history from the stored log', async ({
   await expect(rows(page)).toHaveCount(4)
 
   // Page hide sends the queue with a keepalive fetch; a reload hides the page.
+  // The unload records closed, and the reloaded page records opened.
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Notes' })).toBeVisible()
-  await expect(rows(page)).toHaveCount(4)
-  await expect(rows(page).nth(2)).toContainText('Ada')
+  await expect(rows(page)).toHaveCount(6)
+  await expect(rows(page).nth(0)).toContainText('Opened again')
+  await expect(rows(page).nth(1)).toContainText('Closed')
+  await expect(rows(page).nth(4)).toContainText('Ada')
   await page.getByRole('button', { name: 'Previous' }).click()
   await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveValue('Ada')
   await expect(page.getByRole('radio', { name: 'Good' })).toBeChecked()
@@ -141,6 +144,10 @@ test('a reload restores answers, page and history from the stored log', async ({
   )
   expect(log.map((e) => e.seq)).toEqual(log.map((_, i) => i))
   expect(log[0].type).toBe('started')
+  expect(log.map((e) => e.type).filter((t) => t === 'closed' || t === 'opened')).toEqual([
+    'closed',
+    'opened',
+  ])
   expect(log.at(-1)!.type).toBe('completed')
   const bytes = JSON.stringify(log).length
   test.info().annotations.push({
@@ -250,11 +257,11 @@ test('each battery slot keeps its own log, resumes after a reload and replays', 
 
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'First slot question' })).toHaveValue('draft')
-  await expect(rows(page)).toHaveCount(2)
+  await expect(rows(page)).toHaveCount(4)
   const box = page.getByRole('textbox', { name: 'First slot question' })
   await box.fill('final')
   await box.press('Tab')
-  await expect(rows(page)).toHaveCount(3)
+  await expect(rows(page)).toHaveCount(5)
   await shoot(page, 'history-battery-slot')
   await page.getByRole('button', { name: 'Complete' }).click()
 
@@ -269,6 +276,15 @@ test('each battery slot keeps its own log, resumes after a reload and replays', 
   const log = await get<FormEvent[]>(request, `/forms/${first.formId}/events`)
   expect(fold(log).at(-1)!.data).toEqual(saved.answers)
   expect(saved.answers).toEqual({ a: 'final' })
+  // Completing a slot moves to the next one without a closed event: the log ends at submit.
+  expect(log.map((e) => e.type)).toEqual([
+    'started',
+    'value_changed',
+    'closed',
+    'opened',
+    'value_changed',
+    'completed',
+  ])
 
   await page.goto(`/forms/${first.formId}/replay`)
   const playback = page.getByRole('group', { name: 'Playback' })

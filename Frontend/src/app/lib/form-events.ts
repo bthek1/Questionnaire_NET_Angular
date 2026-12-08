@@ -28,6 +28,10 @@ export type FormEvent = EventBase &
     | { type: 'page_changed'; payload: { pageNo: number } }
     | { type: 'jumped'; payload: { toSeq: number } }
     | { type: 'completed'; payload: Record<string, never> }
+    // A later page load resumed the log; `started` marks the first one.
+    | { type: 'opened'; payload: Record<string, never> }
+    // The page unloaded or the respondent left the survey. Best effort: sent by beacon.
+    | { type: 'closed'; payload: Record<string, never> }
   )
 
 export type FormEventType = FormEvent['type']
@@ -58,6 +62,8 @@ export function fold(events: readonly FormEvent[]): Step[] {
         cur = bySeq.get(e.payload.toSeq) ?? cur
         break
       case 'completed':
+      case 'opened':
+      case 'closed':
         break
     }
     bySeq.set(e.seq, cur)

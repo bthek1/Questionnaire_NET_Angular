@@ -120,5 +120,9 @@ function toRow(e: FormEvent): Row | undefined {
       return { seq: e.seq, label: `Back to #${e.payload.toSeq}`, detail: '', time, edit: false }
     case 'completed':
       return { seq: e.seq, label: 'Completed', detail: '', time, edit: false }
+    case 'opened':
+      return { seq: e.seq, label: 'Opened again', detail: '', time, edit: false }
+    case 'closed':
+      return { seq: e.seq, label: 'Closed', detail: '', time, edit: false }
   }
 }
