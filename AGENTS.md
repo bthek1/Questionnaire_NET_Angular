@@ -123,7 +123,7 @@ forms                  instances by type (Pending/In progress/Submitted, View op
 forms/new              deploy (?typeId= preselects)
 forms/:id              -> redirect to results
 forms/:id/results      metric cards + Download PDF
-forms/:id/view         placeholder, linked from the list's View button
+forms/:id/view         read-only answers (snapshot after submit); the list links here only for submitted forms
 forms/:id/replay       replay of the recorded events, linked from results
 forms/:id/:responseId  -> redirect to results
 take/:id                        public respondent view (:id is the share token)
@@ -159,15 +159,16 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 - `strict`, `strictTemplates`, `noUnusedLocals` and `noUnusedParameters` are on. Unused code fails the build.
 - The builder is patch-based: the raw `formJson` is the single source of truth, and every edit goes through `patchSurveyJson` or `spliceJsonArray`. Unknown properties are never modified. `VisualEditor` edits `text`, `comment`, `radiogroup`, `checkbox`, `dropdown`, `tagbox`, `rating`, `boolean`, `html` and `expression` inline; other types show a "use JSON mode" badge.
 - `colCount` on `radiogroup`/`checkbox`: `-1` = horizontal row, `0` = vertical, `2`/`3`/`4` = N-column grid.
-- `Form` has `answers`, `metrics` (stored at submit), `surveyJsonSnapshot` (DB column `form_json_snapshot`, taken at submit) `startedAt` (set by the first stored event) and `submittedAt` (null until submitted). Status (Pending, In progress, Submitted) comes from `formStatus()` in `lib/form-status.ts`; `StatusBadge` takes `[status]`.
+- `Form` has `answers`, `metrics` (stored at submit), `surveyJsonSnapshot` (DB column `form_json_snapshot`, taken at submit), `startedAt` (set by the first stored event) and `submittedAt` (null until submitted). Status (Pending, In progress, Submitted) comes from `formStatus()` in `lib/form-status.ts`; `StatusBadge` takes `[status]`.
 - Import alias `@/` maps to `Frontend/src/app/`.
 
 ---
 
 ## Testing
 
-- **Counts**: 262 frontend unit tests (29 files), 217 backend tests (`just net-test`), 16 Playwright tests.
+- **Counts**: 262 frontend unit tests (29 files), 217 backend tests (`just net-test`), 17 Playwright tests.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
+  - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
   - Coverage: `just coverage` runs the same two batches with `@vitest/coverage-v8`, keeps one Istanbul JSON report per batch in `Frontend/coverage/batches/`, and merges them with `Frontend/scripts/coverage.py`. The table counts TypeScript lines only. V8 does not map compiled templates back to inline `template:` lines, so they always read as missed; the script skips them.
 - **VS Code Test Explorer**: `Frontend/vitest.config.ts` (Analog plugin, `.vscode/settings.json` points the Vitest extension at it) runs the same specs with plain `vitest`. `ng test` ignores it, and `just test` stays the source of truth. If a spec passes in one runner and fails in the other, fix the config. Keep its options in line with `ng test`. It aliases `survey-angular-ui` to the patched `fesm2015` build.
@@ -176,7 +177,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
   - `E2E_BASE_URL` targets a running frontend; `E2E_API_URL` targets a backend directly. Helpers are in `e2e/helpers.ts`.
   - Specs seed through the API with `uniqueName()` and delete what they create (`Cleanup`), because they run against the dev database.
   - `form-history.spec.ts`: history panel and jump back, resume after reload, owner replay with the `fold(log) == answers` check, battery slot logs.
-  - `backend-flows.spec.ts`: respondent take, battery take, results, list pages. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect.
+  - `backend-flows.spec.ts`: respondent take, battery take, results, list pages, form status (Pending, In progress after the take link opens, Submitted) and where View points. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect.
   - Screenshots at 1280 px and 390 px go to `Frontend/test-results/screenshots/`.
 - **PDF text**: `QuestionResolver.Format` prints answers for people (Yes/No, lists joined with `, `, objects as `key: value`). `Key` matches answers to choice values by text, so `2` matches `"2"`.
 - **Backend tests**: `Backend/tests/FormBuilder.Api.Tests/`. The file map and harness are in [Backend/README.md](Backend/README.md#tests).
@@ -205,10 +206,10 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `builder/visual-editor.spec.ts` | `VisualEditor` and `ElementEditor`: add, move and delete questions and pages, flat surveys, every field editor, cleared fields drop their key |
 | `app.routes.spec.ts` | redirects, literal routes win over `:id`, Not Found |
 | `pages/form-types/*.spec.ts` | list, new (templates, validation), share, builder (unknown properties survive a visual edit) |
-| `pages/forms/*.spec.ts` | list (filter, badges, delete), new (deploy), results (snapshot and stored metrics, Replay link), replay (snapshot vs live JSON, form changed warning, step, seek, play speeds) |
-| `pages/take/take.page.spec.ts` | respondent view, events flushed before submit, submit with metrics, thank-you after refetch |
+| `pages/forms/*.spec.ts` | list (filter, Pending/In progress/Submitted badges, View target, delete), view (live or snapshot, read-only, links), new (deploy), results (snapshot and stored metrics, Replay link), replay (snapshot vs live JSON, form changed warning, step, seek, play speeds) |
+| `pages/take/take.page.spec.ts` | respondent view, `started` and `completed` flushed before submit, submit with metrics, thank-you after refetch |
 | `pages/battery-types/battery-types.spec.ts` | list, new, edit (add, reorder, remove, save) |
-| `pages/batteries/batteries.spec.ts` | list, new (`batteryTypeId`), detail |
+| `pages/batteries/batteries.spec.ts` | list and detail status badges (Pending, In progress, Complete), new (`batteryTypeId`) |
 | `pages/take-battery/take-battery.page.spec.ts` | progress, slot order, next slot after submit, "All done!" |
 
 ---

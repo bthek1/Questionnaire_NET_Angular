@@ -11,7 +11,7 @@ const TONE: Record<FormStatus, string> = {
 @Component({
   selector: 'app-status-badge',
   template: `<span
-    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
+    class="inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium"
     [class]="tone()"
     ><ng-content
   /></span>`,

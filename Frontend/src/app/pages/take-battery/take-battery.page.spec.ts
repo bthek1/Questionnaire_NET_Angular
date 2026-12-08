@@ -23,6 +23,9 @@ async function setup(battery: unknown) {
   const loadSlot = async (token: string, title: string) => {
     await page.respond('GET', `/forms/by-token/${token}`, instanceFor(token, title))
     await page.respond('GET', `/forms/by-token/${token}/events`, [])
+    // The real renderer reports ready before any answer; RecordedSurvey starts the log then.
+    page.survey()?.ready.emit({ data: {}, pageNo: 0 })
+    await page.settle()
   }
   return { ...page, loadSlot }
 }

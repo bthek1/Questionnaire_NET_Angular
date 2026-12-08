@@ -174,3 +174,59 @@ test('list pages render backend data', async ({ page, request }) => {
   }
   expect(errors).toEqual([])
 })
+
+test('form status goes Pending, In progress, Submitted and View follows it', async ({
+  page,
+  request,
+}) => {
+  const errors = trackConsoleErrors(page)
+  const type = await post<Entity>(request, '/form-types', {
+    title: uniqueName('E2E Status Survey'),
+    formJson: surveyJson,
+  })
+  cleanup.track('/form-types', type.id)
+  const runName = uniqueName('E2E status run')
+  const instance = await post<Entity>(request, '/forms', { formTypeId: type.id, name: runName })
+  cleanup.track('/forms', instance.id)
+  const row = page.getByRole('row').filter({ hasText: runName })
+  const view = row.getByRole('link', { name: 'View', exact: true })
+
+  await page.goto('/forms')
+  await expect(row.getByText('Pending')).toBeVisible()
+  await expect(view).toHaveAttribute(
+    'href',
+    `${new URL(page.url()).origin}/take/${instance.shareToken}`,
+  )
+  await expect(view).toHaveAttribute('target', '_blank')
+
+  // Opening the link records `started`; the first stored event starts the form.
+  const [respondent] = await Promise.all([page.waitForEvent('popup'), view.click()])
+  await expect(respondent.getByText('Your name')).toBeVisible()
+  await expect
+    .poll(
+      async () =>
+        (await get<{ startedAt: string | null }>(request, `/forms/${instance.id}`)).startedAt,
+      {
+        timeout: 10_000,
+      },
+    )
+    .not.toBeNull()
+  await respondent.close()
+
+  await page.reload()
+  await expect(row.getByText('In progress')).toBeVisible()
+  await expect(view).toHaveAttribute('target', '_blank')
+  await shoot(page, 'forms-in-progress')
+
+  const submit = await request.patch(`${API}/forms/by-token/${instance.shareToken}/submit`, {
+    data: { answers: { q1: 'Ada' }, metrics: {} },
+  })
+  expect(submit.ok(), await submit.text()).toBeTruthy()
+
+  await page.reload()
+  await expect(row.getByText('Submitted')).toBeVisible()
+  await expect(view).toHaveAttribute('href', `/forms/${instance.id}/view`)
+  await expect(view).not.toHaveAttribute('target', '_blank')
+
+  expect(errors).toEqual([])
+})

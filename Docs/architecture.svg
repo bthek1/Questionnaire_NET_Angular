@@ -35,7 +35,7 @@
   <text x="47" y="199" class="mono">/form-types/:id/json</text>
   <text x="225" y="199" class="mono">builder</text>
   <text x="47" y="216" class="mono">/forms</text>
-  <text x="225" y="216" class="mono">list, new</text>
+  <text x="225" y="216" class="mono">list (status), new, :id/view</text>
   <text x="47" y="233" class="mono">/forms/:id/results</text>
   <text x="225" y="233" class="mono">metric cards, PDF link</text>
   <text x="47" y="250" class="mono">/forms/:id/replay</text>

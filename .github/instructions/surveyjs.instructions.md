@@ -51,4 +51,6 @@ See [Docs/SurveyJS/README.md](../../Docs/SurveyJS/README.md) for the packages. T
 
 ## Testing
 
-Page specs replace the renderer with `StubSurveyRenderer` (`src/app/testing/page.ts`), because SurveyJS does not render in jsdom. Emit completion with `survey()!.complete.emit(answers)`. The real renderer is covered by the Playwright suite in `Frontend/e2e/`.
+Page specs replace the renderer with `StubSurveyRenderer` (`src/app/testing/page.ts`), because SurveyJS does not render in jsdom. Emit completion with `survey()!.complete.emit(answers)`.
+
+The stub never emits `ready` on its own. `RecordedSurvey` sets up persistence and records `started` in `onReady`, so before that it sends no events. A spec that expects event POSTs must call `survey()!.ready.emit({ data: {}, pageNo: 0 })` and `settle()` first, as the `take` and `take-battery` setups do. The real renderer is covered by the Playwright suite in `Frontend/e2e/`.

@@ -43,6 +43,9 @@ async function setup(q: Form | number = instance()) {
   // RecordedSurvey loads the stored log only when it renders the survey.
   for (const req of page.http.match({ method: 'GET', url: `/api${EVENTS}` })) req.flush([])
   await page.settle()
+  // The real renderer reports ready before any answer; RecordedSurvey starts the log then.
+  page.survey()?.ready.emit({ data: {}, pageNo: 0 })
+  await page.settle()
   return page
 }
 
@@ -102,6 +105,7 @@ describe('TakePage', () => {
     // The log goes first, so the server can compare it with the answers.
     const sent = await respond('POST', EVENTS)
     expect((sent.body as { events: { type: string }[] }).events.map((e) => e.type)).toEqual([
+      'started',
       'completed',
     ])
     const req = await respond('PATCH', `${BY_TOKEN}/submit`, instance({ submittedAt: 'now' }))
