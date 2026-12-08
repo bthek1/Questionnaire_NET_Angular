@@ -6,3 +6,4 @@
 - [x] CQRS
 - [x] Event sourcing
 - [ ] RabbitMQ pub/sub
+

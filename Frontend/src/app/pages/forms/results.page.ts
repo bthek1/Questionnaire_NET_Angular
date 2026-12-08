@@ -3,6 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { RouterLink } from '@angular/router'
 import { FormsService } from '@/api/forms.service'
 import { localDate } from '@/lib/format'
+import { FORM_STATUS_LABEL, formStatus } from '@/lib/form-status'
 import { evaluateMetrics, metricsFromStored, type MetricResult } from '@/lib/metrics'
 import { ButtonDirective } from '@/ui/button'
 import { Skeleton } from '@/ui/skeleton'
@@ -16,6 +17,8 @@ export class ResultsPage {
   readonly id = input.required<string>()
   private api = inject(FormsService)
   protected readonly localDate = localDate
+  protected readonly formStatus = formStatus
+  protected readonly statusLabel = FORM_STATUS_LABEL
   protected readonly instance = rxResource({
     params: () => this.id(),
     stream: ({ params }) => this.api.get(params),

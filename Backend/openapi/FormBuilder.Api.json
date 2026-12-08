@@ -1206,6 +1206,7 @@
           "formId",
           "shareToken",
           "formTypeName",
+          "startedAt",
           "submittedAt"
         ],
         "type": "object",
@@ -1227,6 +1228,13 @@
           },
           "formTypeName": {
             "type": "string"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           },
           "submittedAt": {
             "type": [
@@ -1391,6 +1399,7 @@
           "shareToken",
           "answers",
           "metrics",
+          "startedAt",
           "submittedAt",
           "surveyJsonSnapshot",
           "createdAt",
@@ -1421,6 +1430,13 @@
           },
           "metrics": {
             "$ref": "#/components/schemas/JsonElement"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           },
           "submittedAt": {
             "type": [

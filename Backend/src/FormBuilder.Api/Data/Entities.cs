@@ -31,6 +31,8 @@ public class Form : ITimestamped
     public string AnswersJson { get; set; } = "{}";
     public string FormJsonSnapshot { get; set; } = "{}";
     public string MetricsJson { get; set; } = "{}";
+    // Set when the first event is stored: the form is in progress until SubmittedAt.
+    public DateTime? StartedAt { get; set; }
     public DateTime? SubmittedAt { get; set; }
     // Set at submit when the form has an event log (FormEventCheck); null otherwise.
     public bool? EventsMatch { get; set; }

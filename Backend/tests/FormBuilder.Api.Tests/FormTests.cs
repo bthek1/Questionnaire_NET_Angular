@@ -42,8 +42,9 @@ public class FormTests(PostgresFixture fx) : ApiTest(fx)
         var body = (await Body(r)).AsObject();
         Assert.Equal(
             ["id", "formTypeId", "formType", "name", "shareToken", "answers", "metrics",
-             "submittedAt", "surveyJsonSnapshot", "createdAt", "updatedAt"],
+             "startedAt", "submittedAt", "surveyJsonSnapshot", "createdAt", "updatedAt"],
             body.Select(p => p.Key));
+        Assert.Null(body["startedAt"]);
         Assert.Null(body["submittedAt"]);
         Assert.Equal("", (string?)body["name"]);
         Assert.True(JsonEquals(body["answers"], "{}"));

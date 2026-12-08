@@ -11,16 +11,25 @@ describe('BatteriesListPage', () => {
     expect(text()).toContain('No batteries deployed yet.')
   })
 
-  it('lists batteries with Complete and Pending badges and a View link', async () => {
-    const { respond, text, button } = await renderPage(BatteriesListPage)
+  it('lists batteries with Complete, In progress and Pending badges and a View link', async () => {
+    const { respond, text, button, fixture } = await renderPage(BatteriesListPage)
     await respond('GET', '/batteries', [
       makeBattery({ id: 'b1', name: 'Cohort A', isComplete: true }),
       makeBattery({ id: 'b2', name: '', isComplete: false }),
+      makeBattery({
+        id: 'b3',
+        isComplete: false,
+        forms: [makeSlot({ startedAt: '2026-01-02T12:00:00Z' })],
+      }),
     ])
     expect(text()).toContain('Cohort A')
     expect(text()).toContain('—')
-    expect(text()).toContain('Complete')
-    expect(text()).toContain('Pending')
+    const badges = [...(fixture.nativeElement as HTMLElement).querySelectorAll('app-status-badge')]
+    expect(badges.map((el) => el.textContent?.trim())).toEqual([
+      'Complete',
+      'Pending',
+      'In progress',
+    ])
     expect(button('View')[0].getAttribute('href')).toBe('/batteries/b1')
   })
 
@@ -101,7 +110,7 @@ describe('BatteryDetailPage', () => {
   })
 
   it('shows the share link and one row per slot, with Results only when submitted', async () => {
-    const { respond, text, button } = await renderPage(BatteryDetailPage, { id: 'b1' })
+    const { respond, text, button, fixture } = await renderPage(BatteryDetailPage, { id: 'b1' })
     await respond(
       'GET',
       '/batteries/b1',
@@ -115,9 +124,22 @@ describe('BatteryDetailPage', () => {
             submittedAt: '2026-01-03T00:00:00Z',
           }),
           makeSlot({ order: 1, formId: 'q2', formTypeName: 'Beta' }),
+          makeSlot({
+            order: 2,
+            formId: 'q3',
+            formTypeName: 'Gamma',
+            startedAt: '2026-01-02T12:00:00Z',
+          }),
         ],
       }),
     )
+    const badges = [...(fixture.nativeElement as HTMLElement).querySelectorAll('app-status-badge')]
+    expect(badges.map((el) => el.textContent?.trim())).toEqual([
+      'In progress',
+      'Submitted',
+      'Pending',
+      'In progress',
+    ])
     expect(text()).toContain('Cohort A')
     expect(text()).toContain('Type: Intake')
     expect(text()).toContain(`${window.location.origin}/take-battery/battery-token`)

@@ -24,6 +24,7 @@ export function makeInstance(overrides: Partial<Form> = {}): Form {
     shareToken: 'token-abc',
     answers: {},
     metrics: {},
+    startedAt: null,
     submittedAt: null,
     surveyJsonSnapshot: {},
     createdAt: '2026-01-02T00:00:00Z',
@@ -50,6 +51,7 @@ export function makeSlot(overrides: Partial<BatterySlot> = {}): BatterySlot {
     formId: 'q1',
     shareToken: 'token-abc',
     formTypeName: 'Mood Check',
+    startedAt: null,
     submittedAt: null,
     ...overrides,
   }

@@ -27,6 +27,7 @@ function instance(overrides: Partial<Form> = {}): Form {
     shareToken: TOKEN,
     answers: {},
     metrics: {},
+    startedAt: null,
     submittedAt: null,
     surveyJsonSnapshot: {},
     createdAt: '',

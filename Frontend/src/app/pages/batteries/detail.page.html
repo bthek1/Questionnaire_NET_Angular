@@ -11,9 +11,9 @@
         <h1 class="text-2xl font-semibold">{{ b.name || b.batteryTypeName }}</h1>
         <p class="text-sm text-[var(--color-muted-foreground)]">Type: {{ b.batteryTypeName }}</p>
       </div>
-      <span class="rounded px-3 py-1 text-sm font-medium" [class]="b.isComplete ? done : pending">
-        {{ b.isComplete ? 'Complete' : 'Pending' }}
-      </span>
+      <app-status-badge [status]="batteryStatus(b)">{{
+        b.isComplete ? 'Complete' : statusLabel[batteryStatus(b)]
+      }}</app-status-badge>
     </div>
 
     <div class="flex items-center gap-2 rounded-lg border p-4">
@@ -42,11 +42,9 @@
               <td class="px-4 py-3 text-[var(--color-muted-foreground)]">{{ $index + 1 }}</td>
               <td class="px-4 py-3 font-medium">{{ slot.formTypeName }}</td>
               <td class="px-4 py-3">
-                <span
-                  class="rounded px-2 py-0.5 text-xs font-medium"
-                  [class]="slot.submittedAt ? done : pending"
-                  >{{ slot.submittedAt ? 'Submitted' : 'Pending' }}</span
-                >
+                <app-status-badge [status]="formStatus(slot)">{{
+                  statusLabel[formStatus(slot)]
+                }}</app-status-badge>
               </td>
               <td class="px-4 py-3 text-[var(--color-muted-foreground)]">
                 {{ slot.submittedAt ? localDateTime(slot.submittedAt) : '—' }}

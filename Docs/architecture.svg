@@ -152,7 +152,7 @@
   <text x="1230" y="214" class="mono dim">jsonb</text>
   <text x="1090" y="231" class="mono">created/updated_at</text>
   <text x="1230" y="231" class="mono dim">timestamptz</text>
-  <rect x="1080" y="280" width="290" height="255" rx="5" class="box" stroke="#4a86c5"/>
+  <rect x="1080" y="280" width="290" height="272" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,304 V285 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V304 z" fill="#2f5f8f"/>
   <text x="1090" y="297" class="tname">forms</text>
   <text x="1090" y="320" class="mono">id</text>
@@ -173,14 +173,16 @@
   <text x="1230" y="439" class="mono dim">jsonb</text>
   <text x="1090" y="456" class="mono">metrics_json</text>
   <text x="1230" y="456" class="mono dim">jsonb</text>
-  <text x="1090" y="473" class="mono">submitted_at</text>
+  <text x="1090" y="473" class="mono">started_at</text>
   <text x="1230" y="473" class="mono dim">timestamptz null</text>
-  <text x="1090" y="490" class="mono">events_match</text>
-  <text x="1230" y="490" class="mono dim">bool null</text>
-  <text x="1090" y="507" class="mono">event_gaps</text>
-  <text x="1230" y="507" class="mono dim">int null</text>
-  <text x="1090" y="524" class="mono">created/updated_at</text>
-  <text x="1230" y="524" class="mono dim">timestamptz</text>
+  <text x="1090" y="490" class="mono">submitted_at</text>
+  <text x="1230" y="490" class="mono dim">timestamptz null</text>
+  <text x="1090" y="507" class="mono">events_match</text>
+  <text x="1230" y="507" class="mono dim">bool null</text>
+  <text x="1090" y="524" class="mono">event_gaps</text>
+  <text x="1230" y="524" class="mono dim">int null</text>
+  <text x="1090" y="541" class="mono">created/updated_at</text>
+  <text x="1230" y="541" class="mono dim">timestamptz</text>
   <rect x="1080" y="585" width="290" height="153" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,609 V590 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V609 z" fill="#2f5f8f"/>
   <text x="1090" y="602" class="tname">form_events</text>

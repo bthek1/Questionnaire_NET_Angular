@@ -13,6 +13,14 @@ const submitted = makeInstance({
   submittedAt: '2026-01-03T00:00:00Z',
   answers: { a: 1 },
 })
+const started = makeInstance({
+  id: 'i4',
+  name: 'Half run',
+  formTypeId: 'tA',
+  formType: typeA,
+  shareToken: 'token-half',
+  startedAt: '2026-01-02T12:00:00Z',
+})
 const scored = makeInstance({
   id: 'i3',
   name: 'Scored run',
@@ -22,7 +30,7 @@ const scored = makeInstance({
   answers: { mood: 3 },
 })
 
-async function setup(instances: unknown = [pending, submitted, scored]) {
+async function setup(instances: unknown = [pending, submitted, scored, started]) {
   const page = await renderPage(FormsListPage)
   await page.respond('GET', '/form-types', [typeA, typeB])
   await page.respond('GET', '/forms', instances)
@@ -41,12 +49,30 @@ describe('FormsListPage', () => {
     expect(text()).toContain('No forms deployed yet.')
   })
 
-  it('lists instances with Submitted and Pending badges', async () => {
-    const { text } = await setup()
-    expect(text()).toContain('First run')
-    expect(text()).toContain('Second run')
-    expect(text()).toContain('Pending')
-    expect(text()).toContain('Submitted')
+  it('lists instances with Pending, In progress and Submitted badges', async () => {
+    const { fixture } = await setup()
+    const badges = [...(fixture.nativeElement as HTMLElement).querySelectorAll('app-status-badge')]
+    expect(badges.map((b) => b.textContent?.trim())).toEqual([
+      'Pending',
+      'Submitted',
+      'Submitted',
+      'In progress',
+    ])
+    expect(badges[3].querySelector('span')!.className).toContain('bg-blue-50')
+  })
+
+  it('opens the respondent link in a new tab until the form is submitted', async () => {
+    const { button } = await setup()
+    const view = button('View')
+    expect(view.map((a) => a.getAttribute('href'))).toEqual([
+      `${location.origin}/take/token-abc`,
+      '/forms/i2/view',
+      '/forms/i3/view',
+      `${location.origin}/take/token-half`,
+    ])
+    expect(view[0].getAttribute('target')).toBe('_blank')
+    expect(view[3].getAttribute('target')).toBe('_blank')
+    expect(view[1].getAttribute('target')).toBeNull()
   })
 
   it('shows Results only for submitted instances whose type has calculated values', async () => {

@@ -6,12 +6,11 @@ import { localDateTime } from '@/lib/format'
 import { ButtonDirective } from '@/ui/button'
 import { CopyButton } from '@/ui/copy-button'
 import { ShareLinks } from '@/lib/share-links'
-
-const DONE = 'bg-green-100 text-green-700'
-const PENDING = 'bg-yellow-100 text-yellow-700'
+import { FORM_STATUS_LABEL, batteryStatus, formStatus } from '@/lib/form-status'
+import { StatusBadge } from '@/ui/status-badge'
 
 @Component({
-  imports: [RouterLink, ButtonDirective, CopyButton],
+  imports: [RouterLink, ButtonDirective, CopyButton, StatusBadge],
   templateUrl: './detail.page.html',
 })
 export class BatteryDetailPage {
@@ -23,6 +22,7 @@ export class BatteryDetailPage {
   })
   protected readonly links = inject(ShareLinks)
   protected readonly localDateTime = localDateTime
-  protected readonly done = DONE
-  protected readonly pending = PENDING
+  protected readonly formStatus = formStatus
+  protected readonly batteryStatus = batteryStatus
+  protected readonly statusLabel = FORM_STATUS_LABEL
 }

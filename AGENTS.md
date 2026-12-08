@@ -119,7 +119,7 @@ form-types             list (Edit, Share, Delete)
 form-types/new         create from a template, then open the builder
 form-types/share       share URLs (known bug: built from the type id)
 form-types/:id/json    builder
-forms                  instances by type (Submitted/Pending, Copy Link, Results)
+forms                  instances by type (Pending/In progress/Submitted, View opens the take link in a new tab until submitted, Copy Link, Results)
 forms/new              deploy (?typeId= preselects)
 forms/:id              -> redirect to results
 forms/:id/results      metric cards + Download PDF
@@ -130,7 +130,7 @@ take/:id                        public respondent view (:id is the share token)
 battery-types                   list (Edit, Deploy, Delete)
 battery-types/new               create, then open the editor
 battery-types/:id               ordered form types (add, move, remove)
-batteries                       list (Complete/Pending, Copy Link)
+batteries                       list (Pending/In progress/Complete, Copy Link)
 batteries/new                   deploy (?batteryTypeId= preselects)
 batteries/:id                   share link and per-slot status
 take-battery/:shareToken        public: one slot at a time, then "All done!"
@@ -159,14 +159,14 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 - `strict`, `strictTemplates`, `noUnusedLocals` and `noUnusedParameters` are on. Unused code fails the build.
 - The builder is patch-based: the raw `formJson` is the single source of truth, and every edit goes through `patchSurveyJson` or `spliceJsonArray`. Unknown properties are never modified. `VisualEditor` edits `text`, `comment`, `radiogroup`, `checkbox`, `dropdown`, `tagbox`, `rating`, `boolean`, `html` and `expression` inline; other types show a "use JSON mode" badge.
 - `colCount` on `radiogroup`/`checkbox`: `-1` = horizontal row, `0` = vertical, `2`/`3`/`4` = N-column grid.
-- `Form` has `answers`, `metrics` (stored at submit), `surveyJsonSnapshot` (DB column `form_json_snapshot`, taken at submit) and `submittedAt` (null until submitted).
+- `Form` has `answers`, `metrics` (stored at submit), `surveyJsonSnapshot` (DB column `form_json_snapshot`, taken at submit) `startedAt` (set by the first stored event) and `submittedAt` (null until submitted). Status (Pending, In progress, Submitted) comes from `formStatus()` in `lib/form-status.ts`; `StatusBadge` takes `[status]`.
 - Import alias `@/` maps to `Frontend/src/app/`.
 
 ---
 
 ## Testing
 
-- **Counts**: 251 frontend unit tests (27 files), 213 backend tests (`just net-test`), 16 Playwright tests.
+- **Counts**: 262 frontend unit tests (29 files), 217 backend tests (`just net-test`), 16 Playwright tests.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
   - Coverage: `just coverage` runs the same two batches with `@vitest/coverage-v8`, keeps one Istanbul JSON report per batch in `Frontend/coverage/batches/`, and merges them with `Frontend/scripts/coverage.py`. The table counts TypeScript lines only. V8 does not map compiled templates back to inline `template:` lines, so they always read as missed; the script skips them.
@@ -197,6 +197,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `lib/element-props.spec.ts` | choices text conversion, other-property helpers |
 | `lib/form-events.spec.ts` | `fold` on the shared fixtures, `isEmpty`, `nextEvent`, `diffAnswers`, `formHash`, `formatValue` |
 | `lib/event-buffer.spec.ts` | `EventBuffer`: order, batches of 500, keep and resend after failure, in-flight pushes, beacon |
+| `lib/form-status.spec.ts` | `formStatus`, `batteryStatus` |
 | `lib/mutation.spec.ts` | `mutation()`: pending, success, error, empty 204 response, `reset()` |
 | `ui/ui.spec.ts` | `CopyButton` (Clipboard API, `execCommand` fallback, 2 s reset), `ConfirmDialog` |
 | `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson`, change events, `restore`, read-only, SurveyJS event order findings |

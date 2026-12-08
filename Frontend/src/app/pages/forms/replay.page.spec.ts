@@ -42,7 +42,10 @@ function log(json: object = liveJson): FormEvent[] {
   ]
 }
 
-async function setup(q: Form | number = makeInstance(), events: FormEvent[] | number = log()) {
+async function setup(
+  q: Form | number = makeInstance({ startedAt: at(0) }),
+  events: FormEvent[] | number = log(),
+) {
   const page = await renderPage(ReplayPage, { id: 'q1' })
   await page.respond('GET', '/forms/q1', q)
   if (typeof q !== 'number') await page.respond('GET', '/forms/q1/events', events)

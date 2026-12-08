@@ -153,6 +153,10 @@ namespace FormBuilder.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("share_token");
 
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
                     b.Property<DateTime?>("SubmittedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("submitted_at");

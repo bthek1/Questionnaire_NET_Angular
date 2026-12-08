@@ -21,6 +21,7 @@ public record FormDto(
     Guid ShareToken,
     JsonElement Answers,
     JsonElement Metrics,
+    DateTime? StartedAt,
     DateTime? SubmittedAt,
     JsonElement SurveyJsonSnapshot,
     DateTime CreatedAt,
@@ -28,7 +29,7 @@ public record FormDto(
 {
     public static FormDto From(Form q) => new(
         q.Id, q.FormTypeId, FormTypeDto.From(q.FormType), q.Name, q.ShareToken,
-        ApiJson.Parse(q.AnswersJson), ApiJson.Parse(q.MetricsJson), q.SubmittedAt,
+        ApiJson.Parse(q.AnswersJson), ApiJson.Parse(q.MetricsJson), q.StartedAt, q.SubmittedAt,
         ApiJson.Parse(q.FormJsonSnapshot), q.CreatedAt, q.UpdatedAt);
 }
 
@@ -41,7 +42,7 @@ public record BatteryTypeDto(
 }
 
 public record BatterySlotDto(
-    int? Order, Guid FormId, Guid ShareToken, string FormTypeName, DateTime? SubmittedAt);
+    int? Order, Guid FormId, Guid ShareToken, string FormTypeName, DateTime? StartedAt, DateTime? SubmittedAt);
 
 public record BatteryDto(
     Guid Id,
@@ -59,7 +60,7 @@ public record BatteryDto(
     {
         var slots = b.Forms
             .OrderBy(q => q.BatteryOrder)
-            .Select(q => new BatterySlotDto(q.BatteryOrder, q.Id, q.ShareToken, q.FormType.Title, q.SubmittedAt))
+            .Select(q => new BatterySlotDto(q.BatteryOrder, q.Id, q.ShareToken, q.FormType.Title, q.StartedAt, q.SubmittedAt))
             .ToList();
         var complete = slots.Count > 0 && slots.All(s => s.SubmittedAt is not null);
         return new(b.Id, b.BatteryTypeId, b.BatteryType.Title, b.Name, b.ShareToken, slots, complete,

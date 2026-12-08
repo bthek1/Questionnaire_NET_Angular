@@ -9,9 +9,11 @@ import { ConfirmDialog } from '@/ui/confirm-dialog'
 import { CopyButton } from '@/ui/copy-button'
 import { Skeleton } from '@/ui/skeleton'
 import { ShareLinks } from '@/lib/share-links'
+import { FORM_STATUS_LABEL, batteryStatus } from '@/lib/form-status'
+import { StatusBadge } from '@/ui/status-badge'
 
 @Component({
-  imports: [RouterLink, ButtonDirective, ConfirmDialog, CopyButton, Skeleton],
+  imports: [RouterLink, ButtonDirective, ConfirmDialog, CopyButton, Skeleton, StatusBadge],
   templateUrl: './list.page.html',
 })
 export class BatteriesListPage {
@@ -21,6 +23,8 @@ export class BatteriesListPage {
   protected readonly pendingDelete = signal<string | null>(null)
   protected readonly localDate = localDate
   protected readonly links = inject(ShareLinks)
+  protected readonly batteryStatus = batteryStatus
+  protected readonly statusLabel = FORM_STATUS_LABEL
 
   protected async confirmDelete(id: string) {
     await this.remove.run(id)

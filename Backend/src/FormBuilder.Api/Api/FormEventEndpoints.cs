@@ -51,14 +51,19 @@ public static class FormEventEndpoints
             var ats = events.Select(e => e.At!.Value.UtcDateTime).ToArray();
             var now = time.GetUtcNowMicros();
 
-            // One statement: a retried batch skips the seqs already stored, and a submit that
-            // lands after the check above still blocks the insert.
+            // One statement: a retried batch skips the seqs already stored, a submit that
+            // lands after the check above still blocks the insert, and the first stored
+            // event marks the form as started.
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO form_events (form_id, seq, type, payload_json, client_at, server_at)
-                SELECT f.id, u.seq, u.type, u.payload::jsonb, u.at, {now}
-                FROM forms AS f, unnest({seqs}, {types}, {payloads}, {ats}) AS u(seq, type, payload, at)
-                WHERE f.id = {form.Id} AND f.submitted_at IS NULL
-                ON CONFLICT (form_id, seq) DO NOTHING
+                WITH inserted AS (
+                    INSERT INTO form_events (form_id, seq, type, payload_json, client_at, server_at)
+                    SELECT f.id, u.seq, u.type, u.payload::jsonb, u.at, {now}
+                    FROM forms AS f, unnest({seqs}, {types}, {payloads}, {ats}) AS u(seq, type, payload, at)
+                    WHERE f.id = {form.Id} AND f.submitted_at IS NULL
+                    ON CONFLICT (form_id, seq) DO NOTHING
+                    RETURNING 1)
+                UPDATE forms SET started_at = {now}
+                WHERE id = {form.Id} AND started_at IS NULL AND EXISTS (SELECT 1 FROM inserted)
                 """);
             return TypedResults.NoContent();
         })

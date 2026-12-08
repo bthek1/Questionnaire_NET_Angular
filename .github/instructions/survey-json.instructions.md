@@ -210,6 +210,7 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 - `closed` is best effort. A browser that is killed without `pagehide` (common on phones) leaves a session with no `closed`. Tab switches are not closes.
 - The log is append-only. Time travel appends `jumped` and never deletes events, so the replay shows the respondent going back.
 - After a restore, SurveyJS recomputes expressions. `RecordedSurvey` records the difference as `derived` `value_changed` events, so the fold still matches the model.
+- The first stored event sets `forms.started_at`. Form status is `formStatus()` in `Frontend/src/app/lib/form-status.ts`: Pending (no events), In progress (`startedAt`, no `submittedAt`), Submitted. Opening the share link records `started`, so an opened form is already In progress.
 - `fold(events).at(-1).data` must equal the submitted `answers`. The backend checks this at submit (`forms.events_match`, `forms.event_gaps`).
 - `fold` exists twice: `Frontend/src/app/lib/form-events.ts` and `Backend/src/FormBuilder.Api/Data/FormEventFold.cs`. Both run the cases in `testdata/form-events.json`. To add a type, follow [add-form-event-type.prompt.md](../prompts/add-form-event-type.prompt.md).
 

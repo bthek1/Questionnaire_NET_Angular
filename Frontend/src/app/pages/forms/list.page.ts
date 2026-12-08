@@ -11,6 +11,7 @@ import { CopyButton } from '@/ui/copy-button'
 import { Skeleton } from '@/ui/skeleton'
 import { StatusBadge } from '@/ui/status-badge'
 import { ShareLinks } from '@/lib/share-links'
+import { FORM_STATUS_LABEL, formStatus } from '@/lib/form-status'
 
 @Component({
   imports: [RouterLink, ButtonDirective, ConfirmDialog, CopyButton, Skeleton, StatusBadge],
@@ -29,6 +30,8 @@ export class FormsListPage {
   protected readonly pendingDelete = signal<string | null>(null)
   protected readonly remove = mutation((id: string) => this.api.delete(id))
   protected readonly links = inject(ShareLinks)
+  protected readonly formStatus = formStatus
+  protected readonly statusLabel = FORM_STATUS_LABEL
 
   protected readonly filtered = computed(() => {
     const id = this.selectedTypeId()

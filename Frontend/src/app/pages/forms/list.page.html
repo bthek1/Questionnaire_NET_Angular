@@ -93,19 +93,31 @@
                   }
                 </td>
                 <td class="px-4 py-3">
-                  <app-status-badge [done]="!!inst.submittedAt">{{
-                    inst.submittedAt ? 'Submitted' : 'Pending'
+                  <app-status-badge [status]="formStatus(inst)">{{
+                    statusLabel[formStatus(inst)]
                   }}</app-status-badge>
                 </td>
                 <td class="px-4 py-3">
                   <div class="flex items-center justify-end gap-2">
-                    <a
-                      appButton
-                      size="sm"
-                      variant="outline"
-                      [routerLink]="['/forms', inst.id, 'view']"
-                      >View</a
-                    >
+                    @if (inst.submittedAt) {
+                      <a
+                        appButton
+                        size="sm"
+                        variant="outline"
+                        [routerLink]="['/forms', inst.id, 'view']"
+                        >View</a
+                      >
+                    } @else {
+                      <a
+                        appButton
+                        size="sm"
+                        variant="outline"
+                        [href]="links.form(inst.shareToken)"
+                        target="_blank"
+                        rel="noopener"
+                        >View</a
+                      >
+                    }
                     <app-copy-button
                       [id]="inst.shareToken"
                       label="Copy Link"

@@ -292,6 +292,8 @@ export interface components {
             shareToken: string;
             formTypeName: string;
             /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
             submittedAt: null | string;
         };
         BatteryTypeDto: {
@@ -337,6 +339,8 @@ export interface components {
             shareToken: string;
             answers: components["schemas"]["JsonElement"];
             metrics: components["schemas"]["JsonElement"];
+            /** Format: date-time */
+            startedAt: null | string;
             /** Format: date-time */
             submittedAt: null | string;
             surveyJsonSnapshot: components["schemas"]["JsonElement"];

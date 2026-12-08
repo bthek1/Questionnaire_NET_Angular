@@ -12,8 +12,8 @@
       <h1 class="text-2xl font-semibold">
         {{ q.formType?.title ?? 'Results' }}{{ q.name ? ' — ' + q.name : '' }}
       </h1>
-      <app-status-badge [done]="!!q.submittedAt">{{
-        q.submittedAt ? 'Submitted ' + localDate(q.submittedAt) : 'Pending'
+      <app-status-badge [status]="formStatus(q)">{{
+        q.submittedAt ? 'Submitted ' + localDate(q.submittedAt) : statusLabel[formStatus(q)]
       }}</app-status-badge>
       <a appButton size="sm" variant="outline" [routerLink]="['/forms', id(), 'replay']">Replay</a>
       @if (q.submittedAt) {

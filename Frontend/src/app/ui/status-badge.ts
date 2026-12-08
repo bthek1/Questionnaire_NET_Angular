@@ -1,14 +1,25 @@
-import { Component, input } from '@angular/core'
+import { Component, computed, input } from '@angular/core'
+import type { FormStatus } from '@/lib/form-status'
 
-// Green "done" or yellow "pending" pill used by every list page.
+const TONE: Record<FormStatus, string> = {
+  pending: 'bg-yellow-50 text-yellow-700',
+  in_progress: 'bg-blue-50 text-blue-700',
+  submitted: 'bg-green-50 text-green-700',
+}
+
+// Status pill used by every list page: pass `status`, or `done` for a two-state pill.
 @Component({
   selector: 'app-status-badge',
   template: `<span
     class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
-    [class]="done() ? 'bg-green-50 text-green-700' : 'bg-yellow-50 text-yellow-700'"
-    ><ng-content /></span
-  >`,
+    [class]="tone()"
+    ><ng-content
+  /></span>`,
 })
 export class StatusBadge {
-  readonly done = input.required<boolean>()
+  readonly done = input(false)
+  readonly status = input<FormStatus>()
+  protected readonly tone = computed(
+    () => TONE[this.status() ?? (this.done() ? 'submitted' : 'pending')],
+  )
 }

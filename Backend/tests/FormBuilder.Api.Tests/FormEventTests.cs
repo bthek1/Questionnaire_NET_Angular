@@ -98,6 +98,44 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         Assert.True(stored.ServerAt > stored.ClientAt);
     }
 
+    private async Task<DateTime?> StartedAt(Guid formId)
+    {
+        await using var db = Db();
+        return (await db.Forms.SingleAsync(x => x.Id == formId)).StartedAt;
+    }
+
+    [Fact]
+    public async Task The_first_stored_event_sets_started_at_and_later_batches_keep_it()
+    {
+        var form = await SeedForm();
+        Assert.Null(await StartedAt(form.Id));
+
+        await Append(form.ShareToken, Event(0));
+        var first = await StartedAt(form.Id);
+        Assert.NotNull(first);
+
+        await Append(form.ShareToken, Event(1));
+        Assert.Equal(first, await StartedAt(form.Id));
+        var body = await Body(await Client.GetAsync($"/api/forms/{form.Id}"));
+        Assert.NotNull((string?)body["startedAt"]);
+    }
+
+    [Fact]
+    public async Task An_empty_batch_does_not_start_the_form()
+    {
+        var form = await SeedForm();
+        await Append(form.ShareToken);
+        Assert.Null(await StartedAt(form.Id));
+    }
+
+    [Fact]
+    public async Task A_rejected_batch_does_not_start_the_form()
+    {
+        var form = await SeedForm(submittedAt: DateTime.UtcNow);
+        await Append(form.ShareToken, Event(0));
+        Assert.Null(await StartedAt(form.Id));
+    }
+
     [Fact]
     public async Task Unknown_token_returns_404()
     {

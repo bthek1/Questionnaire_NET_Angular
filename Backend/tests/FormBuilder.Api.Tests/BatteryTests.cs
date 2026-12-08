@@ -104,7 +104,7 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
         Assert.False((bool)body["isComplete"]!);
 
         var slots = body["forms"]!.AsArray();
-        Assert.Equal(["order", "formId", "shareToken", "formTypeName", "submittedAt"], slots[0]!.AsObject().Select(p => p.Key));
+        Assert.Equal(["order", "formId", "shareToken", "formTypeName", "startedAt", "submittedAt"], slots[0]!.AsObject().Select(p => p.Key));
         Assert.Equal([0, 1], slots.Select(s => (int)s!["order"]!));
         Assert.Equal([a.Title, b.Title], slots.Select(s => (string)s!["formTypeName"]!));
 

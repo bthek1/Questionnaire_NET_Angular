@@ -37,13 +37,9 @@
                   {{ b.batteryTypeName }}
                 </td>
                 <td class="px-4 py-3">
-                  <span
-                    class="rounded px-2 py-0.5 text-xs font-medium"
-                    [class]="
-                      b.isComplete ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
-                    "
-                    >{{ b.isComplete ? 'Complete' : 'Pending' }}</span
-                  >
+                  <app-status-badge [status]="batteryStatus(b)">{{
+                    b.isComplete ? 'Complete' : statusLabel[batteryStatus(b)]
+                  }}</app-status-badge>
                 </td>
                 <td class="px-4 py-3 text-[var(--color-muted-foreground)]">
                   {{ localDate(b.createdAt) }}

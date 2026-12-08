@@ -13,6 +13,7 @@ import { RouterLink } from '@angular/router'
 import { FormsService } from '@/api/forms.service'
 import { localDateTime } from '@/lib/format'
 import { fold, formHash } from '@/lib/form-events'
+import { FORM_STATUS_LABEL, formStatus } from '@/lib/form-status'
 import { EditHistoryPanel } from '@/survey/edit-history-panel'
 import { SurveyRenderer } from '@/survey/survey-renderer'
 import { ButtonDirective } from '@/ui/button'
@@ -43,8 +44,8 @@ export const SPEEDS = [1, 4, 16] as const
           <h1 class="text-2xl font-semibold">
             Replay: {{ q.formType?.title ?? 'Form' }}{{ q.name ? ' - ' + q.name : '' }}
           </h1>
-          <app-status-badge [done]="!!q.submittedAt">{{
-            q.submittedAt ? 'Submitted' : 'In progress'
+          <app-status-badge [status]="formStatus(q)">{{
+            statusLabel[formStatus(q)]
           }}</app-status-badge>
         </div>
 
@@ -163,6 +164,8 @@ export class ReplayPage {
   readonly id = input.required<string>()
   private api = inject(FormsService)
   protected readonly localDateTime = localDateTime
+  protected readonly formStatus = formStatus
+  protected readonly statusLabel = FORM_STATUS_LABEL
   protected readonly speeds = SPEEDS
 
   protected readonly instance = rxResource({
