@@ -277,7 +277,7 @@
   <rect x="470" y="995" width="270" height="74" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="482" y="1015" class="bt">RecordedSurvey</text>
   <text x="482" y="1037" class="mono">record(): seq, type, at, payload</text>
-  <text x="482" y="1054" class="mono dim">a jump back appends jumped</text>
+  <text x="482" y="1054" class="mono dim">jumped logged on the next edit</text>
   <path d="M740,1032 H767" class="link" marker-end="url(#arrow)"/>
   <rect x="770" y="995" width="270" height="74" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="782" y="1015" class="bt">EventBuffer</text>

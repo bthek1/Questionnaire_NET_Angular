@@ -61,7 +61,7 @@ test('the history panel lists edits and a click moves the survey back', async ({
 
   await page.goto(`/take/${form.shareToken}`)
   await expect(page.getByText('Your name')).toBeVisible()
-  await expect(panel(page)).toContainText('Your answers will appear here')
+  await expect(rows(page)).toHaveCount(1)
   await shoot(page, 'history-empty')
 
   await typeAnswer(page, 'Your name', 'Ada')
@@ -80,13 +80,22 @@ test('the history panel lists edits and a click moves the survey back', async ({
   await expect(rows(page).first()).toContainText('Page 2')
   await shoot(page, 'history-rows')
 
-  // Back to the state right after "Mood = good": page 1, mood good.
+  // Look at the state right after "Mood = good": page 1, mood good. Looking logs nothing.
   await rows(page).nth(2).click()
   await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveValue('Ada')
   await expect(page.getByRole('radio', { name: 'Good' })).toBeChecked()
-  await expect(rows(page).first()).toContainText('Back to #2')
-  await expect(rows(page).first()).toHaveAttribute('aria-current', 'step')
-  await shoot(page, 'history-jumped')
+  await expect(page.getByTestId('history-viewing')).toContainText('Viewing #2')
+  await expect(rows(page)).toHaveCount(5)
+  await expect(rows(page).nth(2)).toHaveAttribute('aria-current', 'step')
+  await shoot(page, 'history-viewing')
+
+  // Back to latest returns to page 2 and logs nothing; then look at #2 again.
+  await page.getByRole('button', { name: 'Back to latest' }).click()
+  await expect(page.getByTestId('history-viewing')).toBeHidden()
+  await expect(page.getByRole('textbox', { name: 'Notes' })).toBeVisible()
+  await expect(rows(page)).toHaveCount(5)
+  await rows(page).nth(2).click()
+  await expect(page.getByTestId('history-viewing')).toContainText('Viewing #2')
 
   // On a phone the panel is a drawer behind a button.
   await page.setViewportSize({ width: 390, height: 900 })
@@ -104,6 +113,58 @@ test('the history panel lists edits and a click moves the survey back', async ({
 
   const saved = await get<{ answers: Record<string, unknown> }>(request, `/forms/${form.id}`)
   expect(saved.answers).toEqual({ name: 'Ada', mood: 'good' })
+  // Looking back twice logged one jump, at the submit from #2, with the page moved since.
+  const log = await get<FormEvent[]>(request, `/forms/${form.id}/events`)
+  expect(log.filter((e) => e.type === 'jumped').map((e) => e.payload)).toEqual([{ toSeq: 2 }])
+  expect(log.slice(-3).map((e) => e.type)).toEqual(['jumped', 'page_changed', 'completed'])
+  expect(fold(log).at(-1)!.data).toEqual(saved.answers)
+  expect(errors).toEqual([])
+})
+
+test('going back a long way keeps the past timeline at full height', async ({ page, request }) => {
+  const errors = trackConsoleErrors(page)
+  const form = await seedForm(request)
+  // A fake clock, to stop the rewind on a frame.
+  await page.clock.install()
+
+  await page.goto(`/take/${form.shareToken}`)
+  await typeAnswer(page, 'Your name', 'Ada')
+  for (const mood of ['Good', 'Bad', 'Good', 'Bad']) {
+    await page.getByText(mood, { exact: true }).click()
+  }
+  // Newest first: four moods (#2 to #5), Ada, Start. Back to "Ada", then change the name.
+  await expect(rows(page)).toHaveCount(6)
+  await page.clock.pauseAt(Date.now() + 60_000)
+  await rows(page).nth(4).click()
+  // The rewind passes each mood on the way: #4 (Good), then #3 (Bad), then lands on #1.
+  const travel = page.getByTestId('history-travel')
+  await page.clock.runFor(1)
+  await expect(travel).toHaveText(/Rewinding\s+to #1, at #4/)
+  await expect(page.getByRole('radio', { name: 'Good' })).toBeChecked()
+  await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'step')
+  await shoot(page, 'history-rewind')
+  await page.clock.runFor(150)
+  await expect(travel).toHaveText(/#3$/)
+  await expect(page.getByRole('radio', { name: 'Bad' })).toBeChecked()
+  await page.clock.resume()
+  await expect(travel).toBeHidden()
+  await expect(page.getByTestId('history-viewing')).toContainText('Viewing #1')
+  await expect(page.getByRole('radio', { name: 'Good' })).not.toBeChecked()
+  await page.getByRole('textbox', { name: 'Your name' }).fill('Bo')
+  await page.getByRole('textbox', { name: 'Your name' }).press('Tab')
+
+  // Rows: Bo, Ada, Start. The four moods are past points, one row apart.
+  await expect(rows(page)).toHaveCount(3)
+  const points = panel(page).getByTestId('history-point')
+  await expect(points).toHaveCount(4)
+  const tops = await points.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top))
+  for (let i = 1; i < tops.length; i++) expect(tops[i - 1] - tops[i]).toBe(40)
+  // The branch reaches above the newest row, and the graph stays level with the rows.
+  const newest = (await rows(page).first().boundingBox())!
+  expect(tops.at(-1)!).toBeLessThan(newest.y)
+  const dot = (await panel(page).locator('svg circle:not([r="8"])').first().boundingBox())!
+  expect(Math.abs(dot.y + dot.height / 2 - (newest.y + newest.height / 2))).toBeLessThan(1)
+  await shoot(page, 'history-long-branch')
   expect(errors).toEqual([])
 })
 
@@ -176,6 +237,14 @@ test('the owner replays a response, and the replay ends in the submitted answers
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('textbox', { name: 'Notes' }).fill('Felt better')
   await page.getByRole('textbox', { name: 'Notes' }).press('Tab')
+  // The edit after looking back logs the jump: "good" moves to a branch of its own.
+  await expect(panel(page).locator('[data-overwritten]')).toHaveCount(1)
+  await shoot(page, 'history-graph')
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.getByRole('button', { name: /History \(\d+\)/ }).click()
+  await page.screenshot({ path: 'test-results/screenshots/history-graph-drawer-phone.png' })
+  await page.getByRole('button', { name: 'Close' }).click()
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.getByRole('button', { name: 'Complete' }).click()
   await expect(page.getByRole('heading', { name: 'Thank you!' })).toBeVisible()
 
@@ -204,8 +273,9 @@ test('the owner replays a response, and the replay ends in the submitted answers
   await expect(page.getByText('Felt better')).toBeVisible()
   await shoot(page, 'replay-end')
 
-  // The jump back: the row restores the state with mood = bad.
-  await panel(page).getByTestId('history-row').filter({ hasText: 'Back to #2' }).click()
+  // Before the jump back: "good" is an overwritten branch, and "bad" restores mood = bad.
+  await expect(panel(page).locator('[data-overwritten]')).toContainText(['good'])
+  await panel(page).getByTestId('history-row').filter({ hasText: 'bad' }).click()
   await expect(page.getByText('Your name')).toBeVisible()
   await expect(page.getByRole('radio', { name: 'Bad' })).toBeChecked()
 

@@ -147,13 +147,24 @@ describe('ReplayPage', () => {
     await settle()
     expect(position()).toContain('#3 of 4')
 
-    // Newest first, without the derived #2: #4, #3, #1, #0. The shown row is disabled.
+    // Rows are the current timeline, without the derived #2 and the jump #4: #1, #0.
+    // #3, left behind by the jump back to #1, is a past point. The one shown is disabled.
     const rows = el.querySelectorAll<HTMLButtonElement>('[data-testid="history-row"]')
-    expect(rows[1].disabled).toBe(true)
-    rows[2].click()
+    const point = el.querySelector<HTMLButtonElement>('[data-testid="history-point"]')!
+    expect(rows).toHaveLength(2)
+    expect(point.title).toContain('#3')
+    expect(point.disabled).toBe(true)
+    rows[0].click()
     await settle()
     expect(position()).toContain('#1 of 4')
-    expect(rows[2].getAttribute('aria-current')).toBe('step')
+    expect(rows[0].getAttribute('aria-current')).toBe('step')
+    expect(point.disabled).toBe(false)
+
+    // On the jump itself, the row whose state is shown is highlighted.
+    range.value = '4'
+    range.dispatchEvent(new Event('input'))
+    await settle()
+    expect(rows[0].getAttribute('aria-current')).toBe('step')
   })
 
   it('plays with the real gaps, capped at 2 s and divided by the speed', async () => {

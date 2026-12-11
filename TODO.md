@@ -1,9 +1,10 @@
 # TODO
 
 
-- [ ] multi tenant architexture
+- [ ] auth: multi tenant architexture
 
 - [x] CQRS
 - [x] Event sourcing
-- [ ] RabbitMQ pub/sub
+- [ ] Real time form upates: RabbitMQ pub/sub
 
+- [ ] Microsoft's Azure SQL Elastic Database client library

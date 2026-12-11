@@ -53,7 +53,7 @@ just events-report  # event log reliability on the dev DB: mismatch and gap rate
 
 ## Architecture
 
-Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/architecture.svg](Docs/architecture.svg). Update it when you add a route, endpoint, table or column.
+Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/architecture.svg](Docs/architecture.svg). Update it when you add a route, endpoint, table or column. Patterns and packages compared with a larger .NET + Angular stack, and what to borrow: [Docs/design-patterns-and-packages.md](Docs/design-patterns-and-packages.md). This repo is public, so keep employer-internal names and links out of it.
 
 | Concern | Tool | Key file |
 |---------|------|----------|
@@ -103,8 +103,9 @@ Every respondent interaction is an event (`started`, `value_changed`, `page_chan
 
 - `fold` exists in TypeScript and C#. Both run `testdata/form-events.json`. Change them together; [add-form-event-type.prompt.md](.github/prompts/add-form-event-type.prompt.md) lists every file.
 - The invariant is `fold(log).at(-1).data == answers`. The submit sets `forms.events_match` and `forms.event_gaps`; `just events-report` prints the rates (target 0%).
-- The log is append-only. Going back appends `jumped`. Restores record SurveyJS expression recomputes as `derived` events.
-- `EditHistoryPanel` lists rows newest first, and the row being shown is disabled, so a click on it never logs a no-op `jumped`. A new row shifts every index: in specs, wait for the row count (or filter by text) before clicking `nth(i)`.
+- The log is append-only. A click on an older row only shows that point (`RecordedSurvey.viewing`, banner `history-viewing`) and logs nothing. The first answer change, or a complete, from there appends `jumped`, then the `derived` expression recomputes from the restore, then `page_changed` if the respondent moved page while looking. The newest row or "Back to latest" returns without logging.
+- A jump is animated: `RecordedSurvey.travelTo` restores each answer or page change on the graph path (`historyPath` in `lib/history-graph.ts`: back to where the branches meet, then forward) for up to 1 s, with banner `history-travel` and the survey `inert`. Then it lands as above. A click mid-way starts from the frame on screen. With reduced motion, or without `matchMedia` (jsdom), it lands at once, so unit specs stay synchronous; specs that test the frames stub `matchMedia` and use fake timers.
+- `EditHistoryPanel` draws the log as a `git log --graph`, newest first (layout: `historyGraph` in `lib/history-graph.ts`). A `jumped` event's parent is its target. The current timeline (lane 0, the path to the latest answers) is the rightmost line, and each of its events is a `history-row` with text. What a jump left behind is a past timeline: dashed lines to the left with text-free `history-point` dots (`data-overwritten`, `title` and `sr-only` text name them). A past point sits one full row above its parent and may overlap later rows. A branch taller than the rows above its fork extends past the top of the current timeline (`padding-top` on the list, not a row margin, which would collapse and misalign the SVG), and branches that would overlap get separate lanes. `jumped` and `derived` events get no row or point. The one being shown is disabled. The banner names the viewed point.
 - `EventBuffer` (`lib/event-buffer.ts`) sends batches of at most 500, keeps a failed batch for the next flush, and beacons on page hide. The POST is idempotent on `(form_id, seq)`.
 
 Respondent URLs come from `ShareLinks` (`lib/share-links.ts`): `form(token)` gives `<origin>/take/<token>`, and `battery(token)` gives `<origin>/take-battery/<token>`.
@@ -166,7 +167,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 262 frontend unit tests (29 files), 217 backend tests (`just net-test`), 17 Playwright tests.
+- **Counts**: 296 frontend unit tests (31 files), 217 backend tests (`just net-test`), 18 Playwright tests.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
@@ -176,7 +177,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
   - Use only URLs, roles, visible text and `data-testid`s.
   - `E2E_BASE_URL` targets a running frontend; `E2E_API_URL` targets a backend directly. Helpers are in `e2e/helpers.ts`.
   - Specs seed through the API with `uniqueName()` and delete what they create (`Cleanup`), because they run against the dev database.
-  - `form-history.spec.ts`: history panel and jump back, resume after reload, owner replay with the `fold(log) == answers` check, battery slot logs.
+  - `form-history.spec.ts`: history panel, looking back (one `jumped` in the stored log), Back to latest, the overwritten branch, a long past timeline at full height (with the rewind frames on a paused `page.clock`), resume after reload, owner replay with the `fold(log) == answers` check, battery slot logs.
   - `backend-flows.spec.ts`: respondent take, battery take, results, list pages, form status (Pending, In progress after the take link opens, Submitted) and where View points. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect.
   - Screenshots at 1280 px and 390 px go to `Frontend/test-results/screenshots/`.
 - **PDF text**: `QuestionResolver.Format` prints answers for people (Yes/No, lists joined with `, `, objects as `key: value`). `Key` matches answers to choice values by text, so `2` matches `"2"`.
@@ -198,11 +199,13 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `lib/element-props.spec.ts` | choices text conversion, other-property helpers |
 | `lib/form-events.spec.ts` | `fold` on the shared fixtures, `isEmpty`, `nextEvent`, `diffAnswers`, `formHash`, `formatValue` |
 | `lib/event-buffer.spec.ts` | `EventBuffer`: order, batches of 500, keep and resend after failure, in-flight pushes, beacon |
+| `lib/history-graph.spec.ts` | `historyGraph`: lanes, overwritten branches, lane reuse, a jump back onto an overwritten point, hidden events, bad jump targets; `historyPath` rewind and fast-forward paths |
 | `lib/form-status.spec.ts` | `formStatus`, `batteryStatus` |
 | `lib/mutation.spec.ts` | `mutation()`: pending, success, error, empty 204 response, `reset()` |
+| `survey/edit-history-panel.spec.ts` | `EditHistoryPanel`: text rows for the current timeline, text-free past points and their tooltips, lane positions and line paths, room above the newest row for long branches, separate lanes for overlapping branches, highlight of hidden current events, one ring that moves to the point shown, clicks, read-only, hint |
 | `ui/ui.spec.ts` | `CopyButton` (Clipboard API, `execCommand` fallback, 2 s reset), `ConfirmDialog` |
 | `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson`, change events, `restore`, read-only, SurveyJS event order findings |
-| `survey/recorded-survey.spec.ts` | `RecordedSurvey`: live panel, jump back, derived recomputes, resume, flush before complete, resend, 3 s timer, beacon, randomized `fold == data` runs |
+| `survey/recorded-survey.spec.ts` | `RecordedSurvey`: live panel, looking back logs nothing until an edit or complete (pages, rebuild, Back to latest, nothing sent), jump back, derived recomputes, resume, flush before complete, resend, 3 s timer, beacon, randomized `fold == data` runs, rewind and fast-forward frames |
 | `builder/visual-editor.spec.ts` | `VisualEditor` and `ElementEditor`: add, move and delete questions and pages, flat surveys, every field editor, cleared fields drop their key |
 | `app.routes.spec.ts` | redirects, literal routes win over `:id`, Not Found |
 | `pages/form-types/*.spec.ts` | list, new (templates, validation), share, builder (unknown properties survive a visual edit) |

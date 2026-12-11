@@ -12,10 +12,12 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { firstValueFrom, of } from 'rxjs'
 import { FormsService } from '@/api/forms.service'
 import { EventBuffer } from '@/lib/event-buffer'
+import { historyPath } from '@/lib/history-graph'
 import {
   diffAnswers,
   fold,
   formHash,
+  formatValue,
   nextEvent,
   type FormEvent,
   type FormEventType,
@@ -27,12 +29,36 @@ import { EditHistoryPanel } from './edit-history-panel'
 import { SurveyRenderer, type ValueChange } from './survey-renderer'
 
 const FLUSH_MS = 3000
+/** A jump plays at most this many frames, each shown for this long. */
+const MAX_FRAMES = 25
+const FRAME_MS = { min: 40, max: 150, total: 1000 }
 
 /**
  * A survey with its interaction log: every answer, page change and jump becomes an event,
- * the side panel lists them, and a click on a row moves the survey back to that point.
+ * and the side panel lists them. A click on a row shows the survey at that point; the jump
+ * is logged only when the respondent changes something from there.
  * With a share token the log is stored, and a reload resumes from it.
  */
+
+/** An earlier point on screen. Nothing is logged until the respondent changes something. */
+interface Viewing {
+  seq: number
+  step: Step
+  /** What SurveyJS recomputed when the step was restored. */
+  derived: { name: string; value?: unknown }[]
+  /** The page shown now; the respondent may move between pages while looking. */
+  pageNo: number
+}
+
+/** A frame of the rewind or fast-forward that plays before a jump lands. */
+interface Travel {
+  /** The event whose state is on screen. */
+  seq: number
+  back: boolean
+  /** Where the jump lands; undefined for the latest point. */
+  to?: number
+}
+
 @Component({
   selector: 'app-recorded-survey',
   imports: [SurveyRenderer, EditHistoryPanel, ButtonDirective],
@@ -52,19 +78,53 @@ const FLUSH_MS = 3000
     </div>
     <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-6">
       <div class="min-w-0">
+        @if (travel(); as t) {
+          <div
+            data-testid="history-travel"
+            class="mb-3 flex items-center gap-2 rounded-lg border bg-[var(--color-muted)] px-3 py-2 text-sm"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              [class]="'size-4 fill-[var(--color-primary)]' + (t.back ? ' -scale-x-100' : '')"
+            >
+              <path d="M1 3l7 5-7 5zM8 3l7 5-7 5z" />
+            </svg>
+            <span
+              >{{ t.back ? 'Rewinding' : 'Fast-forwarding' }}
+              {{ t.to === undefined ? 'to the latest' : 'to #' + t.to }}, at #{{ t.seq }}</span
+            >
+          </div>
+        } @else if (viewing(); as v) {
+          <div
+            data-testid="history-viewing"
+            class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-[var(--color-muted)] px-3 py-2 text-sm"
+          >
+            <span
+              >Viewing #{{ v.seq }}{{ viewingLabel() }}. Change an answer to continue from
+              here.</span
+            >
+            <button type="button" appButton variant="outline" size="sm" (click)="showLatest()">
+              Back to latest
+            </button>
+          </div>
+        }
         <!-- The stored log must be in place before the model reports ready. -->
         @if (stored.isLoading()) {
           <p class="py-8 text-center text-sm text-[var(--color-muted-foreground)]">
             Loading your answers...
           </p>
         } @else {
+          <!-- inert while a jump plays: an answer given mid-way would land on a passing frame. -->
           <app-survey-renderer
             #renderer
+            [attr.inert]="travel() ? '' : null"
+            [class]="travel() ? 'block opacity-80 transition-opacity' : 'block transition-opacity'"
             [surveyJson]="surveyJson()"
             [priorAnswers]="priorAnswers()"
             (ready)="onReady($event)"
             (valueChanged)="onValueChanged($event)"
-            (pageChanged)="record('page_changed', { pageNo: $event })"
+            (pageChanged)="onPageChanged($event)"
             (complete)="onComplete($event)"
           />
         }
@@ -77,7 +137,11 @@ const FLUSH_MS = 3000
             : 'hidden rounded-lg border bg-[var(--color-card)] lg:sticky lg:top-4 lg:block'
         "
       >
-        <app-edit-history-panel [events]="events()" (jump)="jumpTo($event)" />
+        <app-edit-history-panel
+          [events]="events()"
+          [current]="travel()?.seq ?? viewing()?.seq"
+          (jump)="jumpTo($event)"
+        />
         <button
           type="button"
           class="w-full border-t px-3 py-2 text-sm text-[var(--color-primary)] lg:hidden"
@@ -125,6 +189,19 @@ export class RecordedSurvey {
     () => this.events().filter((e) => e.type === 'value_changed' && !e.payload.derived).length,
   )
   protected readonly historyOpen = signal(false)
+  protected readonly viewing = signal<Viewing | undefined>(undefined)
+  protected readonly travel = signal<Travel | undefined>(undefined)
+  private travelTimer: ReturnType<typeof setTimeout> | undefined = undefined
+  /** What the viewed point did, since the graph points carry no text. */
+  protected readonly viewingLabel = computed(() => {
+    const seq = this.viewing()?.seq
+    const e = this.events().find((e) => e.seq === seq)
+    if (e?.type === 'value_changed') {
+      return ` (${e.payload.title || e.payload.name}: ${formatValue(e.payload.value)})`
+    }
+    if (e?.type === 'page_changed') return ` (Page ${e.payload.pageNo + 1})`
+    return e?.type === 'started' ? ' (Start)' : ''
+  })
   // True between this page load's first or `opened` event and its `closed` or `completed`.
   private isOpen = false
 
@@ -151,6 +228,7 @@ export class RecordedSurvey {
     window.addEventListener('pageshow', onPageShow)
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer)
+      clearTimeout(this.travelTimer)
       document.removeEventListener('visibilitychange', onHide)
       window.removeEventListener('pagehide', onPageHide)
       window.removeEventListener('pageshow', onPageShow)
@@ -160,6 +238,8 @@ export class RecordedSurvey {
   }
 
   record<T extends FormEventType>(type: T, payload: PayloadOf<T>) {
+    const viewing = this.viewing()
+    if (viewing && (type === 'value_changed' || type === 'completed')) this.continueFrom(viewing)
     const event = nextEvent(this.events(), type, payload)
     this.events.update((events) => [...events, event])
     if (this.persist) this.buffer.push(event)
@@ -171,6 +251,7 @@ export class RecordedSurvey {
   }
 
   protected onReady(step: Step) {
+    this.stopTravel()
     this.persist = !!this.shareToken() && this.stored.hasValue()
     // A reload: continue the stored log instead of starting a new one.
     if (this.events().length === 0 && this.stored.hasValue()) this.events.set(this.stored.value())
@@ -179,6 +260,7 @@ export class RecordedSurvey {
       this.isOpen = true
     } else {
       this.open()
+      this.viewing.set(undefined)
       // The model was rebuilt under an existing log: put the respondent back where they were.
       this.restoreTo(this.steps().at(-1)!)
     }
@@ -189,13 +271,97 @@ export class RecordedSurvey {
     this.record('value_changed', { name, value, title, ...(derived ? { derived } : {}) })
   }
 
+  protected onPageChanged(pageNo: number) {
+    const viewing = this.viewing()
+    if (viewing) this.viewing.set({ ...viewing, pageNo })
+    else this.record('page_changed', { pageNo })
+  }
+
+  /** Shows the state after event `seq`. Logs nothing until the respondent changes something. */
   protected jumpTo(seq: number) {
-    const index = this.events().findIndex((e) => e.seq === seq)
+    const events = this.events()
+    const index = events.findIndex((e) => e.seq === seq)
     if (index < 0) return
-    const step = this.steps()[index]
-    this.record('jumped', { toSeq: seq })
-    this.restoreTo(step)
     this.historyOpen.set(false)
+    // Later events that leave the state as it is make this row the latest point.
+    const latest = events
+      .slice(index + 1)
+      .every(
+        (e) =>
+          e.type === 'opened' ||
+          e.type === 'closed' ||
+          (e.type === 'value_changed' && !!e.payload.derived),
+      )
+    if (latest) return this.showLatest()
+    this.travelTo(index, seq, () => {
+      const step = this.steps()[index]
+      const actual = this.renderer().restore(step)
+      this.viewing.set({
+        seq,
+        step,
+        derived: diffAnswers(step.data, actual.data),
+        pageNo: actual.pageNo,
+      })
+    })
+  }
+
+  protected showLatest() {
+    if (!this.viewing() && !this.travel()) return
+    this.travelTo(this.events().length - 1, undefined, () => {
+      this.viewing.set(undefined)
+      this.restoreTo(this.steps().at(-1)!)
+    })
+  }
+
+  /**
+   * Plays the answers changed between the point on screen and event `index`, backwards or
+   * forwards along the graph, then calls `land`. A new jump during play starts from the frame
+   * on screen. With reduced motion, or no `matchMedia` (jsdom), it lands at once.
+   */
+  private travelTo(index: number, to: number | undefined, land: () => void) {
+    const shownSeq = this.travel()?.seq ?? this.viewing()?.seq
+    this.stopTravel()
+    const events = this.events()
+    const from =
+      shownSeq === undefined ? events.length - 1 : events.findIndex((e) => e.seq === shownSeq)
+    const animate = window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches ?? false
+    // Only answers and page moves change what is on screen.
+    let frames = animate
+      ? historyPath(events, from, index).filter(({ index: i }) => {
+          const e = events[i]
+          return e.type === 'page_changed' || (e.type === 'value_changed' && !e.payload.derived)
+        })
+      : []
+    const stride = Math.ceil(frames.length / MAX_FRAMES)
+    frames = frames.filter((_, i) => (frames.length - 1 - i) % stride === 0)
+    const ms = Math.min(FRAME_MS.max, Math.max(FRAME_MS.min, FRAME_MS.total / frames.length))
+    const tick = (i: number) => {
+      if (i === frames.length) {
+        this.stopTravel()
+        return land()
+      }
+      const { index: at, back } = frames[i]
+      this.renderer().restore(this.steps()[at])
+      this.travel.set({ seq: events[at].seq, back, to })
+      this.travelTimer = setTimeout(() => tick(i + 1), ms)
+    }
+    tick(0)
+  }
+
+  private stopTravel() {
+    clearTimeout(this.travelTimer)
+    this.travelTimer = undefined
+    this.travel.set(undefined)
+  }
+
+  /** The respondent changed something while looking back: the jump becomes part of the log. */
+  private continueFrom(viewing: Viewing) {
+    this.viewing.set(undefined)
+    this.record('jumped', { toSeq: viewing.seq })
+    for (const change of viewing.derived) this.record('value_changed', { ...change, derived: true })
+    if (viewing.pageNo !== viewing.step.pageNo) {
+      this.record('page_changed', { pageNo: viewing.pageNo })
+    }
   }
 
   private open() {

@@ -208,7 +208,7 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 | `closed` | `{}` | No change. Recorded on `pagehide` or when the respondent leaves the survey in the app, then sent by beacon. Never after `completed` |
 
 - `closed` is best effort. A browser that is killed without `pagehide` (common on phones) leaves a session with no `closed`. Tab switches are not closes.
-- The log is append-only. Time travel appends `jumped` and never deletes events, so the replay shows the respondent going back.
+- The log is append-only. Time travel appends `jumped` and never deletes events, so the replay shows the respondent going back. `jumped` is appended only when the respondent changes an answer or completes from the earlier point; looking at it logs nothing.
 - After a restore, SurveyJS recomputes expressions. `RecordedSurvey` records the difference as `derived` `value_changed` events, so the fold still matches the model.
 - The first stored event sets `forms.started_at`. Form status is `formStatus()` in `Frontend/src/app/lib/form-status.ts`: Pending (no events), In progress (`startedAt`, no `submittedAt`), Submitted. Opening the share link records `started`, so an opened form is already In progress.
 - `fold(events).at(-1).data` must equal the submitted `answers`. The backend checks this at submit (`forms.events_match`, `forms.event_gaps`).

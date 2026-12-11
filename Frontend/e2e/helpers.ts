@@ -26,7 +26,12 @@ export async function shoot(page: Page, name: string) {
     ['phone', 390],
   ] as const) {
     await page.setViewportSize({ width, height: 900 })
-    await page.screenshot({ path: `${SHOTS}/${name}-${label}.png`, fullPage: true })
+    await page.screenshot({
+      path: `${SHOTS}/${name}-${label}.png`,
+      fullPage: true,
+      // Finishes CSS transitions (the history ring) so the shot shows where they end.
+      animations: 'disabled',
+    })
   }
   await page.setViewportSize({ width: 1280, height: 900 })
 }

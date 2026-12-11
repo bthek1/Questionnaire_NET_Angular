@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="450" viewBox="0 0 1120 450" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/>
+    </marker>
+    <style>
+      .h1 { font-size: 20px; font-weight: 700; fill: #e6edf3; }
+      .lane { font-size: 15px; font-weight: 700; }
+      .t { font-size: 13px; font-weight: 600; fill: #e6edf3; }
+      .s { font-size: 11px; fill: #9da7b3; }
+      .box { fill: #161b22; stroke-width: 1.5; }
+      .a { stroke: #d29922; }
+      .b { stroke: #3fb950; }
+      .link { stroke: #8b949e; stroke-width: 1.5; fill: none; }
+      .same { stroke: #58a6ff; stroke-width: 1.5; stroke-dasharray: 6 4; fill: none; }
+    </style>
+  </defs>
+  <rect width="1120" height="450" fill="#0d1117"/>
+  <text x="30" y="38" class="h1">One write, two designs: command pipeline vs form event log</text>
+
+  <text x="30" y="76" class="lane" fill="#d29922">Command pipeline (reference enterprise stack): every write is a command</text>
+  <g>
+    <rect x="30" y="90" width="160" height="80" rx="8" class="box a"/>
+    <text x="110" y="124" text-anchor="middle" class="t">Controller</text>
+    <text x="110" y="144" text-anchor="middle" class="s">HTTP write request</text>
+
+    <rect x="210" y="90" width="160" height="80" rx="8" class="box a"/>
+    <text x="290" y="124" text-anchor="middle" class="t">Command producer</text>
+    <text x="290" y="144" text-anchor="middle" class="s">request to command</text>
+
+    <rect x="390" y="90" width="160" height="80" rx="8" class="box a"/>
+    <text x="470" y="124" text-anchor="middle" class="t">Commander</text>
+    <text x="470" y="144" text-anchor="middle" class="s">opens one DB transaction</text>
+
+    <rect x="570" y="90" width="160" height="80" rx="8" class="box a"/>
+    <text x="650" y="124" text-anchor="middle" class="t">Duplicate check</text>
+    <text x="650" y="144" text-anchor="middle" class="s">audit id seen? skip it</text>
+
+    <rect x="750" y="90" width="160" height="80" rx="8" class="box a"/>
+    <text x="830" y="124" text-anchor="middle" class="t">Handler + audit row</text>
+    <text x="830" y="144" text-anchor="middle" class="s">change data, log command</text>
+
+    <rect x="930" y="90" width="160" height="80" rx="8" class="box a"/>
+    <text x="1010" y="124" text-anchor="middle" class="t">Commit, then event</text>
+    <text x="1010" y="144" text-anchor="middle" class="s">pub/sub: webhooks, sync</text>
+
+    <path d="M190,130 H208" class="link" marker-end="url(#arrow)"/>
+    <path d="M370,130 H388" class="link" marker-end="url(#arrow)"/>
+    <path d="M550,130 H568" class="link" marker-end="url(#arrow)"/>
+    <path d="M730,130 H748" class="link" marker-end="url(#arrow)"/>
+    <path d="M910,130 H928" class="link" marker-end="url(#arrow)"/>
+  </g>
+
+  <path d="M650,172 V288" class="same" marker-end="url(#arrow)"/>
+  <text x="662" y="222" class="s" fill="#58a6ff">Same idea: the client picks the id,</text>
+  <text x="662" y="238" class="s" fill="#58a6ff">so a resend after a network failure is harmless</text>
+
+  <text x="30" y="276" class="lane" fill="#3fb950">Form event log (this repo): every respondent interaction is an event</text>
+  <g>
+    <rect x="30" y="290" width="160" height="80" rx="8" class="box b"/>
+    <text x="110" y="324" text-anchor="middle" class="t">RecordedSurvey</text>
+    <text x="110" y="344" text-anchor="middle" class="s">answer, page, jump, ...</text>
+
+    <rect x="210" y="290" width="160" height="80" rx="8" class="box b"/>
+    <text x="290" y="324" text-anchor="middle" class="t">EventBuffer</text>
+    <text x="290" y="344" text-anchor="middle" class="s">batches of 500, resend</text>
+
+    <rect x="390" y="290" width="160" height="80" rx="8" class="box b"/>
+    <text x="470" y="324" text-anchor="middle" class="t">POST .../events</text>
+    <text x="470" y="344" text-anchor="middle" class="s">by share token, every 3 s</text>
+
+    <rect x="570" y="290" width="160" height="80" rx="8" class="box b"/>
+    <text x="650" y="324" text-anchor="middle" class="t">Idempotent insert</text>
+    <text x="650" y="344" text-anchor="middle" class="s">unique (form_id, seq)</text>
+
+    <rect x="750" y="290" width="160" height="80" rx="8" class="box b"/>
+    <text x="830" y="324" text-anchor="middle" class="t">form_events</text>
+    <text x="830" y="344" text-anchor="middle" class="s">append-only log</text>
+
+    <rect x="930" y="290" width="160" height="80" rx="8" class="box b"/>
+    <text x="1010" y="324" text-anchor="middle" class="t">Submit check</text>
+    <text x="1010" y="344" text-anchor="middle" class="s">fold(log) == answers</text>
+
+    <path d="M190,330 H208" class="link" marker-end="url(#arrow)"/>
+    <path d="M370,330 H388" class="link" marker-end="url(#arrow)"/>
+    <path d="M550,330 H568" class="link" marker-end="url(#arrow)"/>
+    <path d="M730,330 H748" class="link" marker-end="url(#arrow)"/>
+    <path d="M910,330 H928" class="link" marker-end="url(#arrow)"/>
+  </g>
+
+  <text x="30" y="412" class="s">Difference: the command pipeline makes the command log a by-product of every write and fans events out after commit.</text>
+  <text x="30" y="430" class="s">Here the log covers respondent interactions only. answers stays the source of truth, and nothing subscribes to the events yet.</text>
+</svg>

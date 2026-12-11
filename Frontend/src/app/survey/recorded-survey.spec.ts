@@ -78,6 +78,11 @@ async function setup(surveyJson: object = json, { stored }: Options = {}) {
     TestBed.tick()
     return [...el.querySelectorAll<HTMLButtonElement>('[data-testid="history-row"]')]
   }
+  /** The dots of past timelines, which have no row. */
+  const points = () => {
+    TestBed.tick()
+    return [...el.querySelectorAll<HTMLButtonElement>('[data-testid="history-point"]')]
+  }
   const log = () => fixture.componentInstance.log()
   const last = () => fold(log()).at(-1)!
   const jump = (seq: number) =>
@@ -92,7 +97,7 @@ async function setup(surveyJson: object = json, { stored }: Options = {}) {
     await settle()
     return seqs
   }
-  return { fixture, http, settle, model, el, rows, log, last, jump, completed, appended }
+  return { fixture, http, settle, model, el, rows, points, log, last, jump, completed, appended }
 }
 
 describe('RecordedSurvey', () => {
@@ -110,7 +115,6 @@ describe('RecordedSurvey', () => {
 
   it('shows each answer as a row with its title and value, newest first', async () => {
     const { model, rows, el } = await setup()
-    expect(el.textContent).toContain('Your answers will appear here')
     model().setValue('age', 4)
     model().setValue('tags', ['a', 'c'])
 
@@ -142,20 +146,224 @@ describe('RecordedSurvey', () => {
     expect(rows()).toHaveLength(2)
   })
 
-  it('moves the survey back when a row is clicked, and logs the jump', async () => {
-    const { model, rows, log } = await setup()
+  it('shows an earlier point when a row is clicked, and logs nothing', async () => {
+    const { model, rows, log, el } = await setup()
     model().setValue('age', 4)
     model().nextPage()
     model().setValue('ok', true)
+    const before = log().length
 
     // Newest first: ok, Page 2, Age, Start.
     rows()[2].click()
 
     expect(model().data).toEqual({ name: 'Anon', age: 4, double: 8 })
     expect(model().currentPageNo).toBe(0)
-    expect(log().at(-1)).toEqual(expect.objectContaining({ type: 'jumped', payload: { toSeq: 2 } }))
-    expect(rows()[0].textContent).toContain('Back to #2')
+    expect(log()).toHaveLength(before)
+    expect(rows()).toHaveLength(4)
+    expect(rows()[2].getAttribute('aria-current')).toBe('step')
+    expect(rows()[2].disabled).toBe(true)
+    expect(rows()[0].disabled).toBe(false)
+    expect(el.querySelector('[data-testid="history-viewing"]')!.textContent).toContain(
+      'Viewing #2 (Age: 4)',
+    )
+  })
+
+  it('logs the jump when an answer changes after looking back', async () => {
+    const { model, rows, points, log, last } = await setup()
+    model().setValue('age', 4)
+    model().setValue('tags', ['a'])
+    rows()[1].click()
+    model().setValue('tags', ['b'])
+
+    expect(log().slice(-2)).toEqual([
+      expect.objectContaining({ type: 'jumped', payload: { toSeq: 2 } }),
+      expect.objectContaining({
+        type: 'value_changed',
+        payload: expect.objectContaining({ name: 'tags', value: ['b'] }),
+      }),
+    ])
+    expect(last().data).toEqual(model().data)
+    // The jump is the branch in the graph, not a row: tags = a is a past point, without a row.
+    expect(rows().map((r) => r.textContent)).not.toContain(expect.stringContaining('Back to'))
+    expect(rows()).toHaveLength(3)
+    expect(points().map((p) => p.title)).toEqual([
+      expect.stringMatching(/^#3 tags: a,.*\(overwritten\)$/),
+    ])
     expect(rows()[0].getAttribute('aria-current')).toBe('step')
+  })
+
+  it('returns to the latest point from the newest row or the button, and logs nothing', async () => {
+    const { model, rows, log, el } = await setup()
+    model().setValue('age', 4)
+    model().nextPage()
+    model().setValue('ok', true)
+    const before = log().length
+    const banner = () => {
+      TestBed.tick()
+      return el.querySelector<HTMLElement>('[data-testid="history-viewing"]')
+    }
+
+    rows()[3].click()
+    expect(model().data).toEqual({ name: 'Anon', double: 0 })
+    rows()[0].click()
+    expect(model().data).toEqual({ name: 'Anon', age: 4, double: 8, ok: true })
+    expect(model().currentPageNo).toBe(1)
+    expect(banner()).toBeNull()
+
+    rows()[2].click()
+    TestBed.tick()
+    banner()!.querySelector('button')!.click()
+    TestBed.tick()
+    expect(model().data).toEqual({ name: 'Anon', age: 4, double: 8, ok: true })
+    expect(banner()).toBeNull()
+    expect(log()).toHaveLength(before)
+  })
+
+  describe('with motion allowed', () => {
+    beforeEach(() => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    })
+
+    it('rewinds through each answer to the point clicked, then fast-forwards back', async () => {
+      const { model, rows, log, el } = await setup()
+      model().setValue('age', 4)
+      model().setValue('name', 'Ada')
+      model().setValue('tags', ['a'])
+      const before = log().length
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const banner = () => {
+        TestBed.tick()
+        return el.querySelector('[data-testid="history-travel"]')?.textContent?.trim()
+      }
+
+      // Newest first: tags, name, age, Start. From tags back to Start passes name and age.
+      rows()[3].click()
+      expect(model().data).toEqual({ name: 'Ada', age: 4, double: 8 })
+      expect(banner()).toMatch(/^Rewinding\s+to #0, at #3$/)
+      expect(rows()[1].getAttribute('aria-current')).toBe('step')
+      expect(el.querySelector('app-survey-renderer')!.hasAttribute('inert')).toBe(true)
+      vi.advanceTimersToNextTimer()
+      expect(model().data).toEqual({ name: 'Anon', age: 4, double: 8 })
+      expect(rows()[2].getAttribute('aria-current')).toBe('step')
+      vi.advanceTimersToNextTimer()
+      expect(model().data).toEqual({ name: 'Anon', double: 0 })
+      expect(banner()).toBeUndefined()
+      expect(el.querySelector('[data-testid="history-viewing"]')!.textContent).toContain('#0')
+      expect(el.querySelector('app-survey-renderer')!.hasAttribute('inert')).toBe(false)
+
+      rows()[0].click()
+      expect(model().data).toEqual({ name: 'Anon', age: 4, double: 8 })
+      expect(banner()).toMatch(/^Fast-forwarding\s+to the latest, at #2$/)
+      vi.runAllTimers()
+      expect(model().data).toEqual({ name: 'Ada', age: 4, double: 8, tags: ['a'] })
+      expect(banner()).toBeUndefined()
+      expect(log()).toHaveLength(before)
+    })
+
+    it('starts a new jump from the frame on screen', async () => {
+      const { model, rows, log } = await setup()
+      model().setValue('age', 4)
+      model().setValue('name', 'Ada')
+      model().setValue('tags', ['a'])
+      const before = log().length
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+      rows()[3].click()
+      // Mid-rewind, on name = Ada: the newest row goes straight back.
+      rows()[0].click()
+      vi.runAllTimers()
+      expect(model().data).toEqual({ name: 'Ada', age: 4, double: 8, tags: ['a'] })
+      expect(rows()[0].getAttribute('aria-current')).toBe('step')
+      expect(log()).toHaveLength(before)
+    })
+  })
+
+  it('logs the page moved to while looking back, once an answer changes', async () => {
+    const { model, rows, log, last } = await setup()
+    model().setValue('age', 4)
+    model().setValue('name', 'Ada')
+    rows()[1].click()
+    model().nextPage()
+    expect(log().at(-1)!.type).toBe('value_changed')
+    model().setValue('ok', true)
+
+    expect(
+      log()
+        .slice(-3)
+        .map((e) => e.type),
+    ).toEqual(['jumped', 'page_changed', 'value_changed'])
+    expect(last()).toEqual({ data: model().data, pageNo: 1 })
+  })
+
+  it('logs the jump before completed when the survey is completed while looking back', async () => {
+    const { model, rows, log, last, completed, settle } = await setup()
+    model().setValue('age', 4)
+    model().setValue('name', 'Ada')
+    rows()[1].click()
+    model().doComplete()
+    await settle()
+
+    expect(
+      log()
+        .slice(-2)
+        .map((e) => e.type),
+    ).toEqual(['jumped', 'completed'])
+    expect(last().data).toEqual({ name: 'Anon', age: 4, double: 8 })
+    expect(completed).toEqual([last().data])
+  })
+
+  it('logs no page change when the respondent comes back to the page they were looking at', async () => {
+    const { model, rows, log, last } = await setup()
+    model().setValue('age', 4)
+    model().setValue('name', 'Ada')
+    rows()[1].click()
+    model().nextPage()
+    model().prevPage()
+    model().setValue('name', 'Bo')
+
+    expect(
+      log()
+        .slice(-2)
+        .map((e) => e.type),
+    ).toEqual(['jumped', 'value_changed'])
+    expect(last()).toEqual({ data: model().data, pageNo: 0 })
+  })
+
+  it('stops looking back when the model is rebuilt, and shows the latest point', async () => {
+    const { fixture, model, rows, log, el } = await setup()
+    model().setValue('age', 4)
+    model().setValue('name', 'Ada')
+    rows()[1].click()
+    const before = log().length
+
+    fixture.componentRef.setInput('surveyJson', { ...json, title: 'Rebuilt' })
+    fixture.detectChanges()
+    TestBed.tick()
+    expect(el.querySelector('[data-testid="history-viewing"]')).toBeNull()
+    expect(model().data).toEqual({ name: 'Ada', age: 4, double: 8 })
+    expect(log()).toHaveLength(before)
+  })
+
+  it('continues from an overwritten point, which then rejoins the main line', async () => {
+    const { model, rows, points, last } = await setup()
+    model().setValue('age', 4)
+    model().setValue('name', 'Ada')
+    rows()[1].click()
+    model().setValue('name', 'Bo')
+    // Rows: Bo, Age, Start. Ada is a past point.
+    expect(points().map((p) => p.title)).toEqual([expect.stringContaining('Ada')])
+
+    points()[0].click()
+    expect(model().data).toEqual({ name: 'Ada', age: 4, double: 8 })
+    model().setValue('tags', ['a'])
+    expect(last().data).toEqual(model().data)
+    // Bo is the overwritten one now, and Ada is back on the main line.
+    expect(points().map((p) => p.title)).toEqual([expect.stringContaining('Bo')])
+    expect(rows().map((r) => r.textContent)).toContainEqual(expect.stringContaining('Ada'))
   })
 
   it('logs page changes', async () => {
@@ -188,20 +396,27 @@ describe('RecordedSurvey', () => {
     expect(log().some((e) => e.type === 'opened')).toBe(false)
   })
 
-  it('logs what an expression recomputes to after a jump', async () => {
+  it('logs what an expression recomputed to after a jump, once the jump is logged', async () => {
     const { model, log, last, jump } = await setup()
     model().setValue('age', 30)
+    model().setValue('name', 'Ada')
     // The expression result (#1) is logged before age (#2), so the state after #1 has
     // double = 60 without age. Restoring it makes SurveyJS recompute double to 0.
     jump(1)
     expect(model().data).toEqual({ name: 'Anon', double: 0 })
+    model().setValue('name', 'Bo')
     expect(last().data).toEqual(model().data)
-    expect(log().at(-1)).toEqual(
+    expect(log().slice(-3)).toEqual([
+      expect.objectContaining({ type: 'jumped', payload: { toSeq: 1 } }),
       expect.objectContaining({
         type: 'value_changed',
         payload: { name: 'double', value: 0, derived: true },
       }),
-    )
+      expect.objectContaining({
+        type: 'value_changed',
+        payload: expect.objectContaining({ name: 'name' }),
+      }),
+    ])
   })
 
   it('opens the history from the phone button and closes it after a jump', async () => {
@@ -252,6 +467,23 @@ describe('RecordedSurvey', () => {
       second.model().setValue('pick', 'x')
       void second.fixture.componentInstance.flush()
       expect(await second.appended()).toEqual([5, 6])
+    })
+
+    it('sends nothing while looking back, and the jump with the next edit', async () => {
+      const { model, rows, fixture, http, settle, appended } = await setup(json, { stored: [] })
+      model().setValue('age', 4)
+      model().setValue('name', 'Ada')
+      void fixture.componentInstance.flush()
+      expect(await appended()).toEqual([0, 1, 2, 3])
+
+      rows()[1].click()
+      void fixture.componentInstance.flush()
+      await settle()
+      http.expectNone({ method: 'POST', url: EVENTS_URL })
+
+      model().setValue('name', 'Bo')
+      void fixture.componentInstance.flush()
+      expect(await appended()).toEqual([4, 5])
     })
 
     it('sends the log before it emits the answers', async () => {
@@ -333,7 +565,10 @@ describe('RecordedSurvey', () => {
     })
 
     it('does not record closed after completed', async () => {
-      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(null, { status: 204 }))))
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => Promise.resolve(new Response(null, { status: 204 }))),
+      )
       const { model, fixture, log, appended, settle } = await setup(json, { stored: [] })
       model().doComplete()
       await settle()
@@ -355,7 +590,11 @@ describe('RecordedSurvey', () => {
 
     for (const seed of [1, 2, 3, 4, 5]) {
       TestBed.resetTestingModule()
-      const { model, log, last, jump } = await setup()
+      const { model, log, last, jump, el } = await setup()
+      const looking = () => {
+        TestBed.tick()
+        return !!el.querySelector('[data-testid="history-viewing"]')
+      }
       const random = mulberry32(seed)
       const pickOne = <T>(xs: readonly T[]) => xs[Math.floor(random() * xs.length)]
 
@@ -368,8 +607,17 @@ describe('RecordedSurvey', () => {
           if (model().currentPageNo === 0) model().nextPage()
           else model().prevPage()
         } else {
+          const before = log().length
           jump(pickOne(log()).seq)
+          // Looking back logs nothing, so the log only catches up with the next change.
+          expect(
+            log()
+              .slice(before)
+              .some((e) => e.type === 'jumped'),
+          ).toBe(false)
+          continue
         }
+        if (looking()) continue
         const step = last()
         expect({ seed, i, data: step.data, pageNo: step.pageNo }).toEqual({
           seed,
