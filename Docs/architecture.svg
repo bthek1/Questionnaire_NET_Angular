@@ -28,7 +28,7 @@
   <rect x="20" y="80" width="440" height="1090" rx="10" fill="#2a1218" stroke="#e8435f" stroke-width="1.5"/>
   <text x="35" y="107" class="col" fill="#ff7b8f">Frontend: Angular 22 SPA</text>
   <text x="35" y="124" class="colsub">Frontend/src/app, ng serve :4200 (proxies /api to :8000)</text>
-  <rect x="35" y="140" width="410" height="177" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <rect x="35" y="140" width="410" height="194" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="160" class="bt">Owner pages (lazy routes, pages/)</text>
   <text x="47" y="182" class="mono">/form-types</text>
   <text x="225" y="182" class="mono">list, new, share</text>
@@ -44,50 +44,52 @@
   <text x="225" y="267" class="mono">list, new, :id</text>
   <text x="47" y="284" class="mono">/batteries</text>
   <text x="225" y="284" class="mono">list, new, :id</text>
-  <text x="47" y="306" class="mono dim">authGuard on every route; signed out: /login?returnUrl=</text>
-  <rect x="35" y="332" width="410" height="75" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="352" class="bt">Respondent pages (public, share token, no account)</text>
-  <text x="47" y="374" class="mono pub">/take/:shareToken</text>
-  <text x="47" y="391" class="mono pub">/take-battery/:shareToken</text>
-  <text x="225" y="374" class="mono dim">one form</text>
-  <text x="225" y="391" class="mono dim">one slot at a time</text>
-  <rect x="35" y="422" width="410" height="109" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="442" class="bt">Auth pages (pages/auth/)</text>
-  <text x="47" y="464" class="mono">/login, /register</text>
-  <text x="225" y="464" class="mono dim">guestGuard: signed out only</text>
-  <text x="47" y="481" class="mono pub">/forgot-password</text>
-  <text x="225" y="481" class="mono dim">public</text>
-  <text x="47" y="498" class="mono pub">/reset-password</text>
+  <text x="47" y="301" class="mono">/activity</text>
+  <text x="225" y="301" class="mono">recent events by form</text>
+  <text x="47" y="323" class="mono dim">authGuard on every route; signed out: /login?returnUrl=</text>
+  <rect x="35" y="349" width="410" height="75" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="369" class="bt">Respondent pages (public, share token, no account)</text>
+  <text x="47" y="391" class="mono pub">/take/:shareToken</text>
+  <text x="47" y="408" class="mono pub">/take-battery/:shareToken</text>
+  <text x="225" y="391" class="mono dim">one form</text>
+  <text x="225" y="408" class="mono dim">one slot at a time</text>
+  <rect x="35" y="439" width="410" height="109" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="459" class="bt">Auth pages (pages/auth/)</text>
+  <text x="47" y="481" class="mono">/login, /register</text>
+  <text x="225" y="481" class="mono dim">guestGuard: signed out only</text>
+  <text x="47" y="498" class="mono pub">/forgot-password</text>
   <text x="225" y="498" class="mono dim">public</text>
-  <text x="47" y="515" class="mono">/account</text>
-  <text x="225" y="515" class="mono dim">authGuard</text>
-  <rect x="35" y="546" width="410" height="160" rx="6" class="box" stroke="#e8435f" stroke-width="2"/>
-  <text x="47" y="566" class="bt">API services (api/)</text>
-  <text x="47" y="588" class="mono">FormTypesService, FormsService</text>
-  <text x="47" y="605" class="mono">BatteryTypesService, BatteriesService</text>
-  <text x="47" y="622" class="mono">AuthService: user signal, load() at startup</text>
-  <text x="47" y="639" class="mono dim">  (provideAppInitializer)</text>
-  <text x="47" y="656" class="mono">HttpClient + apiInterceptor (problem+json)</text>
-  <text x="47" y="673" class="mono">  a 401 while signed in goes to /login</text>
-  <text x="47" y="690" class="mono dim">rxResource reads, mutation() writes</text>
-  <rect x="35" y="721" width="410" height="75" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="741" class="bt">Builder (builder/)</text>
-  <text x="47" y="763" class="mono">TypeEditor: visual or JSON mode, preview</text>
-  <text x="47" y="780" class="mono dim">edits via patchSurveyJson, spliceJsonArray</text>
-  <rect x="35" y="811" width="410" height="75" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="831" class="bt">Generated types</text>
-  <text x="47" y="853" class="mono">api/schema.d.ts (openapi-typescript)</text>
-  <text x="47" y="870" class="mono dim">types/index.ts holds aliases only</text>
-  <rect x="35" y="901" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="921" class="bt">Survey (survey/)</text>
-  <text x="47" y="943" class="mono">SurveyRenderer: survey-core 2.5.22 (patched)</text>
-  <text x="47" y="960" class="mono">RecordedSurvey: records events, resumes</text>
-  <text x="47" y="977" class="mono">EditHistoryPanel: live edits, jump back</text>
-  <rect x="35" y="1008" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="1028" class="bt">Pure logic (lib/)</text>
-  <text x="47" y="1050" class="mono">form-events: fold, formHash, diffAnswers</text>
-  <text x="47" y="1067" class="mono">event-buffer: batched, retried sends</text>
-  <text x="47" y="1084" class="mono">metrics: evaluateMetrics at submit</text>
+  <text x="47" y="515" class="mono pub">/reset-password</text>
+  <text x="225" y="515" class="mono dim">public</text>
+  <text x="47" y="532" class="mono">/account</text>
+  <text x="225" y="532" class="mono dim">authGuard</text>
+  <rect x="35" y="563" width="410" height="160" rx="6" class="box" stroke="#e8435f" stroke-width="2"/>
+  <text x="47" y="583" class="bt">API services (api/)</text>
+  <text x="47" y="605" class="mono">FormTypesService, FormsService</text>
+  <text x="47" y="622" class="mono">BatteryTypesService, BatteriesService</text>
+  <text x="47" y="639" class="mono">AuthService: user signal, load() at startup</text>
+  <text x="47" y="656" class="mono dim">  (provideAppInitializer)</text>
+  <text x="47" y="673" class="mono">HttpClient + apiInterceptor (problem+json)</text>
+  <text x="47" y="690" class="mono">  a 401 while signed in goes to /login</text>
+  <text x="47" y="707" class="mono dim">rxResource reads, mutation() writes</text>
+  <rect x="35" y="738" width="410" height="75" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="758" class="bt">Builder (builder/)</text>
+  <text x="47" y="780" class="mono">TypeEditor: visual or JSON mode, preview</text>
+  <text x="47" y="797" class="mono dim">edits via patchSurveyJson, spliceJsonArray</text>
+  <rect x="35" y="828" width="410" height="75" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="848" class="bt">Generated types</text>
+  <text x="47" y="870" class="mono">api/schema.d.ts (openapi-typescript)</text>
+  <text x="47" y="887" class="mono dim">types/index.ts holds aliases only</text>
+  <rect x="35" y="918" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="938" class="bt">Survey (survey/)</text>
+  <text x="47" y="960" class="mono">SurveyRenderer: survey-core 2.5.22 (patched)</text>
+  <text x="47" y="977" class="mono">RecordedSurvey: records events, resumes</text>
+  <text x="47" y="994" class="mono">EditHistoryPanel: live edits, jump back</text>
+  <rect x="35" y="1025" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="1045" class="bt">Pure logic (lib/)</text>
+  <text x="47" y="1067" class="mono">form-events: fold, formHash, diffAnswers</text>
+  <text x="47" y="1084" class="mono">event-buffer: batched, retried sends</text>
+  <text x="47" y="1101" class="mono">metrics: evaluateMetrics at submit</text>
 
   <!-- ============ Backend ============ -->
   <rect x="540" y="80" width="440" height="1090" rx="10" fill="#1d1630" stroke="#8b6cf0" stroke-width="1.5"/>
@@ -116,7 +118,7 @@
   <text x="580" y="425" class="mono">GET</text>
   <text x="700" y="425" class="mono">/{id}/pdf</text>
   <text x="580" y="442" class="mono">GET</text>
-  <text x="700" y="442" class="mono">/{id}/events</text>
+  <text x="700" y="442" class="mono">/{id}/events, /activity</text>
   <text x="580" y="459" class="mono">GET</text>
   <text x="700" y="459" class="mono pub">/by-token/{token}</text>
   <text x="580" y="476" class="mono">GET</text>

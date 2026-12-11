@@ -6,12 +6,16 @@ import type {
   AppendFormEventsRequest,
   CreateFormRequest,
   Form,
+  FormActivityDto,
   FormEventDto,
   PriorAnswers,
   SubmitFormRequest,
   UpdateFormRequest,
 } from '@/types'
 import { API_BASE_URL } from './http'
+
+/** An activity group with its events typed by `type`, like `listEvents`. */
+export type FormActivity = Omit<FormActivityDto, 'events'> & { events: FormEvent[] }
 
 @Injectable({ providedIn: 'root' })
 export class FormsService {
@@ -70,6 +74,13 @@ export class FormsService {
     return this.http
       .get<FormEventDto[]>(`${this.url}/${id}/events`)
       .pipe(map((events) => events as FormEvent[]))
+  }
+
+  /** Recent respondent activity, one group per form, newest first. */
+  activity(limit: number): Observable<FormActivity[]> {
+    return this.http
+      .get<FormActivityDto[]>(`${this.url}/activity`, { params: { limit } })
+      .pipe(map((groups) => groups as FormActivity[]))
   }
 
   appendEvents(shareToken: string, events: FormEvent[]): Observable<void> {

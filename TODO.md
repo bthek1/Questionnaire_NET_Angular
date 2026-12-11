@@ -14,4 +14,10 @@ anonymous users should be allowed to view the questionnaire instances list and v
 
 
 only signed in user can create forms or batteries
+
+update UI so anonymous users can navigate the software as anonoymos
+
+logged in users get full access
 ```
+
+

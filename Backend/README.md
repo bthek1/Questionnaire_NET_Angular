@@ -90,6 +90,7 @@ Issue #15 records what a respondent does while they fill in a form, so the owner
 | `GET /api/forms/by-token/{token}/events` | The log in `seq` order, for the respondent to resume | `Api/FormEventEndpoints.cs` |
 | `GET /api/forms/{id}/events` | The same log, for the owner's replay page | `Api/FormEventEndpoints.cs` |
 | `POST /api/forms/by-token/{token}/events` | Appends `{ events: [{ seq, type, at, payload }] }`, then 204. 404 for an unknown token, 409 after submit | `Api/FormEventEndpoints.cs` |
+| `GET /api/forms/activity?limit=20` | The owner's forms with events, newest `server_at` first (`limit` 1 to 100), each with `eventCount`, `lastAt` and its newest 10 events, newest first. Forms without events are left out | `Api/FormActivityEndpoints.cs` |
 | Fold | Replays a log to the answers after each event. A copy of `fold` in `Frontend/src/app/lib/form-events.ts`; both run the cases in `testdata/form-events.json` | `Data/FormEventFold.cs` |
 | Submit check | Folds the stored log at submit and sets `forms.events_match` and `forms.event_gaps`. A mismatch logs a warning. It never blocks the submit | `FormEventCheck.RecordAsync` |
 
@@ -134,6 +135,7 @@ How the harness works (`Infrastructure.cs`):
 | `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, one SQL query per list |
 | `ContractTests.cs` | `ContractTests` | contract edge cases: 404 problems on every resource, malformed JSON, OpenAPI document (typed schemas, matches the committed file), non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
 | `FormEventTests.cs` | `FormEventTests` | the three event endpoints (order, 404, 409, idempotent resend, validation problems, limits, cascade delete), `started_at` (set by the first stored event, not by empty or rejected batches) and the submit check (match, mismatch, gaps, no log) |
+| `FormActivityTests.cs` | `FormActivityTests` | `GET /api/forms/activity`: grouping and order, exact fields, the 10-event cap, forms without events, `limit` and its validation message, owner scoping |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer formatting (Yes/No, lists, objects), choice matching, date format, file name, the PDF endpoint |
 | `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), database names match the model, old history columns renamed, idempotent migrate, `form_type_ids` jsonb to `uuid[]` conversion, `TimeProvider` timestamps, constraints |
 | `UnitTests.cs` | `RequestTests`, `ApiJsonTests`, `BatteryDtoTests`, `FormEventFoldTests` | `[NotBlank]` and `RequestText`, datetime output, JSON round trip, `GetUtcNowMicros`, `BatteryDto` slot order, `FormEventFold` against the shared fixtures |

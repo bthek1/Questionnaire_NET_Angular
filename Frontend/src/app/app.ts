@@ -17,6 +17,7 @@ export class App {
     { path: '/forms', label: 'Forms' },
     { path: '/battery-types', label: 'Battery Types' },
     { path: '/batteries', label: 'Batteries' },
+    { path: '/activity', label: 'Activity' },
   ]
 
   protected async signOut() {

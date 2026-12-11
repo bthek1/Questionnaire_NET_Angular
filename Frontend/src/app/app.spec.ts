@@ -38,6 +38,7 @@ describe('App header', () => {
   it('shows the owner links, the email and Sign out when signed in', async () => {
     const { el, header } = await render(true)
     expect(header()).toContain('Form Types')
+    expect(header()).toContain('Activity')
     expect(header()).toContain('Batteries')
     expect(el.querySelector('[data-testid=signed-in-email]')!.textContent).toBe('ada@example.com')
     expect(header()).toContain('Sign out')

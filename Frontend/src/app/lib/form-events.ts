@@ -140,3 +140,28 @@ export function formatValue(value: unknown, max = 40): string {
   else text = String(value)
   return text.length > max ? `${text.slice(0, max - 3)}...` : text
 }
+
+/**
+ * A short label and detail for one event, or undefined for events a person need not
+ * see: `jumped` (the history graph draws it) and derived answers.
+ */
+export function describeEvent(e: FormEvent): { label: string; detail: string } | undefined {
+  switch (e.type) {
+    case 'started':
+      return { label: 'Start', detail: '' }
+    case 'value_changed':
+      // Expression results change with every answer they read; listing them is noise.
+      if (e.payload.derived) return undefined
+      return { label: e.payload.title || e.payload.name, detail: formatValue(e.payload.value) }
+    case 'page_changed':
+      return { label: `Page ${e.payload.pageNo + 1}`, detail: '' }
+    case 'jumped':
+      return undefined
+    case 'completed':
+      return { label: 'Completed', detail: '' }
+    case 'opened':
+      return { label: 'Opened again', detail: '' }
+    case 'closed':
+      return { label: 'Closed', detail: '' }
+  }
+}

@@ -52,6 +52,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/form-types/builder.page').then((m) => m.BuilderPage),
   },
   {
+    path: 'activity',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/activity/activity.page').then((m) => m.ActivityPage),
+  },
+  {
     path: 'forms',
     canActivate: [authGuard],
     loadComponent: () => import('./pages/forms/list.page').then((m) => m.FormsListPage),

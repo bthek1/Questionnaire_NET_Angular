@@ -48,7 +48,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var owner = Endpoints().Where(e => !e.Anonymous && !e.Key.Contains("/api/auth/")).ToList();
 
-        Assert.Equal(21, owner.Count);
+        Assert.Equal(22, owner.Count);
         foreach (var e in owner)
         {
             var r = await Send(Anonymous, e.Method, e.Url);

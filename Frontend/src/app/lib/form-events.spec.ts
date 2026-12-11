@@ -1,5 +1,6 @@
 import fixtures from '../../../../testdata/form-events.json'
 import {
+  describeEvent,
   diffAnswers,
   fold,
   formHash,
@@ -102,5 +103,41 @@ describe('formatValue', () => {
 
   it('shortens long text', () => {
     expect(formatValue('x'.repeat(50), 10)).toBe('xxxxxxx...')
+  })
+})
+
+describe('describeEvent', () => {
+  const at = '2026-01-01T00:00:00Z'
+
+  it('labels each visible event type', () => {
+    const events: FormEvent[] = [
+      { seq: 0, at, type: 'started', payload: { data: {}, pageNo: 0, formHash: 'h' } },
+      { seq: 1, at, type: 'value_changed', payload: { name: 'q1', title: 'Mood', value: true } },
+      { seq: 2, at, type: 'value_changed', payload: { name: 'q2', value: ['a', 'b'] } },
+      { seq: 3, at, type: 'page_changed', payload: { pageNo: 1 } },
+      { seq: 4, at, type: 'completed', payload: {} },
+      { seq: 5, at, type: 'opened', payload: {} },
+      { seq: 6, at, type: 'closed', payload: {} },
+    ]
+    expect(events.map(describeEvent)).toEqual([
+      { label: 'Start', detail: '' },
+      { label: 'Mood', detail: 'Yes' },
+      { label: 'q2', detail: 'a, b' },
+      { label: 'Page 2', detail: '' },
+      { label: 'Completed', detail: '' },
+      { label: 'Opened again', detail: '' },
+      { label: 'Closed', detail: '' },
+    ])
+  })
+
+  it('hides jumps and derived answers', () => {
+    expect(describeEvent({ seq: 0, at, type: 'jumped', payload: { toSeq: 0 } })).toBeUndefined()
+    const derived: FormEvent = {
+      seq: 1,
+      at,
+      type: 'value_changed',
+      payload: { name: 'score', value: 3, derived: true },
+    }
+    expect(describeEvent(derived)).toBeUndefined()
   })
 })

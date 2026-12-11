@@ -25,6 +25,52 @@
         }
       }
     },
+    "/api/forms/activity": {
+      "get": {
+        "tags": [
+          "Form events"
+        ],
+        "operationId": "ListFormActivity",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FormActivityDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/register": {
       "post": {
         "tags": [
@@ -1854,6 +1900,64 @@
           }
         }
       },
+      "FormActivityDto": {
+        "required": [
+          "formId",
+          "name",
+          "formTypeId",
+          "formTypeTitle",
+          "startedAt",
+          "submittedAt",
+          "lastAt",
+          "eventCount",
+          "events"
+        ],
+        "type": "object",
+        "properties": {
+          "formId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "formTypeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "formTypeTitle": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "submittedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "eventCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormEventDto"
+            }
+          }
+        }
+      },
       "FormDto": {
         "required": [
           "id",
@@ -2411,6 +2515,9 @@
       "name": "FormBuilder.Api"
     },
     {
+      "name": "Form events"
+    },
+    {
       "name": "Auth"
     },
     {
@@ -2418,9 +2525,6 @@
     },
     {
       "name": "Forms"
-    },
-    {
-      "name": "Form events"
     },
     {
       "name": "Battery types"

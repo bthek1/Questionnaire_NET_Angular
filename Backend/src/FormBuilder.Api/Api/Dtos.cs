@@ -76,3 +76,15 @@ public record FormEventDto(int Seq, string Type, DateTime At, JsonElement Payloa
 }
 
 public record HealthDto(string Status);
+
+// One form on the activity page: the form, when it last changed, and its newest events.
+public record FormActivityDto(
+    Guid FormId,
+    string Name,
+    Guid FormTypeId,
+    string FormTypeTitle,
+    DateTime? StartedAt,
+    DateTime? SubmittedAt,
+    DateTime LastAt,
+    int EventCount,
+    List<FormEventDto> Events);

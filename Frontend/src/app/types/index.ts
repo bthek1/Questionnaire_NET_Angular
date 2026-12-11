@@ -20,6 +20,7 @@ export type UpdateBatteryTypeRequest = Schemas['UpdateBatteryTypeRequest']
 export type CreateBatteryRequest = Schemas['CreateBatteryRequest']
 export type PriorAnswers = Schemas['PriorAnswersDto']
 export type FormEventDto = Schemas['FormEventDto']
+export type FormActivityDto = Schemas['FormActivityDto']
 export type AppendFormEventsRequest = Schemas['AppendFormEventsRequest']
 
 export type User = Schemas['UserDto']

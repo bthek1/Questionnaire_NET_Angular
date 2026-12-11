@@ -7,7 +7,7 @@ import {
   output,
   viewChild,
 } from '@angular/core'
-import { formatValue, type FormEvent } from '@/lib/form-events'
+import { describeEvent, type FormEvent } from '@/lib/form-events'
 import { historyGraph, type GraphRow } from '@/lib/history-graph'
 import { cn } from '@/lib/utils'
 
@@ -296,29 +296,7 @@ export class EditHistoryPanel {
 }
 
 function toLabel(e: FormEvent): Label | undefined {
-  const time = new Date(e.at).toLocaleTimeString()
-  switch (e.type) {
-    case 'started':
-      return { label: 'Start', detail: '', time, edit: false }
-    case 'value_changed':
-      // Expression results change with every answer they read; listing them is noise.
-      if (e.payload.derived) return undefined
-      return {
-        label: e.payload.title || e.payload.name,
-        detail: formatValue(e.payload.value),
-        time,
-        edit: true,
-      }
-    case 'page_changed':
-      return { label: `Page ${e.payload.pageNo + 1}`, detail: '', time, edit: false }
-    case 'jumped':
-      // The branch in the graph shows the jump.
-      return undefined
-    case 'completed':
-      return { label: 'Completed', detail: '', time, edit: false }
-    case 'opened':
-      return { label: 'Opened again', detail: '', time, edit: false }
-    case 'closed':
-      return { label: 'Closed', detail: '', time, edit: false }
-  }
+  const text = describeEvent(e)
+  if (!text) return undefined
+  return { ...text, time: new Date(e.at).toLocaleTimeString(), edit: e.type === 'value_changed' }
 }
