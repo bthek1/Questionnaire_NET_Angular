@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 using Testcontainers.PostgreSql;
 
@@ -40,7 +41,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         await using var db = NewDb();
         await db.Database.ExecuteSqlRawAsync(
-            "TRUNCATE form_events, forms, batteries, battery_types, form_types");
+            "TRUNCATE form_events, forms, batteries, battery_types, form_types, asp_net_users CASCADE");
     }
 
     public async Task<string> CreateDatabaseAsync(string name)
@@ -59,8 +60,12 @@ public sealed class PostgresFixture : IAsyncLifetime
 
 public sealed class ApiFactory(string connectionString) : WebApplicationFactory<Program>
 {
-    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.UseSetting("ConnectionStrings:Default", connectionString);
+    // Every test client comes from one address, so the per-IP login limit is
+    // raised here. AuthTests lowers it on its own host to test the limit.
+    protected override void ConfigureWebHost(IWebHostBuilder builder) => builder
+        .UseSetting("ConnectionStrings:Default", connectionString)
+        .UseSetting(AuthSetup.AllowRegistration, "true")
+        .UseSetting(AuthSetup.RateLimitPerMinute, "100000");
 }
 
 public sealed class FixedTime(DateTimeOffset now) : TimeProvider
@@ -108,6 +113,23 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
         var body = await Body(r);
         Assert.Equal(status, (int?)body["status"]);
         Assert.Equal(detail, (string?)body["detail"]);
+    }
+
+    protected const string Password = "correct horse battery";
+
+    protected static Task<HttpResponseMessage> Register(HttpClient client, string email, string password = Password) =>
+        client.PostAsJsonAsync("/api/auth/register", new { email, password });
+
+    protected static Task<HttpResponseMessage> LogIn(HttpClient client, string email, string password = Password) =>
+        client.PostAsJsonAsync("/api/auth/login?useCookies=true", new { email, password });
+
+    // A client holding the session cookie of a new user.
+    protected async Task<HttpClient> SignedInClient(string email = "owner@example.com")
+    {
+        var client = Fx.Factory.CreateClient();
+        Assert.Equal(200, (int)(await Register(client, email)).StatusCode);
+        Assert.Equal(200, (int)(await LogIn(client, email)).StatusCode);
+        return client;
     }
 
     protected Task<HttpResponseMessage> PostJson(string url, string json) =>

@@ -32,8 +32,9 @@ To add a dependency: `just fe add <pkg>` (or `just fe add -D <pkg>`).
 just net-dev        # API only, on :8000
 just net-migrate    # EF migrations
 just net-migration Name   # add an EF migration
+just net-create-user email  # create a user (asks for the password); needed when registration is off
 just net-test       # xUnit + Testcontainers Postgres, under the shared test lock
-just net-coverage   # same tests plus a per-file line coverage table (99.2% at last run)
+just net-coverage   # same tests plus a per-file line coverage table (99.1% at last run)
 just api-types      # regenerate Backend/openapi/FormBuilder.Api.json and Frontend/src/app/api/schema.d.ts
 just api-types-check  # fail if schema.d.ts differs from the committed document (also the api-types workflow)
 just events-report  # event log reliability on the dev DB: mismatch and gap rates, latest problem forms
@@ -62,7 +63,7 @@ Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/archit
 | Reads | `rxResource` over a service | `Frontend/src/app/pages/**` |
 | Writes | `mutation(fn)`, then `.reload()` | `Frontend/src/app/lib/mutation.ts` |
 | Forms | Signal Forms (`form()`, `[formRoot]`, `[formField]`) on pages; template references in the builder | `Frontend/src/app/pages/**/new.page.ts` |
-| HTTP | `HttpClient` + `apiInterceptor` (error mapping; the API has no auth yet) | `Frontend/src/app/api/http.ts` |
+| HTTP | `HttpClient` + `apiInterceptor` (error mapping). Auth is in progress (issue #16): the API has `/api/auth` with a cookie session, but nothing requires it yet ([Backend/README.md](Backend/README.md#authentication)) | `Frontend/src/app/api/http.ts` |
 | Styling | Tailwind CSS v4, CVA variants on attribute directives | `Frontend/src/styles.css`, `Frontend/src/app/ui/` |
 | Types | Generated from the backend OpenAPI document (`openapi-typescript`); `types/index.ts` holds aliases only | `Frontend/src/app/api/schema.d.ts`, `Frontend/src/app/types/index.ts` |
 | Builder | `TypeEditor`: visual or raw JSON mode, live preview, theme, rename | `Frontend/src/app/builder/` |
@@ -167,7 +168,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 296 frontend unit tests (31 files), 217 backend tests (`just net-test`), 18 Playwright tests.
+- **Counts**: 296 frontend unit tests (31 files), 241 backend tests (`just net-test`), 18 Playwright tests.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.

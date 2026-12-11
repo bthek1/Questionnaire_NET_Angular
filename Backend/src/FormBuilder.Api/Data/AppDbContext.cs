@@ -1,9 +1,14 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace FormBuilder.Api.Data;
 
 // TimeProvider comes from DI in the app; tests that build the context directly get the system clock.
-public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? time = null) : DbContext(options)
+// IdentityUserContext, not IdentityDbContext: users without role tables, because nothing uses roles yet.
+public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? time = null)
+    : IdentityUserContext<AppUser, Guid>(options), IDataProtectionKeyContext
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -13,6 +18,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
     public DbSet<Battery> Batteries => Set<Battery>();
     public DbSet<FormEvent> FormEvents => Set<FormEvent>();
 
+    // Cookie and reset-code keys. Kept in the database so a restart or a new
+    // container does not sign everyone out.
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
     // Snake case names from the DbSet and property names: form_types,
     // pk_form_types, ix_forms_form_type_id, ... Set here, not by each caller,
     // so the app, the tests and the EF tools always agree.
@@ -21,6 +30,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        base.OnModelCreating(b);
+
+        // Identity sets its table and index names explicitly (AspNetUsers, EmailIndex),
+        // so the snake case convention does not reach them.
+        b.Entity<AppUser>(e =>
+        {
+            e.ToTable("asp_net_users");
+            e.HasIndex(x => x.NormalizedEmail).HasDatabaseName("ix_asp_net_users_normalized_email");
+            e.HasIndex(x => x.NormalizedUserName).HasDatabaseName("ix_asp_net_users_normalized_user_name");
+        });
+        b.Entity<IdentityUserClaim<Guid>>().ToTable("asp_net_user_claims");
+        b.Entity<IdentityUserLogin<Guid>>().ToTable("asp_net_user_logins");
+        b.Entity<IdentityUserToken<Guid>>().ToTable("asp_net_user_tokens");
+
         b.Entity<FormType>(e =>
         {
             e.Property(x => x.Id).ValueGeneratedNever();
