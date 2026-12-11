@@ -1,0 +1,42 @@
+---
+applyTo: 'Backend/src/FormBuilder.Api/Api/**,Backend/src/FormBuilder.Api/Auth/**,Backend/src/FormBuilder.Api/Program.cs,Backend/tests/FormBuilder.Api.Tests/**,Frontend/src/app/app.routes.ts,Frontend/src/app/api/**,Frontend/src/app/lib/auth-guard.ts,Frontend/src/app/pages/auth/**,Frontend/e2e/**'
+description: 'Use when adding or changing an endpoint, a query over owner data, a route, or a test that needs a session.'
+---
+
+# Auth and ownership
+
+Owners sign in with ASP.NET Core Identity and a cookie. Respondents have no account; the share token is their key. Background: [Backend/README.md](../../Backend/README.md#authentication). History: issue #16.
+
+## A new endpoint
+
+- It needs a signed-in user by default (fallback policy in `Auth/AuthSetup.cs`). Do nothing for an owner endpoint.
+- Make it public only with `.AllowAnonymous()`, and add its `"METHOD /route"` to the list in `EndpointAuthTests.cs`. That test fails for any anonymous endpoint not in the list.
+- If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (21) and add it to `OwnershipTests.Another_user_gets_404_for_every_row_of_the_owner`.
+
+## A query over owner data
+
+- Take `ClaimsPrincipal user` as a handler parameter and filter with `.OwnedBy(user)` (`Api/Ownership.cs`). Forms go through their type, batteries through their battery type.
+- Another owner's row must answer exactly like a missing one: `ApiResults.NotFound(...)` or "does not exist" validation. Never 403.
+- A request that names another row (a type id, a battery type id) must check that row with `OwnedBy` too.
+- Set `OwnerId = user.UserId()` on create. Never read an owner from the body.
+- Do not add a global query filter: the share-token endpoints serve respondents, who have no user.
+
+## Backend tests
+
+- `ApiTest.Client` is signed in as `PostgresFixture.OwnerId`; `Anonymous` has no session. `Seed(...)` gives form types and battery types the fixture owner.
+- A second user: `await SignedInClient("other@example.com")`. A derived host (`Fx.Factory.WithWebHostBuilder`): wrap it in `Fx.OwnerClient(host)`.
+- Rows with no owner: add them with `Db()` directly, because `Seed` stamps the owner.
+
+## Frontend
+
+- Owner routes get `canActivate: [authGuard]` (`lib/auth-guard.ts`). Public routes (take pages, login, reset) get none; `login` and `register` get `guestGuard`. Add a case to `app.routes.spec.ts`.
+- `AuthService.user()` is the session. Do not read cookies; the session cookie is HttpOnly.
+- Any `returnUrl` goes through `safeReturnUrl`.
+- Specs that render guarded routes load a user first: flush `/api/auth/me` (see `landOn` in `app.routes.spec.ts`).
+
+## E2E
+
+- The `setup` project (`e2e/auth.setup.ts`) signs in `E2E_OWNER` and saves `test-results/.auth/owner.json`. Every spec starts signed in, in the browser and in `request`.
+- A signed-out spec: `test.use({ storageState: { cookies: [], origins: [] } })`, and seed through `playwright.request.newContext({ storageState: OWNER_STATE })`.
+- Use the fixed accounts (`e2e-owner`, `e2e-other`, `e2e-reset`), not new ones per run: there is no delete-user endpoint, and the suite runs against the dev database.
+- Reset and confirmation codes come from `GET /api/dev/mailbox/{email}` (Development with `Auth:DevMailbox`).

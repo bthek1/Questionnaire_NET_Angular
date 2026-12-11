@@ -388,6 +388,26 @@
         }
       }
     },
+    "/api/auth/config": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "GetAuthConfig",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConfigDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/me": {
       "get": {
         "tags": [
@@ -1568,6 +1588,17 @@
             "items": {
               "$ref": "#/components/schemas/FormEventInput"
             }
+          }
+        }
+      },
+      "AuthConfigDto": {
+        "required": [
+          "allowRegistration"
+        ],
+        "type": "object",
+        "properties": {
+          "allowRegistration": {
+            "type": "boolean"
           }
         }
       },

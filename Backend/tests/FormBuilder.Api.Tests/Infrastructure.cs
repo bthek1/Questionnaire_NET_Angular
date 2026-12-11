@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,15 +17,40 @@ public sealed class PostgresFixture : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _pg = new PostgreSqlBuilder("postgres:16-alpine").Build();
 
+    // One owner for the whole run. ResetAsync keeps this user, so the session
+    // cookie from one login stays valid, and no test pays for password hashing.
+    public static readonly Guid OwnerId = new("0b0e0000-0000-7000-8000-000000000001");
+    public const string OwnerEmail = "fixture-owner@example.com";
+
     public ApiFactory Factory { get; private set; } = null!;
     public string ConnectionString => _pg.GetConnectionString();
+    public string OwnerCookie { get; private set; } = "";
 
     public async Task InitializeAsync()
     {
         await _pg.StartAsync();
         Factory = new ApiFactory(ConnectionString);
-        await using var db = NewDb();
-        await Database.MigrateAsync(db);
+        await using (var db = NewDb()) await Database.MigrateAsync(db);
+
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+            var created = await users.CreateAsync(
+                new AppUser { Id = OwnerId, UserName = OwnerEmail, Email = OwnerEmail, EmailConfirmed = true }, ApiTest.Password);
+            if (!created.Succeeded) throw new InvalidOperationException(string.Join(" ", created.Errors.Select(e => e.Description)));
+        }
+        using var client = Factory.CreateClient(new() { HandleCookies = false });
+        var login = await client.PostAsJsonAsync("/api/auth/login?useCookies=true", new { email = OwnerEmail, password = ApiTest.Password });
+        login.EnsureSuccessStatusCode();
+        OwnerCookie = login.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+    }
+
+    // A client signed in as the fixture owner, on the main host or one derived from it.
+    public HttpClient OwnerClient(WebApplicationFactory<Program>? host = null)
+    {
+        var client = (host ?? Factory).CreateClient(new() { HandleCookies = false });
+        client.DefaultRequestHeaders.Add("Cookie", OwnerCookie);
+        return client;
     }
 
     public async Task DisposeAsync()
@@ -40,8 +66,8 @@ public sealed class PostgresFixture : IAsyncLifetime
     public async Task ResetAsync()
     {
         await using var db = NewDb();
-        await db.Database.ExecuteSqlRawAsync(
-            "TRUNCATE form_events, forms, batteries, battery_types, form_types, asp_net_users CASCADE");
+        await db.Database.ExecuteSqlRawAsync("TRUNCATE form_events, forms, batteries, battery_types, form_types CASCADE");
+        await db.Database.ExecuteSqlAsync($"DELETE FROM asp_net_users WHERE id <> {OwnerId}");
     }
 
     public async Task<string> CreateDatabaseAsync(string name)
@@ -80,15 +106,21 @@ public sealed class DbCollection : ICollectionFixture<PostgresFixture>;
 public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
 {
     protected PostgresFixture Fx { get; } = fx;
-    protected HttpClient Client { get; } = fx.Factory.CreateClient();
+    // Signed in as PostgresFixture.OwnerId.
+    protected HttpClient Client { get; } = fx.OwnerClient();
+    // No session.
+    protected HttpClient Anonymous { get; } = fx.Factory.CreateClient();
 
     public Task InitializeAsync() => Fx.ResetAsync();
     public Task DisposeAsync() => Task.CompletedTask;
 
     protected AppDbContext Db() => Fx.NewDb();
 
+    // Form types and battery types belong to the fixture owner unless the test says otherwise.
     protected async Task<T> Seed<T>(T entity) where T : class
     {
+        if (entity is FormType { OwnerId: null } type) type.OwnerId = PostgresFixture.OwnerId;
+        if (entity is BatteryType { OwnerId: null } batteryType) batteryType.OwnerId = PostgresFixture.OwnerId;
         await using var db = Db();
         db.Add(entity);
         await db.SaveChangesAsync();
@@ -115,7 +147,7 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
         Assert.Equal(detail, (string?)body["detail"]);
     }
 
-    protected const string Password = "correct horse battery";
+    public const string Password = "correct horse battery";
 
     protected static Task<HttpResponseMessage> Register(HttpClient client, string email, string password = Password) =>
         client.PostAsJsonAsync("/api/auth/register", new { email, password });
@@ -124,10 +156,10 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
         client.PostAsJsonAsync("/api/auth/login?useCookies=true", new { email, password });
 
     // A client holding the session cookie of a new user.
-    protected async Task<HttpClient> SignedInClient(string email = "owner@example.com")
+    protected async Task<HttpClient> SignedInClient(string email = "owner@example.com", bool register = true)
     {
         var client = Fx.Factory.CreateClient();
-        Assert.Equal(200, (int)(await Register(client, email)).StatusCode);
+        if (register) Assert.Equal(200, (int)(await Register(client, email)).StatusCode);
         Assert.Equal(200, (int)(await LogIn(client, email)).StatusCode);
         return client;
     }

@@ -2,7 +2,7 @@
   <header
     class="sticky top-0 z-50 border-b border-[var(--color-border)] bg-[var(--color-navbar)] shadow-sm"
   >
-    <nav class="mx-auto flex max-w-5xl items-center gap-6 px-4 py-3">
+    <nav class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
       <a
         routerLink="/form-types"
         class="flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight text-[var(--color-primary)] transition-colors"
@@ -10,13 +10,35 @@
           >Inform</span
         ></a
       >
-      @for (link of navLinks; track link.path) {
-        <a
-          [routerLink]="link.path"
-          routerLinkActive="active font-medium !text-[var(--color-primary)]"
-          class="text-sm text-[#5b6268] transition-colors hover:text-[#333333]"
-          >{{ link.label }}</a
+      @if (auth.user(); as user) {
+        <div
+          class="order-last flex w-full items-center gap-x-5 overflow-x-auto sm:order-none sm:w-auto sm:flex-1 sm:gap-x-6"
         >
+          @for (link of navLinks; track link.path) {
+            <a
+              [routerLink]="link.path"
+              routerLinkActive="active font-medium !text-[var(--color-primary)]"
+              class="shrink-0 text-sm text-[#5b6268] transition-colors hover:text-[#333333]"
+              >{{ link.label }}</a
+            >
+          }
+        </div>
+        <div class="ml-auto flex shrink-0 items-center gap-3">
+          <a
+            routerLink="/account"
+            data-testid="signed-in-email"
+            class="max-w-40 truncate text-sm text-[#5b6268] hover:text-[#333333] sm:max-w-48"
+            [title]="user.email"
+            >{{ user.email }}</a
+          >
+          <button
+            type="button"
+            class="rounded px-2 py-1 text-sm text-[#5b6268] transition-colors hover:bg-[var(--color-muted)] hover:text-[#333333]"
+            (click)="signOut()"
+          >
+            Sign out
+          </button>
+        </div>
       }
     </nav>
   </header>

@@ -14,6 +14,9 @@ public class FormType : ITimestamped
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Title { get; set; } = "";
     public string FormJson { get; set; } = "{}";
+    // Null only for rows made before accounts existed. Nobody sees them until
+    // `create-user` claims them. Forms inherit the owner of their type.
+    public Guid? OwnerId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
@@ -47,6 +50,8 @@ public class BatteryType : ITimestamped
     public string Title { get; set; } = "";
     public string? Description { get; set; }
     public List<Guid> FormTypeIds { get; set; } = [];
+    // As on FormType. Batteries inherit the owner of their type.
+    public Guid? OwnerId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

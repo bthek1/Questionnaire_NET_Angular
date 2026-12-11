@@ -49,12 +49,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Title).HasMaxLength(255);
             e.Property(x => x.FormJson).HasColumnType("jsonb");
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<BatteryType>(e =>
         {
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Title).HasMaxLength(255);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<Battery>(e =>

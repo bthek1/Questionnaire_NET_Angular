@@ -5,6 +5,11 @@ export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:4200'
 export const API = process.env.E2E_API_URL ?? `${BASE_URL}/api`
 const SHOTS = 'test-results/screenshots'
 
+// The suite's own account. auth.setup.ts registers it when registration is on;
+// otherwise create it once with `just net-create-user e2e-owner@example.com`.
+export const E2E_OWNER = { email: 'e2e-owner@example.com', password: 'e2e owner password' }
+export const OWNER_STATE = 'test-results/.auth/owner.json'
+
 export type Entity = { id: string; shareToken: string; title?: string }
 
 export function uniqueName(label: string): string {

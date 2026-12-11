@@ -21,3 +21,10 @@ export type CreateBatteryRequest = Schemas['CreateBatteryRequest']
 export type PriorAnswers = Schemas['PriorAnswersDto']
 export type FormEventDto = Schemas['FormEventDto']
 export type AppendFormEventsRequest = Schemas['AppendFormEventsRequest']
+
+export type User = Schemas['UserDto']
+export type AuthConfig = Schemas['AuthConfigDto']
+// Register and login take the same body; login's two-factor fields stay unused.
+export type Credentials = Schemas['RegisterRequest']
+export type ResetPasswordRequest = Schemas['ResetPasswordRequest']
+export type AccountInfo = Schemas['InfoResponse']

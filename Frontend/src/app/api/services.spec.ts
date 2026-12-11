@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing'
 import type { HttpTestingController } from '@angular/common/http/testing'
+import { firstValueFrom } from 'rxjs'
+import { AuthService } from './auth.service'
 import { BatteriesService } from './batteries.service'
 import { BatteryTypesService } from './battery-types.service'
 import { FormTypesService } from './form-types.service'
@@ -207,5 +209,162 @@ describe('BatteriesService', () => {
 
   it('deletes', async () => {
     await expectRequest(http, api().delete('c'), 'DELETE', `${base}/c`)
+  })
+})
+
+describe('AuthService', () => {
+  const api = () => TestBed.inject(AuthService)
+  const base = '/api/auth'
+  const user = { id: 'u1', email: 'a@example.com' }
+  const credentials = { email: 'a@example.com', password: 'twelve chars!' }
+
+  it('loads the signed-in user', async () => {
+    const { result } = await expectRequest(http, api().load(), 'GET', `${base}/me`, user)
+    expect(result).toEqual(user)
+    expect(api().user()).toEqual(user)
+  })
+
+  it('treats a failed me as signed out', async () => {
+    const result = firstValueFrom(api().load())
+    http.expectOne(`${base}/me`).flush(null, { status: 401, statusText: 'Unauthorized' })
+    expect(await result).toBeNull()
+    expect(api().user()).toBeNull()
+  })
+
+  it('logs in with the cookie, then loads the user', async () => {
+    const result = firstValueFrom(api().login(credentials))
+    const login = http.expectOne({ method: 'POST', url: `${base}/login?useCookies=true` })
+    expect(login.request.body).toEqual(credentials)
+    login.flush(null)
+    http.expectOne(`${base}/me`).flush(user)
+    expect(await result).toEqual(user)
+    expect(api().user()).toEqual(user)
+  })
+
+  it.each([
+    ['Failed', 'Wrong email or password.'],
+    ['LockedOut', 'Too many failed attempts. Try again in 15 minutes.'],
+    ['Too many attempts. Try again in a minute.', 'Too many attempts. Try again in a minute.'],
+  ])('turns the login detail %s into a message', async (detail, message) => {
+    const result = firstValueFrom(api().login(credentials))
+    http
+      .expectOne(`${base}/login?useCookies=true`)
+      .flush({ detail }, { status: 401, statusText: 'Unauthorized' })
+    await expect(result).rejects.toThrow(message)
+    expect(api().user()).toBeNull()
+  })
+
+  it('registers', async () => {
+    const { req } = await expectRequest(
+      http,
+      api().register(credentials),
+      'POST',
+      `${base}/register`,
+    )
+    expect(req.body).toEqual(credentials)
+  })
+
+  it('logs out and forgets the user, even when the session had already ended', async () => {
+    await expectRequest(http, api().load(), 'GET', `${base}/me`, user)
+    await expectRequest(http, api().logout(), 'POST', `${base}/logout`)
+    expect(api().user()).toBeNull()
+
+    await expectRequest(http, api().load(), 'GET', `${base}/me`, user)
+    const result = firstValueFrom(api().logout(), { defaultValue: undefined })
+    http.expectOne(`${base}/logout`).flush(null, { status: 401, statusText: 'Unauthorized' })
+    await result
+    expect(api().user()).toBeNull()
+  })
+
+  it('asks for a reset code', async () => {
+    const { req } = await expectRequest(
+      http,
+      api().forgotPassword('a@example.com'),
+      'POST',
+      `${base}/forgotPassword`,
+    )
+    expect(req.body).toEqual({ email: 'a@example.com' })
+  })
+
+  it('resets the password, and words a bad code for people', async () => {
+    const request = { email: 'a@example.com', resetCode: 'C0DE', newPassword: 'twelve chars!' }
+    const { req } = await expectRequest(
+      http,
+      api().resetPassword(request),
+      'POST',
+      `${base}/resetPassword`,
+    )
+    expect(req.body).toEqual(request)
+
+    const bad = firstValueFrom(api().resetPassword(request))
+    http
+      .expectOne(`${base}/resetPassword`)
+      .flush(
+        { errors: { invalidToken: ['Invalid token.'] } },
+        { status: 400, statusText: 'Bad Request' },
+      )
+    await expect(bad).rejects.toThrow('That code is wrong or has expired.')
+  })
+
+  it('reads the account', async () => {
+    const info = { email: 'a@example.com', isEmailConfirmed: false }
+    const { result } = await expectRequest(
+      http,
+      api().account(),
+      'GET',
+      `${base}/manage/info`,
+      info,
+    )
+    expect(result).toEqual(info)
+  })
+
+  it('changes the password, and words a wrong current password for people', async () => {
+    const { req } = await expectRequest(
+      http,
+      api().changePassword('old one', 'a new passphrase'),
+      'POST',
+      `${base}/manage/info`,
+      { email: 'a@example.com', isEmailConfirmed: true },
+    )
+    expect(req.body).toEqual({ oldPassword: 'old one', newPassword: 'a new passphrase' })
+
+    const wrong = firstValueFrom(api().changePassword('bad', 'a new passphrase'))
+    http
+      .expectOne(`${base}/manage/info`)
+      .flush(
+        { errors: { passwordMismatch: ['Incorrect password.'] } },
+        { status: 400, statusText: 'Bad Request' },
+      )
+    await expect(wrong).rejects.toThrow('Your current password is wrong.')
+
+    const other = firstValueFrom(api().changePassword('old one', 'short'))
+    http
+      .expectOne(`${base}/manage/info`)
+      .flush(
+        { errors: { passwordTooShort: ['Passwords must be at least 12 characters.'] } },
+        { status: 400, statusText: 'Bad Request' },
+      )
+    await expect(other).rejects.toThrow('Passwords must be at least 12 characters.')
+  })
+
+  it('resends the confirmation email', async () => {
+    const { req } = await expectRequest(
+      http,
+      api().resendConfirmation('a@example.com'),
+      'POST',
+      `${base}/resendConfirmationEmail`,
+    )
+    expect(req.body).toEqual({ email: 'a@example.com' })
+  })
+
+  it('reads whether registration is on, and treats a failure as off', async () => {
+    const on = await expectRequest(http, api().allowsRegistration(), 'GET', `${base}/config`, {
+      allowRegistration: true,
+    })
+    expect(on.result).toBe(true)
+
+    const off = firstValueFrom(api().allowsRegistration())
+    http.expectOne(`${base}/config`).flush(null, { status: 500, statusText: 'Error' })
+    expect(await off).toBe(false)
   })
 })

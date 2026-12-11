@@ -163,6 +163,10 @@ namespace FormBuilder.Api.Data.Migrations
                         .HasColumnType("uuid[]")
                         .HasColumnName("form_type_ids");
 
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -175,6 +179,9 @@ namespace FormBuilder.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_battery_types");
+
+                    b.HasIndex("OwnerId")
+                        .HasDatabaseName("ix_battery_types_owner_id");
 
                     b.ToTable("battery_types", (string)null);
                 });
@@ -328,6 +335,10 @@ namespace FormBuilder.Api.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("form_json");
 
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -340,6 +351,9 @@ namespace FormBuilder.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_form_types");
+
+                    b.HasIndex("OwnerId")
+                        .HasDatabaseName("ix_form_types_owner_id");
 
                     b.ToTable("form_types", (string)null);
                 });
@@ -460,6 +474,15 @@ namespace FormBuilder.Api.Data.Migrations
                     b.Navigation("BatteryType");
                 });
 
+            modelBuilder.Entity("FormBuilder.Api.Data.BatteryType", b =>
+                {
+                    b.HasOne("FormBuilder.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_battery_types_asp_net_users_owner_id");
+                });
+
             modelBuilder.Entity("FormBuilder.Api.Data.Form", b =>
                 {
                     b.HasOne("FormBuilder.Api.Data.Battery", "Battery")
@@ -488,6 +511,15 @@ namespace FormBuilder.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_form_events_forms_form_id");
+                });
+
+            modelBuilder.Entity("FormBuilder.Api.Data.FormType", b =>
+                {
+                    b.HasOne("FormBuilder.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_form_types_asp_net_users_owner_id");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>

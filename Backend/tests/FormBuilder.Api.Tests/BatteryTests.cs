@@ -20,7 +20,7 @@ public class BatteryTypeTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Create_returns_exact_fields()
     {
-        var qt = Guid.NewGuid().ToString();
+        var qt = (await Seed(NewType())).Id.ToString();
         var r = await Client.PostAsJsonAsync(List, new { title = "BT1", formTypeIds = new[] { qt } });
         Assert.Equal(201, (int)r.StatusCode);
         var body = (await Body(r)).AsObject();
@@ -29,6 +29,18 @@ public class BatteryTypeTests(PostgresFixture fx) : ApiTest(fx)
         Assert.True(JsonEquals(body["formTypeIds"], $"[\"{qt}\"]"));
         await using var db = Db();
         Assert.Equal(1, await db.BatteryTypes.CountAsync());
+    }
+
+    [Fact]
+    public async Task Create_and_update_refuse_unknown_form_types()
+    {
+        var missing = Guid.NewGuid();
+        var created = await Client.PostAsJsonAsync(List, new { title = "BT1", formTypeIds = new[] { missing } });
+        Assert.Equal($"Form type \"{missing}\" does not exist.", (string?)(await Errors(created))["formTypeIds"]![0]);
+
+        var bt = await Seed(new BatteryType { Title = "BT" });
+        var patched = await Patch($"{List}/{bt.Id}", new { formTypeIds = new[] { missing } });
+        Assert.Equal($"Form type \"{missing}\" does not exist.", (string?)(await Errors(patched))["formTypeIds"]![0]);
     }
 
     [Fact]
@@ -228,8 +240,8 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
         for (var i = 0; i < 5; i++) await CreateBattery(bt.Id);
 
         var counter = new QueryCounter();
-        using var client = Fx.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
-            s.ConfigureDbContext<AppDbContext>(o => o.AddInterceptors(counter)))).CreateClient();
+        using var client = Fx.OwnerClient(Fx.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+            s.ConfigureDbContext<AppDbContext>(o => o.AddInterceptors(counter)))));
         var body = (await Body(await client.GetAsync(List))).AsArray();
 
         Assert.Equal(5, body.Count);

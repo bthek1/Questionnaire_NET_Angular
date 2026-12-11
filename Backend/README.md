@@ -24,11 +24,11 @@ Run from the repo root.
 |---|---|
 | `just dev` | Start Postgres, apply migrations, then run the API on :8000 and Angular on :4200 |
 | `just net-dev` | Start the API on `http://0.0.0.0:8000` |
-| `just net-migrate` | Apply EF migrations |
+| `just net-migrate` | Apply EF migrations. Prints a warning when form types or battery types have no owner |
 | `just net-test` | Run all tests (starts a throwaway Postgres with Testcontainers; needs Docker) |
 | `just net-coverage` | Run all tests with line coverage and print a per-file table (`scripts/coverage.py`) |
 | `just net-migration Name` | Add an EF migration |
-| `just net-create-user email` | Create a user with a confirmed email; asks for the password without echoing it. Use it when registration is off |
+| `just net-create-user email` | Create a user with a confirmed email (asks for the password without echoing it), and give them every form type and battery type that has no owner. Use it when registration is off, and once on a database from before accounts |
 | `just events-report` | Event log reliability on the dev database: mismatch and gap rates over submitted forms with a log, then the latest 10 problem forms |
 | `docker compose -f Backend/docker-compose.yml --profile api up -d --build` | Run Postgres and the API image (`Dockerfile`) in Docker instead of `dotnet run` |
 
@@ -42,7 +42,8 @@ Environment variables:
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` (comma separated) |
 | `ConnectionStrings__Default` | overrides all `DB_*` values |
 | `Auth__AllowRegistration` | `false` (`true` in `appsettings.Development.json`) |
-| `Auth__RateLimitPerMinute` | `10` requests per IP per minute to login, register and forgotPassword |
+| `Auth__RateLimitPerMinute` | `10` requests per IP per minute to login, register and forgotPassword (`120` in `appsettings.Development.json`, because the e2e suite signs in more often than that from one address) |
+| `Auth__DevMailbox` | `false` (`true` in `appsettings.Development.json`). Development only: maps `GET /api/dev/mailbox/{email}` |
 
 The default database name and credentials stay `questionnaire_db` / `questionnaire_user` / `questionnaire_pass`. Postgres creates them only when the Docker volume is first initialised, so renaming them would orphan the existing dev data.
 
@@ -55,15 +56,29 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 | `POST /api/auth/register` | `{ email, password }`. 403 when `Auth:AllowRegistration` is off |
 | `POST /api/auth/login?useCookies=true` | Sets the `HttpOnly`, `SameSite=Strict` cookie (`Secure` outside Development), 14 days sliding. Without `useCookies` or `useSessionCookies` it answers 400: bearer tokens are off. 401 `detail` is `Failed` or `LockedOut` |
 | `GET /api/auth/me` | `{ id, email }`, or 401 |
+| `GET /api/auth/config` | `{ allowRegistration }`, public. The login page uses it to offer registration |
 | `POST /api/auth/logout` | 204 |
 | `forgotPassword`, `resetPassword`, `manage/info`, `confirmEmail`, `resendConfirmationEmail`, `refresh`, `manage/2fa` | Identity's own. Not used by the app yet |
 
 - Passwords: at least 12 characters, no composition rules (NIST SP 800-63B). 5 failed logins lock the account for 15 minutes.
 - Sign-in keys (ASP.NET Core Data Protection) are stored in `data_protection_keys`, so a restart does not sign anyone out.
-- No mail provider yet. `LoggingEmailSender` logs confirmation links and reset codes in Development only. Identity sends a reset code only to a confirmed email; `create-user` confirms it.
+- No mail provider yet. `LoggingEmailSender` logs confirmation links and reset codes in Development only. Identity sends a reset code only to a confirmed email; `create-user` confirms it, and a self-registered user confirms through the link (the account page resends it).
+- `GET /api/dev/mailbox/{email}` returns the latest message for an address (`{ kind, secret }`), so the e2e suite can follow a reset. It exists only when the environment is Development and `Auth:DevMailbox` is true, is anonymous, and is left out of the OpenAPI document.
 - The rate limiter partitions by the connection IP. Behind a reverse proxy that is the proxy's IP until forwarded headers are configured.
 - `AuthEndpoints.IdentityNames` names Identity's endpoints for the OpenAPI document. A new Identity endpoint fails at startup until it has a name there.
-- Phase 1 locks nothing else: the form endpoints are still open.
+
+### Who can call what
+
+- **Secure by default.** A fallback policy requires a signed-in user on every endpoint, including URLs that match no endpoint (401 signed out, 404 signed in). An endpoint is public only with `.AllowAnonymous()`.
+- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), and the 6 share-token endpoints (`forms/by-token/*`, `batteries/by-token/*`). Respondents have no account; the token is their key.
+- `EndpointAuthTests` reads the live route table. A new public endpoint must be added to its list, and every other endpoint must answer 401 signed out.
+
+### Ownership
+
+- `form_types.owner_id` and `battery_types.owner_id` reference `asp_net_users` (cascade on delete). A form belongs to the owner of its type, a battery to the owner of its battery type.
+- Every owner query goes through `OwnedBy(user)` in `Api/Ownership.cs`. Another owner's row answers 404, exactly like a missing one. It is not a global query filter, because the share-token endpoints serve respondents.
+- Create sets the owner from the session. Deploying a form, moving a form to another type, listing form types in a battery type, and deploying a battery accept only the caller's own types; another owner's type reads as "does not exist".
+- `owner_id` is nullable only for rows made before accounts existed. Nobody sees them until `just net-create-user` claims them, and `just net-migrate` reports how many there are. It stays nullable so that migrating an old database never fails.
 
 ## Form event log
 
@@ -106,12 +121,14 @@ Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EF
 How the harness works (`Infrastructure.cs`):
 
 - `PostgresFixture` starts one `postgres:16-alpine` container through Testcontainers and applies the EF migrations. Every class in the `db` collection shares it, so those classes run one after another.
-- `ApiTest` is the base class for API tests. It gives an `HttpClient` from `WebApplicationFactory`, truncates the app and user tables before each test, and provides `Register`, `LogIn`, `SignedInClient`, `Seed`, `Body`, `Patch`, `PostJson`, `NewType`, `JsonEquals`, and the problem assertions `Errors`, `AssertProblem` and `AssertUnreadableBody`. `FixedTime` is a `TimeProvider` for tests.
+- `ApiTest` is the base class for API tests. `PostgresFixture` also creates one owner (`OwnerId`, fixed) and logs in once. `ApiTest.Client` is signed in as that owner and `Anonymous` has no session; `Fx.OwnerClient(host)` adds the owner's cookie on a derived host. Before each test it truncates the app tables and deletes every user but the owner, so the cookie stays valid. It provides `Register`, `LogIn`, `SignedInClient`, `Seed` (form types and battery types get the fixture owner), `Body`, `Patch`, `PostJson`, `NewType`, `JsonEquals`, and the problem assertions `Errors`, `AssertProblem` and `AssertUnreadableBody`. `FixedTime` is a `TimeProvider` for tests.
 - Pure unit test classes take no base class and need no database.
 
 | File | Classes | Covers |
 |---|---|---|
-| `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, `LoggingEmailSender` never logs secrets outside Development |
+| `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
+| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 21 owner endpoints answer 401 signed out, all 6 share-token endpoints reach their handler, 401 is a problem, unknown routes |
+| `OwnershipTests.cs` | `OwnershipTests` | a second user gets 404 on each owner row and endpoint, lists show only own rows, no deploying or linking another owner's types, owner set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
 | `FormTypeTests.cs` | `FormTypeTests` | `/api/form-types` CRUD, field order, validation problems, no-op PATCH keeps `updatedAt`, CORS |
 | `FormTests.cs` | `FormTests` | `/api/forms` CRUD, by-token, submit (snapshot, 409 on resubmit, concurrent submits), prior answers, ISO 8601 datetime output |
 | `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, one SQL query per list |

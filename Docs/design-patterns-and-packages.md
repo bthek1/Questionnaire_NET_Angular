@@ -58,14 +58,14 @@ The reference stack is described only at the level of public patterns and public
 | Replay | Re-run commands, duplicates skipped | `fold(log)` in TypeScript and C#, shared fixture | `fold(log) == answers` is checked at submit. |
 | Events to other systems | Message bus, webhooks | None | Add an outbox table first if this is ever needed. |
 | Data access | Dapper + EF Core, unit of work | EF Core 10 + Npgsql, snake case names | EF's `DbContext` is the unit of work. |
-| Multi-tenancy | Shards + row-level security | None | Single owner, no auth yet. |
+| Multi-tenancy | Shards + row-level security | One owner per form type and battery type (`owner_id`), filtered by `OwnedBy(user)` | Per user, not per organisation. Tenants would add an organisation above the user. |
 | DI | Autofac modules, name scanning | Built-in ASP.NET Core DI | |
 | JSON | Newtonsoft.Json | System.Text.Json | |
 | API description | Swashbuckle | `Microsoft.AspNetCore.OpenApi` + `openapi-typescript` | Types are generated into `schema.d.ts`; drift fails CI. |
 | Errors | Not covered in the notes | RFC 9457 problem details | |
 | Migrations | Timestamped SQL scripts per shard | EF migrations; renames hand-written as SQL | |
 | Logging | Serilog | Built-in logging | |
-| Sign-in | IdentityServer4 to Clerk | None yet | Respondents use share tokens. |
+| Sign-in | IdentityServer4 to Clerk | ASP.NET Core Identity, cookie session, `MapIdentityApi` | Email and password only. Respondents use share tokens. |
 | Frontend state | RxJS streams, stores | Signals, `rxResource`, `mutation()` | |
 | UI kit | Angular Material, DevExtreme, SCSS tokens | Tailwind v4 + CVA attribute directives | |
 | Form logic | Blockly to JavaScript, run by Jint | SurveyJS expressions, run by `survey-core` | Both keep logic as data, not code. |

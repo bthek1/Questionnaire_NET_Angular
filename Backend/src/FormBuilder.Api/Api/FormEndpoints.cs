@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using FormBuilder.Api.Data;
@@ -14,13 +15,13 @@ public static class FormEndpoints
     {
         var g = app.MapGroup("/api/forms").WithTags("Forms");
 
-        g.MapGet("", async (AppDbContext db) =>
-            (await WithType(db).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(FormDto.From))
+        g.MapGet("", async (ClaimsPrincipal user, AppDbContext db) =>
+            (await WithType(db).OwnedBy(user).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(FormDto.From))
             .WithName("ListForms");
 
-        g.MapPost("", async Task<Results<Created<FormDto>, ValidationProblem>> (CreateFormRequest req, AppDbContext db) =>
+        g.MapPost("", async Task<Results<Created<FormDto>, ValidationProblem>> (CreateFormRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
-            if (await MissingType(req.FormTypeId, db) is { } problem) return problem;
+            if (await MissingType(req.FormTypeId, user, db) is { } problem) return problem;
 
             var q = new Form
             {
@@ -36,18 +37,18 @@ public static class FormEndpoints
             .WithName("CreateForm")
             .ProducesValidationProblem();
 
-        g.MapGet("{id:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid id, AppDbContext db) =>
-            await WithType(db).FirstOrDefaultAsync(x => x.Id == id) is { } q
+        g.MapGet("{id:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db) =>
+            await WithType(db).OwnedBy(user).FirstOrDefaultAsync(x => x.Id == id) is { } q
                 ? TypedResults.Ok(FormDto.From(q))
                 : ApiResults.NotFound(Model))
             .WithName("GetForm")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPatch("{id:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult, ValidationProblem>> (Guid id, UpdateFormRequest req, AppDbContext db) =>
+        g.MapPatch("{id:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult, ValidationProblem>> (Guid id, UpdateFormRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
-            var q = await db.Forms.FirstOrDefaultAsync(x => x.Id == id);
+            var q = await db.Forms.OwnedBy(user).FirstOrDefaultAsync(x => x.Id == id);
             if (q is null) return ApiResults.NotFound(Model);
-            if (await MissingType(req.FormTypeId, db) is { } problem) return problem;
+            if (await MissingType(req.FormTypeId, user, db) is { } problem) return problem;
 
             q.FormTypeId = req.FormTypeId ?? q.FormTypeId;
             q.Name = req.Name?.Trim() ?? q.Name;
@@ -60,16 +61,16 @@ public static class FormEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapDelete("{id:guid}", async Task<Results<NoContent, ProblemHttpResult>> (Guid id, AppDbContext db) =>
-            await db.Forms.Where(x => x.Id == id).ExecuteDeleteAsync() == 0
+        g.MapDelete("{id:guid}", async Task<Results<NoContent, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db) =>
+            await db.Forms.OwnedBy(user).Where(x => x.Id == id).ExecuteDeleteAsync() == 0
                 ? ApiResults.NotFound(Model)
                 : TypedResults.NoContent())
             .WithName("DeleteForm")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapGet("{id:guid}/pdf", async Task<Results<FileContentHttpResult, ProblemHttpResult>> (Guid id, AppDbContext db, TimeProvider time) =>
+        g.MapGet("{id:guid}/pdf", async Task<Results<FileContentHttpResult, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db, TimeProvider time) =>
         {
-            var q = await WithType(db).FirstOrDefaultAsync(x => x.Id == id);
+            var q = await WithType(db).OwnedBy(user).FirstOrDefaultAsync(x => x.Id == id);
             if (q is null) return ApiResults.NotFound(Model);
             byte[] pdf;
             try
@@ -91,6 +92,7 @@ public static class FormEndpoints
                 ? TypedResults.Ok(FormDto.From(q))
                 : ApiResults.NotFound(Model))
             .WithName("GetFormByToken")
+            .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         // Latest submitted answers for the same type, used to pre-fill repeat assessments.
@@ -108,6 +110,7 @@ public static class FormEndpoints
             return TypedResults.Ok(new PriorAnswersDto(ApiJson.Parse(prior ?? "{}")));
         })
             .WithName("GetPriorAnswers")
+            .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         g.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, AppDbContext db, TimeProvider time, ILoggerFactory logs) =>
@@ -137,6 +140,7 @@ public static class FormEndpoints
             return TypedResults.Ok(form);
         })
             .WithName("SubmitForm")
+            .AllowAnonymous()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -146,8 +150,9 @@ public static class FormEndpoints
         db.Forms.AsNoTracking().Include(x => x.FormType);
 
     // Null passes: [Required] rejects it on POST, and on PATCH it means unchanged.
-    private static async Task<ValidationProblem?> MissingType(Guid? typeId, AppDbContext db) =>
-        typeId is { } id && !await db.FormTypes.AnyAsync(x => x.Id == id)
+    // Another owner's type reads as missing.
+    private static async Task<ValidationProblem?> MissingType(Guid? typeId, ClaimsPrincipal user, AppDbContext db) =>
+        typeId is { } id && !await db.FormTypes.OwnedBy(user).AnyAsync(x => x.Id == id)
             ? ApiResults.Invalid("formTypeId", $"Form type \"{id}\" does not exist.")
             : null;
 }

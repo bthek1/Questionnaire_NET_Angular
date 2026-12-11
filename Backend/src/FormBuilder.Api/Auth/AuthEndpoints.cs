@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
@@ -9,15 +10,25 @@ namespace FormBuilder.Api.Auth;
 
 public record UserDto(Guid Id, string Email);
 
+public record AuthConfigDto(bool AllowRegistration);
+
 public static class AuthEndpoints
 {
     public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/auth").WithTags("Auth");
 
+        if (DevMailbox.Enabled(app.ServiceProvider.GetRequiredService<IHostEnvironment>(), app.ServiceProvider.GetRequiredService<IConfiguration>()))
+            DevMailbox.MapDevMailbox(app);
+
         var identity = g.MapIdentityApi<AppUser>();
         identity.AddEndpointFilter(RestrictIdentityApi);
-        identity.Finally(NameIdentityEndpoint);
+        identity.Finally(ConfigureIdentityEndpoint);
+
+        // Tells the login page whether to offer registration.
+        g.MapGet("config", (IConfiguration config) => new AuthConfigDto(config.GetValue<bool>(AuthSetup.AllowRegistration)))
+            .AllowAnonymous()
+            .WithName("GetAuthConfig");
 
         // Identity has no "who am I" and no logout endpoint.
         g.MapGet("me", async Task<Results<Ok<UserDto>, UnauthorizedHttpResult>> (ClaimsPrincipal principal, UserManager<AppUser> users) =>
@@ -52,8 +63,12 @@ public static class AuthEndpoints
         ["POST /api/auth/manage/info"] = "UpdateAccountInfo",
     };
 
-    private static void NameIdentityEndpoint(EndpointBuilder b)
+    private static void ConfigureIdentityEndpoint(EndpointBuilder b)
     {
+        // Identity marks manage/* with Authorize. The rest (register, login, reset,
+        // ...) must work signed out, and the fallback policy would block them.
+        if (!b.Metadata.OfType<IAuthorizeData>().Any()) b.Metadata.Add(new AllowAnonymousAttribute());
+
         if (b.Metadata.OfType<IEndpointNameMetadata>().Any()) return;
         var method = b.Metadata.OfType<IHttpMethodMetadata>().Single().HttpMethods.Single();
         var key = $"{method} {((RouteEndpointBuilder)b).RoutePattern.RawText}";

@@ -88,7 +88,7 @@ coverage:
         cp Frontend/coverage/form-builder/coverage-final.json "$out/$name.json"
     }
     batch pages '--include=src/app/pages/**/*.spec.ts'
-    batch core '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'
+    batch core '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'
     uv run --no-project --with rich Frontend/scripts/coverage.py "$out"
 
 # Playwright under the test lock. Needs an API on :8000 (`just net-dev`);

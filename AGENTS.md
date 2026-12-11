@@ -63,7 +63,7 @@ Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/archit
 | Reads | `rxResource` over a service | `Frontend/src/app/pages/**` |
 | Writes | `mutation(fn)`, then `.reload()` | `Frontend/src/app/lib/mutation.ts` |
 | Forms | Signal Forms (`form()`, `[formRoot]`, `[formField]`) on pages; template references in the builder | `Frontend/src/app/pages/**/new.page.ts` |
-| HTTP | `HttpClient` + `apiInterceptor` (error mapping). Auth is in progress (issue #16): the API has `/api/auth` with a cookie session, but nothing requires it yet ([Backend/README.md](Backend/README.md#authentication)) | `Frontend/src/app/api/http.ts` |
+| HTTP | `HttpClient` + `apiInterceptor` (error mapping; a 401 while signed in goes to `/login`) | `Frontend/src/app/api/http.ts` |
 | Styling | Tailwind CSS v4, CVA variants on attribute directives | `Frontend/src/styles.css`, `Frontend/src/app/ui/` |
 | Types | Generated from the backend OpenAPI document (`openapi-typescript`); `types/index.ts` holds aliases only | `Frontend/src/app/api/schema.d.ts`, `Frontend/src/app/types/index.ts` |
 | Builder | `TypeEditor`: visual or raw JSON mode, live preview, theme, rename | `Frontend/src/app/builder/` |
@@ -74,21 +74,22 @@ Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/archit
 | PDF export | Server side | `GET /api/forms/:id/pdf` |
 | Event log | `RecordedSurvey` records each interaction, shows the history panel and resumes; `fold` replays a log to answers | `Frontend/src/app/survey/recorded-survey.ts`, `Frontend/src/app/lib/form-events.ts` |
 | Replay | Read-only renderer driven by the folded log, with playback controls | `Frontend/src/app/pages/forms/replay.page.ts` |
+| Auth | ASP.NET Core Identity, HttpOnly cookie. `AuthService.user()` is the session, loaded before the first navigation; `authGuard` on owner routes; owner rows scoped by `OwnedBy(user)` ([auth.instructions.md](.github/instructions/auth.instructions.md), [Backend/README.md](Backend/README.md#authentication)) | `Frontend/src/app/api/auth.service.ts`, `Frontend/src/app/lib/auth-guard.ts`, `Backend/src/FormBuilder.Api/Auth/`, `Backend/src/FormBuilder.Api/Api/Ownership.cs` |
 | Brand assets | SVG logo, wordmark and favicon ([brand guide](Docs/GUIDE_BRAND_DESIGN.md#logo)); the PDF embeds a copy of the mark | `Frontend/public/*.svg`, `Backend/src/FormBuilder.Api/Pdf/logo-mark.svg` |
 
-Services in `Frontend/src/app/api/`: `FormTypesService` (`/form-types`), `FormsService` (`/forms`, plus `by-token/:token`, `prior-answers`, `submit`, and the event log at `by-token/:token/events` and `:id/events`), `BatteryTypesService` (`/battery-types`), `BatteriesService` (`/batteries`, `by-token/:token`; create takes `{ batteryTypeId, name }`).
+Services in `Frontend/src/app/api/`: `AuthService` (`/auth`: `me`, `login`, `register`, `logout`, `config`, password reset, `manage/info`), `FormTypesService` (`/form-types`), `FormsService` (`/forms`, plus `by-token/:token`, `prior-answers`, `submit`, and the event log at `by-token/:token/events` and `:id/events`), `BatteryTypesService` (`/battery-types`), `BatteriesService` (`/batteries`, `by-token/:token`; create takes `{ batteryTypeId, name }`).
 
 ---
 
 ## Feature Overview
 
-Two-level model: `FormType` (the SurveyJS definition) and `Form` (a deployed instance with a share token and answers). A `BatteryType` is an ordered list of form types; a `Battery` deploys one form per type.
+Each owner has an account (email and password) and sees only their own form types, forms, battery types and batteries. Two-level model: `FormType` (the SurveyJS definition) and `Form` (a deployed instance with a share token and answers). A `BatteryType` is an ordered list of form types; a `Battery` deploys one form per type.
 
 ```
 1. Builder     /form-types/:id/json
                visual or JSON editing of formJson, PATCH on Save or Ctrl+S
 
-2. Respondent  /take/:shareToken, /take-battery/:shareToken   (public, no auth)
+2. Respondent  /take/:shareToken, /take-battery/:shareToken   (public: the share token, no account)
                RecordedSurvey (history panel, jump back, resume) -> SurveyRenderer
                events batched to POST /forms/by-token/:token/events every 3 s
                -> evaluateMetrics -> PATCH /forms/by-token/:token/submit
@@ -115,8 +116,15 @@ Respondent URLs come from `ShareLinks` (`lib/share-links.ts`): `form(token)` giv
 
 ## Route Structure
 
+Every route except `login`, `register`, `take/*`, `take-battery/*` and Not Found has `canActivate: [authGuard]`: signed out goes to `/login?returnUrl=...`. `login` and `register` have `guestGuard` (signed in goes to `/form-types`).
+
 ```
 ''                              -> redirect to /form-types
+login                  sign in (?returnUrl=, only paths inside the app); "Create one" only when registration is on
+register               create an account, then sign in; says so when registration is off
+forgot-password        email a reset code (public)
+reset-password         ?email=, code and new password (public)
+account                email, confirmation status (resend), change password
 form-types             list (Edit, Share, Delete)
 form-types/new         create from a template, then open the builder
 form-types/share       share URLs (known bug: built from the type id)
@@ -163,20 +171,24 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 - `colCount` on `radiogroup`/`checkbox`: `-1` = horizontal row, `0` = vertical, `2`/`3`/`4` = N-column grid.
 - `Form` has `answers`, `metrics` (stored at submit), `surveyJsonSnapshot` (DB column `form_json_snapshot`, taken at submit), `startedAt` (set by the first stored event) and `submittedAt` (null until submitted). Status (Pending, In progress, Submitted) comes from `formStatus()` in `lib/form-status.ts`; `StatusBadge` takes `[status]`.
 - Import alias `@/` maps to `Frontend/src/app/`.
+- Every endpoint needs a signed-in user unless it has `.AllowAnonymous()`, and every owner query goes through `OwnedBy(user)`. A new endpoint, owner query or route follows [auth.instructions.md](.github/instructions/auth.instructions.md).
+- Your existing dev data has no owner after the `AddOwners` migration: run `just net-create-user <email>` once to own it (`just net-migrate` prints how many rows wait).
 
 ---
 
 ## Testing
 
-- **Counts**: 296 frontend unit tests (31 files), 241 backend tests (`just net-test`), 18 Playwright tests.
+- **Counts**: 355 frontend unit tests (35 files), 269 backend tests (`just net-test`), 25 Playwright tests plus the `setup` project.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
-  - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/app.routes.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
+  - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
   - Coverage: `just coverage` runs the same two batches with `@vitest/coverage-v8`, keeps one Istanbul JSON report per batch in `Frontend/coverage/batches/`, and merges them with `Frontend/scripts/coverage.py`. The table counts TypeScript lines only. V8 does not map compiled templates back to inline `template:` lines, so they always read as missed; the script skips them.
 - **VS Code Test Explorer**: `Frontend/vitest.config.ts` (Analog plugin, `.vscode/settings.json` points the Vitest extension at it) runs the same specs with plain `vitest`. `ng test` ignores it, and `just test` stays the source of truth. If a spec passes in one runner and fails in the other, fix the config. Keep its options in line with `ng test`. It aliases `survey-angular-ui` to the patched `fesm2015` build.
 - **E2E**: `Frontend/e2e/`, run with `just test-e2e`. It needs an API on :8000 (`just net-dev`); Playwright starts the Angular dev server if none is running.
   - Use only URLs, roles, visible text and `data-testid`s.
-  - `E2E_BASE_URL` targets a running frontend; `E2E_API_URL` targets a backend directly. Helpers are in `e2e/helpers.ts`.
+  - `E2E_BASE_URL` targets a running frontend; `E2E_API_URL` targets a backend directly. Helpers are in `e2e/helpers.ts`. To test a backend change while a stale `just dev` holds :8000 and :4200, run your own API (`ASPNETCORE_URLS=http://localhost:8010`) and `ng serve --port 4210 --proxy-config <file pointing /api at :8010>`, then `E2E_BASE_URL=http://localhost:4210 just test-e2e`.
+  - The `setup` project (`e2e/auth.setup.ts`) registers or reuses `e2e-owner@example.com` and saves its session to `test-results/.auth/owner.json`; every spec starts signed in. With registration off, create that account once with `just net-create-user`. Signed-out specs and accounts: [auth.instructions.md](.github/instructions/auth.instructions.md#e2e).
+  - `auth.spec.ts` (signed-out browser): guard redirect and return, wrong password, register validation and taken email, sign out, take link without an account, user B cannot open user A's results, forgot and reset through the dev mailbox, change password on the account page.
   - Specs seed through the API with `uniqueName()` and delete what they create (`Cleanup`), because they run against the dev database.
   - `form-history.spec.ts`: history panel, looking back (one `jumped` in the stored log), Back to latest, the overwritten branch, a long past timeline at full height (with the rewind frames on a paused `page.clock`), resume after reload, owner replay with the `fold(log) == answers` check, battery slot logs.
   - `backend-flows.spec.ts`: respondent take, battery take, results, list pages, form status (Pending, In progress after the take link opens, Submitted) and where View points. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect.
@@ -191,8 +203,8 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 | File | Covers |
 |------|--------|
-| `api/http.spec.ts` | interceptor: problem `detail` and validation `errors` mapping |
-| `api/services.spec.ts` | every service call: method, URL, body |
+| `api/http.spec.ts` | interceptor: problem `detail` and validation `errors` mapping, 401 while signed in goes to login |
+| `api/services.spec.ts` | every service call: method, URL, body; `AuthService` session, login messages, reset, account |
 | `lib/survey-patch.spec.ts` | `patchSurveyJson`, `spliceJsonArray`, `getNestedValue` |
 | `lib/metrics.spec.ts` | `evaluateMetrics`, `metricsFromStored`, `formatLabel` on the real Model |
 | `lib/utils.spec.ts` | `cn()` |
@@ -202,13 +214,17 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `lib/event-buffer.spec.ts` | `EventBuffer`: order, batches of 500, keep and resend after failure, in-flight pushes, beacon |
 | `lib/history-graph.spec.ts` | `historyGraph`: lanes, overwritten branches, lane reuse, a jump back onto an overwritten point, hidden events, bad jump targets; `historyPath` rewind and fast-forward paths |
 | `lib/form-status.spec.ts` | `formStatus`, `batteryStatus` |
+| `lib/auth-guard.spec.ts` | `authGuard`, `guestGuard`, `safeReturnUrl` (no other sites) |
 | `lib/mutation.spec.ts` | `mutation()`: pending, success, error, empty 204 response, `reset()` |
 | `survey/edit-history-panel.spec.ts` | `EditHistoryPanel`: text rows for the current timeline, text-free past points and their tooltips, lane positions and line paths, room above the newest row for long branches, separate lanes for overlapping branches, highlight of hidden current events, one ring that moves to the point shown, clicks, read-only, hint |
 | `ui/ui.spec.ts` | `CopyButton` (Clipboard API, `execCommand` fallback, 2 s reset), `ConfirmDialog` |
 | `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson`, change events, `restore`, read-only, SurveyJS event order findings |
 | `survey/recorded-survey.spec.ts` | `RecordedSurvey`: live panel, looking back logs nothing until an edit or complete (pages, rebuild, Back to latest, nothing sent), jump back, derived recomputes, resume, flush before complete, resend, 3 s timer, beacon, randomized `fold == data` runs, rewind and fast-forward frames |
 | `builder/visual-editor.spec.ts` | `VisualEditor` and `ElementEditor`: add, move and delete questions and pages, flat surveys, every field editor, cleared fields drop their key |
-| `app.routes.spec.ts` | redirects, literal routes win over `:id`, Not Found |
+| `app.routes.spec.ts` | redirects, literal routes win over `:id`, Not Found, guards (signed out to login with `returnUrl`, public take and reset pages, signed in away from login) |
+| `app.spec.ts` | header: owner links, email and Sign out only when signed in; sign out |
+| `pages/auth/auth.spec.ts` | login (return URL, validation, failure message, register link only when on), register (12 characters, server message, off) |
+| `pages/auth/password.spec.ts` | forgot password, reset (email from the link, bad code), account (confirmed or resend, change password, wrong current password, load error) |
 | `pages/form-types/*.spec.ts` | list, new (templates, validation), share, builder (unknown properties survive a visual edit) |
 | `pages/forms/*.spec.ts` | list (filter, Pending/In progress/Submitted badges, View target, delete), view (live or snapshot, read-only, links), new (deploy), results (snapshot and stored metrics, Replay link), replay (snapshot vs live JSON, form changed warning, step, seek, play speeds) |
 | `pages/take/take.page.spec.ts` | respondent view, `started` and `completed` flushed before submit, submit with metrics, thank-you after refetch |
@@ -255,6 +271,7 @@ When any of the triggers below apply, create the file immediately alongside the 
 | [`.github/instructions/openapi-types.instructions.md`](.github/instructions/openapi-types.instructions.md) | Generated API types: `just api-types`, drift checks, backend rules that keep the document accurate |
 | [`.github/instructions/execute-and-analyze-tests.instructions.md`](.github/instructions/execute-and-analyze-tests.instructions.md) | Running tests and reporting coverage |
 | [`.github/instructions/planning.instructions.md`](.github/instructions/planning.instructions.md) | Plans as GitHub `plan` issues: structure, phases, per-phase checks and comments |
+| [`.github/instructions/auth.instructions.md`](.github/instructions/auth.instructions.md) | New endpoints (public list), owner queries (`OwnedBy`), guarded routes, tests and e2e with a session |
 | [`.github/instructions/git-safety.instructions.md`](.github/instructions/git-safety.instructions.md) | No git write operations |
 | [`.github/prompts/add-route.prompt.md`](.github/prompts/add-route.prompt.md) | Scaffold a lazy page route and its spec |
 | [`.github/prompts/add-api-service.prompt.md`](.github/prompts/add-api-service.prompt.md) | Add an `HttpClient` service, types and spec |

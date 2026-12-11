@@ -1,0 +1,118 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace FormBuilder.Api.Tests;
+
+// Reads the live route table, so a new endpoint is checked without editing this file.
+// The fallback policy makes it private; it is public only if it is listed here.
+public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
+{
+    // Respondents have no account: the share token is their only key.
+    private static readonly string[] ShareToken =
+    [
+        "GET /api/forms/by-token/{token:guid}",
+        "GET /api/forms/by-token/{token:guid}/prior-answers",
+        "PATCH /api/forms/by-token/{token:guid}/submit",
+        "GET /api/forms/by-token/{token:guid}/events",
+        "POST /api/forms/by-token/{token:guid}/events",
+        "GET /api/batteries/by-token/{token:guid}",
+    ];
+
+    private static readonly string[] SignedOutAuth =
+    [
+        "POST /api/auth/register",
+        "POST /api/auth/login",
+        "POST /api/auth/refresh",
+        "GET /api/auth/confirmEmail",
+        "POST /api/auth/resendConfirmationEmail",
+        "POST /api/auth/forgotPassword",
+        "POST /api/auth/resetPassword",
+        "GET /api/auth/config",
+    ];
+
+    // The dev mailbox is mapped only in Development with Auth:DevMailbox on, as in tests.
+    private static readonly string[] Other =
+        ["GET /api/health", "GET /openapi/{documentName}.json", "GET /api/dev/mailbox/{email}"];
+
+    [Fact]
+    public void Only_the_listed_endpoints_allow_anonymous_callers()
+    {
+        var anonymous = Endpoints().Where(e => e.Anonymous).Select(e => e.Key).Order();
+
+        Assert.Equal([.. ShareToken.Concat(SignedOutAuth).Concat(Other).Order()], anonymous);
+    }
+
+    [Fact]
+    public async Task Every_owner_endpoint_answers_401_without_a_session()
+    {
+        var owner = Endpoints().Where(e => !e.Anonymous && !e.Key.Contains("/api/auth/")).ToList();
+
+        Assert.Equal(21, owner.Count);
+        foreach (var e in owner)
+        {
+            var r = await Send(Anonymous, e.Method, e.Url);
+            Assert.True(401 == (int)r.StatusCode, $"{e.Key} answered {(int)r.StatusCode}");
+        }
+    }
+
+    [Fact]
+    public async Task Share_token_endpoints_answer_without_a_session()
+    {
+        var shared = Endpoints().Where(e => ShareToken.Contains(e.Key)).ToList();
+
+        Assert.Equal(6, shared.Count);
+        foreach (var e in shared)
+        {
+            // Not found for a random token, which proves the handler ran.
+            var r = await Send(Anonymous, e.Method, e.Url);
+            Assert.True(404 == (int)r.StatusCode, $"{e.Key} answered {(int)r.StatusCode}");
+        }
+    }
+
+    [Fact]
+    public async Task Owner_endpoints_answer_with_a_session()
+    {
+        var r = await Client.GetAsync("/api/form-types");
+        Assert.Equal(200, (int)r.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_401_is_a_problem()
+    {
+        var r = await Anonymous.GetAsync("/api/form-types");
+
+        Assert.Equal(401, (int)r.StatusCode);
+        Assert.Equal("application/problem+json", r.Content.Headers.ContentType?.MediaType);
+    }
+
+    // The fallback policy also covers requests that match no endpoint, so a
+    // signed-out caller cannot probe which routes exist.
+    [Fact]
+    public async Task Unknown_routes_are_401_signed_out_and_404_signed_in()
+    {
+        Assert.Equal(401, (int)(await Anonymous.GetAsync("/api/nothing-here")).StatusCode);
+        Assert.Equal(404, (int)(await Client.GetAsync("/api/nothing-here")).StatusCode);
+    }
+
+    private List<(string Key, string Method, string Url, bool Anonymous)> Endpoints() =>
+        Fx.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .SelectMany(e => e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Select(method => (
+                Key: $"{method} {e.RoutePattern.RawText}",
+                Method: method,
+                Url: e.RoutePattern.RawText!
+                    .Replace("{id:guid}", Guid.NewGuid().ToString())
+                    .Replace("{token:guid}", Guid.NewGuid().ToString())
+                    .Replace("{documentName}", "v1"),
+                Anonymous: e.Metadata.GetMetadata<IAllowAnonymous>() is not null)))
+            .ToList();
+
+    private static Task<HttpResponseMessage> Send(HttpClient client, string method, string url)
+    {
+        var request = new HttpRequestMessage(new HttpMethod(method), url);
+        if (method is "POST" or "PATCH")
+            request.Content = new StringContent("""{"events": [], "title": "x"}""", System.Text.Encoding.UTF8, "application/json");
+        return client.SendAsync(request);
+    }
+}

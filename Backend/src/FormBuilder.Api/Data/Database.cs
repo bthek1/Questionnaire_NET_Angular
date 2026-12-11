@@ -17,6 +17,17 @@ public static class Database
             Password = config["DB_PASSWORD"] ?? "questionnaire_pass",
         }.ConnectionString;
 
+    // Rows from before accounts existed. Nobody sees them until create-user claims them.
+    public static async Task<string?> OwnerlessReportAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        var types = await db.FormTypes.CountAsync(x => x.OwnerId == null, ct);
+        var batteryTypes = await db.BatteryTypes.CountAsync(x => x.OwnerId == null, ct);
+        return types + batteryTypes == 0
+            ? null
+            : $"{types} form types and {batteryTypes} battery types have no owner, so nobody can see them. " +
+              "Run `just net-create-user <email>` to create a user who owns them.";
+    }
+
     public static async Task MigrateAsync(AppDbContext db, CancellationToken ct = default)
     {
         await SnakeCaseHistoryColumnsAsync(db, ct);

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -21,10 +22,11 @@ public static class FormEventEndpoints
                 ? TypedResults.Ok(await List(db, id))
                 : ApiResults.NotFound(Model))
             .WithName("ListFormEventsByToken")
+            .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapGet("{id:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid id, AppDbContext db) =>
-            await db.Forms.AnyAsync(x => x.Id == id)
+        g.MapGet("{id:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db) =>
+            await db.Forms.OwnedBy(user).AnyAsync(x => x.Id == id)
                 ? TypedResults.Ok(await List(db, id))
                 : ApiResults.NotFound(Model))
             .WithName("ListFormEvents")
@@ -68,6 +70,7 @@ public static class FormEventEndpoints
             return TypedResults.NoContent();
         })
             .WithName("AppendFormEvents")
+            .AllowAnonymous()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)

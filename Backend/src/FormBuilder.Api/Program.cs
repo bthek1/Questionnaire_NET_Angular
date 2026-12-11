@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using FormBuilder.Api;
 using FormBuilder.Api.Api;
 using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
@@ -24,16 +25,9 @@ builder.Services.AddAppAuth(builder.Environment);
 
 var app = builder.Build();
 
-if (args.Contains("migrate"))
+if (await Cli.RunAsync(args, app.Services, Console.In, Console.Out) is { } exitCode)
 {
-    using var scope = app.Services.CreateScope();
-    await Database.MigrateAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
-    return;
-}
-
-if (args is ["create-user", var email])
-{
-    Environment.ExitCode = await UserCli.CreateUserAsync(app.Services, email, Console.In, Console.Out);
+    Environment.ExitCode = exitCode;
     return;
 }
 
@@ -47,8 +41,8 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
-if (app.Environment.IsDevelopment()) app.MapOpenApi();
-app.MapGet("/api/health", () => new HealthDto("ok")).WithName("Health");
+if (app.Environment.IsDevelopment()) app.MapOpenApi().AllowAnonymous();
+app.MapGet("/api/health", () => new HealthDto("ok")).WithName("Health").AllowAnonymous();
 app.MapAuthEndpoints();
 app.MapFormTypeEndpoints();
 app.MapFormEndpoints();

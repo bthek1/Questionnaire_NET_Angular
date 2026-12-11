@@ -1,5 +1,7 @@
-import { Component } from '@angular/core'
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
+import { Component, inject } from '@angular/core'
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
+import { firstValueFrom } from 'rxjs'
+import { AuthService } from '@/api/auth.service'
 
 @Component({
   selector: 'app-root',
@@ -7,6 +9,8 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
   templateUrl: './app.html',
 })
 export class App {
+  private router = inject(Router)
+  protected readonly auth = inject(AuthService)
   protected readonly year = new Date().getFullYear()
   protected readonly navLinks = [
     { path: '/form-types', label: 'Form Types' },
@@ -14,4 +18,9 @@ export class App {
     { path: '/battery-types', label: 'Battery Types' },
     { path: '/batteries', label: 'Batteries' },
   ]
+
+  protected async signOut() {
+    await firstValueFrom(this.auth.logout())
+    await this.router.navigate(['/login'])
+  }
 }

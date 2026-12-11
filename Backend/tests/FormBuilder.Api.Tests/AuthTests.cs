@@ -16,27 +16,27 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Login_sets_a_strict_http_only_cookie_and_me_returns_the_user()
     {
-        Assert.Equal(200, (int)(await Register(Client, Email)).StatusCode);
+        Assert.Equal(200, (int)(await Register(Anonymous, Email)).StatusCode);
 
-        var login = await LogIn(Client, Email);
+        var login = await LogIn(Anonymous, Email);
 
         Assert.Equal(200, (int)login.StatusCode);
         var cookie = Assert.Single(login.Headers.GetValues("Set-Cookie"));
         Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
 
-        var me = await Client.GetAsync("/api/auth/me");
+        var me = await Anonymous.GetAsync("/api/auth/me");
         Assert.Equal(200, (int)me.StatusCode);
         var body = await Body(me);
         Assert.Equal(Email, (string?)body["email"]);
         await using var db = Db();
-        Assert.Equal((await db.Users.SingleAsync()).Id, (Guid?)body["id"]);
+        Assert.Equal((await db.Users.SingleAsync(u => u.Email == Email)).Id, (Guid?)body["id"]);
     }
 
     [Fact]
     public async Task Me_without_a_session_is_401()
     {
-        var r = await Client.GetAsync("/api/auth/me");
+        var r = await Anonymous.GetAsync("/api/auth/me");
         Assert.Equal(401, (int)r.StatusCode);
     }
 
@@ -44,7 +44,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Me_for_a_deleted_user_is_401()
     {
         var client = await SignedInClient(Email);
-        await using (var db = Db()) await db.Users.ExecuteDeleteAsync();
+        await using (var db = Db()) await db.Users.Where(u => u.Email == Email).ExecuteDeleteAsync();
 
         Assert.Equal(401, (int)(await client.GetAsync("/api/auth/me")).StatusCode);
     }
@@ -62,15 +62,15 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Logout_without_a_session_is_401()
     {
-        Assert.Equal(401, (int)(await Client.PostAsync("/api/auth/logout", null)).StatusCode);
+        Assert.Equal(401, (int)(await Anonymous.PostAsync("/api/auth/logout", null)).StatusCode);
     }
 
     [Fact]
     public async Task Wrong_password_is_401_and_sets_no_cookie()
     {
-        await Register(Client, Email);
+        await Register(Anonymous, Email);
 
-        var r = await LogIn(Client, Email, "not the right password");
+        var r = await LogIn(Anonymous, Email, "not the right password");
 
         await AssertProblem(r, 401, "Failed");
         Assert.False(r.Headers.Contains("Set-Cookie"));
@@ -79,18 +79,18 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Five_failed_logins_lock_the_account()
     {
-        await Register(Client, Email);
-        for (var i = 0; i < 5; i++) await LogIn(Client, Email, "not the right password");
+        await Register(Anonymous, Email);
+        for (var i = 0; i < 5; i++) await LogIn(Anonymous, Email, "not the right password");
 
-        await AssertProblem(await LogIn(Client, Email), 401, "LockedOut");
+        await AssertProblem(await LogIn(Anonymous, Email), 401, "LockedOut");
     }
 
     [Fact]
     public async Task Login_without_cookie_mode_is_refused()
     {
-        await Register(Client, Email);
+        await Register(Anonymous, Email);
 
-        var r = await Client.PostAsJsonAsync("/api/auth/login", new { email = Email, password = Password });
+        var r = await Anonymous.PostAsJsonAsync("/api/auth/login", new { email = Email, password = Password });
 
         await AssertProblem(r, 400, "Log in with useCookies=true. Bearer tokens are turned off.");
     }
@@ -98,9 +98,9 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Session_cookie_login_is_allowed()
     {
-        await Register(Client, Email);
+        await Register(Anonymous, Email);
 
-        var r = await Client.PostAsJsonAsync("/api/auth/login?useSessionCookies=true", new { email = Email, password = Password });
+        var r = await Anonymous.PostAsJsonAsync("/api/auth/login?useSessionCookies=true", new { email = Email, password = Password });
 
         Assert.Equal(200, (int)r.StatusCode);
     }
@@ -108,7 +108,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task A_short_password_is_rejected()
     {
-        var errors = await Errors(await Register(Client, Email, "elevenchars"));
+        var errors = await Errors(await Register(Anonymous, Email, "elevenchars"));
 
         Assert.Equal("Passwords must be at least 12 characters.", (string?)errors["passwordTooShort"]![0]);
     }
@@ -116,15 +116,15 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task A_long_password_needs_no_digits_or_symbols()
     {
-        Assert.Equal(200, (int)(await Register(Client, Email, "only lower case words")).StatusCode);
+        Assert.Equal(200, (int)(await Register(Anonymous, Email, "only lower case words")).StatusCode);
     }
 
     [Fact]
     public async Task A_taken_email_is_rejected()
     {
-        await Register(Client, Email);
+        await Register(Anonymous, Email);
 
-        var errors = await Errors(await Register(Client, Email));
+        var errors = await Errors(await Register(Anonymous, Email));
 
         Assert.Equal($"Username '{Email}' is already taken.", (string?)errors["duplicateUserName"]![0]);
     }
@@ -136,7 +136,67 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
 
         await AssertProblem(await Register(client, Email), 403, "Registration is turned off.");
         await using var db = Db();
-        Assert.Empty(db.Users);
+        Assert.False(await db.Users.AnyAsync(u => u.Id != PostgresFixture.OwnerId));
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public async Task Config_says_whether_registration_is_on(string setting, bool expected)
+    {
+        var client = Host(b => b.UseSetting(AuthSetup.AllowRegistration, setting)).CreateClient();
+
+        var body = await Body(await client.GetAsync("/api/auth/config"));
+
+        Assert.Equal(expected, (bool?)body["allowRegistration"]);
+    }
+
+    // The whole self-service path a new account takes, through the dev mailbox.
+    [Fact]
+    public async Task Confirm_then_reset_the_password_through_the_dev_mailbox()
+    {
+        await Register(Anonymous, Email);
+        var confirm = await Body(await Anonymous.GetAsync($"/api/dev/mailbox/{Email}"));
+        Assert.Equal("Confirmation link", (string?)confirm["kind"]);
+        var link = (string)confirm["secret"]!;
+        Assert.DoesNotContain("&amp;", link);
+
+        Assert.Equal(200, (int)(await Anonymous.GetAsync(new Uri(link).PathAndQuery)).StatusCode);
+        Assert.Equal(200, (int)(await Anonymous.PostAsJsonAsync("/api/auth/forgotPassword", new { email = Email })).StatusCode);
+        var reset = await Body(await Anonymous.GetAsync($"/api/dev/mailbox/{Email}"));
+        Assert.Equal("Password reset code", (string?)reset["kind"]);
+
+        var newPassword = "a brand new passphrase";
+        var r = await Anonymous.PostAsJsonAsync("/api/auth/resetPassword",
+            new { email = Email, resetCode = (string)reset["secret"]!, newPassword });
+
+        Assert.Equal(200, (int)r.StatusCode);
+        await AssertProblem(await LogIn(Anonymous, Email), 401, "Failed");
+        Assert.Equal(200, (int)(await LogIn(Anonymous, Email, newPassword)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Dev_mailbox_is_404_for_an_address_with_no_mail()
+    {
+        Assert.Equal(404, (int)(await Anonymous.GetAsync("/api/dev/mailbox/nobody@example.com")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Development", "false")]
+    [InlineData("Production", "true")]
+    public async Task Dev_mailbox_exists_only_in_development_when_turned_on(string environment, string setting)
+    {
+        var client = Host(b => b.UseEnvironment(environment).UseSetting(DevMailbox.Setting, setting)).CreateClient();
+
+        // Signed out, a URL with no endpoint is 401 (the fallback policy).
+        Assert.Equal(401, (int)(await client.GetAsync("/api/dev/mailbox/nobody@example.com")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Dev_mailbox_is_not_in_the_openapi_document()
+    {
+        var doc = await Body(await Client.GetAsync("/openapi/v1.json"));
+        Assert.DoesNotContain(doc["paths"]!.AsObject(), p => p.Key.StartsWith("/api/dev"));
     }
 
     [Fact]
@@ -168,9 +228,9 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
 
         Assert.Equal(0, code);
         Assert.Equal($"Created {Email}.", output.ToString().Trim());
-        Assert.Equal(200, (int)(await LogIn(Client, Email)).StatusCode);
+        Assert.Equal(200, (int)(await LogIn(Anonymous, Email)).StatusCode);
         await using var db = Db();
-        Assert.True((await db.Users.SingleAsync()).EmailConfirmed);
+        Assert.True((await db.Users.SingleAsync(u => u.Email == Email)).EmailConfirmed);
     }
 
     [Theory]
@@ -186,7 +246,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(1, code);
         Assert.Equal(message, output.ToString().Split(Environment.NewLine)[0]);
         await using var db = Db();
-        Assert.Empty(db.Users);
+        Assert.False(await db.Users.AnyAsync(u => u.Id != PostgresFixture.OwnerId));
     }
 
     [Fact]
@@ -209,7 +269,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
         var client = Host(b => b.ConfigureServices(s => s.AddSingleton<ILogger<LoggingEmailSender>>(log))).CreateClient();
         await Register(client, Email);
         // Identity sends a reset code only to a confirmed address.
-        await using (var db = Db()) await db.Users.ExecuteUpdateAsync(u => u.SetProperty(x => x.EmailConfirmed, true));
+        await using (var db = Db()) await db.Users.Where(u => u.Email == Email).ExecuteUpdateAsync(u => u.SetProperty(x => x.EmailConfirmed, true));
         log.Lines.Clear();
 
         var r = await client.PostAsJsonAsync("/api/auth/forgotPassword", new { email = Email });

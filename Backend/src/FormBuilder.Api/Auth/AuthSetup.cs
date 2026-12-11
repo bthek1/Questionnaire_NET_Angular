@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using FormBuilder.Api.Data;
@@ -19,7 +20,10 @@ public static class AuthSetup
 
     public static void AddAppAuth(this IServiceCollection services, IHostEnvironment env)
     {
-        services.AddAuthorization();
+        // Secure by default: every endpoint needs a signed-in user unless it says
+        // AllowAnonymous. A new endpoint cannot be public by accident.
+        services.AddAuthorizationBuilder()
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
         // Password rules follow NIST SP 800-63B: length matters, composition rules do not.
         services.AddIdentityApiEndpoints<AppUser>(o =>
@@ -53,6 +57,7 @@ public static class AuthSetup
             .PersistKeysToDbContext<AppDbContext>();
 
         services.AddTransient<IEmailSender<AppUser>, LoggingEmailSender>();
+        services.AddSingleton<DevMailbox>();
 
         services.AddRateLimiter(o =>
         {

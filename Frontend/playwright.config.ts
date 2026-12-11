@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
+import { OWNER_STATE } from './e2e/helpers'
 
 // E2E_BASE_URL points the suite at an already running app, for example a deployment.
 const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:4200'
@@ -16,9 +17,11 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   projects: [
+    { name: 'setup', testMatch: /auth\.setup\.ts/ },
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: { ...devices['Desktop Chrome'], storageState: OWNER_STATE },
+      dependencies: ['setup'],
     },
   ],
   webServer: {
