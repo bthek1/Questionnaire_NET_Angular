@@ -3,6 +3,7 @@ import {
   API,
   Cleanup,
   E2E_OWNER,
+  fill,
   OWNER_STATE,
   post,
   shoot,
@@ -54,8 +55,8 @@ test('an owner page sends a signed-out visitor to login, then back', async ({ pa
   await expect(page.getByRole('link', { name: 'Form Types' })).toHaveCount(0)
   await shoot(page, 'auth-login')
 
-  await page.getByLabel('Email').fill(E2E_OWNER.email)
-  await page.getByLabel('Password').fill(E2E_OWNER.password)
+  await fill(page.getByLabel('Email'), E2E_OWNER.email)
+  await fill(page.getByLabel('Password'), E2E_OWNER.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
 
   await expect(page).toHaveURL(/\/forms$/)
@@ -67,8 +68,8 @@ test('an owner page sends a signed-out visitor to login, then back', async ({ pa
 
 test('a wrong password shows a message and keeps the visitor on login', async ({ page }) => {
   await page.goto('/login')
-  await page.getByLabel('Email').fill(OTHER.email)
-  await page.getByLabel('Password').fill('not the right password')
+  await fill(page.getByLabel('Email'), OTHER.email)
+  await fill(page.getByLabel('Password'), 'not the right password')
   await page.getByRole('button', { name: 'Sign in' }).click()
 
   await expect(page.getByRole('alert')).toHaveText('Wrong email or password.')
@@ -76,7 +77,7 @@ test('a wrong password shows a message and keeps the visitor on login', async ({
   await shoot(page, 'auth-login-error')
 
   // A correct login resets the failed count, so reruns never lock the account.
-  await page.getByLabel('Password').fill(OTHER.password)
+  await fill(page.getByLabel('Password'), OTHER.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page).toHaveURL(/\/form-types$/)
 })
@@ -86,21 +87,21 @@ test('register checks the password length and reports a taken email', async ({ p
   await page.getByRole('link', { name: 'Create one' }).click()
   await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible()
 
-  await page.getByLabel('Email').fill(OTHER.email)
-  await page.getByLabel('Password').fill('short')
+  await fill(page.getByLabel('Email'), OTHER.email)
+  await fill(page.getByLabel('Password'), 'short')
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByText('Use at least 12 characters.')).toBeVisible()
   await shoot(page, 'auth-register-validation')
 
-  await page.getByLabel('Password').fill(OTHER.password)
+  await fill(page.getByLabel('Password'), OTHER.password)
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByRole('alert')).toContainText('is already taken.')
 })
 
 test('sign out ends the session', async ({ page }) => {
   await page.goto('/login')
-  await page.getByLabel('Email').fill(OTHER.email)
-  await page.getByLabel('Password').fill(OTHER.password)
+  await fill(page.getByLabel('Email'), OTHER.email)
+  await fill(page.getByLabel('Password'), OTHER.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByTestId('signed-in-email')).toHaveText(OTHER.email)
 
@@ -127,8 +128,8 @@ test('a respondent opens a take link without an account', async ({ page }) => {
 test("another user cannot open the owner's results", async ({ page }) => {
   const form = await seedForm()
   await page.goto('/login')
-  await page.getByLabel('Email').fill(OTHER.email)
-  await page.getByLabel('Password').fill(OTHER.password)
+  await fill(page.getByLabel('Email'), OTHER.email)
+  await fill(page.getByLabel('Password'), OTHER.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page).toHaveURL(/\/form-types$/)
 
@@ -168,40 +169,44 @@ test('forgot password, reset with the emailed code, then change it on the accoun
 
   await page.goto('/login')
   await page.getByRole('link', { name: 'Forgot password?' }).click()
-  await page.getByLabel('Email').fill(RESET.email)
+  await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
+  await fill(page.getByLabel('Email'), RESET.email)
   await page.getByRole('button', { name: 'Send code' }).click()
   await expect(page.getByTestId('reset-sent')).toContainText(RESET.email)
   await shoot(page, 'auth-forgot-sent')
   await page.getByRole('link', { name: 'Enter the code' }).click()
+  await expect(page.getByRole('heading', { name: 'Choose a new password' })).toBeVisible()
 
   await expect(page.getByLabel('Email')).toHaveValue(RESET.email)
   const code = await mailbox(anon, RESET.email)
   expect(code.kind).toBe('Password reset code')
-  await page.getByLabel('Reset code').fill(code.secret)
+  await fill(page.getByLabel('Reset code'), code.secret)
   const first = 'e2e reset password one'
-  await page.getByLabel('New password').fill(first)
+  await fill(page.getByLabel('New password'), first)
   await shoot(page, 'auth-reset')
   await page.getByRole('button', { name: 'Change password' }).click()
   await expect(page.getByTestId('reset-done')).toBeVisible()
 
   await page.getByRole('link', { name: 'Sign in' }).click()
-  await page.getByLabel('Email').fill(RESET.email)
-  await page.getByLabel('Password').fill(first)
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await fill(page.getByLabel('Email'), RESET.email)
+  await fill(page.getByLabel('Password'), first)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByTestId('signed-in-email')).toHaveText(RESET.email)
 
   await page.getByTestId('signed-in-email').click()
   await expect(page).toHaveURL(/\/account$/)
   await expect(page.getByTestId('email-confirmed')).toBeVisible()
-  await page.getByLabel('Current password').fill(first)
-  await page.getByLabel('New password').fill(RESET.password)
+  await fill(page.getByLabel('Current password'), first)
+  await fill(page.getByLabel('New password'), RESET.password)
   await page.getByRole('button', { name: 'Change password' }).click()
   await expect(page.getByRole('status')).toHaveText('Password changed.')
   await shoot(page, 'auth-account')
 
   await page.getByRole('button', { name: 'Sign out' }).click()
-  await page.getByLabel('Email').fill(RESET.email)
-  await page.getByLabel('Password').fill(RESET.password)
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await fill(page.getByLabel('Email'), RESET.email)
+  await fill(page.getByLabel('Password'), RESET.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page).toHaveURL(/\/form-types$/)
   await anon.dispose()

@@ -117,7 +117,8 @@ export class AccountPage {
   private async submit() {
     const { current, next } = this.model()
     const done = await this.change.run(current, next).catch(() => null)
-    if (done) this.model.set({ current: '', next: '' })
+    // reset() also clears touched, so the emptied fields do not show required errors.
+    if (done) this.form().reset({ current: '', next: '' })
     return undefined
   }
 }

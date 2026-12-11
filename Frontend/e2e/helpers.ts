@@ -1,4 +1,4 @@
-import { expect, type Page, type APIRequestContext } from '@playwright/test'
+import { expect, type Locator, type Page, type APIRequestContext } from '@playwright/test'
 
 // E2E_BASE_URL picks the frontend, E2E_API_URL can point straight at a backend.
 export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:4200'
@@ -39,6 +39,14 @@ export async function shoot(page: Page, name: string) {
     })
   }
   await page.setViewportSize({ width: 1280, height: 900 })
+}
+
+// Signal Forms bind a field in the first update pass, which can trail an in-app navigation
+// by a few hundred ms. A fill before it throws NG0950 and is then overwritten, so wait for
+// the `name` attribute that the pass sets.
+export async function fill(field: Locator, value: string) {
+  await expect(field).toHaveAttribute('name', /./)
+  await field.fill(value)
 }
 
 // SurveyJS stores text answers on change/blur. Playwright fill() only fires

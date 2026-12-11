@@ -134,6 +134,8 @@ describe('AccountPage', () => {
     })
     expect(page.el.querySelector('[role=status]')!.textContent).toContain('Password changed.')
     expect((page.el.querySelector('#current') as HTMLInputElement).value).toBe('')
+    expect(page.text()).not.toContain('Enter your current password.')
+    expect(page.text()).not.toContain('Choose a new password.')
   })
 
   it('checks the fields and reports a wrong current password', async () => {
