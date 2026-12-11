@@ -17,7 +17,7 @@ just lint           # ng lint
 just lint-fix       # ng lint --fix
 just format         # Prettier on src/ and e2e/
 just test           # unit tests (Vitest through ng test), under the shared test lock
-just coverage       # unit tests in two batches + merged TypeScript line coverage table (96.1% at last run)
+just coverage       # unit tests in two batches + merged TypeScript line coverage table (97.5% at last run)
 just test-e2e       # Playwright, under the lock; needs an API on :8000
 just fe <script> [args]   # any pnpm script in Frontend/, arguments passed quoted
 ```
@@ -34,7 +34,7 @@ just net-migrate    # EF migrations
 just net-migration Name   # add an EF migration
 just net-create-user email  # create a user (asks for the password); needed when registration is off
 just net-test       # xUnit + Testcontainers Postgres, under the shared test lock
-just net-coverage   # same tests plus a per-file line coverage table (99.1% at last run)
+just net-coverage   # same tests plus a per-file line coverage table (99.5% at last run)
 just api-types      # regenerate Backend/openapi/FormBuilder.Api.json and Frontend/src/app/api/schema.d.ts
 just api-types-check  # fail if schema.d.ts differs from the committed document (also the api-types workflow)
 just events-report  # event log reliability on the dev DB: mismatch and gap rates, latest problem forms
@@ -74,10 +74,11 @@ Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/archit
 | PDF export | Server side | `GET /api/forms/:id/pdf` |
 | Event log | `RecordedSurvey` records each interaction, shows the history panel and resumes; `fold` replays a log to answers | `Frontend/src/app/survey/recorded-survey.ts`, `Frontend/src/app/lib/form-events.ts` |
 | Replay | Read-only renderer driven by the folded log, with playback controls | `Frontend/src/app/pages/forms/replay.page.ts` |
+| Activity | Recent events grouped by form, newest form first (`GET /api/forms/activity?limit=`, last 10 events per form, ordered by server time); event text from `describeEvent`, shared with the history panel | `Frontend/src/app/pages/activity/activity.page.ts`, `Backend/src/FormBuilder.Api/Api/FormActivityEndpoints.cs` |
 | Auth | ASP.NET Core Identity, HttpOnly cookie. `AuthService.user()` is the session, loaded before the first navigation; `authGuard` on owner routes; owner rows scoped by `OwnedBy(user)` ([auth.instructions.md](.github/instructions/auth.instructions.md), [Backend/README.md](Backend/README.md#authentication)) | `Frontend/src/app/api/auth.service.ts`, `Frontend/src/app/lib/auth-guard.ts`, `Backend/src/FormBuilder.Api/Auth/`, `Backend/src/FormBuilder.Api/Api/Ownership.cs` |
 | Brand assets | SVG logo, wordmark and favicon ([brand guide](Docs/GUIDE_BRAND_DESIGN.md#logo)); the PDF embeds a copy of the mark | `Frontend/public/*.svg`, `Backend/src/FormBuilder.Api/Pdf/logo-mark.svg` |
 
-Services in `Frontend/src/app/api/`: `AuthService` (`/auth`: `me`, `login`, `register`, `logout`, `config`, password reset, `manage/info`), `FormTypesService` (`/form-types`), `FormsService` (`/forms`, plus `by-token/:token`, `prior-answers`, `submit`, and the event log at `by-token/:token/events` and `:id/events`), `BatteryTypesService` (`/battery-types`), `BatteriesService` (`/batteries`, `by-token/:token`; create takes `{ batteryTypeId, name }`).
+Services in `Frontend/src/app/api/`: `AuthService` (`/auth`: `me`, `login`, `register`, `logout`, `config`, password reset, `manage/info`), `FormTypesService` (`/form-types`), `FormsService` (`/forms`, plus `by-token/:token`, `prior-answers`, `submit`, the event log at `by-token/:token/events` and `:id/events`, and `activity` for the activity page), `BatteryTypesService` (`/battery-types`), `BatteriesService` (`/batteries`, `by-token/:token`; create takes `{ batteryTypeId, name }`).
 
 ---
 
@@ -135,6 +136,7 @@ forms/:id              -> redirect to results
 forms/:id/results      metric cards + Download PDF
 forms/:id/view         read-only answers (snapshot after submit); the list links here only for submitted forms
 forms/:id/replay       replay of the recorded events, linked from results
+activity               recent respondent events grouped by form, newest first (Show more, Refresh; Replay and Results per form)
 forms/:id/:responseId  -> redirect to results
 take/:id                        public respondent view (:id is the share token)
 battery-types                   list (Edit, Deploy, Delete)
@@ -178,7 +180,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 355 frontend unit tests (35 files), 269 backend tests (`just net-test`), 25 Playwright tests plus the `setup` project.
+- **Counts**: 365 frontend unit tests (37 files), 275 backend tests (`just net-test`), 26 Playwright tests plus the `setup` project.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
@@ -186,12 +188,13 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 - **VS Code Test Explorer**: `Frontend/vitest.config.ts` (Analog plugin, `.vscode/settings.json` points the Vitest extension at it) runs the same specs with plain `vitest`. `ng test` ignores it, and `just test` stays the source of truth. If a spec passes in one runner and fails in the other, fix the config. Keep its options in line with `ng test`. It aliases `survey-angular-ui` to the patched `fesm2015` build.
 - **E2E**: `Frontend/e2e/`, run with `just test-e2e`. It needs an API on :8000 (`just net-dev`); Playwright starts the Angular dev server if none is running.
   - Use only URLs, roles, visible text and `data-testid`s.
+  - Fill Signal Forms fields with `fill(locator, value)` from `e2e/helpers.ts`, not `locator.fill`. After an in-app navigation the first update pass can trail the visible page; a fill before it throws NG0950 and is overwritten.
   - `E2E_BASE_URL` targets a running frontend; `E2E_API_URL` targets a backend directly. Helpers are in `e2e/helpers.ts`. To test a backend change while a stale `just dev` holds :8000 and :4200, run your own API (`ASPNETCORE_URLS=http://localhost:8010`) and `ng serve --port 4210 --proxy-config <file pointing /api at :8010>`, then `E2E_BASE_URL=http://localhost:4210 just test-e2e`.
   - The `setup` project (`e2e/auth.setup.ts`) registers or reuses `e2e-owner@example.com` and saves its session to `test-results/.auth/owner.json`; every spec starts signed in. With registration off, create that account once with `just net-create-user`. Signed-out specs and accounts: [auth.instructions.md](.github/instructions/auth.instructions.md#e2e).
   - `auth.spec.ts` (signed-out browser): guard redirect and return, wrong password, register validation and taken email, sign out, take link without an account, user B cannot open user A's results, forgot and reset through the dev mailbox, change password on the account page.
   - Specs seed through the API with `uniqueName()` and delete what they create (`Cleanup`), because they run against the dev database.
   - `form-history.spec.ts`: history panel, looking back (one `jumped` in the stored log), Back to latest, the overwritten branch, a long past timeline at full height (with the rewind frames on a paused `page.clock`), resume after reload, owner replay with the `fold(log) == answers` check, battery slot logs.
-  - `backend-flows.spec.ts`: respondent take, battery take, results, list pages, form status (Pending, In progress after the take link opens, Submitted) and where View points. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect.
+  - `backend-flows.spec.ts`: respondent take, battery take, results, list pages, form status (Pending, In progress after the take link opens, Submitted) and where View points. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect. `activity.spec.ts`: header link, cards newest form first, event rows, Replay link.
   - Screenshots at 1280 px and 390 px go to `Frontend/test-results/screenshots/`.
 - **PDF text**: `QuestionResolver.Format` prints answers for people (Yes/No, lists joined with `, `, objects as `key: value`). `Key` matches answers to choice values by text, so `2` matches `"2"`.
 - **Backend tests**: `Backend/tests/FormBuilder.Api.Tests/`. The file map and harness are in [Backend/README.md](Backend/README.md#tests).
@@ -210,10 +213,11 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `lib/utils.spec.ts` | `cn()` |
 | `lib/share-links.spec.ts` | `ShareLinks`: form and battery take URLs on the current origin |
 | `lib/element-props.spec.ts` | choices text conversion, other-property helpers |
-| `lib/form-events.spec.ts` | `fold` on the shared fixtures, `isEmpty`, `nextEvent`, `diffAnswers`, `formHash`, `formatValue` |
+| `lib/form-events.spec.ts` | `fold` on the shared fixtures, `isEmpty`, `nextEvent`, `diffAnswers`, `formHash`, `formatValue`, `describeEvent` |
 | `lib/event-buffer.spec.ts` | `EventBuffer`: order, batches of 500, keep and resend after failure, in-flight pushes, beacon |
 | `lib/history-graph.spec.ts` | `historyGraph`: lanes, overwritten branches, lane reuse, a jump back onto an overwritten point, hidden events, bad jump targets; `historyPath` rewind and fast-forward paths |
 | `lib/form-status.spec.ts` | `formStatus`, `batteryStatus` |
+| `lib/format.spec.ts` | `relativeTime` |
 | `lib/auth-guard.spec.ts` | `authGuard`, `guestGuard`, `safeReturnUrl` (no other sites) |
 | `lib/mutation.spec.ts` | `mutation()`: pending, success, error, empty 204 response, `reset()` |
 | `survey/edit-history-panel.spec.ts` | `EditHistoryPanel`: text rows for the current timeline, text-free past points and their tooltips, lane positions and line paths, room above the newest row for long branches, separate lanes for overlapping branches, highlight of hidden current events, one ring that moves to the point shown, clicks, read-only, hint |
@@ -226,6 +230,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `pages/auth/auth.spec.ts` | login (return URL, validation, failure message, register link only when on), register (12 characters, server message, off) |
 | `pages/auth/password.spec.ts` | forgot password, reset (email from the link, bad code), account (confirmed or resend, change password, wrong current password, load error) |
 | `pages/form-types/*.spec.ts` | list, new (templates, validation), share, builder (unknown properties survive a visual edit) |
+| `pages/activity/activity.page.spec.ts` | loading, error, empty, cards (status, count, hidden jumps, links, more in the replay), Show more, Refresh |
 | `pages/forms/*.spec.ts` | list (filter, Pending/In progress/Submitted badges, View target, delete), view (live or snapshot, read-only, links), new (deploy), results (snapshot and stored metrics, Replay link), replay (snapshot vs live JSON, form changed warning, step, seek, play speeds) |
 | `pages/take/take.page.spec.ts` | respondent view, `started` and `completed` flushed before submit, submit with metrics, thank-you after refetch |
 | `pages/battery-types/battery-types.spec.ts` | list, new, edit (add, reorder, remove, save) |
