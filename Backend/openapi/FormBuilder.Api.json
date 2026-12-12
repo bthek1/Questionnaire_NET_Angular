@@ -1404,6 +1404,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         ],
         "responses": {
@@ -2612,7 +2620,8 @@
           "type",
           "at",
           "payload",
-          "visitor"
+          "visitor",
+          "mine"
         ],
         "type": "object",
         "properties": {
@@ -2635,6 +2644,9 @@
               "null",
               "string"
             ]
+          },
+          "mine": {
+            "type": "boolean"
           }
         }
       },

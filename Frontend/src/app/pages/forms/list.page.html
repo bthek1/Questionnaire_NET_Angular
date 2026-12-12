@@ -5,11 +5,12 @@
     >
       Form Types
     </h2>
-    <nav class="space-y-1">
+    <!-- One row that scrolls sideways on a phone, so the forms stay in view. -->
+    <nav aria-label="Filter by type" class="flex gap-1 overflow-x-auto md:block md:space-y-1">
       <button
         type="button"
         (click)="instances.update({ type: '' })"
-        class="w-full rounded-md px-3 py-2 text-left text-sm transition-colors"
+        class="shrink-0 rounded-md px-3 py-2 text-left text-sm transition-colors md:w-full"
         [class]="
           !selectedTypeId()
             ? 'bg-[var(--color-primary)] text-[var(--color-primary-foreground)]'
@@ -23,7 +24,7 @@
         <button
           type="button"
           (click)="instances.update({ type: type.formTypeId })"
-          class="w-full rounded-md px-3 py-2 text-left text-sm transition-colors"
+          class="shrink-0 rounded-md px-3 py-2 text-left text-sm transition-colors md:w-full"
           [class]="
             active
               ? 'bg-[var(--color-primary)] text-[var(--color-primary-foreground)]'
@@ -138,7 +139,7 @@
                   {{ localDate(inst.createdAt) }}
                 </td>
                 <td class="px-4 py-3">
-                  <div class="flex items-center justify-end gap-2">
+                  <div class="flex items-center justify-end gap-2 md:flex-wrap">
                     @if (user()) {
                       @if (inst.submittedAt) {
                         <a

@@ -7,6 +7,8 @@ namespace FormBuilder.Api.Tests;
 
 public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
 {
+    private const string Changed = "Someone else changed this form. Load the new events and send yours again.";
+
     private static string Events(Guid t) => $"/api/forms/by-token/{t}/events";
 
     private async Task<Form> SeedForm(DateTime? submittedAt = null)
@@ -38,7 +40,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
 
         var body = (await Body(await Client.GetAsync(Events(form.ShareToken)))).AsArray();
         Assert.Equal([0, 1], body.Select(e => (int)e!["seq"]!));
-        Assert.Equal(["seq", "type", "at", "payload", "visitor"], body[0]!.AsObject().Select(p => p.Key));
+        Assert.Equal(["seq", "type", "at", "payload", "visitor", "mine"], body[0]!.AsObject().Select(p => p.Key));
         Assert.Equal("started", (string?)body[0]!["type"]);
         Assert.True(JsonEquals(body[1]!["payload"], """{"name": "q1", "value": "a", "title": "Question 1"}"""));
         Assert.Equal("2026-01-01T00:00:00Z", (string?)body[1]!["at"]);
@@ -62,13 +64,46 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task A_retry_keeps_the_first_copy_of_an_event()
+    public async Task A_seq_that_holds_another_event_returns_409_and_stores_nothing_of_the_batch()
     {
         var form = await SeedForm();
         await Append(form.ShareToken, Event(0, payload: new { name = "q1", value = "first" }));
-        await Append(form.ShareToken, Event(0, payload: new { name = "q1", value = "second" }));
-        var body = await Body(await Client.GetAsync(Events(form.ShareToken)));
-        Assert.Equal("first", (string?)body[0]!["payload"]!["value"]);
+        foreach (var other in new[]
+        {
+            Event(0, payload: new { name = "q1", value = "second" }),
+            Event(0, "page_changed", new { name = "q1", value = "first" }),
+            Event(0, payload: new { name = "q1", value = "first" }, at: "2026-01-01T00:00:01Z"),
+        })
+            await AssertProblem(await Append(form.ShareToken, other, Event(1)), 409, Changed);
+
+        var body = (await Body(await Client.GetAsync(Events(form.ShareToken)))).AsArray();
+        Assert.Equal("first", (string?)Assert.Single(body)!["payload"]!["value"]);
+    }
+
+    [Fact]
+    public async Task Of_many_writers_at_once_one_gets_each_seq_and_the_others_get_409()
+    {
+        var form = await SeedForm();
+
+        var codes = (await Task.WhenAll(Enumerable.Range(0, 8).Select(i =>
+            Append(form.ShareToken, Event(0, payload: new { name = "q1", value = $"writer {i}" })))))
+            .Select(r => (int)r.StatusCode).ToList();
+
+        Assert.Equal(1, codes.Count(c => c == 204));
+        Assert.Equal(7, codes.Count(c => c == 409));
+        Assert.Equal(1, await Stored(form.Id));
+    }
+
+    [Fact]
+    public async Task After_returns_only_later_events()
+    {
+        var form = await SeedForm();
+        await Append(form.ShareToken, Event(0), Event(1), Event(2));
+
+        var body = (await Body(await Client.GetAsync(Events(form.ShareToken) + "?after=0"))).AsArray();
+
+        Assert.Equal([1, 2], body.Select(e => (int)e!["seq"]!));
+        Assert.Empty((await Body(await Client.GetAsync(Events(form.ShareToken) + "?after=2"))).AsArray());
     }
 
     [Fact]
@@ -200,18 +235,19 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
     public async Task A_form_stores_at_most_5000_events_but_accepts_resends()
     {
         var form = await SeedForm();
+        var at = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         await using (var db = Db())
         {
             db.FormEvents.AddRange(Enumerable.Range(0, 5000).Select(i => new FormEvent
             {
                 FormId = form.Id, Seq = i, Type = "page_changed", PayloadJson = """{"pageNo": 0}""",
-                ClientAt = DateTime.UtcNow, ServerAt = DateTime.UtcNow,
+                ClientAt = at, ServerAt = at,
             }));
             await db.SaveChangesAsync();
         }
 
         await AssertProblem(await Append(form.ShareToken, Event(5000)), 400, "A form stores at most 5000 events.");
-        Assert.Equal(204, (int)(await Append(form.ShareToken, Event(4999))).StatusCode);
+        Assert.Equal(204, (int)(await Append(form.ShareToken, Event(4999, "page_changed", new { pageNo = 0 }))).StatusCode);
         Assert.Equal(5000, await Stored(form.Id));
     }
 

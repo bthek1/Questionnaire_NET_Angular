@@ -27,6 +27,7 @@ import type { BatterySlot } from '@/types'
         [surveyJson]="json"
         [shareToken]="slot().shareToken"
         (complete)="onComplete($event)"
+        (submittedElsewhere)="submitted.emit()"
       />
     } @else {
       <p class="text-red-600">Survey has no questions.</p>

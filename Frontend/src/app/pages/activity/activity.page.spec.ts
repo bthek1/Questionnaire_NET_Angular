@@ -21,6 +21,7 @@ function group(overrides: Partial<FormActivityDto> = {}): FormActivityDto {
         at: '2026-01-01T00:02:00Z',
         payload: { name: 'q1', title: 'Mood', value: true },
         visitor: null,
+        mine: false,
       },
       {
         seq: 1,
@@ -28,6 +29,7 @@ function group(overrides: Partial<FormActivityDto> = {}): FormActivityDto {
         at: '2026-01-01T00:01:00Z',
         payload: { toSeq: 0 },
         visitor: null,
+        mine: false,
       },
       {
         seq: 0,
@@ -35,6 +37,7 @@ function group(overrides: Partial<FormActivityDto> = {}): FormActivityDto {
         at: '2026-01-01T00:00:00Z',
         payload: { data: {}, pageNo: 0, formHash: 'h' },
         visitor: null,
+        mine: false,
       },
     ],
     ...overrides,

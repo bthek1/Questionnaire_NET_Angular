@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { RouterLink } from '@angular/router'
+import { firstValueFrom } from 'rxjs'
 import { FormsService } from '@/api/forms.service'
 import { evaluateMetrics } from '@/lib/metrics'
 import { mutation } from '@/lib/mutation'
@@ -40,6 +41,9 @@ export class TakePage {
       (json ? evaluateMetrics(json, answers) : []).map((m) => [m.name, m.value]),
     )
     await this.submit.run(answers, metrics).catch(() => undefined)
-    if (this.submit.success()) this.submitted.set(true)
+    if (this.submit.success()) return this.submitted.set(true)
+    // Someone else may have submitted the form first; then a retry can never succeed.
+    const form = await firstValueFrom(this.api.getByToken(this.id())).catch(() => null)
+    if (form?.submittedAt) this.instance.set(form)
   }
 }

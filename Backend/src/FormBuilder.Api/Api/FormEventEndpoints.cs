@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using FormBuilder.Api.Data;
@@ -17,35 +18,44 @@ public static class FormEventEndpoints
     {
         var g = app.MapGroup("/api/forms").WithTags("Form events");
 
-        g.MapGet("by-token/{token:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid token, AppDbContext db) =>
+        // `after` returns only later events: an open form polls it for what other people changed.
+        g.MapGet("by-token/{token:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid token, int? after, AppDbContext db, VisitorIdentity visitor) =>
             await db.Forms.Where(x => x.ShareToken == token).Select(x => (Guid?)x.Id).FirstOrDefaultAsync() is { } id
-                ? TypedResults.Ok((await List(db, id)).ConvertAll(FormEventDto.ForRespondent))
+                ? TypedResults.Ok((await List(db, id, after ?? -1)).ConvertAll(e => FormEventDto.ForRespondent(e, visitor.Current)))
                 : ApiResults.NotFound(Model))
             .WithName("ListFormEventsByToken")
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapGet("{id:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapGet("{id:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db, VisitorIdentity visitor) =>
             await db.Forms.OwnedBy(user).AnyAsync(x => x.Id == id)
-                ? TypedResults.Ok((await List(db, id)).ConvertAll(e => FormEventDto.ForOwner(e, user.UserId())))
+                ? TypedResults.Ok((await List(db, id)).ConvertAll(e => FormEventDto.ForOwner(e, user.UserId(), visitor.Current)))
                 : ApiResults.NotFound(Model))
             .WithName("ListFormEvents")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         g.MapPost("by-token/{token:guid}/events", async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> (Guid token, AppendFormEventsRequest req, AppDbContext db, TimeProvider time, VisitorIdentity visitor) =>
         {
-            var form = await db.Forms.Where(x => x.ShareToken == token)
+            var events = req.Events!;
+
+            // Several people may write to one form. The row lock makes the checks and the insert
+            // one step, and a submit waits for it (it updates the same row).
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var form = await db.Forms.FromSql($"SELECT * FROM forms WHERE share_token = {token} FOR UPDATE")
                 .Select(x => new { x.Id, x.SubmittedAt }).FirstOrDefaultAsync();
             if (form is null) return ApiResults.NotFound(Model);
             if (form.SubmittedAt is not null) return ApiResults.Conflict("This form was already submitted.");
-
-            var events = req.Events!;
             if (Invalid(events) is { } invalid) return invalid;
 
             var seqs = events.Select(e => e.Seq!.Value).ToArray();
             var stored = await db.RespondentEvents.CountAsync(x => x.FormId == form.Id);
-            var resent = await db.RespondentEvents.CountAsync(x => x.FormId == form.Id && seqs.Contains(x.Seq!.Value));
-            if (stored + seqs.Length - resent > FormEventLimits.PerForm)
+            var taken = await db.RespondentEvents.AsNoTracking()
+                .Where(x => x.FormId == form.Id && seqs.Contains(x.Seq!.Value)).ToDictionaryAsync(x => x.Seq!.Value);
+            // A taken seq is a resend when it holds the same event. Otherwise someone else wrote it
+            // first, and the browser must renumber: skipping the event would lose an answer.
+            if (events.Any(e => taken.TryGetValue(e.Seq!.Value, out var x) && !IsResend(x, e)))
+                return ApiResults.Conflict("Someone else changed this form. Load the new events and send yours again.");
+            if (stored + seqs.Length - taken.Count > FormEventLimits.PerForm)
                 return ApiResults.BadRequest($"A form stores at most {FormEventLimits.PerForm} events.");
 
             var types = events.Select(e => e.Type!).ToArray();
@@ -54,9 +64,8 @@ public static class FormEventEndpoints
             var now = time.GetUtcNowMicros();
             var visitorId = visitor.GetOrCreate();
 
-            // One statement: a retried batch skips the seqs already stored, a submit that
-            // lands after the check above still blocks the insert, and the first stored
-            // event marks the form as started.
+            // A retried batch skips the seqs already stored, and the first stored event marks
+            // the form as started.
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 WITH inserted AS (
                     INSERT INTO form_events (form_id, seq, type, payload_json, client_at, server_at, visitor_id)
@@ -68,6 +77,7 @@ public static class FormEventEndpoints
                 UPDATE forms SET started_at = {now}
                 WHERE id = {form.Id} AND started_at IS NULL AND EXISTS (SELECT 1 FROM inserted)
                 """);
+            await transaction.CommitAsync();
             return TypedResults.NoContent();
         })
             .WithName("AppendFormEvents")
@@ -78,8 +88,15 @@ public static class FormEventEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
     }
 
-    private static Task<List<FormEvent>> List(AppDbContext db, Guid formId) =>
-        db.RespondentEvents.AsNoTracking().Where(x => x.FormId == formId).OrderBy(x => x.Seq).ToListAsync();
+    // Not the visitor: a resend may come from a browser whose first cookie was never stored.
+    // Postgres keeps microseconds, so the stored time can be slightly earlier.
+    private static bool IsResend(FormEvent stored, FormEventInput sent) =>
+        stored.Type == sent.Type
+        && (stored.ClientAt - sent.At!.Value.UtcDateTime).Duration() < TimeSpan.FromMilliseconds(1)
+        && JsonNode.DeepEquals(JsonNode.Parse(stored.PayloadJson), JsonNode.Parse(sent.Payload.GetRawText()));
+
+    private static Task<List<FormEvent>> List(AppDbContext db, Guid formId, int after = -1) =>
+        db.RespondentEvents.AsNoTracking().Where(x => x.FormId == formId && x.Seq > after).OrderBy(x => x.Seq).ToListAsync();
 
     // Checks AddValidation() cannot express: they span the batch or read the JSON.
     private static ValidationProblem? Invalid(List<FormEventInput> events)

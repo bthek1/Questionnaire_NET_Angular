@@ -93,7 +93,12 @@ async function setup(surveyJson: object = json, { stored }: Options = {}) {
     const req = http.expectOne({ method: 'POST', url: EVENTS_URL })
     const seqs = (req.request.body as { events: FormEvent[] }).events.map((e) => e.seq)
     if (status === 204) req.flush(null, { status: 204, statusText: 'No Content' })
-    else req.flush({ detail: 'error' }, { status, statusText: 'Error' })
+    else {
+      req.flush({ detail: 'error' }, { status, statusText: 'Error' })
+      await settle()
+      // A refused send asks what others stored. Here: nothing.
+      http.expectOne((r) => r.method === 'GET' && r.url === EVENTS_URL).flush([])
+    }
     await settle()
     return seqs
   }
@@ -466,7 +471,7 @@ describe('RecordedSurvey', () => {
       expect(second.log().at(-1)).toEqual(expect.objectContaining({ seq: 5, type: 'opened' }))
       expect(second.model().data).toEqual({ name: 'Anon', age: 4, double: 8, ok: true })
       expect(second.model().currentPageNo).toBe(1)
-      expect(second.rows()[0].textContent).toContain('Opened again')
+      expect(second.rows()[0].textContent).toContain('Opened')
 
       // New events continue the stored seqs.
       second.model().setValue('pick', 'x')

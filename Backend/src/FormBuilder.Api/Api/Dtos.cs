@@ -107,17 +107,19 @@ public record BatteryDto(
 
 public record PriorAnswersDto(JsonElement Answers);
 
-// Visitor is the code of the browser that sent the event (VisitorIdentity.Code), for the owner.
-// Null for a respondent, and on events from before signatures were stored.
-public record FormEventDto(int Seq, string Type, DateTime At, JsonElement Payload, string? Visitor)
+// Visitor is the code of the browser that sent the event (VisitorIdentity.Code): per owner for
+// the owner, per form for a respondent, so a respondent cannot follow a browser across forms.
+// Null on events from before signatures were stored. Mine: the caller's own browser sent it.
+public record FormEventDto(int Seq, string Type, DateTime At, JsonElement Payload, string? Visitor, bool Mine)
 {
     // Respondent events only: a server event has no Seq.
-    public static FormEventDto ForRespondent(FormEvent e) => From(e, null);
+    public static FormEventDto ForRespondent(FormEvent e, Guid? caller) => From(e, e.FormId, caller);
 
-    public static FormEventDto ForOwner(FormEvent e, Guid ownerId) => From(e, VisitorIdentity.Code(ownerId, e.VisitorId));
+    public static FormEventDto ForOwner(FormEvent e, Guid ownerId, Guid? caller) => From(e, ownerId, caller);
 
-    private static FormEventDto From(FormEvent e, string? visitor) =>
-        new(e.Seq!.Value, e.Type, e.ClientAt, ApiJson.Parse(e.PayloadJson), visitor);
+    private static FormEventDto From(FormEvent e, Guid scope, Guid? caller) =>
+        new(e.Seq!.Value, e.Type, e.ClientAt, ApiJson.Parse(e.PayloadJson),
+            VisitorIdentity.Code(scope, e.VisitorId), e.VisitorId is not null && e.VisitorId == caller);
 }
 
 public record HealthDto(string Status);

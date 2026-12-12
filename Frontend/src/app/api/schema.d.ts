@@ -670,6 +670,7 @@ export interface components {
             at: string;
             payload: components["schemas"]["JsonElement"];
             visitor: null | string;
+            mine: boolean;
         };
         FormEventInput: {
             /** Format: int32 */
@@ -1922,7 +1923,9 @@ export interface operations {
     };
     ListFormEventsByToken: {
         parameters: {
-            query?: never;
+            query?: {
+                after?: number;
+            };
             header?: never;
             path: {
                 token: string;

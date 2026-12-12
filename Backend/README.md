@@ -34,7 +34,7 @@ GET /api/forms?page=2&sort=-submittedAt&search=intake&status=submitted
 | `formTypeId`, `isPublic` | forms | |
 | `batteryTypeId` | batteries | |
 
-A bad value is a 400 validation problem. `GET /api/forms/counts` gives the owner the number of forms per type. The `/options` routes are not paged: a dropdown needs every type.
+A bad value is a 400 validation problem. `GET /api/forms/counts` gives the number of forms per type: the owner's types, or for a visitor every owner's. The `/options` routes are not paged: a dropdown needs every type.
 
 To add a list: a query class in `Api/ListQueries.cs` (properties, not record parameters: the OpenAPI generator throws on those), `Filter` and `Sort` next to it, then `VisibleTo` or `OwnedBy` first, `.Filter(query).Sort(query).ToPageAsync(query, Dto.From)`. Every `Sort` ends with `CreatedAt` and `Id`, or rows with equal keys repeat across pages.
 
@@ -221,7 +221,7 @@ How the harness works (`Infrastructure.cs`):
 | File | Classes | Covers |
 |---|---|---|
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
-| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 18 owner endpoints answer 401 signed out, all 8 share-token endpoints reach their handler, 401 is a problem, unknown routes |
+| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 17 owner endpoints answer 401 signed out, all 8 share-token endpoints reach their handler, 401 is a problem, unknown routes |
 | `OwnershipTests.cs` | `OwnershipTests` | a second user gets 404 on each owner row and endpoint, lists show only own rows, no deploying or linking another owner's types, owner set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
 | `PublicFormTests.cs` | `PublicFormTests` | public by default for an owner and never for a visitor, the `isPublic` switch and who cannot use it, the preview (no token, answers or owner), separate copies per visitor, private forms look missing, prior answers kept apart, the start limit, visitor events reach only the owner, responses outlive the listed form, the preview follows edits to the type |
 | `VisitorWriteTests.cs` | `VisitorWriteTests` | visitors create, rename and complete forms and batteries; owner of the result, no prior answers, type options, no delete, no type writes, owner rows cannot be renamed by token, the shared limit |

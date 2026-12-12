@@ -25,6 +25,7 @@ export class StubSurveyRenderer {
   readonly pageChanged = output<number>()
   readonly readOnly = input(false)
   readonly restore = vi.fn((step: Step) => step)
+  readonly merge = vi.fn<(changes: readonly { name: string; value?: unknown }[]) => void>()
   readonly reveal = vi.fn<(name: string) => void>()
   protected title() {
     return (this.surveyJson() as { title?: string }).title ?? ''

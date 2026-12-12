@@ -56,6 +56,7 @@
           [priorAnswers]="priorAnswers()"
           [shareToken]="id()"
           (complete)="onComplete($event)"
+          (submittedElsewhere)="instance.set($event)"
         />
       }
     </div>

@@ -142,7 +142,7 @@ describe('describeEvent', () => {
       { label: 'q2', detail: 'a, b' },
       { label: 'Page 2', detail: '' },
       { label: 'Completed', detail: '' },
-      { label: 'Opened again', detail: '' },
+      { label: 'Opened', detail: '' },
       { label: 'Closed', detail: '' },
     ])
   })

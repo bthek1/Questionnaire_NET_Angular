@@ -238,17 +238,56 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
         Assert.NotEqual(myCode, theirCode);
     }
 
+    private static async Task<List<(string? Code, bool Mine)>> Log(HttpClient browser, Guid token) =>
+        [.. (await Body(await browser.GetAsync($"/api/forms/by-token/{token}/events"))).AsArray()
+            .Select(e => ((string?)e!["visitor"], (bool)e["mine"]!))];
+
     [Fact]
-    public async Task The_respondent_log_has_no_code_and_old_events_have_none_for_the_owner()
+    public async Task Respondents_see_who_changed_what_and_which_events_are_their_own()
+    {
+        var (first, second) = (Browser(), Browser());
+        var (_, token) = await Create(first, (await PublicType()).Id);
+        await Append(first, token, (0, "started"));
+        await Append(second, token, (1, "opened"));
+
+        var (one, two, stranger) = (await Log(first, token), await Log(second, token), await Log(Browser(), token));
+
+        Assert.Equal([true, false], one.Select(e => e.Mine));
+        Assert.Equal([false, true], two.Select(e => e.Mine));
+        Assert.Equal([false, false], stranger.Select(e => e.Mine));
+        Assert.Equal(one.Select(e => e.Code), two.Select(e => e.Code));
+        Assert.NotEqual(one[0].Code, one[1].Code);
+    }
+
+    [Fact]
+    public async Task A_respondent_cannot_follow_a_browser_across_forms_or_match_the_owners_codes()
+    {
+        var type = await PublicType();
+        var browser = Browser();
+        var (a, tokenA) = await Create(browser, type.Id);
+        var (_, tokenB) = await Create(browser, type.Id);
+        await Append(browser, tokenA, (0, "started"));
+        await Append(browser, tokenB, (0, "started"));
+
+        var codes = new[] { (await Log(browser, tokenA))[0].Code, (await Log(browser, tokenB))[0].Code, (await Codes(Client, a))[0] };
+
+        Assert.All(codes, Assert.NotNull);
+        Assert.Equal(3, codes.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Old_events_have_no_code_and_are_nobodys()
     {
         var browser = Browser();
         var (id, token) = await Create(browser, (await PublicType()).Id);
         await Append(browser, token, (0, "started"));
-        Assert.Null((string?)(await Body(await browser.GetAsync($"/api/forms/by-token/{token}/events")))[0]!["visitor"]);
 
         await using (var db = Db()) await db.FormEvents.ExecuteUpdateAsync(s => s.SetProperty(e => e.VisitorId, (Guid?)null));
 
         Assert.Equal([null], await Codes(Client, id));
+        Assert.Equal([(null, false)], await Log(browser, token));
+        // A browser without the cookie must not match a missing id.
+        Assert.Equal([(null, false)], await Log(Browser(), token));
     }
 
     [Fact]

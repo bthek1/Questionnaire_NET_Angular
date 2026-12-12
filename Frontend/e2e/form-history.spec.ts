@@ -187,7 +187,7 @@ test('a reload restores answers, page and history from the stored log', async ({
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Notes' })).toBeVisible()
   await expect(rows(page)).toHaveCount(6)
-  await expect(rows(page).nth(0)).toContainText('Opened again')
+  await expect(rows(page).nth(0)).toContainText('Opened')
   await expect(rows(page).nth(1)).toContainText('Closed')
   await expect(rows(page).nth(4)).toContainText('Ada')
   await page.getByRole('button', { name: 'Previous' }).click()

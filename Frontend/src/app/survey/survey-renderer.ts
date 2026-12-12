@@ -85,6 +85,28 @@ export class SurveyRenderer {
     return snapshot(m)
   }
 
+  /**
+   * Writes answers that someone else gave, without emitting change events. Unlike `restore`
+   * it leaves the page and every other answer alone, also one that is being typed.
+   */
+  merge(changes: readonly { name: string; value?: unknown }[]) {
+    const m = this.model()
+    this.restoring = true
+    try {
+      for (const { name, value } of changes) {
+        const question = m.getQuestionByValueName(name)
+        // SurveyJS computes it again from the answers.
+        if (question?.getType() === 'expression') continue
+        if (!question && name.endsWith(m.commentSuffix))
+          m.setComment(name.slice(0, -m.commentSuffix.length), (value as string) ?? '')
+        else if (value === undefined) m.clearValue(name)
+        else m.setValue(name, structuredClone(value))
+      }
+    } finally {
+      this.restoring = false
+    }
+  }
+
   /** Scrolls the named question into view, if it is on the current page. */
   reveal(name: string) {
     const question = this.model().getQuestionByName(name)

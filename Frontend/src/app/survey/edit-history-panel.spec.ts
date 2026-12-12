@@ -207,4 +207,29 @@ describe('EditHistoryPanel', () => {
     expect(el.textContent).toContain('Your answers will appear here')
     expect(el.textContent).toContain('0 edits')
   })
+
+  it('shows no names while one person filled in the form', () => {
+    const { el } = render({ events: events.map((e) => ({ ...e, visitor: 'a', mine: false })) })
+    expect(el.querySelector('[data-testid="history-users"]')).toBeNull()
+    expect(el.querySelector('[data-testid="history-user"]')).toBeNull()
+  })
+
+  it('shows who made each change when there are several people', () => {
+    // #2 and #3 came from another browser; #3 is overwritten.
+    const shared = events.map((e) => {
+      const mine = e.seq !== 2 && e.seq !== 3
+      return { ...e, visitor: mine ? 'a' : 'b', mine }
+    })
+    const { el, rows, row, points } = render({ events: shared })
+    const clean = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim()
+    const legend = el.querySelector('[data-testid="history-users"]')!
+    expect([...legend.querySelectorAll('li')].map(clean)).toEqual(['You', 'User 2'])
+    const name = (r: Element) => clean(r.querySelector('[data-testid="history-user"]')!)
+    expect(rows().map(name)).toEqual(['You', 'User 2', 'You', 'You'])
+    expect(name(row(2))).toBe('User 2')
+    expect(points()[0].title).toContain('#3 Mood: bad by User 2')
+    const dots = [...el.querySelectorAll('svg circle')].map((c) => c.getAttribute('class')!)
+    expect(dots[1]).toContain('fill-orange-600')
+    expect(dots[2]).toContain('fill-[var(--color-primary)]')
+  })
 })

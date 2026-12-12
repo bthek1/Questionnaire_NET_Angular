@@ -13,6 +13,7 @@ import { RouterLink } from '@angular/router'
 import { FormsService } from '@/api/forms.service'
 import { localDateTime } from '@/lib/format'
 import { browserCodes, fold, formHash } from '@/lib/form-events'
+import { historyUsers } from '@/lib/history-users'
 import { FORM_STATUS_LABEL, formStatus } from '@/lib/form-status'
 import { EditHistoryPanel } from '@/survey/edit-history-panel'
 import { SurveyRenderer } from '@/survey/survey-renderer'
@@ -145,9 +146,9 @@ export const SPEEDS = [1, 4, 16] as const
               } @else {
                 Browser:
               }
-              <span class="font-medium tabular-nums">{{
-                current()?.visitor ?? 'Not recorded'
-              }}</span>
+              <span class="font-medium tabular-nums"
+                >{{ currentUser() }}{{ current()?.visitor ?? 'Not recorded' }}</span
+              >
             </p>
           </div>
 
@@ -191,6 +192,12 @@ export class ReplayPage {
   })
   protected readonly events = computed(() => (this.log.hasValue() ? this.log.value() : []))
   protected readonly browsers = computed(() => browserCodes(this.events()))
+  private readonly users = computed(() => historyUsers(this.events()))
+  /** The name the history panel gives the current browser, when there are several. */
+  protected readonly currentUser = computed(() => {
+    const e = this.current()
+    return this.browsers().length > 1 && e?.visitor ? `${this.users().get(e.seq)!.label}, ` : ''
+  })
   private readonly steps = computed(() => fold(this.events()))
   protected readonly last = computed(() => Math.max(this.events().length - 1, 0))
 

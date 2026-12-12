@@ -8,6 +8,7 @@ import {
 import {
   BASE_URL,
   Cleanup,
+  get,
   post,
   shoot,
   trackConsoleErrors,
@@ -97,6 +98,62 @@ test('a visitor is told about the recording and keeps one signature until the su
   expect(await signature(context)).toEqual(first)
   expect(unexpected(errors)).toEqual([])
   await context.close()
+})
+
+test('two people fill in the same form at the same time and see who changed what', async ({
+  browser,
+  page,
+  request,
+}) => {
+  const form = await seedForm(request)
+  const [ada, bob] = [await visitor(browser), await visitor(browser)]
+  const box = (p: typeof page, name: string) => p.getByRole('textbox', { name })
+  const users = (p: typeof page) => p.getByTestId('history-user')
+  // Both start from an empty form, so their first events want the same numbers.
+  await Promise.all([ada, bob].map((v) => v.page.goto(`/take/${form.shareToken}`)))
+  await Promise.all([
+    typeAnswer(ada.page, 'Your name', 'Ada'),
+    typeAnswer(bob.page, 'City', 'Perth'),
+  ])
+
+  for (const { page: p } of [ada, bob]) {
+    await expect(box(p, 'Your name')).toHaveValue('Ada', { timeout: 15_000 })
+    await expect(box(p, 'City')).toHaveValue('Perth', { timeout: 15_000 })
+    await expect(p.getByTestId('history-users')).toContainText('You')
+    await expect(p.getByTestId('history-users')).toContainText(/User [12]/)
+    await expect(users(p).filter({ hasText: 'You' }).first()).toBeVisible()
+    await expect(
+      users(p)
+        .filter({ hasText: /User [12]/ })
+        .first(),
+    ).toBeVisible()
+  }
+  await shoot(ada.page, 'shared-form-history')
+
+  // A later change by the other person replaces the first answer, and keeps the history.
+  await box(bob.page, 'Your name').clear()
+  await typeAnswer(bob.page, 'Your name', 'Ada Lovelace')
+  await expect(box(ada.page, 'Your name')).toHaveValue('Ada Lovelace', { timeout: 15_000 })
+
+  await ada.page.getByRole('button', { name: 'Complete' }).click()
+  await expect(ada.page.getByRole('heading', { name: 'Thank you!' })).toBeVisible()
+  await expect(bob.page.getByRole('heading', { name: 'Already submitted' })).toBeVisible({
+    timeout: 15_000,
+  })
+
+  const stored = await get<{ answers: object }>(request, `/forms/${form.id}`)
+  expect(stored.answers).toEqual({ name: 'Ada Lovelace', city: 'Perth' })
+  await page.goto(`/forms/${form.id}/replay`)
+  await expect(page.getByTestId('history-users').getByRole('listitem')).toHaveText([
+    'User 1',
+    'User 2',
+  ])
+  await shoot(page, 'shared-form-replay')
+  // 409 is the refused batch that the page then renumbers and sends again.
+  for (const v of [ada, bob]) {
+    expect(unexpected(v.errors).filter((e) => !e.includes('409'))).toEqual([])
+    await v.context.close()
+  }
 })
 
 test('the owner sees which browser sent each event of a shared link', async ({

@@ -11,10 +11,12 @@ interface EventBase {
   /** Client time, ISO 8601. */
   at: string
   /**
-   * A code for the browser that sent the event, set by the server for the owner. Null for
-   * a respondent, and on events from before signatures were stored.
+   * A code for the browser that sent the event, set by the server. Null on events from
+   * before signatures were stored.
    */
   visitor?: string | null
+  /** This browser sent the event. Set by the server; see `historyUsers`. */
+  mine?: boolean
 }
 
 /**
@@ -124,7 +126,8 @@ export function formHash(json: unknown): string {
   return h.toString(16).padStart(8, '0')
 }
 
-function canonicalJson(value: unknown): string {
+/** JSON with sorted keys and without undefined, to compare values. */
+export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
   if (value && typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>)
@@ -170,7 +173,7 @@ export function describeEvent(e: FormEvent): { label: string; detail: string } |
     case 'completed':
       return { label: 'Completed', detail: '' }
     case 'opened':
-      return { label: 'Opened again', detail: '' }
+      return { label: 'Opened', detail: '' }
     case 'closed':
       return { label: 'Closed', detail: '' }
   }

@@ -162,6 +162,15 @@ describe('FormsService', () => {
     )
     expect(listed.result).toEqual([event])
 
+    const later = await expectRequest(
+      http,
+      api().listEvents('tok', 4),
+      'GET',
+      `${base}/by-token/tok/events?after=4`,
+      [],
+    )
+    expect(later.result).toEqual([])
+
     const { req } = await expectRequest(
       http,
       api().appendEvents('tok', [event]),

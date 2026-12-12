@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing'
+import { By } from '@angular/platform-browser'
 import { TakePage } from './take.page'
 import { renderPage } from '@/testing/page'
 import { RecordedSurvey } from '@/survey/recorded-survey'
@@ -144,11 +145,33 @@ describe('TakePage', () => {
     await settle()
     await respond('POST', EVENTS)
     await respond('PATCH', `${BY_TOKEN}/submit`, 500)
+    await respond('GET', BY_TOKEN, instance())
     expect(text()).toContain('Something went wrong submitting your response.')
     ;(fixture.nativeElement as HTMLElement).querySelector('button')!.click()
     await settle()
     await respond('GET', EVENTS, [])
     expect(survey()).toBeDefined()
+  })
+
+  it('says so when someone else submitted the form first', async () => {
+    const { survey, respond, text, settle } = await setup()
+    survey()!.complete.emit({ mood: 1 })
+    await settle()
+    await respond('POST', EVENTS)
+    await respond('PATCH', `${BY_TOKEN}/submit`, 409)
+    await respond('GET', BY_TOKEN, instance({ submittedAt: '2026-01-01T00:00:00Z' }))
+    expect(text()).toContain('Already submitted')
+    expect(text()).not.toContain('Something went wrong')
+  })
+
+  it('closes the form when someone else submits it', async () => {
+    const { fixture, text, survey, settle } = await setup()
+    const recorded = fixture.debugElement.query(By.directive(RecordedSurvey))
+      .componentInstance as RecordedSurvey
+    recorded.submittedElsewhere.emit(instance({ submittedAt: '2026-01-01T00:00:00Z' }))
+    await settle()
+    expect(text()).toContain('Already submitted')
+    expect(survey()).toBeUndefined()
   })
 
   it('passes a JSON with a recipient page through unchanged', async () => {

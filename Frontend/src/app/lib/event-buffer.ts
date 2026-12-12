@@ -7,11 +7,20 @@ export interface EventSink {
   send(events: FormEvent[]): Promise<void>
   /** Fire and forget, and survives the page closing (fetch keepalive). */
   beacon(events: FormEvent[]): void
+  /**
+   * Loads what others stored, and may `replace` the queue. Resolves true when there was
+   * something new, so a refused batch is worth sending again.
+   */
+  pull(): Promise<boolean>
 }
+
+/** Each retry needs another person to write first, so a few are plenty. */
+const MAX_RETRIES = 5
 
 /**
  * Queues events and sends them in order. A failed batch stays queued and goes out again
- * with the next flush; the backend ignores seqs it already stored, so resending is safe.
+ * with the next flush; the backend ignores events it already stored, so resending is safe.
+ * It refuses a batch when someone else took its seqs: the queue then pulls and tries again.
  */
 export class EventBuffer {
   private pending: FormEvent[] = []
@@ -35,18 +44,32 @@ export class EventBuffer {
     return this.queue
   }
 
+  /** Loads what others stored, between sends and never during one. */
+  pull(): Promise<boolean> {
+    const result = this.queue.then(() => this.sink.pull())
+    this.queue = result
+    return result
+  }
+
+  /** The unsent events with new seqs. Only `sink.pull` may call it. */
+  replace(pending: FormEvent[]) {
+    this.pending = [...pending]
+  }
+
   /** For page hide: the events stay queued, so a normal flush still sends them later. */
   beacon() {
     if (this.pending.length) this.sink.beacon(this.pending.slice(0, BATCH_SIZE))
   }
 
   private async sendAll(): Promise<boolean> {
+    let retries = 0
     while (this.pending.length) {
       const batch = this.pending.slice(0, BATCH_SIZE)
       try {
         await this.sink.send(batch)
       } catch {
         this.failures++
+        if (retries++ < MAX_RETRIES && (await this.sink.pull())) continue
         return false
       }
       // Events pushed during the send sit behind this batch, so drop only the batch.

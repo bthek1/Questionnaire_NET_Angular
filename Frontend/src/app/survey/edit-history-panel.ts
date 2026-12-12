@@ -8,6 +8,7 @@ import {
   viewChild,
 } from '@angular/core'
 import { describeEvent, type FormEvent } from '@/lib/form-events'
+import { historyUsers, type HistoryUser } from '@/lib/history-users'
 import { historyGraph, type GraphRow } from '@/lib/history-graph'
 import { cn } from '@/lib/utils'
 
@@ -19,7 +20,7 @@ interface Label {
   edit: boolean
 }
 
-type Row = Label & GraphRow & { seq: number }
+type Row = Label & GraphRow & { seq: number; user: HistoryUser }
 type Point = Row & { x: number; y: number }
 /** Past points in a line, newest last: each one's parent is the one before it. */
 interface Chain {
@@ -41,6 +42,7 @@ const ROW = 40
  * What a jump back left behind is a past timeline: dashed, to the left, and only dots. It
  * rises from the point the respondent went back to and may overlap later rows. A click asks
  * to show the state after that event; the one being shown cannot be clicked.
+ * When several people changed the form, each has a colour, a legend entry and a name per row.
  */
 @Component({
   selector: 'app-edit-history-panel',
@@ -51,6 +53,20 @@ const ROW = 40
         >{{ edits() }} {{ edits() === 1 ? 'edit' : 'edits' }}</span
       >
     </div>
+    @if (several()) {
+      <ul
+        data-testid="history-users"
+        aria-label="People in this history"
+        class="flex flex-wrap gap-x-3 gap-y-1 border-b px-3 py-2 text-xs"
+      >
+        @for (user of users(); track user.label) {
+          <li class="flex items-center gap-1.5">
+            <span aria-hidden="true" [class]="'size-2.5 rounded-full ' + user.background"></span>
+            {{ user.label }}
+          </li>
+        }
+      </ul>
+    }
     <div #list class="max-h-[60vh] overflow-y-auto p-2 lg:max-h-[calc(100vh-10rem)]">
       <div class="relative">
         <!-- Padding, not a margin on the first row, which would collapse through the box. -->
@@ -73,7 +89,21 @@ const ROW = 40
                     <span class="block truncate text-xs opacity-80">{{ row.detail }}</span>
                   }
                 </span>
-                <span class="shrink-0 text-xs tabular-nums opacity-70">{{ row.time }}</span>
+                <span class="shrink-0 text-right text-xs">
+                  <span class="block tabular-nums opacity-70">{{ row.time }}</span>
+                  @if (several()) {
+                    <span
+                      data-testid="history-user"
+                      class="flex items-center justify-end gap-1 font-medium"
+                    >
+                      <span
+                        aria-hidden="true"
+                        [class]="'size-2 rounded-full ' + row.user.background"
+                      ></span
+                      >{{ row.user.label }}</span
+                    >
+                  }
+                </span>
               </button>
             </li>
           }
@@ -120,7 +150,10 @@ const ROW = 40
           >
             <span
               aria-hidden="true"
-              [class]="'size-2 rounded-full bg-[var(--color-muted-foreground)] transition-transform group-enabled:group-hover:scale-150'"
+              [class]="
+                'size-2 rounded-full transition-transform group-enabled:group-hover:scale-150 ' +
+                (several() ? p.user.background : 'bg-[var(--color-muted-foreground)]')
+              "
             ></span>
             <span class="sr-only">{{ tooltip(p) }}</span>
           </button>
@@ -146,8 +179,16 @@ export class EditHistoryPanel {
 
   protected readonly ROW = ROW
   protected readonly graph = computed(() => historyGraph(this.events(), (e) => !!toLabel(e)))
+  private readonly userOf = computed(() => historyUsers(this.events()))
+  protected readonly users = computed(() => [...new Set(this.userOf().values())])
+  protected readonly several = computed(() => this.users().length > 1)
   protected readonly rows = computed<Row[]>(() =>
-    this.graph().rows.map((r) => ({ ...r, ...toLabel(r.event)!, seq: r.event.seq })),
+    this.graph().rows.map((r) => ({
+      ...r,
+      ...toLabel(r.event)!,
+      seq: r.event.seq,
+      user: this.userOf().get(r.event.seq)!,
+    })),
   )
   protected readonly edits = computed(() => this.rows().filter((r) => r.edit).length)
   protected readonly gutter = computed(() => this.layout().lanes * LANE)
@@ -270,7 +311,8 @@ export class EditHistoryPanel {
 
   protected tooltip(row: Row) {
     const what = row.detail ? `${row.label}: ${row.detail}` : row.label
-    return `#${row.seq} ${what}, ${row.time} (overwritten)`
+    const who = this.several() ? ` by ${row.user.label}` : ''
+    return `#${row.seq} ${what}${who}, ${row.time} (overwritten)`
   }
 
   protected lineClass(past: boolean) {
@@ -281,8 +323,8 @@ export class EditHistoryPanel {
 
   protected dotClass(p: Point) {
     return p.edit
-      ? 'fill-[var(--color-primary)] stroke-[var(--color-card)] stroke-2'
-      : 'fill-[var(--color-card)] stroke-[var(--color-primary)] stroke-2'
+      ? `${p.user.fill} stroke-[var(--color-card)] stroke-2`
+      : `fill-[var(--color-card)] ${p.user.stroke} stroke-2`
   }
 
   protected rowClass(row: Row) {

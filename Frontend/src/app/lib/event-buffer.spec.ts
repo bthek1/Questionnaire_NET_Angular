@@ -18,6 +18,7 @@ function sink(fail: () => boolean = () => false) {
       sent.push(batch.map((e) => e.seq))
     },
     beacon: (batch) => beacons.push(batch.map((e) => e.seq)),
+    pull: () => Promise.resolve(false),
   }
   return { s, sent, beacons }
 }
@@ -73,6 +74,7 @@ describe('EventBuffer', () => {
         await gate
       },
       beacon: () => undefined,
+      pull: () => Promise.resolve(false),
     })
     buffer.push(events(1)[0])
     const first = buffer.flush()
@@ -106,5 +108,36 @@ describe('EventBuffer', () => {
     expect(buffer.size).toBe(2)
     await buffer.flush()
     expect(sent).toEqual([[0, 1]])
+  })
+
+  it('pulls after a refused send and sends the renumbered events at once', async () => {
+    const sent: number[][] = []
+    const buffer = new EventBuffer({
+      send: async (batch) => {
+        if (batch[0].seq === 0) throw new Error('taken')
+        sent.push(batch.map((e) => e.seq))
+      },
+      beacon: () => undefined,
+      pull: async () => {
+        buffer.replace(events(1, 4))
+        return true
+      },
+    })
+    buffer.push(events(1)[0])
+    expect(await buffer.flush()).toBe(true)
+    expect(sent).toEqual([[4]])
+  })
+
+  it('gives up for now when the batch is refused again and again', async () => {
+    const pull = vi.fn(() => Promise.resolve(true))
+    const buffer = new EventBuffer({
+      send: () => Promise.reject(new Error('refused')),
+      beacon: () => undefined,
+      pull,
+    })
+    buffer.push(events(1)[0])
+    expect(await buffer.flush()).toBe(false)
+    expect(pull).toHaveBeenCalledTimes(5)
+    expect(buffer.size).toBe(1)
   })
 })

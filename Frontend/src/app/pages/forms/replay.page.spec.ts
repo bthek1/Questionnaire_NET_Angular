@@ -97,15 +97,15 @@ describe('ReplayPage', () => {
     const codes = ['7f3a9c21', '7f3a9c21', '7f3a9c21', '00c0ffee', null]
     const { el, click } = await setup(
       undefined,
-      log().map((e, i) => ({ ...e, visitor: codes[i] })),
+      log().map((e, i) => ({ ...e, visitor: codes[i], mine: false })),
     )
     const browser = () =>
       el.querySelector('[data-testid="replay-browser"]')!.textContent!.replace(/\s+/g, ' ').trim()
-    expect(browser()).toBe('2 browsers sent these events. This one: 7f3a9c21')
+    expect(browser()).toBe('2 browsers sent these events. This one: User 1, 7f3a9c21')
     await click('End')
     expect(browser()).toBe('2 browsers sent these events. This one: Not recorded')
     await click('Back')
-    expect(browser()).toBe('2 browsers sent these events. This one: 00c0ffee')
+    expect(browser()).toBe('2 browsers sent these events. This one: User 2, 00c0ffee')
   })
 
   it('names a single browser, and says when an old log has none', async () => {

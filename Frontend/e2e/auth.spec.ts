@@ -107,12 +107,13 @@ test('sign out ends the session', async ({ page }) => {
 
   // The list has the same URL signed out, so it must change its content in place.
   await page.goto('/forms')
-  await expect(page.getByRole('heading', { name: 'Form Types' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Form Types' })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out' }).click()
 
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
   await expect(page).toHaveURL(/\/forms$/)
-  await expect(page.getByRole('heading', { name: 'Form Types' })).toHaveCount(0)
+  // Visitors get the same list page, but not the link to the form types.
+  await expect(page.getByRole('link', { name: 'Form Types' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /copy link|delete/i })).toHaveCount(0)
   await page.goto('/form-types')
   await expect(page).toHaveURL(/\/login\?returnUrl=%2Fform-types$/)

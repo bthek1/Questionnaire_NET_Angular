@@ -12,6 +12,7 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { firstValueFrom, of } from 'rxjs'
 import { FormsService } from '@/api/forms.service'
 import { EventBuffer } from '@/lib/event-buffer'
+import { mergeEvents } from '@/lib/merge-events'
 import { historyPath } from '@/lib/history-graph'
 import {
   diffAnswers,
@@ -27,6 +28,7 @@ import {
 import { ButtonDirective } from '@/ui/button'
 import { RecordingNotice } from '@/ui/recording-notice'
 import { EditHistoryPanel } from './edit-history-panel'
+import type { Form } from '@/types'
 import { SurveyRenderer, type ValueChange } from './survey-renderer'
 
 const FLUSH_MS = 3000
@@ -38,7 +40,8 @@ const FRAME_MS = { min: 40, max: 150, total: 1000 }
  * A survey with its interaction log: every answer, page change and jump becomes an event,
  * and the side panel lists them. A click on a row shows the survey at that point; the jump
  * is logged only when the respondent changes something from there.
- * With a share token the log is stored, and a reload resumes from it.
+ * With a share token the log is stored, and a reload resumes from it. Other people may fill in
+ * the same form: their events are pulled into the log and their answers into the survey.
  */
 
 /** An earlier point on screen. Nothing is logged until the respondent changes something. */
@@ -162,6 +165,8 @@ export class RecordedSurvey {
   readonly shareToken = input<string | undefined>(undefined)
   /** The answers, after a `completed` event is recorded and the log is sent. */
   readonly complete = output<object>()
+  /** Someone else submitted the form while it was open here. */
+  readonly submittedElsewhere = output<Form>()
 
   private readonly api = inject(FormsService)
   protected readonly stored = rxResource({
@@ -173,7 +178,11 @@ export class RecordedSurvey {
   // `closed`, and a computed would then read false.
   private persist = false
   private readonly buffer = new EventBuffer({
-    send: (events) => firstValueFrom(this.api.appendEvents(this.shareToken()!, events)),
+    send: async (events) => {
+      await firstValueFrom(this.api.appendEvents(this.shareToken()!, events))
+      this.storedThrough = events.at(-1)!.seq
+    },
+    pull: () => this.pull(),
     beacon: (events) =>
       void fetch(this.api.eventsUrl(this.shareToken()!), {
         method: 'POST',
@@ -182,6 +191,13 @@ export class RecordedSurvey {
         body: JSON.stringify({ events }),
       }).catch(() => undefined),
   })
+
+  /** The highest seq this page knows to be stored; a pull asks for what comes after it. */
+  private storedThrough = -1
+  /** How often someone else's events joined the log. */
+  private merges = 0
+  private syncing = false
+  private finished = false
 
   // By template reference, so page specs can swap in a stub renderer.
   private readonly renderer = viewChild.required<SurveyRenderer>('renderer')
@@ -211,7 +227,7 @@ export class RecordedSurvey {
   readonly log = this.events.asReadonly()
 
   constructor() {
-    const timer = setInterval(() => void this.flush(), FLUSH_MS)
+    const timer = setInterval(() => void this.sync(), FLUSH_MS)
     const onHide = () => {
       if (document.visibilityState === 'hidden') this.buffer.beacon()
     }
@@ -252,11 +268,60 @@ export class RecordedSurvey {
     return this.persist ? this.buffer.flush() : Promise.resolve(true)
   }
 
+  /** Sends what is queued, then loads what others changed. */
+  private async sync() {
+    if (!this.persist || this.syncing || this.finished) return
+    this.syncing = true
+    try {
+      const sent = await this.buffer.flush()
+      if (!document.hidden) await this.buffer.pull()
+      // Their `completed` arrives just before their submit; a refused send can come after it.
+      const last = this.events().at(-1)
+      const theirs = last?.type === 'completed' && last.mine === false
+      if ((!sent || theirs) && !this.finished) await this.checkSubmitted()
+    } finally {
+      this.syncing = false
+    }
+  }
+
+  private async checkSubmitted() {
+    const form = await firstValueFrom(this.api.getByToken(this.shareToken()!)).catch(() => null)
+    if (!form?.submittedAt || this.finished) return
+    this.finished = true
+    this.isOpen = false
+    this.submittedElsewhere.emit(form)
+  }
+
+  private async pull(): Promise<boolean> {
+    // The frames of a jump hold positions in the log. It lasts a second at most.
+    if (this.travel()) return false
+    const incoming = await firstValueFrom(
+      this.api.listEvents(this.shareToken()!, this.storedThrough),
+    ).catch(() => [])
+    if (!incoming.length || this.travel()) return false
+    const before = this.steps().at(-1)!.data
+    const merged = mergeEvents(this.events(), this.storedThrough, incoming)
+    this.storedThrough = merged.storedThrough
+    this.buffer.replace(merged.pending)
+    this.events.set(merged.events)
+    if (!merged.changed) return true
+
+    this.merges++
+    const viewing = this.viewing()
+    // An older point stays on screen; "Back to latest" then shows the new answers.
+    if (viewing) this.viewing.set({ ...viewing, seq: merged.seqs.get(viewing.seq) ?? viewing.seq })
+    else if (!this.finished) this.renderer().merge(diffAnswers(before, this.steps().at(-1)!.data))
+    return true
+  }
+
   protected onReady(step: Step) {
     this.stopTravel()
     this.persist = !!this.shareToken() && this.stored.hasValue()
     // A reload: continue the stored log instead of starting a new one.
-    if (this.events().length === 0 && this.stored.hasValue()) this.events.set(this.stored.value())
+    if (this.events().length === 0 && this.stored.hasValue()) {
+      this.events.set(this.stored.value())
+      this.storedThrough = this.stored.value().at(-1)?.seq ?? -1
+    }
     if (this.events().length === 0) {
       this.record('started', { ...step, formHash: formHash(this.surveyJson()) })
       this.isOpen = true
@@ -386,11 +451,23 @@ export class RecordedSurvey {
   }
 
   protected async onComplete(data: object) {
+    const viewing = this.viewing()
+    if (viewing) this.continueFrom(viewing)
+    // Expressions recompute from everyone's answers, which no single log entry recorded. Logged
+    // here only: on each merge, two open pages could answer each other for ever.
+    if (this.merges) {
+      for (const change of diffAnswers(this.steps().at(-1)!.data, data as Step['data'])) {
+        this.record('value_changed', { ...change, derived: true })
+      }
+    }
     this.record('completed', {})
+    this.finished = true
     // The server refuses events after submit, so a completed log is never closed.
     this.isOpen = false
     // Send the log before the answers, so the server can compare the two at submit.
+    const merges = this.merges
     await this.flush()
-    this.complete.emit(data)
+    // Someone else's last change arrived with that flush: submit it too.
+    this.complete.emit(this.merges > merges ? this.steps().at(-1)!.data : data)
   }
 }

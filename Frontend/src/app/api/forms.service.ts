@@ -83,11 +83,13 @@ export class FormsService {
     return this.http.patch<Form>(`${this.url}/by-token/${shareToken}/submit`, body)
   }
 
-  /** The respondent's interaction log, in seq order. */
-  listEvents(shareToken: string): Observable<FormEvent[]> {
+  /** The interaction log of everyone who filled in the form, in seq order, after seq `after`. */
+  listEvents(shareToken: string, after?: number): Observable<FormEvent[]> {
     // The API keeps payloads as plain JSON; form-events.ts gives each type its shape.
     return this.http
-      .get<FormEventDto[]>(this.eventsUrl(shareToken))
+      .get<FormEventDto[]>(this.eventsUrl(shareToken), {
+        params: after === undefined ? {} : { after },
+      })
       .pipe(map((events) => events as FormEvent[]))
   }
 
