@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type Browser } from '@playwright/test'
 import {
+  answerStored,
   API,
   BASE_URL,
   Cleanup,
@@ -89,9 +90,7 @@ test('visitors fill in one form together, and only the owner reads the answers',
   const row = ada.page.getByRole('row').filter({ hasText: form.title })
   await row.getByRole('link', { name: 'Open', exact: true }).click()
   await expect(ada.page).toHaveURL(new RegExp(`/take/${form.shareToken}$`))
-  const stored = ada.page.waitForResponse(
-    (r) => r.url().endsWith('/events') && r.request().method() === 'POST' && r.status() === 204,
-  )
+  const stored = answerStored(ada.page, 'Ada')
   await typeAnswer(ada.page, 'Your name', 'Ada')
   await stored
   await ada.page.context().close()

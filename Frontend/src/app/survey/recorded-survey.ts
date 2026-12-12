@@ -12,6 +12,7 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { firstValueFrom, of } from 'rxjs'
 import { FormsService } from '@/api/forms.service'
 import { EventBuffer } from '@/lib/event-buffer'
+import { FormStream } from '@/lib/form-stream'
 import { mergeEvents } from '@/lib/merge-events'
 import { historyPath } from '@/lib/history-graph'
 import {
@@ -31,7 +32,12 @@ import { EditHistoryPanel } from './edit-history-panel'
 import type { Form } from '@/types'
 import { SurveyRenderer, type ValueChange } from './survey-renderer'
 
-const FLUSH_MS = 3000
+/** Sends this long after the last change, and at most this long after the first unsent one. */
+const SEND_MS = { quiet: 300, max: 1000 }
+/** After a failed send or load. */
+const RETRY_MS = 3000
+/** Loads even without a signal, in case one was lost or the stream is down. */
+const FALLBACK_MS = 30_000
 /** A jump plays at most this many frames, each shown for this long. */
 const MAX_FRAMES = 25
 const FRAME_MS = { min: 40, max: 150, total: 1000 }
@@ -197,7 +203,19 @@ export class RecordedSurvey {
   /** How often someone else's events joined the log. */
   private merges = 0
   private syncing = false
+  /** A sync was asked for while one was running. */
+  private syncAgain = false
+  /** The highest seq the server said it has; Infinity when only a load can tell. */
+  private latestSeq = -1
+  private submittedSignal = false
   private finished = false
+  private sendTimer: ReturnType<typeof setTimeout> | undefined = undefined
+  private unsentSince: number | undefined = undefined
+  private readonly stream = new FormStream(({ seq, submitted }) => {
+    this.latestSeq = Math.max(this.latestSeq, seq ?? Infinity)
+    this.submittedSignal ||= submitted
+    void this.sync(false)
+  })
 
   // By template reference, so page specs can swap in a stub renderer.
   private readonly renderer = viewChild.required<SurveyRenderer>('renderer')
@@ -227,32 +245,56 @@ export class RecordedSurvey {
   readonly log = this.events.asReadonly()
 
   constructor() {
-    const timer = setInterval(() => void this.sync(), FLUSH_MS)
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') this.buffer.beacon()
+    const refresh = () => {
+      if (!document.hidden) this.listen()
+      void this.sync()
+    }
+    const timer = setInterval(refresh, FALLBACK_MS)
+    // A hidden page needs no news, and a browser allows only a few connections per site.
+    const onVisibility = () => {
+      if (document.visibilityState !== 'hidden') return refresh()
+      this.buffer.beacon()
+      this.stream.close()
     }
     // pagehide, not visibilitychange: switching tabs hides the page but does not close it.
     // Beacon at once: the page may be gone before the next flush.
     const onPageHide = () => {
       this.close()
       this.buffer.beacon()
+      this.stream.close()
     }
     // A page restored from the back/forward cache is a new open with the same log.
     const onPageShow = (e: PageTransitionEvent) => {
-      if (e.persisted) this.open()
+      if (!e.persisted) return
+      this.open()
+      refresh()
     }
-    document.addEventListener('visibilitychange', onHide)
+    document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('pagehide', onPageHide)
     window.addEventListener('pageshow', onPageShow)
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer)
       clearTimeout(this.travelTimer)
-      document.removeEventListener('visibilitychange', onHide)
+      document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pagehide', onPageHide)
       window.removeEventListener('pageshow', onPageShow)
       this.close()
+      clearTimeout(this.sendTimer)
       this.buffer.beacon()
+      this.stream.close()
     })
+  }
+
+  private listen() {
+    if (this.persist && !this.finished) this.stream.open(this.api.streamUrl(this.shareToken()!))
+  }
+
+  private finish() {
+    this.finished = true
+    // The server refuses events after submit, so a completed log is never closed.
+    this.isOpen = false
+    clearTimeout(this.sendTimer)
+    this.stream.close()
   }
 
   record<T extends FormEventType>(type: T, payload: PayloadOf<T>) {
@@ -260,7 +302,15 @@ export class RecordedSurvey {
     if (viewing && (type === 'value_changed' || type === 'completed')) this.continueFrom(viewing)
     const event = nextEvent(this.events(), type, payload)
     this.events.update((events) => [...events, event])
-    if (this.persist) this.buffer.push(event)
+    if (!this.persist) return
+    this.buffer.push(event)
+    this.unsentSince ??= Date.now()
+    this.syncIn(Math.min(SEND_MS.quiet, this.unsentSince + SEND_MS.max - Date.now()))
+  }
+
+  private syncIn(ms: number) {
+    clearTimeout(this.sendTimer)
+    if (!this.finished) this.sendTimer = setTimeout(() => void this.sync(false), Math.max(0, ms))
   }
 
   /** Sends the queued events. Resolves true when none are left. */
@@ -268,37 +318,59 @@ export class RecordedSurvey {
     return this.persist ? this.buffer.flush() : Promise.resolve(true)
   }
 
-  /** Sends what is queued, then loads what others changed. */
-  private async sync() {
-    if (!this.persist || this.syncing || this.finished) return
+  /**
+   * Sends what is queued, then loads what others changed: always, or with `load` false only
+   * when the server said that there is something new.
+   */
+  private async sync(load = true) {
+    if (!this.persist || this.finished) return
+    if (load) this.latestSeq = Infinity
+    this.syncAgain = true
+    if (this.syncing) return
     this.syncing = true
+    let sent = true
     try {
-      const sent = await this.buffer.flush()
-      if (!document.hidden) await this.buffer.pull()
-      // Another page's `completed` arrives just before its submit; a refused send can come
-      // after it. `finished` is set when this page completed the form.
-      const completed = this.events().at(-1)?.type === 'completed'
-      if ((!sent || completed) && !this.finished) await this.checkSubmitted()
+      while (this.syncAgain && !this.finished) {
+        this.syncAgain = false
+        this.unsentSince = undefined
+        sent = await this.buffer.flush()
+        // After the send: the signal for this page's own events asks for nothing new.
+        if (this.isBehind()) await this.buffer.pull()
+        // Another page's `completed` arrives just before its submit; a refused send can come
+        // after it. `finished` is set when this page completed the form.
+        const completed = this.events().at(-1)?.type === 'completed'
+        if ((!sent || completed || this.submittedSignal) && !this.finished) {
+          await this.checkSubmitted()
+        }
+      }
     } finally {
       this.syncing = false
     }
+    if (!sent || this.isBehind() || this.submittedSignal) this.syncIn(RETRY_MS)
+  }
+
+  private isBehind() {
+    return !document.hidden && this.latestSeq > this.storedThrough
   }
 
   private async checkSubmitted() {
     const form = await firstValueFrom(this.api.getByToken(this.shareToken()!)).catch(() => null)
     if (!form?.submittedAt || this.finished) return
-    this.finished = true
-    this.isOpen = false
+    this.finish()
     this.submittedElsewhere.emit(form)
   }
 
   private async pull(): Promise<boolean> {
     // The frames of a jump hold positions in the log. It lasts a second at most.
     if (this.travel()) return false
+    const asked = this.latestSeq
     const incoming = await firstValueFrom(
       this.api.listEvents(this.shareToken()!, this.storedThrough),
-    ).catch(() => [])
-    if (!incoming.length || this.travel()) return false
+    ).catch(() => undefined)
+    if (!incoming || this.travel()) return false
+    // Everything the server had is here, unless it said more in the meantime.
+    if (this.latestSeq === asked) this.latestSeq = -1
+    if (!incoming.length) return false
     const before = this.steps().at(-1)!.data
     const merged = mergeEvents(this.events(), this.storedThrough, incoming)
     this.storedThrough = merged.storedThrough
@@ -331,6 +403,7 @@ export class RecordedSurvey {
       // The model was rebuilt under an existing log: put the respondent back where they were.
       this.restoreTo(this.steps().at(-1)!)
     }
+    if (!document.hidden) this.listen()
   }
 
   protected onValueChanged(change: ValueChange) {
@@ -405,7 +478,10 @@ export class RecordedSurvey {
     const tick = (i: number) => {
       if (i === frames.length) {
         this.stopTravel()
-        return land()
+        land()
+        // Others may have changed something while the jump played.
+        if (this.isBehind()) void this.sync(false)
+        return
       }
       const { index: at, back } = frames[i]
       this.renderer().restore(this.steps()[at])
@@ -461,9 +537,7 @@ export class RecordedSurvey {
       }
     }
     this.record('completed', {})
-    this.finished = true
-    // The server refuses events after submit, so a completed log is never closed.
-    this.isOpen = false
+    this.finish()
     // Send the log before the answers, so the server can compare the two at submit.
     const merges = this.merges
     await this.flush()

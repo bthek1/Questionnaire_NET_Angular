@@ -117,6 +117,10 @@ public record FormEventDto(int Seq, string Type, DateTime At, JsonElement Payloa
             VisitorIdentity.Code(scope, e.VisitorId), e.VisitorId is not null && e.VisitorId == caller);
 }
 
+// A live stream message: the latest stored seq, or null when unknown. Submitted: the form is
+// closed, and the stream ends.
+public record FormSignalDto(int? Seq, bool Submitted);
+
 public record HealthDto(string Status);
 
 // One form on the activity page: the form, when it last changed, and its newest events.

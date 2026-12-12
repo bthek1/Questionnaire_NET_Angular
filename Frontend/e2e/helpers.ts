@@ -59,6 +59,15 @@ export async function typeAnswer(page: Page, label: string, value: string) {
   await expect(box).toHaveValue(value)
 }
 
+/** Resolves once the batch that holds `value` is stored. The page's first batch holds only `started`. */
+export const answerStored = (page: Page, value: string) =>
+  page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/events') &&
+      r.status() === 204 &&
+      !!r.request().postData()?.includes(value),
+  )
+
 export async function post<T>(request: APIRequestContext, path: string, data: object): Promise<T> {
   const res = await request.post(`${API}${path}`, { data })
   expect(res.status(), await res.text()).toBe(201)

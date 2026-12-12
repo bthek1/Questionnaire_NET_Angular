@@ -37,6 +37,7 @@ just net-test       # xUnit + Testcontainers Postgres, under the shared test loc
 just net-coverage   # same tests plus a per-file line coverage table (99.6% at last run)
 just api-types      # regenerate Backend/openapi/FormBuilder.Api.json and Frontend/src/app/api/schema.d.ts
 just api-types-check  # fail if schema.d.ts differs from the committed document (also the api-types workflow)
+just sync-bench     # p50 and p95 of a change until another client has loaded it (throwaway database)
 just list-bench     # p50, p95 and size of the list endpoints on 10,000 forms (throwaway database)
 just events-report  # event log reliability on the dev DB: mismatch and gap rates, latest problem forms, unsigned events
 ```
@@ -75,6 +76,7 @@ Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/archit
 | Results | Metric cards | `Frontend/src/app/pages/forms/results.page.ts` |
 | PDF export | Server side | `GET /api/forms/:id/pdf` |
 | Event log | `RecordedSurvey` records each interaction, shows the history panel and resumes; `fold` replays a log to answers | `Frontend/src/app/survey/recorded-survey.ts`, `Frontend/src/app/lib/form-events.ts` |
+| Live updates | The API signals an open form over SSE that its log changed; the page then loads `events?after=`. Commit first, then `IFormSignals.Publish`; never put answers in a signal. The page also loads every 30 s, and closes the stream while hidden ([Backend/README.md](Backend/README.md#live-updates)) | `Frontend/src/app/lib/form-stream.ts`, `sync` in `Frontend/src/app/survey/recorded-survey.ts`, `Backend/src/FormBuilder.Api/Live/`, `Backend/src/FormBuilder.Api/Api/FormStreamEndpoints.cs` |
 | Replay | Read-only renderer driven by the folded log, with playback controls | `Frontend/src/app/pages/forms/replay.page.ts` |
 | Activity | Recent events grouped by form, newest form first (`GET /api/forms/activity?limit=`, last 10 events per form, ordered by server time). Each card is a horizontal timeline, oldest left; `flex-row-reverse` keeps the newest in view with no script. Gaps from `shortDuration`, event text from `describeEvent` (shared with the history panel) | `Frontend/src/app/pages/activity/activity.page.ts`, `Backend/src/FormBuilder.Api/Api/FormActivityEndpoints.cs` |
 | Auth | ASP.NET Core Identity, HttpOnly cookie. `AuthService.user()` is the session, loaded before the first navigation; `authGuard` on owner routes; owner rows scoped by `OwnedBy(user)` ([auth.instructions.md](.github/instructions/auth.instructions.md), [Backend/README.md](Backend/README.md#authentication)) | `Frontend/src/app/api/auth.service.ts`, `Frontend/src/app/lib/auth-guard.ts`, `Backend/src/FormBuilder.Api/Auth/`, `Backend/src/FormBuilder.Api/Api/Ownership.cs` |
@@ -102,7 +104,7 @@ Each owner has an account (email and password) and sees only their own form type
 
 2. Respondent  /take/:shareToken, /take-battery/:shareToken   (public: the share token, no account)
                RecordedSurvey (history panel, jump back, resume) -> SurveyRenderer
-               events batched to POST /forms/by-token/:token/events every 3 s
+               events batched to POST /forms/by-token/:token/events 300 ms after a change
                -> evaluateMetrics -> PATCH /forms/by-token/:token/submit
 
 3. Owner       /forms/:id/results
@@ -144,6 +146,7 @@ reset-password         ?email=, code and new password (public)
 account                email, confirmation status (resend), change password
 form-types             list (Edit, Share, Delete)
 form-types/new         create from a template, then open the builder
+                       "Feature Showcase" is Docs/SurveyJS/question-types-showcase.survey.json, imported
 form-types/share       share URLs (known bug: built from the type id)
 form-types/:id/json    builder
 forms                  instances by type (Pending/In progress/Submitted, View opens the take link in a new tab until submitted, Copy Link, Results)
@@ -200,7 +203,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 494 frontend unit tests (44 files), 394 backend tests (`just net-test`), 40 Playwright tests plus the `setup` project.
+- **Counts**: 519 frontend unit tests (47 files), 403 backend tests (`just net-test`), 43 Playwright tests plus the `setup` project.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
@@ -215,8 +218,10 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
   - `auth.spec.ts` (signed-out browser): guard redirect and return, wrong password, register validation and taken email, sign out, take link without an account, user B cannot open user A's results, forgot and reset through the dev mailbox, change password on the account page.
   - Specs seed through the API with `uniqueName()` and delete what they create (`Cleanup`), because they run against the dev database.
   - `form-history.spec.ts`: history panel, looking back (one `jumped` in the stored log), Back to latest, the overwritten branch, a long past timeline at full height (with the rewind frames on a paused `page.clock`), resume after reload, owner replay with the `fold(log) == answers` check, battery slot logs.
+  - `live-sync.spec.ts`: prints and limits the time from one browser to another (p95 under 500 ms) and the requests of an idle and a hidden page. It takes 2 minutes.
+  - To wait for a stored answer, use `answerStored(page, value)`. The first batch of a page holds only `started`.
   - `visitor-signature.spec.ts`: the recording notice, one `visitor` cookie until the submit and none from reading the list, two people who fill in one form at the same time, two browsers on one take link told apart in the owner's replay and activity pages.
-  - `backend-flows.spec.ts`: respondent take, battery take, results, list pages, form status (Pending, In progress after the take link opens, Submitted) and where View points. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect. `shared-forms.spec.ts`: deploy without an access choice, two visitors fill in one form one after the other and only the owner reads the submitted answers, a visitor sees every form and battery with its status and opens only unsubmitted forms, a visitor creates, renames and completes a form (another visitor can open but not rename it), a visitor creates a battery and fills in its first form. `lists.spec.ts`: search, order, pages, reload and Back, filters, no matches, deleting the last row of the last page, visitor lists, and pickers that hold more than one page of types. `activity.spec.ts`: header link, cards newest form first, timeline steps and gaps, Replay link; a 13-event form at 390 px opens at the newest step, and the oldest end links "3 more in the replay" (direct `page.screenshot`, because `shoot()` resizes and moves the scroll).
+  - `backend-flows.spec.ts`: respondent take, battery take, results, list pages, form status (Pending, In progress after the take link opens, Submitted) and where View points. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect. `showcase.spec.ts`: the Feature Showcase template from create to metric cards, a screenshot of all 15 pages, and the `fold(log) == answers` check with a signature. `shared-forms.spec.ts`: deploy without an access choice, two visitors fill in one form one after the other and only the owner reads the submitted answers, a visitor sees every form and battery with its status and opens only unsubmitted forms, a visitor creates, renames and completes a form (another visitor can open but not rename it), a visitor creates a battery and fills in its first form. `lists.spec.ts`: search, order, pages, reload and Back, filters, no matches, deleting the last row of the last page, visitor lists, and pickers that hold more than one page of types. `activity.spec.ts`: header link, cards newest form first, timeline steps and gaps, Replay link; a 13-event form at 390 px opens at the newest step, and the oldest end links "3 more in the replay" (direct `page.screenshot`, because `shoot()` resizes and moves the scroll).
   - Screenshots at 1280 px and 390 px go to `Frontend/test-results/screenshots/`.
 - **PDF text**: `QuestionResolver.Format` prints answers for people (Yes/No, lists joined with `, `, objects as `key: value`). `Key` matches answers to choice values by text, so `2` matches `"2"`.
 - **Backend tests**: `Backend/tests/FormBuilder.Api.Tests/`. The file map and harness are in [Backend/README.md](Backend/README.md#tests).
@@ -236,6 +241,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `lib/share-links.spec.ts` | `ShareLinks`: form and battery take URLs on the current origin |
 | `lib/element-props.spec.ts` | choices text conversion, other-property helpers |
 | `lib/form-events.spec.ts` | `fold` on the shared fixtures, `browserCodes`, `isEmpty`, `nextEvent`, `diffAnswers`, `formHash`, `formatValue`, `describeEvent` |
+| `lib/form-stream.spec.ts` | `FormStream`: signals, pings, opening again after the browser gave up, no `EventSource` |
 | `lib/event-buffer.spec.ts` | `EventBuffer`: order, batches of 500, keep and resend after failure, in-flight pushes, beacon |
 | `lib/merge-events.spec.ts` | `mergeEvents`: stored events before unsent ones, renumbered jump targets, own events after a lost response, a second start |
 | `lib/history-users.spec.ts` | user numbers and colours in the history, events without a browser |
@@ -251,13 +257,14 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `ui/list-controls.spec.ts` | `ListControls` (debounced search, status, order), `Pager` |
 | `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson`, change events, `restore`, `reveal`, read-only, SurveyJS event order findings |
 | `survey/shared-survey.spec.ts` | two browsers on one form: merged answers, user names, pages, submit by someone else, randomized runs that lose no event |
-| `survey/recorded-survey.spec.ts` | `RecordedSurvey`: recording notice, live panel, looking back logs nothing until an edit or complete (pages, rebuild, Back to latest, nothing sent), jump back, derived recomputes, resume, flush before complete, resend, 3 s timer, beacon, randomized `fold == data` runs, rewind and fast-forward frames |
+| `survey/live-survey.spec.ts` | `RecordedSurvey` timing on fake timers and `FakeEventSource`: send delay, retry, signals (own, old, during a load or a jump, failed load, submit), 30 s fallback, hidden page |
+| `survey/recorded-survey.spec.ts` | `RecordedSurvey`: recording notice, live panel, looking back logs nothing until an edit or complete (pages, rebuild, Back to latest, nothing sent), jump back, derived recomputes, resume, flush before complete, resend, beacon, randomized `fold == data` runs, rewind and fast-forward frames |
 | `builder/visual-editor.spec.ts` | `VisualEditor` and `ElementEditor`: add, move and delete questions and pages, flat surveys, every field editor, cleared fields drop their key; survey settings (title, question numbers, progress bar) |
 | `app.routes.spec.ts` | redirects, literal routes win over `:id`, Not Found, guards (signed out to login with `returnUrl`, public take and reset pages, signed in away from login, `/activity` guarded), `/` by session, form and battery lists and their new pages open to all, old `browse/*` and `instances/*` links, and every route without `authGuard` is on an explicit public list |
 | `app.spec.ts` | header: owner links, email and Sign out only when signed in; visitor links (Create account only when registration is on), only the logo on take pages; sign out |
 | `pages/auth/auth.spec.ts` | login (return URL, validation, failure message, register link only when on), register (12 characters, server message, off) |
 | `pages/auth/password.spec.ts` | forgot password, reset (email from the link, bad code), account (confirmed or resend, change password, wrong current password, load error) |
-| `pages/form-types/*.spec.ts` | list, new (templates, validation), share, builder (unknown properties survive a visual edit, failed save, broken JSON never sent, preview theme remembered or storage blocked, rename and cancel) |
+| `pages/form-types/*.spec.ts` | list, templates (each is valid SurveyJS JSON; the showcase uses every question type, its logic and its metric values), new (templates, validation), share, builder (unknown properties survive a visual edit, failed save, broken JSON never sent, preview theme remembered or storage blocked, rename and cancel) |
 | `pages/instances/instances.spec.ts` | the form and battery lists for a visitor: no owner actions, rows dropped at sign out, every status, a link to every form that is not submitted, submitted count, loading, empty, error and retry; Rename (and Open for a battery) only on rows created in this browser and not submitted; rename dialog; new page (form and battery) |
 | `pages/activity/activity.page.spec.ts` | loading, error, empty, cards (status, count, browser code or count, hidden jumps, links), timeline (event types, gaps, link to older events in the replay), Show more, Refresh |
 | `pages/forms/*.spec.ts` | list (filter, Pending/In progress/Submitted badges, View target, delete), view (live or snapshot, read-only, links), new (deploy, the notes on who can see and change a form), results (snapshot and stored metrics, Replay link), replay (snapshot vs live JSON, form changed warning, browser of each event, step, seek, play speeds) |

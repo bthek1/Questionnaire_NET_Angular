@@ -5,6 +5,7 @@ import {
   LucideClipboardList,
   LucideFileText,
   LucideMessageSquare,
+  LucideSparkles,
   LucideStar,
   LucideCircleQuestionMark,
 } from '@lucide/angular'
@@ -26,6 +27,7 @@ const TITLE_MAX = 120
     LucideClipboardList,
     LucideFileText,
     LucideMessageSquare,
+    LucideSparkles,
     LucideStar,
     LucideCircleQuestionMark,
   ],

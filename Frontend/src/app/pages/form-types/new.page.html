@@ -51,7 +51,7 @@
       <h2 class="text-sm font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]">
         Starting Template
       </h2>
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
         @for (t of templates; track t.id) {
           @let selected = selectedTemplate() === t.id;
           <button
@@ -81,6 +81,9 @@
                 }
                 @case ('quiz') {
                   <svg lucideCircleQuestionMark class="h-5 w-5"></svg>
+                }
+                @case ('showcase') {
+                  <svg lucideSparkles class="h-5 w-5"></svg>
                 }
               }
             </span>

@@ -6,6 +6,7 @@ import {
   type BrowserContext,
 } from '@playwright/test'
 import {
+  answerStored,
   BASE_URL,
   Cleanup,
   get,
@@ -77,9 +78,7 @@ test('a visitor is told about the recording and keeps one signature until the su
   await page.goto(`/take/${form.shareToken}`)
   await expect(page.getByText('Each change you make in a form is recorded')).toBeVisible()
 
-  const stored = page.waitForResponse(
-    (r) => r.url().endsWith('/events') && r.request().method() === 'POST' && r.status() === 204,
-  )
+  const stored = answerStored(page, 'Ada')
   await typeAnswer(page, 'Your name', 'Ada')
   await stored
   const first = await signature(context)
@@ -166,12 +165,7 @@ test('the owner sees which browser sent each event of a shared link', async ({
   ]) {
     const { context, page: visitorPage } = await visitor(browser)
     await visitorPage.goto(`/take/${form.shareToken}`)
-    const stored = visitorPage.waitForResponse(
-      (r) =>
-        r.url().endsWith('/events') &&
-        r.status() === 204 &&
-        !!r.request().postData()?.includes(value),
-    )
+    const stored = answerStored(visitorPage, value)
     await typeAnswer(visitorPage, label, value)
     await stored
     await context.close()

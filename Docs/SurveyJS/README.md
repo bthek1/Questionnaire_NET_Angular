@@ -39,6 +39,7 @@ SurveyJS is a suite of open-source and commercial JavaScript components that let
 - [survey-creator.md](./survey-creator.md) — Visual form builder
 - [survey-analytics.md](./survey-analytics.md) — Dashboard & result visualisation
 - [survey-pdf.md](./survey-pdf.md) — PDF export
+- [question-types-showcase.survey.json](./question-types-showcase.survey.json) — Feature Showcase form: every question type, validation, logic, triggers and metrics. The app imports this file as the "Feature Showcase" template (`/form-types/new`), so an edit here changes the template.
 
 ---
 

@@ -24,11 +24,12 @@ fe *args:
 install:
     just fe install
 
-# Start Postgres, the .NET API on :8000 and the Angular dev server on :4200
+# Start Postgres, RabbitMQ, the .NET API on :8000 and the Angular dev server on :4200
 [group('frontend')]
-dev: db-up
+dev: db-up mq-up
     #!/usr/bin/env bash
     set -e
+    export RABBITMQ_URL={{rabbitmq_url}}
     # Build first, so a compile error stops here and the migrate run does not rebuild.
     dotnet build {{net_api}} -v q --nologo
     dotnet run --no-build --project {{net_api}} -- migrate
@@ -104,6 +105,8 @@ test-e2e *args:
 
 net_dir := "Backend"
 net_api := net_dir / "src/FormBuilder.Api"
+# The development broker in Backend/docker-compose.yml.
+rabbitmq_url := "amqp://form_builder:form_builder_pass@localhost:5672"
 test_lock := "flock -w 1800 -E 75 -o /tmp/agent-tests.lock timeout -k 30 1200"
 
 # Build the .NET solution
@@ -129,7 +132,13 @@ net-create-user email:
 net-dev:
     dotnet run --project {{net_api}}
 
-# Run .NET tests (Testcontainers Postgres) under the shared test lock
+# Start a second API on :8001, next to `just dev`, to see signals cross between instances
+[group('dotnet')]
+net-dev-second: mq-up
+    ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:8001 RABBITMQ_URL={{rabbitmq_url}} \
+        dotnet run --no-build --no-launch-profile --project {{net_api}}
+
+# Run .NET tests (Testcontainers Postgres and RabbitMQ) under the shared test lock
 [group('dotnet')]
 net-test:
     {{test_lock}} dotnet test {{net_dir}} --nologo -v q
@@ -157,6 +166,11 @@ api-types-check:
 [group('dotnet')]
 list-bench:
     uv run --no-project --with rich {{net_dir}}/scripts/list_bench.py
+
+# Time how fast a change reaches another open form, on one API and across two. Throwaway database; needs `just db-up`
+[group('dotnet')]
+sync-bench: mq-up
+    RABBITMQ_URL={{rabbitmq_url}} uv run --no-project --with rich {{net_dir}}/scripts/sync_bench.py
 
 # Add an EF migration: just net-migration AddSomething
 [group('dotnet')]
@@ -209,6 +223,16 @@ events-report:
                 SELECT form_id FROM form_events WHERE seq IS NOT NULL
                 GROUP BY form_id HAVING count(DISTINCT visitor_id) > 1) AS f) AS forms_with_many_browsers
       FROM form_events, signed WHERE id >= first_id"
+
+# Start RabbitMQ. Management page: http://localhost:15672 (form_builder / form_builder_pass)
+[group('rabbitmq')]
+mq-up:
+    docker compose -f {{net_dir}}/docker-compose.yml --profile mq up -d --wait rabbitmq
+
+# Stop RabbitMQ. Its durable queues stay in the volume.
+[group('rabbitmq')]
+mq-down:
+    docker compose -f {{net_dir}}/docker-compose.yml --profile mq stop rabbitmq
 
 # Show Postgres container logs
 [group('database')]

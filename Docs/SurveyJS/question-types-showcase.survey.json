@@ -1,13 +1,103 @@
 {
   "$schema": "https://unpkg.com/survey-core/surveyjs_definition.json",
-  "title": "SurveyJS Question Types Showcase",
-  "description": "A demonstration of every supported SurveyJS question type.",
+  "title": "Feature Showcase",
+  "description": "Every question type, with validation, conditional logic, triggers and metrics.",
   "locale": "en",
   "showProgressBar": "top",
   "showQuestionNumbers": "on",
   "checkErrorsMode": "onNextPage",
   "clearInvisibleValues": "onHidden",
   "completedHtml": "<h4>Thank you for completing the showcase!</h4>",
+  "triggers": [
+    { "type": "setvalue", "expression": "{urgency} = 5", "setToName": "priority", "setValue": "High" },
+    {
+      "type": "copyvalue",
+      "expression": "{same_address} = true",
+      "fromName": "home_address",
+      "setToName": "postal_address"
+    },
+    { "type": "skip", "expression": "{next_step} = 'skip'", "gotoName": "summary_name" },
+    { "type": "complete", "expression": "{next_step} = 'finish'" }
+  ],
+  "calculatedValues": [
+    {
+      "name": "display_name",
+      "title": "Name",
+      "expression": "iif({multipletext_name.preferred} notempty, {multipletext_name.preferred}, iif({multipletext_name.first_name} notempty, {multipletext_name.first_name}, 'Guest'))"
+    },
+    {
+      "name": "age_years",
+      "title": "Age (years)",
+      "expression": "iif({birth_date} notempty, age({birth_date}), 'Not answered')"
+    },
+    {
+      "name": "bmi",
+      "title": "Body mass index",
+      "expression": "iif({height_cm} > 0 and {weight_kg} > 0, round({weight_kg} / (({height_cm} / 100) * ({height_cm} / 100)), 1), '')"
+    },
+    {
+      "name": "bmi_band",
+      "title": "BMI band",
+      "expression": "iif({bmi} empty, 'Not answered', iif({bmi} < 18.5, 'Below usual range', iif({bmi} < 25, 'Usual range', 'Above usual range')))"
+    },
+    { "name": "health_score", "title": "Health score (of 100)", "expression": "{rating_for_expression} * 10" },
+    {
+      "name": "wellbeing_percent",
+      "title": "Wellbeing (%)",
+      "expression": "iif({matrix_wellbeing.physical} notempty and {matrix_wellbeing.mental} notempty and {matrix_wellbeing.social} notempty and {matrix_wellbeing.financial} notempty, round(sum({matrix_wellbeing.physical}, {matrix_wellbeing.mental}, {matrix_wellbeing.social}, {matrix_wellbeing.financial}) / 20 * 100, 0), '')"
+    },
+    {
+      "name": "wellbeing_band",
+      "title": "Wellbeing band",
+      "expression": "iif({wellbeing_percent} empty, 'Not answered', iif({wellbeing_percent} >= 75, 'Thriving', iif({wellbeing_percent} >= 50, 'Coping', 'Needs support')))"
+    },
+    {
+      "name": "average_rating",
+      "title": "Average star and smiley rating",
+      "expression": "iif({rating_stars} notempty and {rating_smileys} notempty, round(avg({rating_stars}, {rating_smileys}), 1), 'Not answered')"
+    },
+    {
+      "name": "medication_count",
+      "title": "Medications listed",
+      "expression": "countInArray({matrixdynamic_medications}, 'medication_name')"
+    },
+    {
+      "name": "budget_total",
+      "title": "Total cost (AUD)",
+      "expression": "sumInArray({matrix_budget}, 'cost')"
+    },
+    {
+      "name": "stay_days",
+      "title": "Days between start and end",
+      "expression": "iif({stay_start} notempty and {stay_end} notempty, dateDiff({stay_start}, {stay_end}, 'days'), 'Not answered')"
+    },
+    {
+      "name": "quiz_score",
+      "title": "Quiz score (of 3)",
+      "expression": "iif({show_bonus} = true, iif({quiz_heart} = 4, 1, 0) + iif({quiz_vitamin} = 'Vitamin D', 1, 0) + iif({quiz_organs} = ['Liver', 'Kidney'], 1, 0), 0)"
+    },
+    {
+      "name": "quiz_result",
+      "title": "Quiz result",
+      "expression": "iif({show_bonus} != true, 'Skipped', iif({quiz_heart} empty and {quiz_vitamin} empty and {quiz_organs} empty, 'Not answered', iif({quiz_score} >= 2, 'Pass', 'Try again')))"
+    },
+    {
+      "name": "risk_points",
+      "title": "Risk points",
+      "expression": "iif({smoke_status} = 'yes', 2, iif({smoke_status} = 'former', 1, 0)) + iif({chronic_conditions} notempty, {chronic_conditions.length}, 0) + iif({slider_pain} >= 7, 2, 0)"
+    },
+    {
+      "name": "risk_level",
+      "title": "Risk level",
+      "expression": "iif({risk_points} >= 4, 'High', iif({risk_points} >= 2, 'Moderate', 'Low'))"
+    }
+  ],
+  "completedHtmlOnCondition": [
+    {
+      "expression": "{risk_level} = 'High'",
+      "html": "<h4>Thank you, {display_name}.</h4><p>Your risk level is High. Please talk to your clinician.</p>"
+    }
+  ],
   "pages": [
     {
       "name": "page_text_inputs",
@@ -81,6 +171,7 @@
           "type": "text",
           "name": "text_password",
           "title": "Password (inputType: password)",
+          "description": "Never type a real password here. Answers are stored as plain text.",
           "inputType": "password"
         },
         {
@@ -98,6 +189,91 @@
           "title": "Color picker (inputType: color)",
           "inputType": "color",
           "defaultValue": "#0078d4"
+        },
+        {
+          "type": "text",
+          "name": "text_month",
+          "title": "Month (inputType: month)",
+          "inputType": "month"
+        },
+        {
+          "type": "text",
+          "name": "text_datalist",
+          "title": "Text with suggestions (dataList)",
+          "dataList": ["Physiotherapy", "Psychology", "Dietetics", "Exercise physiology"]
+        }
+      ]
+    },
+    {
+      "name": "page_masks_validation",
+      "title": "Masks & Validation",
+      "elements": [
+        {
+          "type": "html",
+          "name": "intro_masks",
+          "html": "<p><strong>Masks</strong> format an answer while you type. <strong>Validators</strong> check it when you press Next.</p>"
+        },
+        {
+          "type": "text",
+          "name": "mask_phone",
+          "title": "Pattern mask (maskType: pattern)",
+          "maskType": "pattern",
+          "maskSettings": { "pattern": "9999 999 999" },
+          "placeholder": "0400 000 000"
+        },
+        {
+          "type": "text",
+          "name": "mask_currency",
+          "title": "Currency mask (maskType: currency)",
+          "maskType": "currency",
+          "maskSettings": { "prefix": "$", "precision": 2 }
+        },
+        {
+          "type": "text",
+          "name": "mask_date",
+          "title": "Date mask (maskType: datetime)",
+          "maskType": "datetime",
+          "maskSettings": { "pattern": "dd/mm/yyyy" }
+        },
+        {
+          "type": "text",
+          "name": "valid_postcode",
+          "title": "Regex validator: 4-digit postcode",
+          "validators": [{"type": "regex", "regex": "^[0-9]{4}$", "text": "Enter exactly 4 digits."}]
+        },
+        {
+          "type": "text",
+          "name": "valid_username",
+          "title": "Text length validator: 3 to 12 characters",
+          "validators": [{"type": "text", "minLength": 3, "maxLength": 12, "allowDigits": true}]
+        },
+        {
+          "type": "text",
+          "name": "stay_start",
+          "title": "Start date",
+          "inputType": "date"
+        },
+        {
+          "type": "text",
+          "name": "stay_end",
+          "title": "End date (expression validator: not before the start date)",
+          "inputType": "date",
+          "startWithNewLine": false,
+          "validators": [
+            {
+              "type": "expression",
+              "expression": "{stay_start} empty or {stay_end} >= {stay_start}",
+              "text": "The end date is before the start date."
+            }
+          ]
+        },
+        {
+          "type": "checkbox",
+          "name": "valid_count",
+          "title": "Answer count validator: pick 2 or 3",
+          "choices": ["Red", "Green", "Blue", "Yellow"],
+          "colCount": 4,
+          "validators": [{"type": "answercount", "minCount": 2, "maxCount": 3}]
         }
       ]
     },
@@ -114,11 +290,19 @@
           "placeholder": "Enter a detailed response..."
         },
         {
+          "type": "comment",
+          "name": "comment_limited",
+          "title": "Long text with a character counter (maxLength, autoGrow)",
+          "maxLength": 120,
+          "autoGrow": true,
+          "rows": 2
+        },
+        {
           "type": "multipletext",
           "name": "multipletext_name",
           "title": "Multiple text fields (type: multipletext)",
           "description": "Several short text inputs grouped under one question.",
-          "colCount": 2,
+          "colCount": 1,
           "items": [
             { "name": "first_name", "title": "First name", "isRequired": false },
             { "name": "last_name",  "title": "Last name",  "isRequired": false },
@@ -170,6 +354,21 @@
           ]
         },
         {
+          "type": "dropdown",
+          "name": "dropdown_region",
+          "title": "Dependent dropdown (choices with visibleIf)",
+          "description": "Shown after you choose Australia or New Zealand above. The list depends on the country.",
+          "visibleIf": "{dropdown_basic} anyof ['au', 'nz']",
+          "resetValueIf": "{dropdown_basic} notempty",
+          "choices": [
+            { "value": "nsw", "text": "New South Wales", "visibleIf": "{dropdown_basic} = 'au'" },
+            { "value": "vic", "text": "Victoria", "visibleIf": "{dropdown_basic} = 'au'" },
+            { "value": "qld", "text": "Queensland", "visibleIf": "{dropdown_basic} = 'au'" },
+            { "value": "auckland", "text": "Auckland", "visibleIf": "{dropdown_basic} = 'nz'" },
+            { "value": "otago", "text": "Otago", "visibleIf": "{dropdown_basic} = 'nz'" }
+          ]
+        },
+        {
           "type": "boolean",
           "name": "boolean_basic",
           "title": "Boolean toggle (type: boolean)",
@@ -186,17 +385,17 @@
             {
               "value": "mood_great",
               "text": "Great",
-              "imageLink": "https://placehold.co/80x80/22c55e/fff?text=:D"
+              "imageLink": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Crect width='100%25' height='100%25' fill='%2322c55e'/%3E%3Ctext x='50%25' y='50%25' dy='.35em' text-anchor='middle' font-family='sans-serif' font-size='24' fill='white'%3E:D%3C/text%3E%3C/svg%3E"
             },
             {
               "value": "mood_ok",
               "text": "OK",
-              "imageLink": "https://placehold.co/80x80/facc15/fff?text=:|"
+              "imageLink": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Crect width='100%25' height='100%25' fill='%23facc15'/%3E%3Ctext x='50%25' y='50%25' dy='.35em' text-anchor='middle' font-family='sans-serif' font-size='24' fill='white'%3E:%7C%3C/text%3E%3C/svg%3E"
             },
             {
               "value": "mood_poor",
               "text": "Poor",
-              "imageLink": "https://placehold.co/80x80/ef4444/fff?text=:("
+              "imageLink": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Crect width='100%25' height='100%25' fill='%23ef4444'/%3E%3Ctext x='50%25' y='50%25' dy='.35em' text-anchor='middle' font-family='sans-serif' font-size='24' fill='white'%3E:%28%3C/text%3E%3C/svg%3E"
             }
           ],
           "imageWidth": 80,
@@ -241,6 +440,30 @@
           "showOtherItem": true
         },
         {
+          "type": "radiogroup",
+          "name": "top_goal",
+          "title": "Which of those goals matters most? (choicesFromQuestion)",
+          "description": "The choices are the goals you selected above.",
+          "visibleIf": "{tagbox_goals.length} > 1",
+          "choicesFromQuestion": "tagbox_goals",
+          "choicesFromQuestionMode": "selected"
+        },
+        {
+          "type": "checkbox",
+          "name": "checkbox_limits",
+          "title": "Checkbox with Select all and columns (showSelectAllItem, colCount)",
+          "colCount": 3,
+          "showSelectAllItem": true,
+          "choices": ["Morning", "Midday", "Afternoon", "Evening", "Night", "Weekend"]
+        },
+        {
+          "type": "ranking",
+          "name": "ranking_priorities",
+          "title": "Ranking (type: ranking)",
+          "description": "Drag to put the most important first.",
+          "choices": ["Cost", "Location", "Waiting time", "Quality of care"]
+        },
+        {
           "type": "imagepicker",
           "name": "imagepicker_multi",
           "title": "Image picker - multi select (type: imagepicker, multiSelect: true)",
@@ -249,22 +472,22 @@
             {
               "value": "walking",
               "text": "Walking",
-              "imageLink": "https://placehold.co/80x80/3b82f6/fff?text=Walk"
+              "imageLink": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Crect width='100%25' height='100%25' fill='%233b82f6'/%3E%3Ctext x='50%25' y='50%25' dy='.35em' text-anchor='middle' font-family='sans-serif' font-size='24' fill='white'%3EWalk%3C/text%3E%3C/svg%3E"
             },
             {
               "value": "swimming",
               "text": "Swimming",
-              "imageLink": "https://placehold.co/80x80/06b6d4/fff?text=Swim"
+              "imageLink": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Crect width='100%25' height='100%25' fill='%2306b6d4'/%3E%3Ctext x='50%25' y='50%25' dy='.35em' text-anchor='middle' font-family='sans-serif' font-size='24' fill='white'%3ESwim%3C/text%3E%3C/svg%3E"
             },
             {
               "value": "yoga",
               "text": "Yoga",
-              "imageLink": "https://placehold.co/80x80/8b5cf6/fff?text=Yoga"
+              "imageLink": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Crect width='100%25' height='100%25' fill='%238b5cf6'/%3E%3Ctext x='50%25' y='50%25' dy='.35em' text-anchor='middle' font-family='sans-serif' font-size='24' fill='white'%3EYoga%3C/text%3E%3C/svg%3E"
             },
             {
               "value": "cycling",
               "text": "Cycling",
-              "imageLink": "https://placehold.co/80x80/f97316/fff?text=Bike"
+              "imageLink": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Crect width='100%25' height='100%25' fill='%23f97316'/%3E%3Ctext x='50%25' y='50%25' dy='.35em' text-anchor='middle' font-family='sans-serif' font-size='24' fill='white'%3EBike%3C/text%3E%3C/svg%3E"
             }
           ],
           "imageWidth": 80,
@@ -303,15 +526,35 @@
           "scaleColorMode": "colored"
         },
         {
-          "type": "nouislider",
+          "type": "slider",
           "name": "slider_pain",
-          "title": "Slider - pain intensity (type: nouislider)",
+          "title": "Slider - pain intensity (type: slider)",
           "description": "Drag the handle to rate your current pain level.",
+          "min": 0,
+          "max": 10,
+          "step": 1
+        },
+        {
+          "type": "slider",
+          "name": "slider_range",
+          "title": "Range slider - two handles (type: slider, sliderType: range)",
+          "description": "Your usual sleep in hours, shortest to longest night.",
+          "sliderType": "range",
+          "min": 0,
+          "max": 12,
           "step": 1,
-          "rangeMin": 0,
-          "rangeMax": 10,
-          "pipsValues": [0, 2, 4, 6, 8, 10],
-          "pipsText": ["0", "2", "4", "6", "8", "10"]
+          "labelCount": 7
+        },
+        {
+          "type": "rating",
+          "name": "rating_labels",
+          "title": "Rating with text labels (rateValues)",
+          "rateValues": [
+            { "value": 1, "text": "Never" },
+            { "value": 2, "text": "Sometimes" },
+            { "value": 3, "text": "Often" },
+            { "value": 4, "text": "Always" }
+          ]
         }
       ]
     },
@@ -323,7 +566,7 @@
           "type": "matrix",
           "name": "matrix_wellbeing",
           "title": "Matrix - single answer per row (type: matrix)",
-          "description": "Rate each area of wellbeing.",
+          "description": "Rate each area of wellbeing, from Poor to Excellent. Scroll sideways if the last columns are hidden.",
           "isRequired": false,
           "rows": [
             { "value": "physical",  "text": "Physical health" },
@@ -344,6 +587,8 @@
           "name": "matrixdropdown_goals",
           "title": "Matrix dropdown - multiple column types per row (type: matrixdropdown)",
           "description": "Assess each goal across different dimensions.",
+          "columnMinWidth": "90px",
+          "rowTitleWidth": "90px",
           "rows": [
             "Reduce anxiety",
             "Improve sleep",
@@ -401,6 +646,50 @@
               "name": "prescriber",
               "title": "Prescribing clinician",
               "cellType": "text"
+            }
+          ]
+        },
+        {
+          "type": "matrixdynamic",
+          "name": "matrix_budget",
+          "title": "Calculated columns and totals (cellType: expression, totalType: sum)",
+          "description": "Cost = sessions x price. The footer adds up the column.",
+          "rowCount": 1,
+          "columnMinWidth": "85px",
+          "defaultValue": [{"item": "Physio", "sessions": 4, "price": 90}],
+          "addRowText": "+ Add cost",
+          "keyName": "item",
+          "keyDuplicationError": "Each item can appear once.",
+          "columns": [
+            {
+              "name": "item",
+              "title": "Item",
+              "cellType": "text",
+              "dataList": ["Physio", "Psychology", "Medication", "Gym"],
+              "totalType": "none",
+              "minWidth": "120px"
+            },
+            {
+              "name": "sessions",
+              "title": "Sessions",
+              "cellType": "text",
+              "inputType": "number",
+              "min": 0,
+              "totalType": "sum"
+            },
+            { "name": "price", "title": "Price", "cellType": "text", "inputType": "number", "min": 0 },
+            {
+              "name": "cost",
+              "title": "Cost",
+              "cellType": "expression",
+              "expression": "{row.sessions} * {row.price}",
+              "displayStyle": "currency",
+              "currency": "AUD",
+              "maximumFractionDigits": 0,
+              "totalType": "sum",
+              "totalDisplayStyle": "currency",
+              "totalCurrency": "AUD",
+              "totalMaximumFractionDigits": 0
             }
           ]
         }
@@ -476,7 +765,7 @@
         {
           "type": "html",
           "name": "intro_conditional",
-          "html": "<p>The questions below demonstrate <strong>visibleIf</strong>, <strong>requiredIf</strong>, and <strong>enableIf</strong> expressions.</p>"
+          "html": "<p>The questions below demonstrate <strong>visibleIf</strong> and <strong>requiredIf</strong> expressions.</p>"
         },
         {
           "type": "boolean",
@@ -526,9 +815,211 @@
           "title": "In what year did you quit?",
           "inputType": "number",
           "min": 1900,
-          "max": 2026,
+          "maxValueExpression": "currentYear()",
           "visibleIf": "{smoke_status} = 'former'",
           "requiredIf": "{smoke_status} = 'former'"
+        }
+      ]
+    },
+    {
+      "name": "page_advanced_logic",
+      "title": "Advanced Logic",
+      "elements": [
+        {
+          "type": "html",
+          "name": "intro_advanced",
+          "html": "<p>Hello <strong>{display_name}</strong>. This page shows <strong>enableIf</strong>, <strong>setValueIf</strong>, <strong>triggers</strong>, shared values and answers remembered from last time. Text piping wrote your name here.</p>"
+        },
+        {
+          "type": "boolean",
+          "name": "has_consent",
+          "title": "I agree to be contacted",
+          "labelTrue": "Yes",
+          "labelFalse": "No",
+          "defaultValue": false
+        },
+        {
+          "type": "text",
+          "name": "contact_time",
+          "title": "Best time to call (enableIf: consent given)",
+          "inputType": "time",
+          "enableIf": "{has_consent} = true",
+          "requiredIf": "{has_consent} = true",
+          "resetValueIf": "{has_consent} = false"
+        },
+        {
+          "type": "dropdown",
+          "name": "contact_method",
+          "title": "Preferred contact method (defaultValueExpression: {prior_contact_method})",
+          "description": "Starts with your answer from the last time you submitted this form.",
+          "choices": ["Email", "Phone", "SMS"],
+          "defaultValueExpression": "{prior_contact_method}"
+        },
+        {
+          "type": "radiogroup",
+          "name": "plan",
+          "title": "Plan",
+          "description": "The sessions below follow the plan (setValueIf, setValueExpression). You can still change them.",
+          "choices": ["Light", "Standard", "Intensive"],
+          "colCount": 3
+        },
+        {
+          "type": "text",
+          "name": "plan_sessions",
+          "title": "Sessions per month",
+          "inputType": "number",
+          "min": 0,
+          "setValueIf": "{plan} notempty",
+          "setValueExpression": "iif({plan} = 'Light', 1, iif({plan} = 'Standard', 4, 8))"
+        },
+        {
+          "type": "text",
+          "name": "home_address",
+          "title": "Home address"
+        },
+        {
+          "type": "boolean",
+          "name": "same_address",
+          "title": "Postal address is the same (copyvalue trigger)",
+          "labelTrue": "Yes",
+          "labelFalse": "No"
+        },
+        {
+          "type": "text",
+          "name": "postal_address",
+          "title": "Postal address"
+        },
+        {
+          "type": "rating",
+          "name": "urgency",
+          "title": "How urgent is this? (setvalue trigger)",
+          "description": "5 sets the priority to High.",
+          "rateMin": 1,
+          "rateMax": 5
+        },
+        {
+          "type": "radiogroup",
+          "name": "priority",
+          "title": "Priority",
+          "choices": ["Low", "Normal", "High"],
+          "colCount": 3,
+          "defaultValue": "Normal"
+        },
+        {
+          "type": "text",
+          "name": "shared_note_a",
+          "valueName": "shared_note",
+          "title": "Shared note (valueName: shared_note)",
+          "description": "Both fields store one answer."
+        },
+        {
+          "type": "text",
+          "name": "shared_note_b",
+          "valueName": "shared_note",
+          "title": "The same note again",
+          "startWithNewLine": false
+        },
+        {
+          "type": "boolean",
+          "name": "show_bonus",
+          "title": "Show the bonus quiz page? (page visibleIf)",
+          "labelTrue": "Yes",
+          "labelFalse": "No",
+          "defaultValue": true
+        },
+        {
+          "type": "radiogroup",
+          "name": "next_step",
+          "title": "What next? (skip and complete triggers)",
+          "choices": [
+            { "value": "continue", "text": "Continue to the next page" },
+            { "value": "skip", "text": "Skip to the summary" },
+            { "value": "finish", "text": "Finish now" }
+          ],
+          "defaultValue": "continue"
+        }
+      ]
+    },
+    {
+      "name": "page_quiz",
+      "title": "Bonus Quiz",
+      "visibleIf": "{show_bonus} = true",
+      "elements": [
+        {
+          "type": "html",
+          "name": "intro_quiz",
+          "html": "<p>Each question has a <strong>correctAnswer</strong>. The metrics count the score.</p>"
+        },
+        {
+          "type": "radiogroup",
+          "name": "quiz_heart",
+          "title": "How many chambers does the human heart have?",
+          "choices": [2, 3, 4],
+          "correctAnswer": 4,
+          "colCount": 3
+        },
+        {
+          "type": "dropdown",
+          "name": "quiz_vitamin",
+          "title": "Which vitamin does skin make in sunlight?",
+          "choices": ["Vitamin A", "Vitamin C", "Vitamin D"],
+          "correctAnswer": "Vitamin D"
+        },
+        {
+          "type": "checkbox",
+          "name": "quiz_organs",
+          "title": "Which of these are organs? Select two.",
+          "choices": ["Liver", "Femur", "Kidney"],
+          "correctAnswer": ["Liver", "Kidney"],
+          "colCount": 3,
+          "validators": [{"type": "answercount", "maxCount": 2}]
+        }
+      ]
+    },
+    {
+      "name": "page_metrics",
+      "title": "Metrics & Scores",
+      "elements": [
+        {
+          "type": "html",
+          "name": "intro_metrics",
+          "html": "<p>These answers feed <strong>calculatedValues</strong>. The owner sees every calculated value as a metric card on the results page.</p>"
+        },
+        {
+          "type": "text",
+          "name": "birth_date",
+          "title": "Date of birth",
+          "inputType": "date",
+          "maxValueExpression": "today()"
+        },
+        {
+          "type": "text",
+          "name": "height_cm",
+          "title": "Height (cm)",
+          "inputType": "number",
+          "min": 50,
+          "max": 250
+        },
+        {
+          "type": "text",
+          "name": "weight_kg",
+          "title": "Weight (kg)",
+          "inputType": "number",
+          "min": 2,
+          "max": 400,
+          "startWithNewLine": false
+        },
+        {
+          "type": "expression",
+          "name": "bmi_live",
+          "title": "Body mass index, live",
+          "expression": "iif({bmi} notempty, {bmi} + ' (' + {bmi_band} + ')', 'Enter height and weight')"
+        },
+        {
+          "type": "html",
+          "name": "bmi_warning",
+          "html": "<p style='border-left:4px solid #ef4444;padding:8px 12px'>Your body mass index is <strong>{bmi}</strong>, outside the usual range. This text shows because of a calculated value.</p>",
+          "visibleIf": "{bmi} notempty and {bmi_band} != 'Usual range'"
         }
       ]
     },
@@ -545,7 +1036,7 @@
           "type": "image",
           "name": "image_sample",
           "title": "Image element (type: image)",
-          "imageLink": "https://placehold.co/600x120/0078d4/fff?text=SurveyJS+Question+Types",
+          "imageLink": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='120'%3E%3Crect width='100%25' height='100%25' fill='%230078d4'/%3E%3Ctext x='50%25' y='50%25' dy='.35em' text-anchor='middle' font-family='sans-serif' font-size='32' fill='white'%3ESurveyJS Question Types%3C/text%3E%3C/svg%3E",
           "imageWidth": "100%",
           "imageHeight": "120px",
           "imageFit": "contain"
@@ -566,7 +1057,7 @@
           "description": "Read-only. Calculated from the rating above * 10.",
           "expression": "{rating_for_expression} * 10",
           "displayStyle": "decimal",
-          "suffix": "/ 100"
+          "format": "{0} / 100"
         }
       ]
     },
@@ -578,9 +1069,9 @@
           "type": "file",
           "name": "file_upload",
           "title": "File upload (type: file)",
-          "description": "Upload one or more files. Max 4 MB each.",
-          "allowMultiple": true,
-          "maxSize": 4194304,
+          "description": "One small file, 40 KB at most. The event log stores the content and refuses an event over 64 KB.",
+          "allowMultiple": false,
+          "maxSize": 40960,
           "acceptedTypes": ".pdf,.jpg,.jpeg,.png"
         },
         {
@@ -589,8 +1080,9 @@
           "title": "Signature pad (type: signaturepad)",
           "description": "Draw your signature in the box below.",
           "isRequired": false,
-          "width": "100%",
-          "height": 160,
+          "signatureAutoScaleEnabled": true,
+          "signatureWidth": 600,
+          "signatureHeight": 160,
           "penColor": "#1e293b",
           "backgroundColor": "#f8fafc",
           "allowClear": true
@@ -618,7 +1110,35 @@
           "title": "Health score",
           "expression": "{rating_for_expression} * 10",
           "displayStyle": "decimal",
-          "suffix": "/ 100"
+          "format": "{0} / 100"
+        },
+        {
+          "type": "expression",
+          "name": "summary_wellbeing",
+          "title": "Wellbeing (from the matrix)",
+          "expression": "iif({wellbeing_percent} notempty, {wellbeing_percent} + '% - ' + {wellbeing_band}, 'Not answered')"
+        },
+        {
+          "type": "expression",
+          "name": "summary_risk",
+          "title": "Risk level (from smoking, conditions and pain)",
+          "expression": "{risk_level} + ' (' + {risk_points} + ' points)'"
+        },
+        {
+          "type": "expression",
+          "name": "summary_budget",
+          "title": "Total cost",
+          "expression": "{budget_total}",
+          "displayStyle": "currency",
+          "currency": "AUD"
+        },
+        {
+          "type": "expression",
+          "name": "summary_quiz",
+          "title": "Quiz score",
+          "expression": "{quiz_score}",
+          "visibleIf": "{show_bonus} = true",
+          "format": "{0} / 3"
         }
       ]
     }

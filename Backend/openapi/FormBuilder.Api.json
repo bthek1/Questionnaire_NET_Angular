@@ -25,6 +25,60 @@
         }
       }
     },
+    "/api/forms/by-token/{token}/events/stream": {
+      "get": {
+        "tags": [
+          "Form events"
+        ],
+        "operationId": "StreamFormEventsByToken",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/SseItemOfFormSignalDto"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/forms/activity": {
       "get": {
         "tags": [
@@ -2598,6 +2652,25 @@
           }
         }
       },
+      "FormSignalDto": {
+        "required": [
+          "seq",
+          "submitted"
+        ],
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "submitted": {
+            "type": "boolean"
+          }
+        }
+      },
       "FormTypeDto": {
         "required": [
           "id",
@@ -2979,6 +3052,33 @@
           },
           "newPassword": {
             "type": "string"
+          }
+        }
+      },
+      "SseItemOfFormSignalDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FormSignalDto"
+          },
+          "eventType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "eventId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reconnectionInterval": {
+            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

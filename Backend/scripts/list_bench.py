@@ -6,23 +6,17 @@ Creates the database `list_bench` next to the dev database, seeds it, starts its
 Usage: uv run --no-project --with rich Backend/scripts/list_bench.py
 """
 
-import json
-import os
 import statistics
-import subprocess
-import sys
 import time
-import urllib.error
 import urllib.request
-from pathlib import Path
 
 from rich.console import Console
 from rich.table import Table
 
-BACKEND = Path(__file__).resolve().parent.parent
+from bench_api import api, database, login, percentile, psql
+
 DB = "list_bench"
 API = "http://localhost:8020"
-EMAIL, PASSWORD = "bench@example.com", "bench owner password"
 RUNS = 40
 TARGET_MS = 50
 console = Console()
@@ -83,22 +77,6 @@ REQUESTS = [
 ]
 
 
-def psql(sql: str, db: str = DB) -> str:
-    cmd = ["docker", "compose", "-f", str(BACKEND / "docker-compose.yml"), "exec", "-T", "db",
-           "psql", "-qAt", "-v", "ON_ERROR_STOP=1", "-U", "questionnaire_user", "-d", db]
-    done = subprocess.run(cmd, input=sql, text=True, capture_output=True)
-    if done.returncode:
-        sys.exit(done.stderr)
-    return done.stdout
-
-
-def api(*args: str, **kwargs):
-    env = os.environ | {"DB_NAME": DB, "ASPNETCORE_URLS": API, "ASPNETCORE_ENVIRONMENT": "Production",
-                        "Logging__LogLevel__Default": "Warning"}
-    dll = BACKEND / "src/FormBuilder.Api/bin/Release/net10.0/FormBuilder.Api.dll"
-    return ["dotnet", str(dll), *args], {"env": env, "cwd": BACKEND, **kwargs}
-
-
 def get(path: str, cookie: str) -> tuple[float, int]:
     request = urllib.request.Request(f"{API}/api{path}", headers={"Cookie": cookie})
     start = time.perf_counter()
@@ -107,63 +85,32 @@ def get(path: str, cookie: str) -> tuple[float, int]:
     return (time.perf_counter() - start) * 1000, size
 
 
-def login() -> str:
-    body = json.dumps({"email": EMAIL, "password": PASSWORD}).encode()
-    request = urllib.request.Request(f"{API}/api/auth/login?useCookies=true", body,
-                                     {"Content-Type": "application/json"})
-    with urllib.request.urlopen(request) as response:
-        return response.headers["Set-Cookie"].split(";")[0]
-
-
-def wait_until_up() -> None:
-    for _ in range(60):
-        try:
-            urllib.request.urlopen(f"{API}/api/health").close()
-            return
-        except (urllib.error.URLError, ConnectionError):
-            time.sleep(0.5)
-    sys.exit("the API did not start")
-
-
 def main() -> None:
-    subprocess.run(["dotnet", "build", str(BACKEND / "src/FormBuilder.Api"), "-c", "Release", "-v", "q", "--nologo"],
-                   check=True, stdout=subprocess.DEVNULL)
-    psql(f"DROP DATABASE IF EXISTS {DB} WITH (FORCE)", "postgres")
-    psql(f"CREATE DATABASE {DB}", "postgres")
-    server = None
-    try:
-        for args, stdin in ((["migrate"], None), (["create-user", EMAIL], PASSWORD + "\n")):
-            cmd, kwargs = api(*args, input=stdin, text=True, check=True, stdout=subprocess.DEVNULL)
-            subprocess.run(cmd, **kwargs)
-        psql(SEED)
-        cmd, kwargs = api(stdout=subprocess.DEVNULL)
-        server = subprocess.Popen(cmd, **kwargs)
-        wait_until_up()
-        cookie = login()
+    with database(DB):
+        psql(SEED, DB)
+        with api(DB, API):
+            measure(login(API))
 
-        table = Table(title=f"List endpoints, 10,000 forms, {RUNS} runs each")
-        for column in ("Caller", "Request", "p50 ms", "p95 ms", "kB"):
-            table.add_column(column, justify="left" if column in ("Caller", "Request") else "right")
-        slow = 0
-        for caller, key in (("owner", cookie), ("visitor", "")):
-            for path in REQUESTS:
-                if not key and not path.startswith(("/forms", "/batteries")) or not key and "counts" in path:
-                    continue
-                for _ in range(5):
-                    get(path, key)
-                runs = [get(path, key) for _ in range(RUNS)]
-                times = sorted(ms for ms, _ in runs)
-                p95 = times[int(len(times) * 0.95) - 1]
-                slow += p95 > TARGET_MS
-                table.add_row(caller, path, f"{statistics.median(times):.1f}",
-                              f"[red]{p95:.1f}[/]" if p95 > TARGET_MS else f"{p95:.1f}", f"{runs[0][1] / 1000:.1f}")
-        console.print(table)
-        console.print(f"{slow} requests over {TARGET_MS} ms")
-    finally:
-        if server:
-            server.terminate()
-            server.wait()
-        psql(f"DROP DATABASE IF EXISTS {DB} WITH (FORCE)", "postgres")
+
+def measure(cookie: str) -> None:
+    table = Table(title=f"List endpoints, 10,000 forms, {RUNS} runs each")
+    for column in ("Caller", "Request", "p50 ms", "p95 ms", "kB"):
+        table.add_column(column, justify="left" if column in ("Caller", "Request") else "right")
+    slow = 0
+    for caller, key in (("owner", cookie), ("visitor", "")):
+        for path in REQUESTS:
+            if not key and not path.startswith(("/forms", "/batteries")) or not key and "counts" in path:
+                continue
+            for _ in range(5):
+                get(path, key)
+            runs = [get(path, key) for _ in range(RUNS)]
+            times = [ms for ms, _ in runs]
+            p95 = percentile(times, 0.95)
+            slow += p95 > TARGET_MS
+            table.add_row(caller, path, f"{statistics.median(times):.1f}",
+                          f"[red]{p95:.1f}[/]" if p95 > TARGET_MS else f"{p95:.1f}", f"{runs[0][1] / 1000:.1f}")
+    console.print(table)
+    console.print(f"{slow} requests over {TARGET_MS} ms")
 
 
 main()

@@ -522,13 +522,6 @@ describe('RecordedSurvey', () => {
       expect(log().map((e) => e.type)).toEqual(['started', 'value_changed', 'value_changed'])
     })
 
-    it('flushes every 3 seconds', async () => {
-      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-      const { appended } = await setup(json, { stored: [] })
-      vi.advanceTimersByTime(3000)
-      expect(await appended()).toEqual([0])
-    })
-
     it('beacons the queue when the page is hidden and when it is destroyed', async () => {
       const fetch = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })))
       vi.stubGlobal('fetch', fetch)

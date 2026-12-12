@@ -11,6 +11,29 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  # Opt-in (`--profile mq`, `just mq-up`): carries live signals between API instances.
+  # Management page: http://localhost:15672, same user and password.
+  rabbitmq:
+    image: rabbitmq:4.4-management-alpine
+    profiles: [mq]
+    # RabbitMQ names its data folder after the host name, so a new container needs the same one.
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: form_builder
+      RABBITMQ_DEFAULT_PASS: form_builder_pass
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    mem_limit: 512m
+    healthcheck:
+      test: rabbitmq-diagnostics -q check_port_connectivity
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
   # Opt-in (`--profile api`): `just dev` runs the API with `dotnet run` on the same port.
   api:
     profiles: [api]
@@ -24,3 +47,4 @@ services:
 
 volumes:
   postgres_data:
+  rabbitmq_data:

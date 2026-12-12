@@ -172,6 +172,7 @@ describe('FormsService', () => {
     )
     expect(req.body).toEqual({ events: [event] })
     expect(api().eventsUrl('tok')).toBe(`${base}/by-token/tok/events`)
+    expect(api().streamUrl('tok')).toBe(`${base}/by-token/tok/events/stream`)
   })
 
   it('lists recent activity with a limit', async () => {

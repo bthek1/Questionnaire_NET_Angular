@@ -155,6 +155,28 @@ Several people can fill in one form at the same time. Their browsers number even
 
 The POST is idempotent. The client resends a failed batch with the same `seq` values, and `ON CONFLICT (form_id, seq) DO NOTHING` skips the rows already stored. The insert selects from `forms ... WHERE submitted_at IS NULL`, so a submit that lands between the 409 check and the insert still blocks it. The same statement sets `forms.started_at` when it stores the first event; an empty batch, a resend or a rejected batch leaves it unchanged. The migration `AddFormStartedAt` backfilled it from the earliest `server_at`.
 
+### Live updates
+
+An open form hears about other people's changes through Server-Sent Events (issue #20).
+
+`GET /api/forms/by-token/{token}/events/stream` sends `changed` with `{ seq, submitted }`. The browser then loads the events with `?after=`, so a message never holds an answer and the [visitor access](#visitor-access) rules stay in one endpoint.
+
+| Message | When |
+|---|---|
+| `changed`, the latest stored `seq` (-1 for none) | On connect, so a browser that reconnects learns what it missed |
+| `changed`, a new `seq` | After an append commits. Not for a resend or a refused batch |
+| `changed`, `seq: null`, `submitted: true` | After a submit. The stream then ends |
+| `ping` | After 15 s of silence, so proxies keep the stream open |
+
+- Commit first, then call `IFormSignals.Publish`. A browser that loads before the commit finds nothing.
+- 404 for an unknown token. 204 for a submitted form, which tells `EventSource` to stop. 503 above 100 streams on one form (`Live:StreamsPerForm`).
+- `Live/FormStreams.cs` holds the open streams of this API instance. Signals that wait for a slow browser are merged into one. A stream holds no database connection.
+- A lost signal costs time, not data: an open page also loads every 30 s.
+- Anyone with a share token can hold streams open. The limit is per form, so a public deployment also needs a connection limit per client at the proxy.
+- The proxy must not buffer this route (the API sends `X-Accel-Buffering: no` for nginx) and should serve HTTP/2. Over HTTP/1.1 a browser opens only about 6 connections to one site, shared by its tabs.
+
+`just sync-bench` times an append until another client has loaded it. `Frontend/e2e/live-sync.spec.ts` times it from one browser to another.
+
 ### Server events
 
 The API writes two events itself, at most one of each per form. A partial unique index on `(form_id, type)` enforces that.
@@ -224,6 +246,7 @@ How the harness works (`Infrastructure.cs`):
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
 | `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 18 owner endpoints answer 401 signed out, all 8 share-token endpoints reach their handler, 401 is a problem, unknown routes |
 | `OwnershipTests.cs` | `OwnershipTests` | a second user gets 404 on each owner row and endpoint, lists show only own rows, no deploying or linking another owner's types, owner set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
+| `FormStreamTests.cs` | `FormStreamTests` | live stream: first seq, signals per form after an append and a submit, none for a resend or a 409, 204, 404, 503, pings, API shutdown, merged signals |
 | `SharedFormTests.cs` | `SharedFormTests` | a visitor opens and submits any form from the list, the token leaves the list at the submit, a known token shows submitted answers only to the owner, only the owner opens a form by id, only the owner receives prior answers |
 | `VisitorWriteTests.cs` | `VisitorWriteTests` | visitors create, rename and complete forms and batteries; owner of the result, no prior answers, type options, no delete, no type writes, owner rows cannot be renamed by token, the shared limit that does not block login |
 | `PublicInstanceTests.cs` | `PublicInstanceTests` | the lists of every form and battery: all statuses, all owners, slot order, blank answers, only the tokens of open forms, the full rows for their owner, ownerless rows hidden |

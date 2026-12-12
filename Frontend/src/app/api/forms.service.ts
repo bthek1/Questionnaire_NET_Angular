@@ -110,4 +110,9 @@ export class FormsService {
   eventsUrl(shareToken: string): string {
     return `${this.url}/by-token/${shareToken}/events`
   }
+
+  /** For EventSource: says when the log has new events (lib/form-stream.ts). */
+  streamUrl(shareToken: string): string {
+    return `${this.eventsUrl(shareToken)}/stream`
+  }
 }

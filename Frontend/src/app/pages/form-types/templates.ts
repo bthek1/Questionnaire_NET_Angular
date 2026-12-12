@@ -1,8 +1,11 @@
+// The copy in Docs is the only one, so the reference and the template cannot drift apart.
+import showcase from '../../../../../Docs/SurveyJS/question-types-showcase.survey.json'
+
 export interface Template {
   id: string
   label: string
   description: string
-  icon: 'blank' | 'satisfaction' | 'feedback' | 'quiz'
+  icon: 'blank' | 'satisfaction' | 'feedback' | 'quiz' | 'showcase'
   formJson: Record<string, unknown>
 }
 
@@ -94,5 +97,12 @@ export const TEMPLATES: Template[] = [
       ],
       showProgressBar: 'top',
     },
+  },
+  {
+    id: 'showcase',
+    label: 'Feature Showcase',
+    description: 'Every field type, logic and metrics',
+    icon: 'showcase',
+    formJson: showcase,
   },
 ]

@@ -4,6 +4,7 @@ using FormBuilder.Api.Api;
 using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 using FormBuilder.Api.Json;
+using FormBuilder.Api.Live;
 using FormBuilder.Api.Pdf;
 
 ResponsePdf.Configure();
@@ -13,6 +14,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<VisitorIdentity>();
+builder.Services.AddLiveSignals(builder.Configuration);
 builder.Services.AddDbContext<AppDbContext>((sp, options) =>
     options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>())));
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ApiJson.CamelCaseErrorKeys);
@@ -51,6 +53,7 @@ app.MapAuthEndpoints();
 app.MapFormTypeEndpoints();
 app.MapFormEndpoints();
 app.MapFormEventEndpoints();
+app.MapFormStreamEndpoints();
 app.MapFormActivityEndpoints();
 app.MapBatteryTypeEndpoints();
 app.MapBatteryEndpoints();

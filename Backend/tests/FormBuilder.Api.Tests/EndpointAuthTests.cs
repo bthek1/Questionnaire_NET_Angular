@@ -16,6 +16,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
         "PATCH /api/forms/by-token/{token:guid}/submit",
         "GET /api/forms/by-token/{token:guid}/events",
         "POST /api/forms/by-token/{token:guid}/events",
+        "GET /api/forms/by-token/{token:guid}/events/stream",
         "PATCH /api/forms/by-token/{token:guid}",
         "GET /api/batteries/by-token/{token:guid}",
         "PATCH /api/batteries/by-token/{token:guid}",
@@ -76,7 +77,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var shared = Endpoints().Where(e => ShareToken.Contains(e.Key)).ToList();
 
-        Assert.Equal(8, shared.Count);
+        Assert.Equal(9, shared.Count);
         foreach (var e in shared)
         {
             // Not found for a random token, which proves the handler ran.

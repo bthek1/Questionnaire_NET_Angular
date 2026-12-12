@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using FormBuilder.Api.Data;
+using FormBuilder.Api.Live;
 
 namespace FormBuilder.Api.Api;
 
@@ -18,7 +19,8 @@ public static class FormEventEndpoints
     {
         var g = app.MapGroup("/api/forms").WithTags("Form events");
 
-        // `after` returns only later events: an open form polls it for what other people changed.
+        // `after` returns only later events: an open form loads what other people changed
+        // with it, after a signal from the stream (FormStreamEndpoints).
         // After the submit the answers are the owner's. Anyone else gets only the `completed`
         // event, which holds none, so a page that is still open learns that the form is closed.
         g.MapGet("by-token/{token:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid token, int? after, ClaimsPrincipal user, AppDbContext db, VisitorIdentity visitor) =>
@@ -44,7 +46,7 @@ public static class FormEventEndpoints
             .WithName("ListFormEvents")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPost("by-token/{token:guid}/events", async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> (Guid token, AppendFormEventsRequest req, AppDbContext db, TimeProvider time, VisitorIdentity visitor) =>
+        g.MapPost("by-token/{token:guid}/events", async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> (Guid token, AppendFormEventsRequest req, AppDbContext db, TimeProvider time, VisitorIdentity visitor, IFormSignals signals) =>
         {
             var events = req.Events!;
 
@@ -88,6 +90,7 @@ public static class FormEventEndpoints
                 WHERE id = {form.Id} AND started_at IS NULL AND EXISTS (SELECT 1 FROM inserted)
                 """);
             await transaction.CommitAsync();
+            if (seqs.Length > taken.Count) signals.Publish(new FormSignal(form.Id, seqs.Max()));
             return TypedResults.NoContent();
         })
             .WithName("AppendFormEvents")

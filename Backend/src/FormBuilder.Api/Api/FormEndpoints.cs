@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
+using FormBuilder.Api.Live;
 using FormBuilder.Api.Json;
 using FormBuilder.Api.Pdf;
 
@@ -155,7 +156,7 @@ public static class FormEndpoints
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, AppDbContext db, TimeProvider time, VisitorIdentity visitor, ILoggerFactory logs) =>
+        g.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, AppDbContext db, TimeProvider time, VisitorIdentity visitor, IFormSignals signals, ILoggerFactory logs) =>
         {
             if (!await db.Forms.AnyAsync(x => x.ShareToken == token)) return ApiResults.NotFound(Model);
 
@@ -184,6 +185,7 @@ public static class FormEndpoints
             if (updated == 0) return ApiResults.Conflict("This form was already submitted.");
 
             var form = FormDto.From(await WithType(db).SingleAsync(x => x.ShareToken == token));
+            signals.Publish(new FormSignal(form.Id, Seq: null, Submitted: true));
             await FormEventCheck.RecordAsync(db, form.Id, answers, logs.CreateLogger("FormBuilder.Api.FormEvents"));
             return TypedResults.Ok(form);
         })
