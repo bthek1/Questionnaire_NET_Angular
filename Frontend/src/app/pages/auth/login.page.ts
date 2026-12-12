@@ -66,6 +66,12 @@ import { FORM_FIELDS } from '@/ui/fields'
           >
         </p>
       }
+      <p class="text-center text-sm text-[var(--color-muted-foreground)]">
+        Just here to fill in a form?
+        <a routerLink="/browse" class="font-medium text-[var(--color-primary)] hover:underline"
+          >See the open forms</a
+        >
+      </p>
     </div>
   `,
 })

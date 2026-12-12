@@ -388,6 +388,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListPublicForms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/forms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPublicForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/forms/{id}/responses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StartPublicForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/battery-types": {
         parameters: {
             query?: never;
@@ -541,6 +589,7 @@ export interface components {
             name?: null | string;
             answers?: null | Record<string, unknown>;
             metrics?: null | Record<string, unknown>;
+            isPublic?: null | boolean;
         };
         CreateFormTypeRequest: {
             title: null | string;
@@ -582,6 +631,9 @@ export interface components {
             /** Format: date-time */
             submittedAt: null | string;
             surveyJsonSnapshot: components["schemas"]["JsonElement"];
+            isPublic: boolean;
+            isPublicResponse: boolean;
+            canBePublic: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -654,6 +706,27 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
+        PublicFormDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            formJson: components["schemas"]["JsonElement"];
+        };
+        PublicFormSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PublicResponseDto: {
+            /** Format: uuid */
+            shareToken: string;
+        };
         RefreshRequest: {
             refreshToken: string;
         };
@@ -699,6 +772,7 @@ export interface components {
             name?: null | string;
             answers?: null | Record<string, unknown>;
             metrics?: null | Record<string, unknown>;
+            isPublic?: null | boolean;
         };
         UpdateFormTypeRequest: {
             title?: null | string;
@@ -1704,6 +1778,97 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListPublicForms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicFormSummaryDto"][];
+                };
+            };
+        };
+    };
+    GetPublicForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicFormDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StartPublicForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicResponseDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

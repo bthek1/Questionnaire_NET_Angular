@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing'
 import { TakePage } from './take.page'
 import { renderPage } from '@/testing/page'
 import { RecordedSurvey } from '@/survey/recorded-survey'
@@ -30,6 +31,9 @@ function instance(overrides: Partial<Form> = {}): Form {
     startedAt: null,
     submittedAt: null,
     surveyJsonSnapshot: {},
+    isPublic: false,
+    isPublicResponse: false,
+    canBePublic: true,
     createdAt: '',
     updatedAt: '',
     ...overrides,
@@ -65,6 +69,15 @@ describe('TakePage', () => {
     const { text, survey } = await setup(instance({ submittedAt: '2026-01-01T00:00:00Z' }))
     expect(text()).toContain('Already submitted')
     expect(survey()).toBeUndefined()
+  })
+
+  it('links back to the open forms only from a public response', async () => {
+    const done = { submittedAt: '2026-01-01T00:00:00Z' }
+    const visitor = await setup(instance({ ...done, isPublicResponse: true }))
+    expect(visitor.button('See more open forms')[0].getAttribute('href')).toBe('/browse')
+    TestBed.resetTestingModule()
+    const invited = await setup(instance(done))
+    expect(invited.text()).not.toContain('See more open forms')
   })
 
   it('shows a message when the type has no survey content', async () => {

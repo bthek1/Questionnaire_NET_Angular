@@ -24,14 +24,30 @@ public record FormDto(
     DateTime? StartedAt,
     DateTime? SubmittedAt,
     JsonElement SurveyJsonSnapshot,
+    bool IsPublic,
+    bool IsPublicResponse,
+    bool CanBePublic,
     DateTime CreatedAt,
     DateTime UpdatedAt)
 {
     public static FormDto From(Form q) => new(
         q.Id, q.FormTypeId, FormTypeDto.From(q.FormType), q.Name, q.ShareToken,
         ApiJson.Parse(q.AnswersJson), ApiJson.Parse(q.MetricsJson), q.StartedAt, q.SubmittedAt,
-        ApiJson.Parse(q.FormJsonSnapshot), q.CreatedAt, q.UpdatedAt);
+        ApiJson.Parse(q.FormJsonSnapshot), q.IsPublic, q.IsPublicResponse, q.CanBePublic, q.CreatedAt, q.UpdatedAt);
 }
+
+// What a visitor without an account may see of a public form. Never add the share
+// token, answers or owner here.
+public record PublicFormSummaryDto(Guid Id, string Title, string Name, DateTime CreatedAt);
+
+public record PublicFormDto(Guid Id, string Title, string Name, DateTime CreatedAt, JsonElement FormJson)
+{
+    public static PublicFormDto From(Form q) =>
+        new(q.Id, q.FormType.Title, q.Name, q.CreatedAt, ApiJson.Parse(q.FormType.FormJson));
+}
+
+// The key to one visitor's own copy of a public form.
+public record PublicResponseDto(Guid ShareToken);
 
 public record BatteryTypeDto(
     Guid Id, string Title, string? Description, List<Guid> FormTypeIds,

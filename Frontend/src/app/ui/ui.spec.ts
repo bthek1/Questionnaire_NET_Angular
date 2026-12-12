@@ -111,6 +111,17 @@ describe('ConfirmDialog', () => {
     expect(cancelled).toHaveBeenCalledTimes(1)
   })
 
+  it('takes its own message and button labels', () => {
+    const { el, button } = render(ConfirmDialog, {
+      title: 'Publish?',
+      message: 'Anyone can see it.',
+      confirmLabel: 'Publish',
+    })
+    expect(el.textContent).toContain('Anyone can see it.')
+    expect(el.textContent).not.toContain('cannot be undone')
+    expect(button('Publish')).toBeDefined()
+  })
+
   it('disables Delete and shows progress while pending', () => {
     const { el, button } = render(ConfirmDialog, { title: 'Delete?', pending: true })
 

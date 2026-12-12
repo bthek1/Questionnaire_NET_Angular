@@ -98,6 +98,48 @@ describe('FormsListPage', () => {
     expect(text()).toContain('First run')
   })
 
+  it('marks public forms and public responses, and offers the switch only where it applies', async () => {
+    const { fixture, button } = await setup([
+      makeInstance({ id: 'listed', isPublic: true }),
+      makeInstance({ id: 'response', isPublicResponse: true, canBePublic: false }),
+      makeInstance({ id: 'private' }),
+    ])
+    const badges = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid=public-badge]'),
+    ]
+    expect(badges.map((b) => b.textContent?.trim())).toEqual(['Public', 'Public response'])
+    expect(button('Make private')).toHaveLength(1)
+    expect(button('Make public')).toHaveLength(1)
+  })
+
+  it('makes a form public after confirmation, and private at once', async () => {
+    const { button, respond, settle, text } = await setup([pending])
+    button('Make public')[0].click()
+    await settle()
+    expect(text()).toContain('Make this form public?')
+    expect(text()).toContain('Anyone can see the form and its name')
+    button('Make public').at(-1)!.click()
+    await settle()
+    expect((await respond('PATCH', '/forms/i1', {})).body).toEqual({ isPublic: true })
+    await respond('GET', '/forms', [{ ...pending, isPublic: true }])
+    expect(text()).not.toContain('Make this form public?')
+
+    button('Make private')[0].click()
+    await settle()
+    expect((await respond('PATCH', '/forms/i1', {})).body).toEqual({ isPublic: false })
+    await respond('GET', '/forms', [pending])
+    expect(button('Make public')).toHaveLength(1)
+  })
+
+  it('shows why a switch failed', async () => {
+    const { button, respond, settle, text } = await setup([{ ...pending, isPublic: true }])
+    button('Make private')[0].click()
+    await settle()
+    await respond('PATCH', '/forms/i1', 500)
+    await respond('GET', '/forms', [{ ...pending, isPublic: true }])
+    expect(text()).toContain('error')
+  })
+
   it('deletes after confirmation and reloads the list', async () => {
     const { button, respond, settle, text } = await setup()
     button('Delete')[0].click()

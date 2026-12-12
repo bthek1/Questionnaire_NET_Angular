@@ -21,13 +21,15 @@ public record CreateFormRequest(
     [Required] Guid? FormTypeId,
     [MaxLength(255)] string? Name = null,
     JsonElement? Answers = null,
-    JsonElement? Metrics = null);
+    JsonElement? Metrics = null,
+    bool? IsPublic = null);
 
 public record UpdateFormRequest(
     Guid? FormTypeId = null,
     [MaxLength(255)] string? Name = null,
     JsonElement? Answers = null,
-    JsonElement? Metrics = null);
+    JsonElement? Metrics = null,
+    bool? IsPublic = null);
 
 public record SubmitFormRequest(JsonElement? Answers = null, JsonElement? Metrics = null);
 

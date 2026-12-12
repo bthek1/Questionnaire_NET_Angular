@@ -19,6 +19,14 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
         "GET /api/batteries/by-token/{token:guid}",
     ];
 
+    // Forms their owners listed for visitors without an account.
+    private static readonly string[] PublicForms =
+    [
+        "GET /api/public/forms",
+        "GET /api/public/forms/{id:guid}",
+        "POST /api/public/forms/{id:guid}/responses",
+    ];
+
     private static readonly string[] SignedOutAuth =
     [
         "POST /api/auth/register",
@@ -40,7 +48,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var anonymous = Endpoints().Where(e => e.Anonymous).Select(e => e.Key).Order();
 
-        Assert.Equal([.. ShareToken.Concat(SignedOutAuth).Concat(Other).Order()], anonymous);
+        Assert.Equal([.. ShareToken.Concat(PublicForms).Concat(SignedOutAuth).Concat(Other).Order()], anonymous);
     }
 
     [Fact]
@@ -99,7 +107,8 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
         Fx.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
             .SelectMany(e => e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Select(method => (
-                Key: $"{method} {e.RoutePattern.RawText}",
+                // A group root is reported with a trailing slash.
+                Key: $"{method} {e.RoutePattern.RawText!.TrimEnd('/')}",
                 Method: method,
                 Url: e.RoutePattern.RawText!
                     .Replace("{id:guid}", Guid.NewGuid().ToString())

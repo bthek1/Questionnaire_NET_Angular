@@ -1,5 +1,5 @@
 ---
-description: "Add a new form event type to the event log: both folds, the shared fixtures, the API whitelist and the history panel"
+description: "Add a new form event type to the event log: both folds, the shared fixtures, the API whitelist, the event text and the activity timeline"
 argument-hint: "Event type and payload, e.g. comment_added { name, text }"
 agent: "agent"
 ---
@@ -16,8 +16,9 @@ The event log design is in [survey-json.instructions.md](../instructions/survey-
 4. **Fixtures**: add a case to [testdata/form-events.json](../../testdata/form-events.json) with `events` and the expected `steps`. Both `lib/form-events.spec.ts` and `FormEventFoldTests` read this file.
 5. **API**: add the type to `AllowedValues` and its `ErrorMessage` on `FormEventInput` in [Requests.cs](../../Backend/src/FormBuilder.Api/Api/Requests.cs). Update the exact message in `FormEventTests`. Run `just api-types` if the document changes.
 6. **Recording**: call `record('<type>', payload)` from the right SurveyJS handler in [recorded-survey.ts](../../Frontend/src/app/survey/recorded-survey.ts). Add the handler output in `survey-renderer.ts` and the stub in `testing/page.ts` if needed.
-7. **Panel**: add a `case` with a label to `toRow` in [edit-history-panel.ts](../../Frontend/src/app/survey/edit-history-panel.ts). Set `edit: true` only if the respondent can jump back to it.
-8. **Docs**: add a row to the event table in survey-json.instructions.md.
+7. **Event text**: add a `case` to `describeEvent` in [form-events.ts](../../Frontend/src/app/lib/form-events.ts), or return `undefined` to hide the type. The history panel ([edit-history-panel.ts](../../Frontend/src/app/survey/edit-history-panel.ts)) and the activity page both read it. The panel marks only `value_changed` rows as edits (`toLabel`); change that only if the respondent can jump back to the new type. Add the type to the `describeEvent` test in `lib/form-events.spec.ts`.
+8. **Activity dot**: add a colour for the type to `DOT_CLASS` in [activity.page.ts](../../Frontend/src/app/pages/activity/activity.page.ts). It is a `Record<FormEventType, string>`, so `just build` fails until you do.
+9. **Docs**: add a row to the event table in survey-json.instructions.md.
 
 ## Verify
 

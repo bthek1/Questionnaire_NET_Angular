@@ -43,6 +43,7 @@ Environment variables:
 | `ConnectionStrings__Default` | overrides all `DB_*` values |
 | `Auth__AllowRegistration` | `false` (`true` in `appsettings.Development.json`) |
 | `Auth__RateLimitPerMinute` | `10` requests per IP per minute to login, register and forgotPassword (`120` in `appsettings.Development.json`, because the e2e suite signs in more often than that from one address) |
+| `Auth__PublicStartsPerMinute` | `10` public forms started per IP per minute |
 | `Auth__DevMailbox` | `false` (`true` in `appsettings.Development.json`). Development only: maps `GET /api/dev/mailbox/{email}` |
 
 The default database name and credentials stay `questionnaire_db` / `questionnaire_user` / `questionnaire_pass`. Postgres creates them only when the Docker volume is first initialised, so renaming them would orphan the existing dev data.
@@ -70,7 +71,7 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 ### Who can call what
 
 - **Secure by default.** A fallback policy requires a signed-in user on every endpoint, including URLs that match no endpoint (401 signed out, 404 signed in). An endpoint is public only with `.AllowAnonymous()`.
-- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), and the 6 share-token endpoints (`forms/by-token/*`, `batteries/by-token/*`). Respondents have no account; the token is their key.
+- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the 3 [public form](#public-forms) endpoints, and the 6 share-token endpoints (`forms/by-token/*`, `batteries/by-token/*`). Respondents have no account; the token is their key.
 - `EndpointAuthTests` reads the live route table. A new public endpoint must be added to its list, and every other endpoint must answer 401 signed out.
 
 ### Ownership
@@ -79,6 +80,23 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 - Every owner query goes through `OwnedBy(user)` in `Api/Ownership.cs`. Another owner's row answers 404, exactly like a missing one. It is not a global query filter, because the share-token endpoints serve respondents.
 - Create sets the owner from the session. Deploying a form, moving a form to another type, listing form types in a battery type, and deploying a battery accept only the caller's own types; another owner's type reads as "does not exist".
 - `owner_id` is nullable only for rows made before accounts existed. Nobody sees them until `just net-create-user` claims them, and `just net-migrate` reports how many there are. It stays nullable so that migrating an old database never fails.
+
+## Public forms
+
+Issue #17 lets visitors without an account browse, preview and complete forms. The owner chooses which ones: `forms.is_public` is false by default, and `isPublic` on `POST` or `PATCH /api/forms` changes it.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/public/forms` | `id`, `title`, `name`, `createdAt` of every public form, all owners, newest first |
+| `GET /api/public/forms/{id}` | The same plus `formJson`. A private form is 404, like a missing one |
+| `POST /api/public/forms/{id}/responses` | 201 `{ shareToken }` of a new form with the same type and name, marked `is_public_response` |
+
+- A form holds one response, and its share token reads and writes the answers. So the public list never returns the token of the listed form, and each visitor gets a separate copy with a token only they receive. After that they use the ordinary share-token endpoints.
+- These endpoints have their own DTOs. Do not return `FormDto` from them: it holds the token and the answers.
+- A public response gets no prior answers, and its answers never pre-fill another form.
+- Battery slots and public responses cannot be public (`Form.CanBePublic`, sent as `canBePublic`).
+- Making a form private stops new starts. A response already started can still be submitted.
+- Starts have their own limit per IP (`Auth:PublicStartsPerMinute`), so a visitor who reaches it can still sign in.
 
 ## Form event log
 
@@ -111,7 +129,7 @@ Payload shapes are in [survey-json.instructions.md](../.github/instructions/surv
 
 ## Migrations
 
-The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, `RenameQuestionnaireToForm` moved every name to `forms_*`, and `RenameTablesToDotNetNames` moved them to the snake case convention names. Every existing database has these applied, so they stay. `FormTypeIdsToUuidArray` changed `battery_types.form_type_ids` from a Django-style `jsonb` list to `uuid[]` (`List<Guid>` in the model) and dropped any non-UUID items. The code that adopted a Django-built database was removed in issue #12. `AddFormEvents` and `AddFormEventChecks` (issue #15) add the `form_events` table and the `events_match` and `event_gaps` columns on `forms`. `Database.MigrateAsync` renames the history table columns (`MigrationId` to `migration_id`) once on databases migrated before the naming convention, because the convention applies to that table too.
+The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, `RenameQuestionnaireToForm` moved every name to `forms_*`, and `RenameTablesToDotNetNames` moved them to the snake case convention names. Every existing database has these applied, so they stay. `FormTypeIdsToUuidArray` changed `battery_types.form_type_ids` from a Django-style `jsonb` list to `uuid[]` (`List<Guid>` in the model) and dropped any non-UUID items. The code that adopted a Django-built database was removed in issue #12. `AddFormEvents` and `AddFormEventChecks` (issue #15) add the `form_events` table and the `events_match` and `event_gaps` columns on `forms`. `AddPublicForms` (issue #17) adds `is_public` and `is_public_response`, both false for existing rows. `Database.MigrateAsync` renames the history table columns (`MigrationId` to `migration_id`) once on databases migrated before the naming convention, because the convention applies to that table too.
 
 Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EFCore.NamingConventions`), set in `AppDbContext.OnConfiguring`: tables `form_types`, `forms`, `battery_types`, `batteries`, `form_events`, and names such as `pk_forms`, `ak_forms_share_token`, `fk_forms_form_types_form_type_id`, `ix_forms_form_type_id`. Rename migrations use raw SQL so no key is dropped and rebuilt; `SchemaTests.Migrated_constraint_and_index_names_match_the_model` checks that the database names still match the model.
 
@@ -128,8 +146,9 @@ How the harness works (`Infrastructure.cs`):
 | File | Classes | Covers |
 |---|---|---|
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
-| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 21 owner endpoints answer 401 signed out, all 6 share-token endpoints reach their handler, 401 is a problem, unknown routes |
+| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 22 owner endpoints answer 401 signed out, all 6 share-token endpoints reach their handler, 401 is a problem, unknown routes |
 | `OwnershipTests.cs` | `OwnershipTests` | a second user gets 404 on each owner row and endpoint, lists show only own rows, no deploying or linking another owner's types, owner set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
+| `PublicFormTests.cs` | `PublicFormTests` | private by default, the `isPublic` switch and who cannot use it, the public list and preview (no token, answers or owner), separate copies per visitor, private forms are 404, prior answers kept apart, the start limit |
 | `FormTypeTests.cs` | `FormTypeTests` | `/api/form-types` CRUD, field order, validation problems, no-op PATCH keeps `updatedAt`, CORS |
 | `FormTests.cs` | `FormTests` | `/api/forms` CRUD, by-token, submit (snapshot, 409 on resubmit, concurrent submits), prior answers, ISO 8601 datetime output |
 | `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, one SQL query per list |

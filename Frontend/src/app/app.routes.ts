@@ -1,10 +1,24 @@
+import { inject } from '@angular/core'
 import type { Routes } from '@angular/router'
+import { AuthService } from './api/auth.service'
 import { authGuard, guestGuard } from './lib/auth-guard'
 
 // The e2e suite (Frontend/e2e/) depends on these URLs. Owner pages need a session
-// (authGuard); the take pages and Not Found are public.
+// (authGuard); browse, the take pages and Not Found are public.
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'form-types' },
+  {
+    path: '',
+    pathMatch: 'full',
+    redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'browse'),
+  },
+  {
+    path: 'browse',
+    loadComponent: () => import('./pages/browse/list.page').then((m) => m.BrowseListPage),
+  },
+  {
+    path: 'browse/:id',
+    loadComponent: () => import('./pages/browse/preview.page').then((m) => m.BrowsePreviewPage),
+  },
   {
     path: 'login',
     canActivate: [guestGuard],

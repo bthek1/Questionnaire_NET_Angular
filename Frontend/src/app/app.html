@@ -4,7 +4,7 @@
   >
     <nav class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
       <a
-        routerLink="/form-types"
+        routerLink="/"
         class="flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight text-[var(--color-primary)] transition-colors"
         ><img src="favicon.svg" alt="" class="h-8 w-8" /><span class="sr-only sm:not-sr-only"
           >Inform</span
@@ -38,6 +38,27 @@
           >
             Sign out
           </button>
+        </div>
+      } @else if (visitorNav()) {
+        <a
+          routerLink="/browse"
+          routerLinkActive="active font-medium !text-[var(--color-primary)]"
+          class="shrink-0 text-sm text-[#5b6268] transition-colors hover:text-[#333333]"
+          >Open Forms</a
+        >
+        <div class="ml-auto flex shrink-0 items-center gap-4">
+          @if (allowRegistration.hasValue() && allowRegistration.value()) {
+            <a
+              routerLink="/register"
+              class="text-sm text-[#5b6268] transition-colors hover:text-[#333333]"
+              >Create account</a
+            >
+          }
+          <a
+            routerLink="/login"
+            class="text-sm font-medium text-[var(--color-primary)] hover:underline"
+            >Sign in</a
+          >
         </div>
       }
     </nav>

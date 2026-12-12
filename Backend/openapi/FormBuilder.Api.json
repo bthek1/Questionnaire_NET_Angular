@@ -1223,6 +1223,121 @@
         }
       }
     },
+    "/api/public/forms": {
+      "get": {
+        "tags": [
+          "Public forms"
+        ],
+        "operationId": "ListPublicForms",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicFormSummaryDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/forms/{id}": {
+      "get": {
+        "tags": [
+          "Public forms"
+        ],
+        "operationId": "GetPublicForm",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicFormDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/forms/{id}/responses": {
+      "post": {
+        "tags": [
+          "Public forms"
+        ],
+        "operationId": "StartPublicForm",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/battery-types": {
       "get": {
         "tags": [
@@ -1866,6 +1981,12 @@
               "null",
               "object"
             ]
+          },
+          "isPublic": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -1970,6 +2091,9 @@
           "startedAt",
           "submittedAt",
           "surveyJsonSnapshot",
+          "isPublic",
+          "isPublicResponse",
+          "canBePublic",
           "createdAt",
           "updatedAt"
         ],
@@ -2015,6 +2139,15 @@
           },
           "surveyJsonSnapshot": {
             "$ref": "#/components/schemas/JsonElement"
+          },
+          "isPublic": {
+            "type": "boolean"
+          },
+          "isPublicResponse": {
+            "type": "boolean"
+          },
+          "canBePublic": {
+            "type": "boolean"
           },
           "createdAt": {
             "type": "string",
@@ -2286,6 +2419,72 @@
           }
         }
       },
+      "PublicFormDto": {
+        "required": [
+          "id",
+          "title",
+          "name",
+          "createdAt",
+          "formJson"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "formJson": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        }
+      },
+      "PublicFormSummaryDto": {
+        "required": [
+          "id",
+          "title",
+          "name",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PublicResponseDto": {
+        "required": [
+          "shareToken"
+        ],
+        "type": "object",
+        "properties": {
+          "shareToken": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "RefreshRequest": {
         "required": [
           "refreshToken"
@@ -2472,6 +2671,12 @@
               "null",
               "object"
             ]
+          },
+          "isPublic": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -2525,6 +2730,9 @@
     },
     {
       "name": "Forms"
+    },
+    {
+      "name": "Public forms"
     },
     {
       "name": "Battery types"

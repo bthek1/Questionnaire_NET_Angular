@@ -40,6 +40,22 @@ import { FORM_FIELDS } from '@/ui/fields'
             [formField]="form.name"
           />
         </div>
+        <div class="flex items-start gap-2">
+          <input
+            id="public"
+            type="checkbox"
+            class="mt-0.5 h-4 w-4 accent-[var(--color-primary)]"
+            aria-describedby="public-hint"
+            [formField]="form.isPublic"
+          />
+          <div class="space-y-1">
+            <label appLabel for="public">Show in the public list</label>
+            <p id="public-hint" class="text-xs text-[var(--color-muted-foreground)]">
+              Anyone can see this form and its name, without an account. Each visitor fills in a
+              separate copy.
+            </p>
+          </div>
+        </div>
         @if (typeError(); as error) {
           <p class="text-xs text-red-500">{{ error }}</p>
         }
@@ -63,7 +79,11 @@ export class NewFormPage {
   private router = inject(Router)
   private typesApi = inject(FormTypesService)
   protected readonly types = rxResource({ stream: () => this.typesApi.list() })
-  protected readonly model = linkedSignal(() => ({ typeId: this.typeId() ?? '', name: '' }))
+  protected readonly model = linkedSignal(() => ({
+    typeId: this.typeId() ?? '',
+    name: '',
+    isPublic: false,
+  }))
   protected readonly form = form(
     this.model,
     (p) => required(p.typeId, { message: 'Please select a form type.' }),
@@ -75,9 +95,9 @@ export class NewFormPage {
   protected readonly create = mutation(this.api.create.bind(this.api))
 
   private async save() {
-    const { typeId, name } = this.model()
+    const { typeId, name, isPublic } = this.model()
     const ok = await this.create
-      .run({ formTypeId: typeId, name: name.trim() || undefined })
+      .run({ formTypeId: typeId, name: name.trim() || undefined, isPublic })
       .then(() => true)
       .catch(() => false)
     if (ok) await this.router.navigate(['/forms'])

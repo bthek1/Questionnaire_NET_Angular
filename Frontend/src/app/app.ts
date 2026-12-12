@@ -1,6 +1,7 @@
-import { Component, inject } from '@angular/core'
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
-import { firstValueFrom } from 'rxjs'
+import { Component, computed, inject } from '@angular/core'
+import { rxResource, toSignal } from '@angular/core/rxjs-interop'
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
+import { filter, firstValueFrom, map } from 'rxjs'
 import { AuthService } from '@/api/auth.service'
 
 @Component({
@@ -18,10 +19,28 @@ export class App {
     { path: '/battery-types', label: 'Battery Types' },
     { path: '/batteries', label: 'Batteries' },
     { path: '/activity', label: 'Activity' },
+    { path: '/browse', label: 'Open Forms' },
   ]
+
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((e) => e instanceof NavigationEnd),
+      map((e) => e.urlAfterRedirects),
+    ),
+  )
+  // A respondent came for one form: a take page shows them only the logo. Hidden until
+  // the first navigation ends too, so the links do not flash there.
+  protected readonly visitorNav = computed(() => {
+    const url = this.url()
+    return !this.auth.user() && !!url && !/^\/take(-battery)?\//.test(url)
+  })
+  protected readonly allowRegistration = rxResource({
+    params: () => this.visitorNav() || undefined,
+    stream: () => this.auth.allowsRegistration(),
+  })
 
   protected async signOut() {
     await firstValueFrom(this.auth.logout())
-    await this.router.navigate(['/login'])
+    await this.router.navigate(['/browse'])
   }
 }

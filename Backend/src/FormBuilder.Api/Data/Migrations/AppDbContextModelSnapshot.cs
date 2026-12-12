@@ -226,6 +226,14 @@ namespace FormBuilder.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("form_type_id");
 
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_public");
+
+                    b.Property<bool>("IsPublicResponse")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_public_response");
+
                     b.Property<string>("MetricsJson")
                         .IsRequired()
                         .HasColumnType("jsonb")

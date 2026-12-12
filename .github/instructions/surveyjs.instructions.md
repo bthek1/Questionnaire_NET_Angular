@@ -1,5 +1,5 @@
 ---
-applyTo: 'Frontend/src/app/survey/**,Frontend/src/app/pages/take/**,Frontend/src/app/pages/take-battery/**,Frontend/src/app/pages/forms/**,Frontend/src/app/builder/**'
+applyTo: 'Frontend/src/app/survey/**,Frontend/src/app/pages/take/**,Frontend/src/app/pages/browse/**,Frontend/src/app/pages/take-battery/**,Frontend/src/app/pages/forms/**,Frontend/src/app/builder/**'
 description: 'Use when creating or modifying the SurveyJS renderer or any page that builds, takes or scores a form.'
 ---
 
@@ -41,7 +41,7 @@ See [Docs/SurveyJS/README.md](../../Docs/SurveyJS/README.md) for the packages. T
 
 ## Respondent pages
 
-- `/take/:shareToken` and `/take-battery/:shareToken` are public. The API interceptor adds a token only when one is in `localStorage`.
+- `/take/:shareToken` and `/take-battery/:shareToken` are public. They need no session; the share token in the URL is the key.
 - In `TakePage`, check the local `submitted` flag before `submittedAt`. A reload after submit returns `submittedAt`, and the thank-you message must stay.
 - In `TakeBatteryPage`, each slot is its own `SlotSurvey` (`pages/take-battery/slot-survey.ts`), rendered inside `@for (s of [slot]; track s.shareToken)` so the next slot gets a fresh component. After every slot, the last included, reload the battery. Never navigate to an owner page.
 

@@ -6,6 +6,7 @@ import { BatteriesService } from './batteries.service'
 import { BatteryTypesService } from './battery-types.service'
 import { FormTypesService } from './form-types.service'
 import { FormsService } from './forms.service'
+import { PublicFormsService } from './public-forms.service'
 import { expectRequest, setupHttp } from './testing'
 
 let http: HttpTestingController
@@ -47,6 +48,24 @@ describe('FormTypesService', () => {
 
   it('deletes', async () => {
     await expectRequest(http, api().delete('1'), 'DELETE', `${base}/1`)
+  })
+})
+
+describe('PublicFormsService', () => {
+  const api = () => TestBed.inject(PublicFormsService)
+  const base = '/api/public/forms'
+
+  it('lists and gets one', async () => {
+    const { result } = await expectRequest(http, api().list(), 'GET', base, [{ id: 'a' }])
+    expect(result).toEqual([{ id: 'a' }])
+    await expectRequest(http, api().get('a'), 'GET', `${base}/a`, {})
+  })
+
+  it('starts a response', async () => {
+    const { result } = await expectRequest(http, api().start('a'), 'POST', `${base}/a/responses`, {
+      shareToken: 'tok',
+    })
+    expect(result).toEqual({ shareToken: 'tok' })
   })
 })
 
@@ -139,6 +158,17 @@ describe('FormsService', () => {
     )
     expect(req.body).toEqual({ events: [event] })
     expect(api().eventsUrl('tok')).toBe(`${base}/by-token/tok/events`)
+  })
+
+  it('lists recent activity with a limit', async () => {
+    const { result } = await expectRequest(
+      http,
+      api().activity(20),
+      'GET',
+      `${base}/activity?limit=20`,
+      [],
+    )
+    expect(result).toEqual([])
   })
 
   it('lists the event log by form id', async () => {

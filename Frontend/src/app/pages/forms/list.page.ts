@@ -29,6 +29,10 @@ export class FormsListPage {
   protected readonly selectedTypeId = signal<string | null>(null)
   protected readonly pendingDelete = signal<string | null>(null)
   protected readonly remove = mutation((id: string) => this.api.delete(id))
+  protected readonly pendingPublish = signal<string | null>(null)
+  protected readonly setPublic = mutation((id: string, isPublic: boolean) =>
+    this.api.update(id, { isPublic }),
+  )
   protected readonly links = inject(ShareLinks)
   protected readonly formStatus = formStatus
   protected readonly statusLabel = FORM_STATUS_LABEL
@@ -56,6 +60,12 @@ export class FormsListPage {
       Array.isArray(calc) &&
       calc.length > 0
     )
+  }
+
+  protected async changePublic(id: string, isPublic: boolean) {
+    await this.setPublic.run(id, isPublic).catch(() => undefined)
+    this.pendingPublish.set(null)
+    this.instances.reload()
   }
 
   protected async confirmDelete(id: string) {

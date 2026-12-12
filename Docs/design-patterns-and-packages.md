@@ -65,7 +65,7 @@ The reference stack is described only at the level of public patterns and public
 | Errors | Not covered in the notes | RFC 9457 problem details | |
 | Migrations | Timestamped SQL scripts per shard | EF migrations; renames hand-written as SQL | |
 | Logging | Serilog | Built-in logging | |
-| Sign-in | IdentityServer4 to Clerk | ASP.NET Core Identity, cookie session, `MapIdentityApi` | Email and password only. Respondents use share tokens. |
+| Sign-in | IdentityServer4 to Clerk | ASP.NET Core Identity, cookie session, `MapIdentityApi` | Email and password only. Respondents use share tokens, and visitors get one by starting a public form. |
 | Frontend state | RxJS streams, stores | Signals, `rxResource`, `mutation()` | |
 | UI kit | Angular Material, DevExtreme, SCSS tokens | Tailwind v4 + CVA attribute directives | |
 | Form logic | Blockly to JavaScript, run by Jint | SurveyJS expressions, run by `survey-core` | Both keep logic as data, not code. |

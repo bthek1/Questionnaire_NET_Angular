@@ -9,11 +9,15 @@ namespace FormBuilder.Api.Auth;
 // Settings (configuration keys):
 //   Auth:AllowRegistration    true lets anyone call /api/auth/register. Off unless set.
 //   Auth:RateLimitPerMinute   requests per IP per minute to login, register and forgotPassword. Default 10.
-// Both are read per request, so a test host can change them with UseSetting.
+//   Auth:PublicStartsPerMinute   public forms one IP may start per minute. Default 10.
+// All are read per request, so a test host can change them with UseSetting.
 public static class AuthSetup
 {
     public const string AllowRegistration = "Auth:AllowRegistration";
     public const string RateLimitPerMinute = "Auth:RateLimitPerMinute";
+
+    public const string PublicStartsPerMinute = "Auth:PublicStartsPerMinute";
+    public const string PublicStartPolicy = "public-start";
 
     private static readonly string[] LimitedPaths =
         ["/api/auth/login", "/api/auth/register", "/api/auth/forgotPassword"];
@@ -64,15 +68,11 @@ public static class AuthSetup
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
                 IsLimited(ctx.Request.Path)
-                    ? RateLimitPartition.GetFixedWindowLimiter(
-                        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                        _ => new FixedWindowRateLimiterOptions
-                        {
-                            PermitLimit = ctx.RequestServices.GetRequiredService<IConfiguration>()
-                                .GetValue(RateLimitPerMinute, 10),
-                            Window = TimeSpan.FromMinutes(1),
-                        })
+                    ? PerAddress(ctx, RateLimitPerMinute)
                     : RateLimitPartition.GetNoLimiter(""));
+            // Anonymous callers write a row per start. A separate count, so a visitor
+            // who starts many forms can still sign in.
+            o.AddPolicy(PublicStartPolicy, ctx => PerAddress(ctx, PublicStartsPerMinute));
             o.OnRejected = (ctx, _) => ctx.HttpContext.RequestServices
                 .GetRequiredService<IProblemDetailsService>()
                 .WriteAsync(new ProblemDetailsContext
@@ -82,6 +82,15 @@ public static class AuthSetup
                 });
         });
     }
+
+    private static RateLimitPartition<string> PerAddress(HttpContext ctx, string setting) =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = ctx.RequestServices.GetRequiredService<IConfiguration>().GetValue(setting, 10),
+                Window = TimeSpan.FromMinutes(1),
+            });
 
     private static bool IsLimited(PathString path) =>
         LimitedPaths.Any(p => path.Equals(p, StringComparison.OrdinalIgnoreCase));

@@ -6,6 +6,9 @@ import { RouterTestingHarness } from '@angular/router/testing'
 import { firstValueFrom } from 'rxjs'
 import { AuthService } from './api/auth.service'
 import { routes } from './app.routes'
+import { authGuard } from './lib/auth-guard'
+import { BrowseListPage } from './pages/browse/list.page'
+import { BrowsePreviewPage } from './pages/browse/preview.page'
 import { AccountPage } from './pages/auth/account.page'
 import { ForgotPasswordPage } from './pages/auth/forgot-password.page'
 import { LoginPage } from './pages/auth/login.page'
@@ -20,6 +23,7 @@ import { ShareLinksPage } from './pages/form-types/share.page'
 import { NewFormPage } from './pages/forms/new.page'
 import { FormViewPage } from './pages/forms/view.page'
 import { ReplayPage } from './pages/forms/replay.page'
+import { ActivityPage } from './pages/activity/activity.page'
 
 // Pages request data when they load. Those requests stay unanswered, because these tests
 // check only where the router ends up.
@@ -69,7 +73,7 @@ describe('app routes', () => {
     expect(landed.page).toBeInstanceOf(page)
   })
 
-  it.each(['/form-types', '/forms/q1/results', '/battery-types/b1', '/batteries/new'])(
+  it.each(['/form-types', '/forms/q1/results', '/battery-types/b1', '/batteries/new', '/activity'])(
     'sends a signed-out visitor from %s to login, keeping the page',
     async (url) => {
       const landed = await landOn(url, false)
@@ -77,6 +81,39 @@ describe('app routes', () => {
       expect(landed.page).toBeInstanceOf(LoginPage)
     },
   )
+
+  it('starts a signed-out visitor at the open forms', async () => {
+    const landed = await landOn('/', false)
+    expect(landed.url).toBe('/browse')
+    expect(landed.page).toBeInstanceOf(BrowseListPage)
+  })
+
+  it.each([
+    ['/browse', BrowseListPage],
+    ['/browse/q1', BrowsePreviewPage],
+  ])('opens %s signed out and signed in', async (url, page) => {
+    expect((await landOn(url, false)).page).toBeInstanceOf(page)
+    TestBed.resetTestingModule()
+    expect((await landOn(url, true)).page).toBeInstanceOf(page)
+  })
+
+  // Every other route must be reachable only with a session.
+  it('guards every route that is not on the public list', () => {
+    const isPublic = [
+      '',
+      'browse',
+      'browse/:id',
+      'login',
+      'register',
+      'forgot-password',
+      'reset-password',
+      'take/:id',
+      'take-battery/:shareToken',
+      '**',
+    ]
+    const open = routes.filter((r) => !r.canActivate?.includes(authGuard) && !r.redirectTo)
+    expect(open.map((r) => r.path).filter((p) => !isPublic.includes(p!))).toEqual([])
+  })
 
   it('opens the take page and register signed out', async () => {
     expect((await landOn('/take/t1', false)).page).toBeInstanceOf(TakePage)
@@ -91,6 +128,12 @@ describe('app routes', () => {
     expect((await landOn(url, false)).page).toBeInstanceOf(page)
     TestBed.resetTestingModule()
     expect((await landOn(url, true)).page).toBeInstanceOf(page)
+  })
+
+  it('opens the activity page signed in', async () => {
+    const landed = await landOn('/activity')
+    expect(landed.url).toBe('/activity')
+    expect(landed.page).toBeInstanceOf(ActivityPage)
   })
 
   it('keeps the account page for signed-in users', async () => {

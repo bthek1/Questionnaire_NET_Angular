@@ -20,11 +20,17 @@
         <span class="font-medium">{{ q.formType?.title ?? 'the form' }}</span
         >.
       </p>
+      @if (q.isPublicResponse) {
+        <a appButton variant="outline" routerLink="/browse">See more open forms</a>
+      }
     </div>
   } @else if (q.submittedAt) {
     <div class="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
       <h1 class="text-2xl font-semibold">Already submitted</h1>
       <p class="text-[var(--color-muted-foreground)]">This form has already been completed.</p>
+      @if (q.isPublicResponse) {
+        <a appButton variant="outline" routerLink="/browse">See more open forms</a>
+      }
     </div>
   } @else if (submit.error()) {
     <div class="flex min-h-[50vh] flex-col items-center justify-center gap-4">

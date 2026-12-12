@@ -29,6 +29,7 @@ public static class FormEndpoints
                 Name = req.Name?.Trim() ?? "",
                 AnswersJson = RequestText.Json(req.Answers, "{}"),
                 MetricsJson = RequestText.Json(req.Metrics, "{}"),
+                IsPublic = req.IsPublic ?? false,
             };
             db.Add(q);
             await db.SaveChangesAsync();
@@ -50,10 +51,14 @@ public static class FormEndpoints
             if (q is null) return ApiResults.NotFound(Model);
             if (await MissingType(req.FormTypeId, user, db) is { } problem) return problem;
 
+            if (req.IsPublic is true && !q.CanBePublic)
+                return ApiResults.Invalid("isPublic", "A battery form or a public response cannot be listed publicly.");
+
             q.FormTypeId = req.FormTypeId ?? q.FormTypeId;
             q.Name = req.Name?.Trim() ?? q.Name;
             q.AnswersJson = RequestText.Json(req.Answers, q.AnswersJson);
             q.MetricsJson = RequestText.Json(req.Metrics, q.MetricsJson);
+            q.IsPublic = req.IsPublic ?? q.IsPublic;
             await db.SaveChangesAsync();
             return TypedResults.Ok(FormDto.From(await WithType(db).SingleAsync(x => x.Id == id)));
         })
@@ -96,14 +101,16 @@ public static class FormEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         // Latest submitted answers for the same type, used to pre-fill repeat assessments.
+        // Public responses come from strangers: they neither receive nor supply them.
         g.MapGet("by-token/{token:guid}/prior-answers", async Task<Results<Ok<PriorAnswersDto>, ProblemHttpResult>> (Guid token, AppDbContext db) =>
         {
             var current = await db.Forms.Where(x => x.ShareToken == token)
-                .Select(x => new { x.Id, x.FormTypeId }).FirstOrDefaultAsync();
+                .Select(x => new { x.Id, x.FormTypeId, x.IsPublicResponse }).FirstOrDefaultAsync();
             if (current is null) return ApiResults.NotFound(Model);
+            if (current.IsPublicResponse) return TypedResults.Ok(new PriorAnswersDto(ApiJson.Parse("{}")));
 
             var prior = await db.Forms
-                .Where(x => x.FormTypeId == current.FormTypeId && x.SubmittedAt != null && x.Id != current.Id)
+                .Where(x => x.FormTypeId == current.FormTypeId && x.SubmittedAt != null && x.Id != current.Id && !x.IsPublicResponse)
                 .OrderByDescending(x => x.SubmittedAt)
                 .Select(x => x.AnswersJson)
                 .FirstOrDefaultAsync();

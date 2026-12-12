@@ -1,6 +1,6 @@
 ---
 description: 'Use when authoring, validating, editing, or processing SurveyJS JSON — survey definition schemas, response data shapes, calculated values, conditional logic, and DB column mapping. Applies to the JSON editor route and any backend code that reads or stores survey JSON.'
-applyTo: 'Frontend/src/app/builder/**,Frontend/src/app/pages/form-types/**,Frontend/src/app/pages/forms/**,Frontend/src/app/lib/**,Backend/src/**'
+applyTo: 'Frontend/src/app/builder/**,Frontend/src/app/pages/form-types/**,Frontend/src/app/pages/forms/**,Frontend/src/app/pages/activity/**,Frontend/src/app/lib/**,Backend/src/**'
 ---
 
 # SurveyJS JSON Authoring & Processing
@@ -212,6 +212,7 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 - After a restore, SurveyJS recomputes expressions. `RecordedSurvey` records the difference as `derived` `value_changed` events, so the fold still matches the model.
 - The first stored event sets `forms.started_at`. Form status is `formStatus()` in `Frontend/src/app/lib/form-status.ts`: Pending (no events), In progress (`startedAt`, no `submittedAt`), Submitted. Opening the share link records `started`, so an opened form is already In progress.
 - `fold(events).at(-1).data` must equal the submitted `answers`. The backend checks this at submit (`forms.events_match`, `forms.event_gaps`).
+- Event text for people comes from `describeEvent` in `Frontend/src/app/lib/form-events.ts`: the history panel and the activity page (`/activity`) both use it, and it hides `jumped` and `derived` events. Do not write a second label switch.
 - `fold` exists twice: `Frontend/src/app/lib/form-events.ts` and `Backend/src/FormBuilder.Api/Data/FormEventFold.cs`. Both run the cases in `testdata/form-events.json`. To add a type, follow [add-form-event-type.prompt.md](../prompts/add-form-event-type.prompt.md).
 
 ---

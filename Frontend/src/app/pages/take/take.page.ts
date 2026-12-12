@@ -1,12 +1,14 @@
 import { Component, computed, inject, input, signal } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
+import { RouterLink } from '@angular/router'
 import { FormsService } from '@/api/forms.service'
 import { evaluateMetrics } from '@/lib/metrics'
 import { mutation } from '@/lib/mutation'
 import { RecordedSurvey } from '@/survey/recorded-survey'
+import { ButtonDirective } from '@/ui/button'
 
 @Component({
-  imports: [RecordedSurvey],
+  imports: [RouterLink, ButtonDirective, RecordedSurvey],
   templateUrl: './take.page.html',
 })
 export class TakePage {

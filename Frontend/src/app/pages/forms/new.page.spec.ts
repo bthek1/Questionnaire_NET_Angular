@@ -45,7 +45,7 @@ describe('NewFormPage', () => {
     await settle()
     await submit()
     const req = await respond('POST', '/forms', { id: 'new' })
-    expect(req.body).toEqual({ formTypeId: 'tA', name: 'Ada' })
+    expect(req.body).toEqual({ formTypeId: 'tA', name: 'Ada', isPublic: false })
     expect(navigate).toHaveBeenCalledWith(['/forms'])
   })
 
@@ -53,7 +53,19 @@ describe('NewFormPage', () => {
     const { submit, respond } = await setup({ typeId: 'tA' })
     await submit()
     const req = await respond('POST', '/forms', { id: 'new' })
-    expect(req.body).toEqual({ formTypeId: 'tA' })
+    expect(req.body).toEqual({ formTypeId: 'tA', isPublic: false })
+  })
+
+  it('lists the form publicly only when the owner ticks the box', async () => {
+    const { el, submit, respond, settle, text } = await setup({ typeId: 'tA' })
+    const box = el.querySelector('#public') as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(text()).toContain('Anyone can see this form and its name')
+    box.click()
+    await settle()
+    await submit()
+    const req = await respond('POST', '/forms', { id: 'new' })
+    expect(req.body).toEqual({ formTypeId: 'tA', isPublic: true })
   })
 
   it('shows Creating while pending and an error when creation fails', async () => {

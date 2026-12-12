@@ -107,7 +107,7 @@ test('sign out ends the session', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Sign out' }).click()
 
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(/\/browse$/)
   await page.goto('/batteries')
   await expect(page).toHaveURL(/\/login\?returnUrl=%2Fbatteries$/)
 })
@@ -121,6 +121,8 @@ test('a respondent opens a take link without an account', async ({ page }) => {
   await expect(page.getByText('Your name')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Forms', exact: true })).toHaveCount(0)
+  // Only the logo: a respondent came for one form.
+  await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0)
   await shoot(page, 'auth-take-signed-out')
   expect(errors.filter((e) => !e.includes('401'))).toEqual([])
 })
@@ -187,7 +189,7 @@ test('forgot password, reset with the emailed code, then change it on the accoun
   await page.getByRole('button', { name: 'Change password' }).click()
   await expect(page.getByTestId('reset-done')).toBeVisible()
 
-  await page.getByRole('link', { name: 'Sign in' }).click()
+  await page.getByTestId('reset-done').getByRole('link', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await fill(page.getByLabel('Email'), RESET.email)
   await fill(page.getByLabel('Password'), first)
@@ -204,6 +206,7 @@ test('forgot password, reset with the emailed code, then change it on the accoun
   await shoot(page, 'auth-account')
 
   await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('link', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await fill(page.getByLabel('Email'), RESET.email)
   await fill(page.getByLabel('Password'), RESET.password)

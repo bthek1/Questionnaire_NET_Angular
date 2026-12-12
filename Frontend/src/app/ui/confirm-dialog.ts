@@ -13,18 +13,18 @@ import { ButtonDirective } from './button'
     >
       <h2 class="mb-2 text-lg font-semibold">{{ title() }}</h2>
       <p class="mb-6 text-sm text-[var(--color-muted-foreground)]">
-        This action cannot be undone.
+        {{ message() }}
       </p>
       <div class="flex justify-end gap-3">
         <button appButton variant="outline" type="button" (click)="cancelled.emit()">Cancel</button>
         <button
           appButton
-          variant="destructive"
+          [variant]="variant()"
           type="button"
           [disabled]="pending()"
           (click)="confirmed.emit()"
         >
-          {{ pending() ? 'Deleting…' : 'Delete' }}
+          {{ pending() ? pendingLabel() : confirmLabel() }}
         </button>
       </div>
     </div>
@@ -32,6 +32,10 @@ import { ButtonDirective } from './button'
 })
 export class ConfirmDialog {
   readonly title = input.required<string>()
+  readonly message = input('This action cannot be undone.')
+  readonly confirmLabel = input('Delete')
+  readonly pendingLabel = input('Deleting…')
+  readonly variant = input<'default' | 'destructive'>('destructive')
   readonly pending = input(false)
   readonly confirmed = output()
   readonly cancelled = output()
