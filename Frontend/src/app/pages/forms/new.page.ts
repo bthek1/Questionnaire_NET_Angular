@@ -45,22 +45,10 @@ import { FORM_FIELDS } from '@/ui/fields'
             a person's name.
           </p>
         </div>
-        <div class="flex items-start gap-2">
-          <input
-            id="public"
-            type="checkbox"
-            class="mt-0.5 h-4 w-4 accent-[var(--color-primary)]"
-            aria-describedby="public-hint"
-            [formField]="form.isPublic"
-          />
-          <div class="space-y-1">
-            <label appLabel for="public">Open to everyone</label>
-            <p id="public-hint" class="text-xs text-[var(--color-muted-foreground)]">
-              Anyone can open and fill in this form, without an account. Each visitor fills in a
-              separate copy.
-            </p>
-          </div>
-        </div>
+        <p class="text-xs text-[var(--color-muted-foreground)]">
+          Anyone can open this form and change its answers, without an account, until it is
+          submitted. After that, only you can read the answers.
+        </p>
         @if (typeError(); as error) {
           <p class="text-xs text-red-500">{{ error }}</p>
         }
@@ -87,7 +75,6 @@ export class NewFormPage {
   protected readonly model = linkedSignal(() => ({
     typeId: this.typeId() ?? '',
     name: '',
-    isPublic: true,
   }))
   protected readonly form = form(
     this.model,
@@ -100,9 +87,9 @@ export class NewFormPage {
   protected readonly create = mutation(this.api.create.bind(this.api))
 
   private async save() {
-    const { typeId, name, isPublic } = this.model()
+    const { typeId, name } = this.model()
     const ok = await this.create
-      .run({ formTypeId: typeId, name: name.trim() || undefined, isPublic })
+      .run({ formTypeId: typeId, name: name.trim() || undefined })
       .then(() => true)
       .catch(() => false)
     if (ok) await this.router.navigate(['/forms'])

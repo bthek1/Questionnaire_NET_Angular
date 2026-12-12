@@ -21,15 +21,12 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
         "PATCH /api/batteries/by-token/{token:guid}",
     ];
 
-    // Visitors without an account: every form and battery without answers or tokens,
-    // the preview of a public form and starting a response to it, the titles of the types,
-    // and creating a form or battery. Never a DELETE, and never a write to a type.
+    // Visitors without an account: every form and battery without answers, the titles of the
+    // types, and creating a form or battery. Never a DELETE, and never a write to a type.
     private static readonly string[] Visitor =
     [
         "GET /api/forms",
         "GET /api/forms/counts",
-        "GET /api/forms/{id:guid}",
-        "POST /api/forms/{id:guid}/responses",
         "POST /api/forms",
         "GET /api/form-types/options",
         "GET /api/batteries",
@@ -66,7 +63,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var owner = Endpoints().Where(e => !e.Anonymous && !e.Key.Contains("/api/auth/")).ToList();
 
-        Assert.Equal(17, owner.Count);
+        Assert.Equal(18, owner.Count);
         foreach (var e in owner)
         {
             var r = await Send(Anonymous, e.Method, e.Url);

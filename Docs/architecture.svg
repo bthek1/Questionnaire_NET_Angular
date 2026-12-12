@@ -49,12 +49,11 @@
   <text x="47" y="323" class="mono dim">authGuard on these; signed out: /login?returnUrl=</text>
   <rect x="35" y="349" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="369" class="bt">Public pages (no account)</text>
-  <text x="47" y="391" class="mono pub">/browse/:id</text>
-  <text x="225" y="391" class="mono dim">public form preview</text>
-  <text x="47" y="408" class="mono pub">/forms, /batteries</text>
-  <text x="47" y="425" class="mono pub">/take, /take-battery</text>
-  <text x="225" y="408" class="mono dim">list, new; by session</text>
-  <text x="225" y="425" class="mono dim">/:shareToken</text>
+  <text x="47" y="391" class="mono pub">/forms, /batteries</text>
+  <text x="47" y="408" class="mono pub">/take, /take-battery</text>
+  <text x="225" y="391" class="mono dim">list, new; by session</text>
+  <text x="225" y="408" class="mono dim">/:shareToken</text>
+  <text x="47" y="425" class="mono dim">anyone can open any unsubmitted form</text>
   <rect x="35" y="456" width="410" height="109" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="476" class="bt">Auth pages (pages/auth/)</text>
   <text x="47" y="498" class="mono">/login, /register</text>
@@ -132,11 +131,10 @@
   <text x="700" y="493" class="mono pub">/by-token/{token}/submit</text>
   <text x="580" y="510" class="mono">GET POST</text>
   <text x="700" y="510" class="mono pub">/by-token/{token}/events</text>
-  <text x="580" y="527" class="mono">POST</text>
-  <text x="700" y="527" class="mono pub">/{id}/responses (is_public)</text>
-  <text x="580" y="544" class="mono dim">signed out, GET list and /{id} of /api/forms</text>
-  <text x="580" y="561" class="mono dim">and GET list of /api/batteries answer with</text>
-  <text x="580" y="578" class="mono dim">ForVisitor: no share token, no answers</text>
+  <text x="580" y="527" class="mono dim">signed out, the lists of forms and batteries</text>
+  <text x="580" y="544" class="mono dim">answer with ForVisitor: no answers, and the</text>
+  <text x="580" y="561" class="mono dim">share token of unsubmitted forms only;</text>
+  <text x="580" y="578" class="mono dim">submitted answers are for the owner</text>
   <text x="567" y="595" class="mono grp">/api/battery-types</text>
   <text x="580" y="612" class="mono">GET POST</text>
   <text x="700" y="612" class="mono dim">list, create; <tspan class="pub">GET /options</tspan></text>
@@ -233,12 +231,10 @@
   <text x="1230" y="524" class="mono dim">bool null</text>
   <text x="1090" y="541" class="mono">event_gaps</text>
   <text x="1230" y="541" class="mono dim">int null</text>
-  <text x="1090" y="558" class="mono">is_public</text>
+  <text x="1090" y="558" class="mono">created_by_visitor</text>
   <text x="1230" y="558" class="mono dim">bool</text>
-  <text x="1090" y="575" class="mono">is_public_response</text>
-  <text x="1230" y="575" class="mono dim">bool</text>
-  <text x="1090" y="592" class="mono">created/updated_at</text>
-  <text x="1230" y="592" class="mono dim">timestamptz</text>
+  <text x="1090" y="575" class="mono">created/updated_at</text>
+  <text x="1230" y="575" class="mono dim">timestamptz</text>
   <rect x="1080" y="636" width="290" height="170" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,660 V641 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V660 z" fill="#2f5f8f"/>
   <text x="1090" y="653" class="tname">form_events</text>

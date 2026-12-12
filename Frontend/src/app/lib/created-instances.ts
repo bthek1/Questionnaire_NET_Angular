@@ -4,8 +4,8 @@ const STORAGE_KEY = 'createdInstances'
 
 /**
  * The share tokens of the forms and batteries created in this browser without an account.
- * The server lists every row to visitors without its token, so this is what lets a visitor
- * come back to their own. Clearing the browser data loses the access for good.
+ * They mark the rows a visitor may rename. For a battery this is also the only way back: the
+ * server lists batteries without their token, so clearing the browser data loses it for good.
  */
 @Injectable({ providedIn: 'root' })
 export class CreatedInstances {

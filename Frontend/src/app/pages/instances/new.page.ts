@@ -64,8 +64,12 @@ import { RecordingNotice } from '@/ui/recording-notice'
             </p>
           </div>
           <p class="text-xs text-[var(--color-muted-foreground)]">
-            The owner of the type can read your answers. You can come back to this
-            {{ kind() }} only from this browser.
+            Anyone can open {{ kind() === 'form' ? 'this form' : 'the forms in this battery' }} and
+            change the answers until they are submitted. After that, only the owner of the type can
+            read them.
+            @if (kind() === 'battery') {
+              You can come back to this battery only from this browser.
+            }
           </p>
           <app-recording-notice />
           @if (create.error(); as error) {

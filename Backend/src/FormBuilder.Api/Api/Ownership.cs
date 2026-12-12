@@ -19,6 +19,9 @@ public static class Ownership
         return q.Where(x => x.OwnerId == id);
     }
 
+    public static bool IsOwnedBy(this FormType type, ClaimsPrincipal user) =>
+        !user.IsVisitor() && type.OwnerId == user.UserId();
+
     // Types the caller may create a form or battery from: their own, or for a visitor any
     // owner's. What a visitor creates belongs to the owner of the type.
     public static IQueryable<FormType> UsableBy(this IQueryable<FormType> q, ClaimsPrincipal user) =>

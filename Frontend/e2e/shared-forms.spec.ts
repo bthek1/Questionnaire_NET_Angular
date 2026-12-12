@@ -13,7 +13,8 @@ import {
   type Entity,
 } from './helpers'
 
-// Public forms: the owner lists a form, and visitors without an account complete it.
+// Every form is open: visitors without an account fill in the one form together until it is
+// submitted. Then only the owner reads the answers.
 
 const surveyJson = {
   pages: [
@@ -43,81 +44,97 @@ async function visitor(browser: Browser) {
 // The 401 from /auth/me at startup is the expected signed-out answer.
 const unexpected = (errors: string[]) => errors.filter((e) => !e.includes('401'))
 
-async function seed(request: APIRequestContext, label: string, isPublic: boolean) {
+async function seed(request: APIRequestContext, label: string) {
   const title = uniqueName(label)
   const type = await post<Entity>(request, '/form-types', { title, formJson: surveyJson })
   cleanup.track('/form-types', type.id)
-  const form = await post<Entity>(request, '/forms', {
-    formTypeId: type.id,
-    name: 'Spring survey',
-    isPublic,
-  })
+  const form = await post<Entity>(request, '/forms', { formTypeId: type.id, name: 'Spring survey' })
   return { ...form, title, formTypeId: type.id }
 }
 
-test('the owner deploys a public form, makes it private and public again', async ({
-  page,
-  request,
-}) => {
+test('the owner deploys a form without choosing who can open it', async ({ page, request }) => {
   const errors = trackConsoleErrors(page)
-  const title = uniqueName('E2E Public')
+  const title = uniqueName('E2E Deploy')
   const type = await post<Entity>(request, '/form-types', { title, formJson: surveyJson })
   cleanup.track('/form-types', type.id)
 
   await page.goto(`/forms/new?typeId=${type.id}`)
   await fill(page.getByLabel('Name (optional)'), 'Spring survey')
-  await expect(page.getByLabel('Open to everyone')).toBeChecked()
-  await shoot(page, 'public-deploy')
+  await expect(page.getByText('Anyone can open this form')).toBeVisible()
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  await shoot(page, 'shared-deploy')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
+  // An old link to the visitor list opens the same list, with the owner's actions.
+  await expect(page).toHaveURL(/\/forms$/)
+  await page.goto('/instances/forms')
   await expect(page).toHaveURL(/\/forms$/)
 
   const row = page.getByRole('row').filter({ hasText: title })
-  await expect(row.getByTestId('public-badge')).toHaveText('Public')
-  await shoot(page, 'public-owner-list')
-
-  await row.getByRole('button', { name: 'Make private' }).click()
-  await expect(row.getByTestId('public-badge')).toHaveCount(0)
-
-  await row.getByRole('button', { name: 'Make public' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Make this form public?' })
-  await expect(dialog).toContainText('Anyone can open and fill in the form')
-  await shoot(page, 'public-confirm')
-  await dialog.getByRole('button', { name: 'Make public' }).click()
-  await expect(row.getByTestId('public-badge')).toHaveText('Public')
+  await expect(row.getByRole('button', { name: 'Delete' })).toBeVisible()
+  await expect(row.getByText(/public|private/i)).toHaveCount(0)
+  await shoot(page, 'shared-owner-list')
   expect(errors).toEqual([])
 })
 
-test('a visitor gets from the root to a preview without an account', async ({
+test('visitors fill in one form together, and only the owner reads the answers', async ({
   browser,
+  page: ownerPage,
   request,
 }) => {
-  const open = await seed(request, 'E2E Open', true)
-  const hidden = await seed(request, 'E2E Hidden', false)
-  const { page, errors } = await visitor(browser)
+  const form = await seed(request, 'E2E Shared')
+  const ada = await visitor(browser)
+  // An old preview link leads to the list.
+  await ada.page.goto(`/browse/${form.id}`)
+  await expect(ada.page).toHaveURL(/\/forms$/)
+  const row = ada.page.getByRole('row').filter({ hasText: form.title })
+  await row.getByRole('link', { name: 'Open', exact: true }).click()
+  await expect(ada.page).toHaveURL(new RegExp(`/take/${form.shareToken}$`))
+  const stored = ada.page.waitForResponse(
+    (r) => r.url().endsWith('/events') && r.request().method() === 'POST' && r.status() === 204,
+  )
+  await typeAnswer(ada.page, 'Your name', 'Ada')
+  await stored
+  await ada.page.context().close()
 
-  await page.goto('/')
-  await expect(page).toHaveURL(/\/forms$/)
-  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
-  await page.getByRole('link', { name: open.title }).click()
-  await expect(page.getByRole('heading', { name: open.title })).toBeVisible()
-  await expect(page.getByText('What should we improve?')).toBeVisible()
-  await shoot(page, 'public-preview')
-  expect(unexpected(errors)).toEqual([])
+  const bob = await visitor(browser)
+  await bob.page.goto('/forms')
+  const bobsRow = bob.page.getByRole('row').filter({ hasText: form.title })
+  await expect(bobsRow).toContainText('In progress')
+  await bobsRow.getByRole('link', { name: 'Open', exact: true }).click()
+  // The answer of the visitor before.
+  await expect(bob.page.getByRole('textbox', { name: 'Your name' })).toHaveValue('Ada')
+  await typeAnswer(bob.page, 'What should we improve?', 'More tea')
+  await shoot(bob.page, 'shared-second-visitor')
+  await bob.page.getByRole('button', { name: 'Complete' }).click()
+  await expect(bob.page.getByRole('heading', { name: 'Thank you!' })).toBeVisible()
+  await bob.page.getByRole('link', { name: 'See more forms' }).click()
+  await expect(bobsRow).toContainText('Submitted')
+  await expect(bobsRow.getByRole('link')).toHaveCount(0)
+  await bob.page.goto(`/take/${form.shareToken}`)
+  await expect(bob.page.getByRole('heading', { name: 'Already submitted' })).toBeVisible()
+  const blank = await get<{ answers: object }>(
+    bob.page.request,
+    `/forms/by-token/${form.shareToken}`,
+  )
+  expect(blank.answers).toEqual({})
+  expect(unexpected([...ada.errors, ...bob.errors])).toEqual([])
+  await bob.page.context().close()
 
-  await page.goto(`/browse/${hidden.id}`)
-  await expect(page.getByText('Form not found.')).toBeVisible()
-  await page.context().close()
+  const own = await get<{ answers: object }>(request, `/forms/${form.id}`)
+  expect(own.answers).toEqual({ q1: 'Ada', q2: 'More tea' })
+  await ownerPage.goto('/forms')
+  await expect(ownerPage.getByRole('row').filter({ hasText: form.title })).toHaveCount(1)
 })
 
-test('a visitor sees every form and battery with its status, but cannot open or rename them', async ({
+test('a visitor sees every form and battery with its status, and opens only unsubmitted forms', async ({
   browser,
   request,
 }) => {
-  const hidden = await seed(request, 'E2E Hidden', false)
-  const open = await seed(request, 'E2E Open', true)
+  const done = await seed(request, 'E2E Done')
+  const open = await seed(request, 'E2E Open')
   const batteryType = await post<Entity>(request, '/battery-types', {
     title: uniqueName('E2E Battery'),
-    formTypeIds: [hidden.formTypeId, open.formTypeId],
+    formTypeIds: [done.formTypeId, open.formTypeId],
   })
   cleanup.track('/battery-types', batteryType.id)
   const battery = await post<Entity & { forms: { shareToken: string }[] }>(request, '/batteries', {
@@ -125,7 +142,7 @@ test('a visitor sees every form and battery with its status, but cannot open or 
     name: 'Cohort A',
   })
   cleanup.track('/batteries', battery.id)
-  for (const token of [hidden.shareToken, battery.forms[0].shareToken]) {
+  for (const token of [done.shareToken, battery.forms[0].shareToken]) {
     const res = await request.patch(`${API}/forms/by-token/${token}/submit`, {
       data: { answers: { q1: 'Ada' } },
     })
@@ -133,24 +150,25 @@ test('a visitor sees every form and battery with its status, but cannot open or 
   }
 
   const { page, errors } = await visitor(browser)
-  await page.goto('/batteries')
-  const header = page.getByRole('navigation')
-  await header.getByRole('link', { name: 'Forms', exact: true }).click()
+  await page.goto('/')
   await expect(page).toHaveURL(/\/forms$/)
-  // The deployed private form and its battery slot.
-  const hiddenRows = page.getByRole('row').filter({ hasText: hidden.title })
-  await expect(hiddenRows).toHaveCount(2)
-  await expect(hiddenRows.getByText('Submitted')).toHaveCount(2)
-  await expect(hiddenRows.getByRole('link')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
+  const header = page.getByRole('navigation')
+  // The deployed form and its battery slot.
+  const doneRows = page.getByRole('row').filter({ hasText: done.title })
+  await expect(doneRows).toHaveCount(2)
+  await expect(doneRows.getByText('Submitted')).toHaveCount(2)
+  await expect(doneRows.getByRole('link')).toHaveCount(0)
   const openRow = page
     .getByRole('row')
     .filter({ hasText: open.title })
     .filter({ hasText: 'Spring' })
   await expect(openRow).toContainText('Pending')
-  await expect(openRow.getByRole('link', { name: 'Preview' })).toHaveAttribute(
+  await expect(openRow.getByRole('link', { name: 'Open', exact: true })).toHaveAttribute(
     'href',
-    `/browse/${open.id}`,
+    `/take/${open.shareToken}`,
   )
+  await expect(openRow.getByRole('button')).toHaveCount(0)
   await shoot(page, 'visitor-forms')
 
   await header.getByRole('link', { name: 'Batteries' }).click()
@@ -161,78 +179,6 @@ test('a visitor sees every form and battery with its status, but cannot open or 
   await shoot(page, 'visitor-batteries')
   expect(unexpected(errors)).toEqual([])
   await page.context().close()
-})
-
-test('two visitors complete the same public form and only the owner sees both', async ({
-  browser,
-  page: ownerPage,
-  request,
-}) => {
-  const open = await seed(request, 'E2E Shared', true)
-
-  for (const name of ['Ada', 'Bob']) {
-    const { page, errors } = await visitor(browser)
-    await page.goto(`/browse/${open.id}`)
-    await page.getByRole('button', { name: 'Start' }).click()
-    await expect(page).toHaveURL(/\/take\/[0-9a-f-]{36}$/)
-    expect(page.url()).not.toContain(open.shareToken)
-    // Nothing from the visitor before.
-    await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveValue('')
-    await typeAnswer(page, 'Your name', name)
-    await page.getByRole('button', { name: 'Complete' }).click()
-    await expect(page.getByRole('heading', { name: 'Thank you!' })).toBeVisible()
-    await shoot(page, 'public-thank-you')
-    await page.getByRole('link', { name: 'See more forms' }).click()
-    // Still open for the next visitor.
-    await expect(page.getByRole('link', { name: open.title })).toBeVisible()
-    expect(unexpected(errors)).toEqual([])
-    await page.context().close()
-  }
-
-  const forms = await get<{
-    items: { formTypeId: string; isPublicResponse: boolean; answers: object }[]
-  }>(request, '/forms')
-  const answers = forms.items.filter((f) => f.isPublicResponse && f.formTypeId === open.formTypeId)
-  expect(answers.map((f) => f.answers)).toEqual([{ q1: 'Bob' }, { q1: 'Ada' }])
-
-  await ownerPage.goto('/forms')
-  const rows = ownerPage.getByRole('row').filter({ hasText: open.title })
-  await expect(rows.getByText('Public response')).toHaveCount(2)
-  await expect(rows.getByText('Submitted')).toHaveCount(2)
-  await shoot(ownerPage, 'public-owner-responses')
-})
-
-test('a form made private while a visitor reads the preview cannot be started', async ({
-  browser,
-  request,
-}) => {
-  const open = await seed(request, 'E2E Closing', true)
-  const { page } = await visitor(browser)
-  await page.goto(`/browse/${open.id}`)
-  await expect(page.getByText('Your name')).toBeVisible()
-
-  const res = await request.patch(`${API}/forms/${open.id}`, { data: { isPublic: false } })
-  expect(res.status()).toBe(200)
-  await page.getByRole('button', { name: 'Start' }).click()
-
-  await expect(page.getByRole('alert')).toHaveText('Form not found.')
-  await expect(page).toHaveURL(new RegExp(`/browse/${open.id}$`))
-  await shoot(page, 'public-start-refused')
-  await page.context().close()
-})
-
-test('a signed-in user can start an open form', async ({ page, request }) => {
-  const open = await seed(request, 'E2E Signed in', true)
-  // An old link to the visitor list now opens the one list, with the owner's actions.
-  await page.goto('/instances/forms')
-  await expect(page).toHaveURL(/\/forms$/)
-  const row = page.getByRole('row').filter({ hasText: open.title })
-  await expect(row.getByRole('button', { name: 'Delete' })).toBeVisible()
-
-  await page.goto(`/browse/${open.id}`)
-  await page.getByRole('button', { name: 'Start' }).click()
-  await expect(page).toHaveURL(/\/take\//)
-  await expect(page.getByTestId('signed-in-email')).toBeVisible()
 })
 
 test('a visitor creates, renames and completes a form', async ({ browser, request }) => {
@@ -258,26 +204,26 @@ test('a visitor creates, renames and completes a form', async ({ browser, reques
   await expect(row).toContainText('Second name')
   await expect(page.getByRole('button', { name: /delete/i })).toHaveCount(0)
 
-  // Another visitor sees the row but has no key to it.
+  // Another visitor can open the form but not rename it.
   const stranger = await visitor(browser)
   await stranger.page.goto('/forms')
   const theirRow = stranger.page.getByRole('row').filter({ hasText: title })
   await expect(theirRow).toContainText('Second name')
   await expect(theirRow.getByRole('button')).toHaveCount(0)
-  await expect(theirRow.getByRole('link')).toHaveCount(0)
+  await expect(theirRow.getByRole('link', { name: 'Open', exact: true })).toBeVisible()
   await stranger.page.context().close()
 
-  // The key survives a reload.
+  // The right to rename survives a reload.
   await page.reload()
-  await expect(row.getByRole('link', { name: 'Open' })).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Rename' })).toBeVisible()
   await shoot(page, 'visitor-own-form')
-  await row.getByRole('link', { name: 'Open' }).click()
+  await row.getByRole('link', { name: 'Open', exact: true }).click()
   await typeAnswer(page, 'Your name', 'Ada')
   await page.getByRole('button', { name: 'Complete' }).click()
   await expect(page.getByRole('heading', { name: 'Thank you!' })).toBeVisible()
   await page.getByRole('link', { name: 'See more forms' }).click()
   await expect(row).toContainText('Submitted')
-  await expect(row.getByRole('link', { name: 'Open' })).toHaveCount(0)
+  await expect(row.getByRole('link', { name: 'Open', exact: true })).toHaveCount(0)
   await expect(row.getByRole('button', { name: 'Rename' })).toHaveCount(0)
   expect(unexpected(errors)).toEqual([])
   await page.context().close()
@@ -317,7 +263,7 @@ test('a visitor creates a battery and fills in its first form', async ({ browser
   await expect(row).toContainText('Cohort B')
   await shoot(page, 'visitor-own-battery')
 
-  await row.getByRole('link', { name: 'Open' }).click()
+  await row.getByRole('link', { name: 'Open', exact: true }).click()
   await expect(page.getByText('Survey 1 of 2')).toBeVisible()
   await typeAnswer(page, 'Your name', 'Ada')
   await page.getByRole('button', { name: 'Complete' }).click()

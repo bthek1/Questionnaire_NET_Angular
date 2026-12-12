@@ -93,7 +93,7 @@ public static class BatteryEndpoints
             .ProducesValidationProblem();
 
         // Creates the battery plus one form per type id, in order, all or nothing. A visitor
-        // may use any battery type; the slots are marked IsPublicResponse, as in CreateForm.
+        // may use any battery type.
         g.MapPost("", async Task<Results<Created<BatteryDto>, ValidationProblem>> (CreateBatteryRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
             var batteryType = await db.BatteryTypes.AsNoTracking().UsableBy(user).FirstOrDefaultAsync(x => x.Id == req.BatteryTypeId);
@@ -111,7 +111,7 @@ public static class BatteryEndpoints
             db.Add(battery);
             for (var i = 0; i < slotTypeIds.Count; i++)
             {
-                db.Add(new Form { FormTypeId = slotTypeIds[i], Battery = battery, BatteryOrder = i, IsPublicResponse = user.IsVisitor() });
+                db.Add(new Form { FormTypeId = slotTypeIds[i], Battery = battery, BatteryOrder = i, CreatedByVisitor = user.IsVisitor() });
             }
             await db.SaveChangesAsync();
             await tx.CommitAsync();
@@ -150,7 +150,7 @@ public static class BatteryEndpoints
         g.MapPatch("by-token/{token:guid}", async Task<Results<Ok<BatteryDto>, ProblemHttpResult>> (Guid token, RenameRequest req, AppDbContext db) =>
         {
             var b = await db.Batteries.Include(x => x.BatteryType).Include(x => x.Forms).ThenInclude(x => x.FormType)
-                .FirstOrDefaultAsync(x => x.ShareToken == token && x.Forms.Any(f => f.IsPublicResponse));
+                .FirstOrDefaultAsync(x => x.ShareToken == token && x.Forms.Any(f => f.CreatedByVisitor));
             if (b is null) return ApiResults.NotFound(model);
             if (b.Forms.All(f => f.SubmittedAt is not null)) return ApiResults.Conflict("This battery is already complete.");
 

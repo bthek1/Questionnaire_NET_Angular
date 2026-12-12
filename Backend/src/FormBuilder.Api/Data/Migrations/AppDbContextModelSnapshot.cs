@@ -209,6 +209,10 @@ namespace FormBuilder.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<bool>("CreatedByVisitor")
+                        .HasColumnType("boolean")
+                        .HasColumnName("created_by_visitor");
+
                     b.Property<int?>("EventGaps")
                         .HasColumnType("integer")
                         .HasColumnName("event_gaps");
@@ -225,14 +229,6 @@ namespace FormBuilder.Api.Data.Migrations
                     b.Property<Guid>("FormTypeId")
                         .HasColumnType("uuid")
                         .HasColumnName("form_type_id");
-
-                    b.Property<bool>("IsPublic")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_public");
-
-                    b.Property<bool>("IsPublicResponse")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_public_response");
 
                     b.Property<string>("MetricsJson")
                         .IsRequired()

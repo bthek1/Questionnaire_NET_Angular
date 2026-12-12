@@ -1,5 +1,5 @@
 ---
-applyTo: 'Backend/src/FormBuilder.Api/Api/**,Backend/src/FormBuilder.Api/Auth/**,Backend/src/FormBuilder.Api/Program.cs,Backend/tests/FormBuilder.Api.Tests/**,Frontend/src/app/app.routes.ts,Frontend/src/app/api/**,Frontend/src/app/lib/auth-guard.ts,Frontend/src/app/pages/auth/**,Frontend/src/app/pages/browse/**,Frontend/src/app/pages/instances/**,Frontend/e2e/**'
+applyTo: 'Backend/src/FormBuilder.Api/Api/**,Backend/src/FormBuilder.Api/Auth/**,Backend/src/FormBuilder.Api/Program.cs,Backend/tests/FormBuilder.Api.Tests/**,Frontend/src/app/app.routes.ts,Frontend/src/app/api/**,Frontend/src/app/lib/auth-guard.ts,Frontend/src/app/pages/auth/**,Frontend/src/app/pages/instances/**,Frontend/e2e/**'
 description: 'Use when adding or changing an endpoint, a query over owner data, a route, or a test that needs a session.'
 ---
 
@@ -12,8 +12,8 @@ Owners sign in with ASP.NET Core Identity and a cookie. Respondents have no acco
 - It needs a signed-in user by default (fallback policy in `Auth/AuthSetup.cs`). Do nothing for an owner endpoint.
 - Make it public only with `.AllowAnonymous()`, and add its `"METHOD /route"` to the list in `EndpointAuthTests.cs`. That test fails for any anonymous endpoint not in the list.
 - If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (17) and add it to `OwnershipTests.Another_user_gets_404_for_every_row_of_the_owner`.
-- There is no separate public API. An endpoint that serves owners and visitors checks `user.IsVisitor()` and returns `FormDto.ForVisitor` or `BatteryDto.ForVisitor` to anyone who is not the owner. Never return `From` there: it holds the share token and the answers. A new secret field must be blanked in `ForVisitor`. An anonymous endpoint that writes needs `.RequireRateLimiting(...)`. See [Public forms](../../Backend/README.md#public-forms).
-- A visitor edits only through the share token of a row they created (`IsPublicResponse`), never by id.
+- There is no separate public API. An endpoint that serves owners and visitors checks `user.IsVisitor()` and returns `FormDto.ForVisitor` or `BatteryDto.ForVisitor` to anyone who is not the owner. Never return `From` there: it holds the answers. The share token of an unsubmitted form is in the visitor list, so it is not a secret: an endpoint that takes a token returns no submitted answers to anyone but the owner (`FormType.IsOwnedBy(user)`). A new secret field must be blanked in `ForVisitor`. An anonymous endpoint that writes needs `.RequireRateLimiting(...)`. See [Visitor access](../../Backend/README.md#visitor-access).
+- A visitor changes answers only through a share token, never by id. A rename by token works only on rows a visitor created (`CreatedByVisitor`).
 - The `visitor` cookie is not a session. It only marks which browser caused a form event ([Visitor signature](../../Backend/README.md#visitor-signature)). Never use it to allow or refuse a request, and never return its value.
 
 ## A query over owner data
@@ -31,11 +31,11 @@ Owners sign in with ASP.NET Core Identity and a cookie. Respondents have no acco
 - A second user: `await SignedInClient("other@example.com")`. A derived host (`Fx.Factory.WithWebHostBuilder`): wrap it in `Fx.OwnerClient(host)`.
 - Rows with no owner: add them with `Db()` directly, because `Seed` stamps the owner.
 
-- Break each access rule once in a scratch copy and check that a test fails. The public form rules were checked this way in issue #17.
+- Break each access rule once in a scratch copy and check that a test fails. The visitor rules were checked this way in issue #17.
 
 ## Frontend
 
-- Owner routes get `canActivate: [authGuard]` (`lib/auth-guard.ts`). Public routes (browse, the form and battery lists, take pages, login, reset) get none and go on the public list in `app.routes.spec.ts`; `login` and `register` get `guestGuard`, A URL with one page for owners and another for visitors has two routes; `canMatch: [signedIn]` on the first picks the owner's. A page that serves both reads `AuthService.user()`. Add a case to `app.routes.spec.ts`.
+- Owner routes get `canActivate: [authGuard]` (`lib/auth-guard.ts`). Public routes (the form and battery lists, take pages, login, reset) get none and go on the public list in `app.routes.spec.ts`; `login` and `register` get `guestGuard`, A URL with one page for owners and another for visitors has two routes; `canMatch: [signedIn]` on the first picks the owner's. A page that serves both reads `AuthService.user()`. Add a case to `app.routes.spec.ts`.
 - `AuthService.user()` is the session. Do not read cookies; the session cookie is HttpOnly.
 - Any `returnUrl` goes through `safeReturnUrl`.
 - Specs that render guarded routes load a user first: flush `/api/auth/me` (see `landOn` in `app.routes.spec.ts`).

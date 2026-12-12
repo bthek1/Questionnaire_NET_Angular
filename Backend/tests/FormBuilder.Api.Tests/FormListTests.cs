@@ -33,7 +33,7 @@ public class FormListTests(PostgresFixture fx) : ApiTest(fx)
         await Seed(new Form { FormTypeId = sleep.Id, Name = "beta" });
         await Seed(new Form { FormTypeId = mood.Id, Name = "Delta", StartedAt = Time });
         await Seed(new Form { FormTypeId = sleep.Id, Name = "alpha", StartedAt = Time, SubmittedAt = Time.AddDays(2) });
-        await Seed(new Form { FormTypeId = mood.Id, Name = "Charlie", SubmittedAt = Time.AddDays(1), IsPublic = true });
+        await Seed(new Form { FormTypeId = mood.Id, Name = "Charlie", SubmittedAt = Time.AddDays(1) });
         return (mood, sleep);
     }
 
@@ -105,8 +105,6 @@ public class FormListTests(PostgresFixture fx) : ApiTest(fx)
     [InlineData("status=pending", "beta")]
     [InlineData("status=in_progress", "Delta")]
     [InlineData("status=submitted", "alpha,Charlie")]
-    [InlineData("isPublic=true", "Charlie")]
-    [InlineData("isPublic=false", "alpha,beta,Delta")]
     [InlineData("search=ALPHA", "alpha")]
     [InlineData("search=%20elt%20", "Delta")]
     [InlineData("search=mood", "Charlie,Delta")]

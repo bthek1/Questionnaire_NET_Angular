@@ -66,16 +66,15 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
     {
         var type = await PublicType();
         var batteryType = await Seed(new BatteryType { Title = "Battery", FormTypeIds = [type.Id, type.Id] });
-        var open = (Guid)(await Body(await Client.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id, isPublic = true })))["id"]!;
+        await Client.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id });
         var browser = Browser();
         await browser.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id });
-        await browser.PostAsync($"/api/forms/{open}/responses", null);
         await browser.PostAsJsonAsync("/api/batteries", new { batteryTypeId = batteryType.Id });
 
         var ids = (await Events()).Select(e => e.VisitorId).ToList();
 
-        // The owner's form, then the visitor's own form, public copy and two battery slots.
-        Assert.Equal(5, ids.Count);
+        // The owner's form, then the visitor's own form and two battery slots.
+        Assert.Equal(4, ids.Count);
         Assert.DoesNotContain(null, ids);
         Assert.NotEqual(ids[0], ids[1]);
         Assert.Single(ids.Skip(1).Distinct());

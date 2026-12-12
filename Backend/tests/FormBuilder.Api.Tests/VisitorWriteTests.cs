@@ -41,8 +41,6 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
 
         Assert.Equal(200, (int)submit.StatusCode);
         Assert.Equal("Spring", (string?)form["name"]);
-        Assert.True((bool)form["isPublicResponse"]!);
-        Assert.False((bool)form["canBePublic"]!);
         var own = (await Rows(await Client.GetAsync("/api/forms"))).Single()!;
         Assert.Equal("Ada", (string?)own["answers"]!["q1"]);
         var other = await SignedInClient("other@example.com");
@@ -59,7 +57,7 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(["Slot B", "Slot A"], battery["forms"]!.AsArray().Select(s => (string?)s!["formTypeName"]));
         Assert.Single((await Rows(await Client.GetAsync("/api/batteries"))));
         await using var db = Db();
-        Assert.Equal(2, await db.Forms.CountAsync(x => x.IsPublicResponse));
+        Assert.Equal(2, await db.Forms.CountAsync(x => x.CreatedByVisitor));
     }
 
     // Anyone can create a form and read it by token, so it must not carry earlier answers.
@@ -78,18 +76,6 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
             var prior = await Body(await Anonymous.GetAsync($"/api/forms/by-token/{(Guid)row!["shareToken"]!}/prior-answers"));
             Assert.Equal("{}", prior["answers"]!.ToJsonString());
         }
-    }
-
-    [Fact]
-    public async Task A_visitor_cannot_create_a_public_form()
-    {
-        var type = await Seed(NewType());
-
-        var r = await Anonymous.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id, isPublic = true });
-
-        Assert.Equal("Only the owner can make a form public.", (string?)(await Errors(r))["isPublic"]![0]);
-        await using var db = Db();
-        Assert.Equal(0, await db.Forms.CountAsync());
     }
 
     [Fact]
@@ -221,6 +207,8 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(201, (int)(await visitor.PostAsJsonAsync("/api/forms", body)).StatusCode);
         Assert.Equal(201, (int)(await visitor.PostAsJsonAsync("/api/batteries", new { batteryTypeId = type.Id })).StatusCode);
         await AssertProblem(await visitor.PostAsJsonAsync("/api/forms", body), 429, "Too many attempts. Try again in a minute.");
+        // A separate count from login.
+        Assert.Equal(200, (int)(await LogIn(visitor, PostgresFixture.OwnerEmail)).StatusCode);
 
         var owner = Fx.OwnerClient(host);
         for (var i = 0; i < 3; i++)

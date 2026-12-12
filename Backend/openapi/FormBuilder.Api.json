@@ -797,13 +797,6 @@
             }
           },
           {
-            "name": "isPublic",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -955,16 +948,6 @@
               }
             }
           },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -1058,57 +1041,6 @@
           },
           "404": {
             "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/forms/{id}/responses": {
-      "post": {
-        "tags": [
-          "Forms"
-        ],
-        "operationId": "StartForm",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2415,12 +2347,6 @@
               "null",
               "object"
             ]
-          },
-          "isPublic": {
-            "type": [
-              "null",
-              "boolean"
-            ]
           }
         }
       },
@@ -2546,9 +2472,6 @@
           "startedAt",
           "submittedAt",
           "surveyJsonSnapshot",
-          "isPublic",
-          "isPublicResponse",
-          "canBePublic",
           "createdAt",
           "updatedAt"
         ],
@@ -2594,15 +2517,6 @@
           },
           "surveyJsonSnapshot": {
             "$ref": "#/components/schemas/JsonElement"
-          },
-          "isPublic": {
-            "type": "boolean"
-          },
-          "isPublicResponse": {
-            "type": "boolean"
-          },
-          "canBePublic": {
-            "type": "boolean"
           },
           "createdAt": {
             "type": "string",
@@ -3001,23 +2915,6 @@
           }
         }
       },
-      "PublicResponseDto": {
-        "required": [
-          "id",
-          "shareToken"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "shareToken": {
-            "type": "string",
-            "format": "uuid"
-          }
-        }
-      },
       "RefreshRequest": {
         "required": [
           "refreshToken"
@@ -3230,12 +3127,6 @@
             "type": [
               "null",
               "object"
-            ]
-          },
-          "isPublic": {
-            "type": [
-              "null",
-              "boolean"
             ]
           }
         }

@@ -7,7 +7,6 @@ import { firstValueFrom } from 'rxjs'
 import { AuthService } from './api/auth.service'
 import { routes } from './app.routes'
 import { authGuard } from './lib/auth-guard'
-import { BrowsePreviewPage } from './pages/browse/preview.page'
 import { NewInstancePage } from './pages/instances/new.page'
 import { AccountPage } from './pages/auth/account.page'
 import { ForgotPasswordPage } from './pages/auth/forgot-password.page'
@@ -55,6 +54,7 @@ describe('app routes', () => {
   it.each([
     ['/', '/form-types'],
     ['/browse', '/forms'],
+    ['/browse/q1', '/forms'],
     ['/instances/forms?search=a&page=2', '/forms?search=a&page=2'],
     ['/instances/batteries', '/batteries'],
     ['/instances/forms/new', '/forms/new'],
@@ -96,7 +96,6 @@ describe('app routes', () => {
   })
 
   it.each([
-    ['/browse/q1', BrowsePreviewPage],
     ['/forms', FormsListPage],
     ['/batteries', BatteriesListPage],
   ])('opens %s signed out and signed in', async (url, page) => {
@@ -106,7 +105,7 @@ describe('app routes', () => {
   })
 
   it.each([
-    ['/browse', '/forms', FormsListPage],
+    ['/browse/q1', '/forms', FormsListPage],
     ['/instances/batteries', '/batteries', BatteriesListPage],
     ['/forms/new', '/forms/new', NewInstancePage],
     ['/instances/forms/new', '/forms/new', NewInstancePage],
@@ -121,7 +120,6 @@ describe('app routes', () => {
   it('guards every route that is not on the public list', () => {
     const isPublic = [
       '',
-      'browse/:id',
       'forms',
       'forms/new',
       'batteries',

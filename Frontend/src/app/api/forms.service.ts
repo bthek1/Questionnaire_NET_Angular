@@ -12,7 +12,6 @@ import type {
   FormListQuery,
   Paged,
   PriorAnswers,
-  PublicResponse,
   RenameRequest,
   SubmitFormRequest,
   UpdateFormRequest,
@@ -27,7 +26,7 @@ export class FormsService {
   private http = inject(HttpClient)
   private url = `${inject(API_BASE_URL)}/forms`
 
-  /** One page of own forms. Signed out: of every form, with blank answers and share token. */
+  /** One page of own forms. Signed out: of every form, with the share token until it is submitted. */
   list(query: FormListQuery = {}): Observable<Paged<Form>> {
     return this.http.get<Paged<Form>>(this.url, { params: query })
   }
@@ -61,11 +60,6 @@ export class FormsService {
 
   delete(id: string): Observable<void> {
     return this.http.delete<void>(`${this.url}/${id}`)
-  }
-
-  /** A visitor's own copy of a public form; its share token opens the take page. */
-  start(id: string): Observable<PublicResponse> {
-    return this.http.post<PublicResponse>(`${this.url}/${id}/responses`, null)
   }
 
   priorAnswers(shareToken: string): Observable<Record<string, unknown>> {

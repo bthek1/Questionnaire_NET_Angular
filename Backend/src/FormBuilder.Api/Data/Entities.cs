@@ -40,13 +40,9 @@ public class Form : ITimestamped
     // Set at submit when the form has an event log (FormEventCheck); null otherwise.
     public bool? EventsMatch { get; set; }
     public int? EventGaps { get; set; }
-    // Visitors without an account can open and start it (StartForm). Each one fills in
-    // a separate copy, so this form never takes their answers. IsPublicResponse marks
-    // every form a visitor made: a started copy, a created form or a created battery's slot.
-    public bool IsPublic { get; set; }
-    public bool IsPublicResponse { get; set; }
-    // A battery slot belongs to its battery's order, and a response is one visitor's answers.
-    public bool CanBePublic => BatteryId is null && !IsPublicResponse;
+    // Made without an account, directly or as a slot of a battery. Such a form can be renamed
+    // by its share token, and its answers never pre-fill another form.
+    public bool CreatedByVisitor { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

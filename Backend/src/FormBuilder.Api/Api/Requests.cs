@@ -21,15 +21,13 @@ public record CreateFormRequest(
     [Required] Guid? FormTypeId,
     [MaxLength(255)] string? Name = null,
     JsonElement? Answers = null,
-    JsonElement? Metrics = null,
-    bool? IsPublic = null);
+    JsonElement? Metrics = null);
 
 public record UpdateFormRequest(
     Guid? FormTypeId = null,
     [MaxLength(255)] string? Name = null,
     JsonElement? Answers = null,
-    JsonElement? Metrics = null,
-    bool? IsPublic = null);
+    JsonElement? Metrics = null);
 
 // What the holder of a share token may change besides the answers.
 public record RenameRequest([MaxLength(255)] string? Name = null);

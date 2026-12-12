@@ -324,22 +324,6 @@ export interface paths {
         patch: operations["UpdateForm"];
         trace?: never;
     };
-    "/api/forms/{id}/responses": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["StartForm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/forms/{id}/pdf": {
         parameters: {
             query?: never;
@@ -605,7 +589,6 @@ export interface components {
             name?: null | string;
             answers?: null | Record<string, unknown>;
             metrics?: null | Record<string, unknown>;
-            isPublic?: null | boolean;
         };
         CreateFormTypeRequest: {
             title: null | string;
@@ -654,9 +637,6 @@ export interface components {
             /** Format: date-time */
             submittedAt: null | string;
             surveyJsonSnapshot: components["schemas"]["JsonElement"];
-            isPublic: boolean;
-            isPublicResponse: boolean;
-            canBePublic: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -767,12 +747,6 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
-        PublicResponseDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            shareToken: string;
-        };
         RefreshRequest: {
             refreshToken: string;
         };
@@ -826,7 +800,6 @@ export interface components {
             name?: null | string;
             answers?: null | Record<string, unknown>;
             metrics?: null | Record<string, unknown>;
-            isPublic?: null | boolean;
         };
         UpdateFormTypeRequest: {
             title?: null | string;
@@ -1476,7 +1449,6 @@ export interface operations {
                 sort?: string;
                 formTypeId?: string;
                 status?: string;
-                isPublic?: boolean;
                 page?: number;
                 pageSize?: number;
                 search?: string;
@@ -1589,15 +1561,6 @@ export interface operations {
                     "application/json": components["schemas"]["FormDto"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -1673,46 +1636,6 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    StartForm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicResponseDto"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
                 headers: {
                     [name: string]: unknown;
                 };

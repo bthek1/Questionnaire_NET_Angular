@@ -24,27 +24,24 @@ public record FormDto(
     DateTime? StartedAt,
     DateTime? SubmittedAt,
     JsonElement SurveyJsonSnapshot,
-    bool IsPublic,
-    bool IsPublicResponse,
-    bool CanBePublic,
     DateTime CreatedAt,
     DateTime UpdatedAt)
 {
     public static FormDto From(Form q) => new(
         q.Id, q.FormTypeId, FormTypeDto.From(q.FormType), q.Name, q.ShareToken,
         ApiJson.Parse(q.AnswersJson), ApiJson.Parse(q.MetricsJson), q.StartedAt, q.SubmittedAt,
-        ApiJson.Parse(q.FormJsonSnapshot), q.IsPublic, q.IsPublicResponse, q.CanBePublic, q.CreatedAt, q.UpdatedAt);
+        ApiJson.Parse(q.FormJsonSnapshot), q.CreatedAt, q.UpdatedAt);
 
-    // For callers who do not own the form: which form it is and how far it is. The share
-    // token reads and writes the answers, so it is blanked with them. The questions stay
-    // only on a public form, which anyone may preview.
+    // For callers who do not own the form: which form it is and how far it is. Anyone may
+    // fill in an open form, so its share token stays until it is submitted. The answers are
+    // blank in both cases: an open form is read through its token.
     public static FormDto ForVisitor(Form q)
     {
         var dto = From(q);
         return dto with
         {
-            ShareToken = Guid.Empty, Answers = Blank, Metrics = Blank, SurveyJsonSnapshot = Blank,
-            FormType = q.IsPublic ? dto.FormType : dto.FormType with { FormJson = Blank },
+            ShareToken = q.SubmittedAt is null ? q.ShareToken : Guid.Empty, Answers = Blank, Metrics = Blank, SurveyJsonSnapshot = Blank,
+            FormType = dto.FormType with { FormJson = Blank },
         };
     }
 
@@ -52,9 +49,6 @@ public record FormDto(
 }
 
 public record FormCountDto(Guid FormTypeId, string Title, int Count);
-
-// The key to one visitor's own copy of a public form. The id finds it in GET /api/forms.
-public record PublicResponseDto(Guid Id, Guid ShareToken);
 
 // What a visitor needs to pick a type: never the questions or the owner.
 public record TypeOptionDto(Guid Id, string Title);
@@ -93,7 +87,8 @@ public record BatteryDto(
             b.CreatedAt, b.UpdatedAt);
     }
 
-    // For callers who do not own the battery. Each slot has a share token too.
+    // For callers who do not own the battery. Each slot has a share token too, and the list
+    // of forms gives the tokens of the open ones.
     public static BatteryDto ForVisitor(Battery b)
     {
         var dto = From(b);

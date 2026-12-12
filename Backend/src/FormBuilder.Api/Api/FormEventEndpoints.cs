@@ -19,10 +19,20 @@ public static class FormEventEndpoints
         var g = app.MapGroup("/api/forms").WithTags("Form events");
 
         // `after` returns only later events: an open form polls it for what other people changed.
-        g.MapGet("by-token/{token:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid token, int? after, AppDbContext db, VisitorIdentity visitor) =>
-            await db.Forms.Where(x => x.ShareToken == token).Select(x => (Guid?)x.Id).FirstOrDefaultAsync() is { } id
-                ? TypedResults.Ok((await List(db, id, after ?? -1)).ConvertAll(e => FormEventDto.ForRespondent(e, visitor.Current)))
-                : ApiResults.NotFound(Model))
+        // After the submit the answers are the owner's. Anyone else gets only the `completed`
+        // event, which holds none, so a page that is still open learns that the form is closed.
+        g.MapGet("by-token/{token:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid token, int? after, ClaimsPrincipal user, AppDbContext db, VisitorIdentity visitor) =>
+        {
+            var form = await db.Forms.Where(x => x.ShareToken == token)
+                .Select(x => new { x.Id, x.SubmittedAt }).FirstOrDefaultAsync();
+            if (form is null) return ApiResults.NotFound(Model);
+
+            var events = await List(db, form.Id, after ?? -1);
+            if (form.SubmittedAt is not null
+                && (user.IsVisitor() || !await db.Forms.OwnedBy(user).AnyAsync(x => x.Id == form.Id)))
+                events.RemoveAll(e => e.Type != "completed");
+            return TypedResults.Ok(events.ConvertAll(e => FormEventDto.ForRespondent(e, visitor.Current)));
+        })
             .WithName("ListFormEventsByToken")
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);

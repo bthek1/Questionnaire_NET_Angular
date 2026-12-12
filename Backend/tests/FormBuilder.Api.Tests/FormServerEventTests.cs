@@ -30,14 +30,13 @@ public class FormServerEventTests(PostgresFixture fx) : ApiTest(fx)
     {
         var type = await Seed(NewType());
         var batteryType = await Seed(new BatteryType { Title = "Battery", FormTypeIds = [type.Id, type.Id] });
-        var open = (Guid)(await Body(await Client.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id, isPublic = true })))["id"]!;
+        await Client.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id });
         await Anonymous.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id });
-        await Anonymous.PostAsync($"/api/forms/{open}/responses", null);
         await Client.PostAsJsonAsync("/api/batteries", new { batteryTypeId = batteryType.Id });
 
         await using var db = Db();
         var forms = await db.Forms.ToListAsync();
-        Assert.Equal(5, forms.Count);
+        Assert.Equal(4, forms.Count);
         var events = await db.FormEvents.ToListAsync();
         Assert.Equal(forms.Select(f => f.Id).Order(), events.Select(e => e.FormId).Order());
         Assert.All(events, e =>

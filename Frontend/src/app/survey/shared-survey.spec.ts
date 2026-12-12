@@ -48,7 +48,9 @@ class SharedForm {
   listEvents = (token: string, after = -1) =>
     defer(() =>
       of(
-        structuredClone(this.log.filter((e) => e.seq > after)).map(({ by, ...e }) => ({
+        structuredClone(
+          this.log.filter((e) => e.seq > after && (!this.submittedAt || e.type === 'completed')),
+        ).map(({ by, ...e }) => ({
           ...e,
           visitor: `code-${by}`,
           mine: by === token,
@@ -215,6 +217,20 @@ describe('two browsers on one form', () => {
     await bob.sync()
     await bob.sync()
     expect(bob.elsewhere).toEqual([{ submittedAt: server.submittedAt }])
+  })
+
+  // After the submit the server returns only `completed`, without the answers before it.
+  it('also when the page missed everything before the submit', async () => {
+    const { server, open } = setup()
+    const [ada, bob] = [await open('ada'), await open('bob')]
+    await bob.sync()
+    ada.model().setValue('a', 2)
+    ada.model().doComplete()
+    await settle()
+    server.submittedAt = '2026-01-01T00:00:00Z'
+    await bob.sync()
+    expect(bob.elsewhere).toHaveLength(1)
+    expect(bob.model().getValue('a')).toBe(1)
   })
 
   it('two pages with an expression that never agrees do not answer each other for ever', async () => {

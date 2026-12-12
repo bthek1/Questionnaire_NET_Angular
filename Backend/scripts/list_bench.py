@@ -50,14 +50,14 @@ SELECT gen_random_uuid(), (ARRAY(SELECT id FROM battery_types))[1 + b % 5], 'Coh
 FROM generate_series(1, 1000) b;
 
 INSERT INTO forms (id, form_type_id, battery_id, battery_order, name, share_token, answers_json, metrics_json,
-                   form_json_snapshot, started_at, submitted_at, is_public, is_public_response, created_at, updated_at)
+                   form_json_snapshot, started_at, submitted_at, created_by_visitor, created_at, updated_at)
 SELECT gen_random_uuid(), t.id, b.id, CASE WHEN b.id IS NULL THEN NULL ELSE (n - 1) % 5 END,
        CASE WHEN b.id IS NULL THEN 'Run ' || n || ' ' || md5(n::text) ELSE '' END, gen_random_uuid(),
        CASE WHEN n % 3 = 2 THEN (SELECT jsonb_object_agg('q' || q, md5(q::text || n::text))
                                  FROM generate_series(1, 20) q) ELSE '{}' END, '{}',
        CASE WHEN n % 3 = 2 THEN t.form_json ELSE '{}' END,
        CASE WHEN n % 3 > 0 THEN now() END, CASE WHEN n % 3 = 2 THEN now() - n * interval '1 second' END,
-       false, false, now() - n * interval '1 minute', now()
+       false, now() - n * interval '1 minute', now()
 FROM generate_series(1, 10000) n
 JOIN (SELECT *, row_number() OVER () AS i FROM form_types) t ON t.i = 1 + n % 20
 LEFT JOIN (SELECT id, row_number() OVER () AS i FROM batteries) b ON n <= 5000 AND b.i = 1 + (n - 1) / 5;

@@ -38,9 +38,9 @@ describe('FormsListPage for a visitor', () => {
     id: 'f1',
     formType: { title: 'Mood Check' },
     name: 'Spring',
+    shareToken: 'open-token',
     startedAt: null,
     submittedAt: null,
-    isPublic: false,
     createdAt: at,
   }
 
@@ -63,12 +63,15 @@ describe('FormsListPage for a visitor', () => {
     ])
   })
 
-  it('links only public forms, to their preview', async () => {
+  it('opens every form that is not submitted, and nothing else', async () => {
     const { fixture, respond } = await visitorForms()
-    await respond('GET', url, paged([form, { ...form, id: 'f2', isPublic: true }]))
+    await respond('GET', url, paged([form, { ...form, id: 'f2', submittedAt: at }]))
     const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody a')]
-    // The type title and the Preview button.
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/browse/f2', '/browse/f2'])
+    // The type title and the Open button.
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/take/open-token',
+      '/take/open-token',
+    ])
   })
 
   it('has the same type list and columns as for an owner, without the owner actions', async () => {
@@ -78,7 +81,7 @@ describe('FormsListPage for a visitor', () => {
     expect(root.querySelector('aside')!.textContent).toMatch(/All types\s*Mood Check\s*3/)
     const headers = [...root.querySelectorAll('th')].map((th) => th.textContent!.trim())
     expect(headers).toEqual(['Type', 'Name', 'Status', 'Created', 'Actions'])
-    expect(root.querySelector('tbody button, tbody a, app-copy-button')).toBeNull()
+    expect(root.querySelector('tbody button, app-copy-button')).toBeNull()
     http.verify()
   })
 
@@ -183,7 +186,7 @@ describe.each([
     page: FormsListPage,
     url: '/forms',
     take: '/take/tok',
-    row: { formType: { title: 'Mood' }, startedAt: at, submittedAt: null },
+    row: { formType: { title: 'Mood' }, shareToken: 'tok', startedAt: at, submittedAt: null },
     done: { submittedAt: at },
   },
   {
@@ -204,9 +207,11 @@ describe.each([
     return rendered
   }
 
-  it('can be opened and renamed; the others, and submitted ones, cannot', async () => {
+  it('can be renamed, which the others and submitted ones cannot', async () => {
     const { button } = await open([mine, { ...mine, id: 'theirs' }])
-    expect(button('Open').map((a) => a.getAttribute('href'))).toEqual([take])
+    // Every open form can be opened, but a battery only by whoever created it.
+    const links = kind === 'form' ? [take, take] : [take]
+    expect(button('Open').map((a) => a.getAttribute('href'))).toEqual(links)
     expect(button('Rename')).toHaveLength(1)
     TestBed.resetTestingModule()
     const finished = await open([{ ...mine, ...done }])

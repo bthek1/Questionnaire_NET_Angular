@@ -21,7 +21,7 @@ import { RenameInstance } from '@/pages/instances/rename-instance'
 /**
  * The forms the session may see. Owners and visitors get the same page; only the rows and
  * their actions differ. An owner gets their own forms, with every action. A visitor gets
- * every owner's, and can only preview public ones and rename and open the ones created in
+ * every owner's, and can open each one until it is submitted and rename the ones created in
  * this browser.
  */
 @Component({
@@ -55,10 +55,6 @@ export class FormsListPage {
   protected readonly selectedTypeId = computed(() => this.instances.state().type)
   protected readonly pendingDelete = signal<string | null>(null)
   protected readonly remove = mutation((id: string) => this.api.delete(id))
-  protected readonly pendingPublish = signal<string | null>(null)
-  protected readonly setPublic = mutation((id: string, isPublic: boolean) =>
-    this.api.update(id, { isPublic }),
-  )
   protected readonly renaming = signal<{ name: string; token: string } | null>(null)
   protected readonly localDate = localDate
   protected readonly links = inject(ShareLinks)
@@ -70,9 +66,9 @@ export class FormsListPage {
     return id ? (this.types().find((t) => t.formTypeId === id)?.title ?? 'Forms') : 'Forms'
   })
 
-  /** A visitor's key to a form this browser created, while it can still change. */
-  protected token(form: Form) {
-    return this.user() || form.submittedAt ? undefined : this.created.token(form.id)
+  /** A visitor may rename only what this browser created. */
+  protected canRename(form: Form) {
+    return !!this.created.token(form.id)
   }
 
   protected hasMetrics(inst: Form) {
@@ -84,12 +80,6 @@ export class FormsListPage {
       Array.isArray(calc) &&
       calc.length > 0
     )
-  }
-
-  protected async changePublic(id: string, isPublic: boolean) {
-    await this.setPublic.run(id, isPublic).catch(() => undefined)
-    this.pendingPublish.set(null)
-    this.instances.reload()
   }
 
   protected async confirmDelete(id: string) {

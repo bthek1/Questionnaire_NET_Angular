@@ -23,7 +23,6 @@ public sealed class FormListQuery : ListQuery
     [SortField("createdAt", "updatedAt", "submittedAt", "name", "typeTitle")] public string? Sort { get; init; }
     public Guid? FormTypeId { get; init; }
     [StatusFilter] public string? Status { get; init; }
-    public bool? IsPublic { get; init; }
 }
 
 public sealed class BatteryListQuery : ListQuery
@@ -49,7 +48,6 @@ public static class ListQueries
             q = q.Where(x => EF.Functions.ILike(x.Name, pattern, @"\") || EF.Functions.ILike(x.FormType.Title, pattern, @"\"));
         }
         if (query.FormTypeId is { } typeId) q = q.Where(x => x.FormTypeId == typeId);
-        if (query.IsPublic is { } isPublic) q = q.Where(x => x.IsPublic == isPublic);
         return query.Status switch
         {
             ListStatus.Pending => q.Where(x => x.SubmittedAt == null && x.StartedAt == null),

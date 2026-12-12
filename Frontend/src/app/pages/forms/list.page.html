@@ -54,17 +54,13 @@
         <h1 class="text-2xl font-semibold">{{ heading() }}</h1>
         @if (!user()) {
           <p class="text-sm text-[var(--color-muted-foreground)]">
-            The forms of every owner. You can fill in the public ones, and rename and open the ones
-            you created in this browser until you submit them.
+            The forms of every owner. Anyone can open a form and change its answers until it is
+            submitted. You can rename the ones you created in this browser.
           </p>
         }
       </div>
       <a appButton class="shrink-0" routerLink="/forms/new">+ New Form</a>
     </div>
-
-    @if (setPublic.error(); as error) {
-      <p role="alert" class="text-sm text-red-600">{{ error.message }}</p>
-    }
 
     <app-list-controls [list]="instances" searchLabel="Search by name or type" />
 
@@ -103,9 +99,10 @@
               <tr class="bg-[var(--color-card)] hover:bg-[var(--color-muted)]">
                 @if (!selectedTypeId()) {
                   <td class="px-4 py-3 font-medium">
-                    @if (inst.isPublic) {
+                    <!-- On a phone the Open button is outside the view. -->
+                    @if (!user() && !inst.submittedAt) {
                       <a
-                        [routerLink]="['/browse', inst.id]"
+                        [routerLink]="['/take', inst.shareToken]"
                         class="text-[var(--color-primary)] underline underline-offset-2 hover:decoration-2"
                         >{{ inst.formType.title }}</a
                       >
@@ -122,18 +119,9 @@
                   }
                 </td>
                 <td class="px-4 py-3">
-                  <div class="flex flex-wrap gap-1">
-                    <app-status-badge [status]="formStatus(inst)">{{
-                      statusLabel[formStatus(inst)]
-                    }}</app-status-badge>
-                    @if (inst.isPublic || inst.isPublicResponse) {
-                      <span
-                        data-testid="public-badge"
-                        class="inline-flex items-center whitespace-nowrap rounded-full bg-[var(--color-muted)] px-2.5 py-0.5 text-xs font-medium text-[var(--color-primary)]"
-                        >{{ inst.isPublic ? 'Public' : 'Public response' }}</span
-                      >
-                    }
-                  </div>
+                  <app-status-badge [status]="formStatus(inst)">{{
+                    statusLabel[formStatus(inst)]
+                  }}</app-status-badge>
                 </td>
                 <td class="whitespace-nowrap px-4 py-3 text-[var(--color-muted-foreground)]">
                   {{ localDate(inst.createdAt) }}
@@ -174,28 +162,6 @@
                           >Results</a
                         >
                       }
-                      @if (inst.isPublic) {
-                        <button
-                          appButton
-                          size="sm"
-                          variant="outline"
-                          type="button"
-                          [disabled]="setPublic.pending()"
-                          (click)="changePublic(inst.id, false)"
-                        >
-                          Make private
-                        </button>
-                      } @else if (inst.canBePublic) {
-                        <button
-                          appButton
-                          size="sm"
-                          variant="outline"
-                          type="button"
-                          (click)="pendingPublish.set(inst.id)"
-                        >
-                          Make public
-                        </button>
-                      }
                       <button
                         appButton
                         size="sm"
@@ -205,21 +171,19 @@
                       >
                         Delete
                       </button>
-                    } @else if (token(inst); as token) {
-                      <button
-                        appButton
-                        size="sm"
-                        variant="outline"
-                        type="button"
-                        (click)="renaming.set({ name: inst.name, token })"
-                      >
-                        Rename
-                      </button>
-                      <a appButton size="sm" [routerLink]="['/take', token]">Open</a>
-                    } @else if (inst.isPublic) {
-                      <a appButton size="sm" variant="outline" [routerLink]="['/browse', inst.id]"
-                        >Preview</a
-                      >
+                    } @else if (!inst.submittedAt) {
+                      @if (canRename(inst)) {
+                        <button
+                          appButton
+                          size="sm"
+                          variant="outline"
+                          type="button"
+                          (click)="renaming.set({ name: inst.name, token: inst.shareToken })"
+                        >
+                          Rename
+                        </button>
+                      }
+                      <a appButton size="sm" [routerLink]="['/take', inst.shareToken]">Open</a>
                     }
                   </div>
                 </td>
@@ -238,19 +202,6 @@
         [shareToken]="r.token"
         (renamed)="renaming.set(null); instances.reload()"
         (cancelled)="renaming.set(null)"
-      />
-    }
-
-    @if (pendingPublish(); as id) {
-      <app-confirm-dialog
-        title="Make this form public?"
-        message="Anyone can open and fill in the form, without an account. Each visitor fills in a separate copy. Answers already given stay private."
-        confirmLabel="Make public"
-        pendingLabel="Saving…"
-        variant="default"
-        [pending]="setPublic.pending()"
-        (cancelled)="pendingPublish.set(null)"
-        (confirmed)="changePublic(id, true)"
       />
     }
 

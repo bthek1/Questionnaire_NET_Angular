@@ -68,13 +68,6 @@ describe('FormsService', () => {
   const api = () => TestBed.inject(FormsService)
   const base = '/api/forms'
 
-  it('starts a response to a public form', async () => {
-    const { result } = await expectRequest(http, api().start('a'), 'POST', `${base}/a/responses`, {
-      shareToken: 'tok',
-    })
-    expect(result).toEqual({ shareToken: 'tok' })
-  })
-
   it('lists a page, with only the parameters it was given', async () => {
     const page = { items: [{ id: 'a' }], total: 1, page: 1, pageSize: 25 }
     const { result } = await expectRequest(http, api().list(), 'GET', base, page)

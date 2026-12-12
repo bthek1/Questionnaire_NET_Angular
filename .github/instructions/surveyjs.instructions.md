@@ -1,5 +1,5 @@
 ---
-applyTo: 'Frontend/src/app/survey/**,Frontend/src/app/pages/take/**,Frontend/src/app/pages/browse/**,Frontend/src/app/pages/take-battery/**,Frontend/src/app/pages/forms/**,Frontend/src/app/builder/**'
+applyTo: 'Frontend/src/app/survey/**,Frontend/src/app/pages/take/**,Frontend/src/app/pages/take-battery/**,Frontend/src/app/pages/forms/**,Frontend/src/app/builder/**'
 description: 'Use when creating or modifying the SurveyJS renderer or any page that builds, takes or scores a form.'
 ---
 

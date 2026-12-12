@@ -43,7 +43,6 @@ async function seedForm(request: APIRequestContext) {
   const form = await post<Entity>(request, '/forms', {
     formTypeId: type.id,
     name: 'Signature run',
-    isPublic: true,
   })
   cleanup.track('/forms', form.id)
   return form
@@ -71,23 +70,21 @@ test('a visitor is told about the recording and keeps one signature until the su
   const form = await seedForm(request)
   const { context, page, errors } = await visitor(browser)
 
-  await page.goto(`/browse/${form.id}`)
-  await expect(page.getByText('Each change you make in a form is recorded')).toBeVisible()
+  await page.goto('/forms')
+  await expect(page.getByRole('heading', { name: 'Forms' })).toBeVisible()
   expect(await signature(context)).toEqual([])
-  await shoot(page, 'signature-notice-preview')
 
-  await page.getByRole('button', { name: 'Start' }).click()
-  await expect(page).toHaveURL(/\/take\/[0-9a-f-]{36}$/)
+  await page.goto(`/take/${form.shareToken}`)
   await expect(page.getByText('Each change you make in a form is recorded')).toBeVisible()
-  const first = await signature(context)
-  expect(first).toHaveLength(1)
-  expect(first[0]).toMatchObject({ httpOnly: true, sameSite: 'Strict' })
 
   const stored = page.waitForResponse(
     (r) => r.url().endsWith('/events') && r.request().method() === 'POST' && r.status() === 204,
   )
   await typeAnswer(page, 'Your name', 'Ada')
   await stored
+  const first = await signature(context)
+  expect(first).toHaveLength(1)
+  expect(first[0]).toMatchObject({ httpOnly: true, sameSite: 'Strict' })
   await shoot(page, 'signature-notice-take')
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Your name' })).toHaveValue('Ada')

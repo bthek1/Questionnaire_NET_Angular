@@ -275,10 +275,10 @@ export class RecordedSurvey {
     try {
       const sent = await this.buffer.flush()
       if (!document.hidden) await this.buffer.pull()
-      // Their `completed` arrives just before their submit; a refused send can come after it.
-      const last = this.events().at(-1)
-      const theirs = last?.type === 'completed' && last.mine === false
-      if ((!sent || theirs) && !this.finished) await this.checkSubmitted()
+      // Another page's `completed` arrives just before its submit; a refused send can come
+      // after it. `finished` is set when this page completed the form.
+      const completed = this.events().at(-1)?.type === 'completed'
+      if ((!sent || completed) && !this.finished) await this.checkSubmitted()
     } finally {
       this.syncing = false
     }

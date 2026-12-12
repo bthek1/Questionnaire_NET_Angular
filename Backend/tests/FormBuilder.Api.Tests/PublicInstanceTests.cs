@@ -54,14 +54,12 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         await Seed(new Form { FormTypeId = type.Id, Name = "pending" });
         await Seed(new Form { FormTypeId = type.Id, Name = "started", StartedAt = Time });
         await Seed(new Form { FormTypeId = type.Id, Name = "submitted", StartedAt = Time, SubmittedAt = Time });
-        await Seed(new Form { FormTypeId = type.Id, Name = "public", IsPublic = true });
 
         var list = (await Rows(await Anonymous.GetAsync(Forms)));
 
-        Assert.Equal(["public", "submitted", "started", "pending"], list.Select(f => (string?)f!["name"]));
-        Assert.Equal([false, true, true, false], list.Select(f => f!["startedAt"] is not null));
-        Assert.Equal([false, true, false, false], list.Select(f => f!["submittedAt"] is not null));
-        Assert.Equal([true, false, false, false], list.Select(f => (bool)f!["isPublic"]!));
+        Assert.Equal(["submitted", "started", "pending"], list.Select(f => (string?)f!["name"]));
+        Assert.Equal([true, true, false], list.Select(f => f!["startedAt"] is not null));
+        Assert.Equal([true, false, false], list.Select(f => f!["submittedAt"] is not null));
         Assert.All(list, f => Assert.Equal("Mood", (string?)f!["formType"]!["title"]));
     }
 
@@ -112,9 +110,9 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(["Intake", "Their battery"], batteries.Select(b => (string?)b!["batteryTypeName"]).Order());
     }
 
-    // A share token reads and writes the answers, so one in these lists would open every form.
+    // The only tokens in these lists are those of open forms, in the list of forms.
     [Fact]
-    public async Task The_lists_hold_no_token_answers_or_owner()
+    public async Task The_lists_hold_no_answers_owner_or_token_of_a_submitted_form()
     {
         var (battery, first, second) = await SeedBattery(firstDone: Time);
 
@@ -123,7 +121,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
 
         foreach (var form in await Rows(forms))
         {
-            Assert.Equal(Guid.Empty, (Guid)form!["shareToken"]!);
+            Assert.Equal((Guid)form!["id"]! == second.Id ? second.ShareToken : Guid.Empty, (Guid)form["shareToken"]!);
             foreach (var blank in new[] { form["answers"], form["metrics"], form["surveyJsonSnapshot"], form["formType"]!["formJson"] })
                 Assert.Equal("{}", blank!.ToJsonString());
         }
@@ -133,23 +131,11 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         foreach (var r in new[] { forms, batteries })
         {
             var text = await r.Content.ReadAsStringAsync();
-            foreach (var token in new[] { battery.ShareToken, first.ShareToken, second.ShareToken })
+            foreach (var token in new[] { battery.ShareToken, first.ShareToken })
                 Assert.DoesNotContain(token.ToString(), text);
             Assert.DoesNotContain("secret answer", text);
             Assert.DoesNotContain(PostgresFixture.OwnerId.ToString(), text);
         }
-    }
-
-    [Fact]
-    public async Task A_listed_private_form_still_cannot_be_opened()
-    {
-        var type = await Seed(NewType());
-        await Seed(new Form { FormTypeId = type.Id });
-        var id = (Guid)(await Rows(await Anonymous.GetAsync(Forms)))[0]!["id"]!;
-
-        Assert.Equal(404, (int)(await Anonymous.PostAsync($"/api/forms/{id}/responses", null)).StatusCode);
-        Assert.Equal(404, (int)(await Anonymous.GetAsync($"/api/forms/by-token/{id}")).StatusCode);
-        Assert.Equal(401, (int)(await Anonymous.GetAsync($"/api/forms/{id}")).StatusCode);
     }
 
     // The same URLs give a signed-in user only their own rows, with the tokens.

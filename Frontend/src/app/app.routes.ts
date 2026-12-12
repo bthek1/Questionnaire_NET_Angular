@@ -4,8 +4,8 @@ import { AuthService } from './api/auth.service'
 import { authGuard, guestGuard, signedIn } from './lib/auth-guard'
 
 // The e2e suite (Frontend/e2e/) depends on these URLs. Owner pages need a session
-// (authGuard). The form and battery lists show what the session allows. Browse, the take
-// pages and Not Found are public.
+// (authGuard). The form and battery lists show what the session allows. The take pages and
+// Not Found are public.
 export const routes: Routes = [
   {
     path: '',
@@ -14,14 +14,11 @@ export const routes: Routes = [
   },
   // Old links. Relative, so a redirect keeps the page and the filters.
   { path: 'browse', pathMatch: 'full', redirectTo: 'forms' },
+  { path: 'browse/:id', redirectTo: 'forms' },
   { path: 'instances/forms', redirectTo: 'forms', pathMatch: 'full' },
   { path: 'instances/batteries', redirectTo: 'batteries', pathMatch: 'full' },
   { path: 'instances/forms/new', redirectTo: 'forms/new' },
   { path: 'instances/batteries/new', redirectTo: 'batteries/new' },
-  {
-    path: 'browse/:id',
-    loadComponent: () => import('./pages/browse/preview.page').then((m) => m.BrowsePreviewPage),
-  },
   {
     path: 'login',
     canActivate: [guestGuard],

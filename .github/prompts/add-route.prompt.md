@@ -38,6 +38,6 @@ Conventions are in [angular.instructions.md](../instructions/angular.instruction
    - the loaded state
    - each write: the request body, the reload, and navigation (`navigate` spy)
 
-5. **Add an e2e step** in `Frontend/e2e/` if the page is part of a user flow. For a public page, use a browser with no session (`visitor()` in [public-forms.spec.ts](../../Frontend/e2e/public-forms.spec.ts)). Use only URLs, roles, visible text and `data-testid`s.
+5. **Add an e2e step** in `Frontend/e2e/` if the page is part of a user flow. For a public page, use a browser with no session (`visitor()` in [shared-forms.spec.ts](../../Frontend/e2e/shared-forms.spec.ts)). Use only URLs, roles, visible text and `data-testid`s.
 
 6. **Verify**: run `just lint`, `just build` and `just test '--include=src/app/pages/**/*.spec.ts'` (a full `just test` can be OOM-killed; see [AGENTS.md](../../AGENTS.md#testing)), and fix every error.

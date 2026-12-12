@@ -114,30 +114,31 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal([[b, a, b], []], ids);
     }
 
-    // Their links were sent to specific people, so the migration must not list them.
+    // The flag keeps its meaning under its new name: it decides what a share token may rename.
     [Fact]
-    public async Task Forms_from_before_public_forms_stay_private()
+    public async Task Removing_public_forms_keeps_who_created_a_form()
     {
         var cs = await Fx.CreateDatabaseAsync("schema_public_forms");
         await using (var db = Fx.NewDb(cs))
         {
-            await db.GetService<IMigrator>().MigrateAsync("AddOwners");
+            await db.GetService<IMigrator>().MigrateAsync("AddFormEventVisitor");
             await using var conn = new NpgsqlConnection(cs);
             await conn.OpenAsync();
             var type = Guid.NewGuid();
             await using var insert = new NpgsqlCommand($$"""
                 INSERT INTO form_types (id, title, form_json, created_at, updated_at) VALUES
                 ('{{type}}', 'Old', '{}', now(), now());
-                INSERT INTO forms (id, form_type_id, name, share_token, answers_json, form_json_snapshot, metrics_json, created_at, updated_at) VALUES
-                ('{{Guid.NewGuid()}}', '{{type}}', 'Old form', '{{Guid.NewGuid()}}', '{}', '{}', '{}', now(), now());
+                INSERT INTO forms (id, form_type_id, name, share_token, answers_json, form_json_snapshot, metrics_json, is_public, is_public_response, created_at, updated_at) VALUES
+                ('{{Guid.NewGuid()}}', '{{type}}', 'owner', '{{Guid.NewGuid()}}', '{}', '{}', '{}', true, false, now(), now()),
+                ('{{Guid.NewGuid()}}', '{{type}}', 'visitor', '{{Guid.NewGuid()}}', '{}', '{}', '{}', false, true, now(), now());
                 """, conn);
             await insert.ExecuteNonQueryAsync();
             await Database.MigrateAsync(db);
         }
 
         await using var check = Fx.NewDb(cs);
-        var form = await check.Forms.SingleAsync();
-        Assert.Equal((false, false), (form.IsPublic, form.IsPublicResponse));
+        var forms = await check.Forms.OrderBy(x => x.Name).ToListAsync();
+        Assert.Equal([("owner", false), ("visitor", true)], forms.Select(f => (f.Name, f.CreatedByVisitor)));
     }
 
     [Fact]

@@ -42,7 +42,7 @@ async function seedForm(): Promise<Entity> {
     formJson: surveyJson,
   })
   cleanup.track('/form-types', type.id)
-  const form = await post<Entity>(owner, '/forms', { formTypeId: type.id, isPublic: false })
+  const form = await post<Entity>(owner, '/forms', { formTypeId: type.id })
   cleanup.track('/forms', form.id)
   return form
 }

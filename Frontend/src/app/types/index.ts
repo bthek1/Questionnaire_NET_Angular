@@ -28,7 +28,6 @@ export type PriorAnswers = Schemas['PriorAnswersDto']
 export type FormEventDto = Schemas['FormEventDto']
 export type TypeOption = Schemas['TypeOptionDto']
 export type RenameRequest = Schemas['RenameRequest']
-export type PublicResponse = Schemas['PublicResponseDto']
 export type FormActivityDto = Schemas['FormActivityDto']
 export type AppendFormEventsRequest = Schemas['AppendFormEventsRequest']
 

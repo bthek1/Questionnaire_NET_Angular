@@ -196,6 +196,26 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Single((await Body(await Client.GetAsync(Events(form.ShareToken)))).AsArray());
     }
 
+    [Fact]
+    public async Task After_the_submit_only_the_owner_reads_the_log()
+    {
+        var form = await SeedForm();
+        await Append(form.ShareToken, Event(0, "started", new { data = new { q1 = "secret" } }),
+            Event(1, payload: new { name = "q1", value = "secret" }), Event(2, "completed", new { }));
+        var other = await SignedInClient("other@example.com");
+        Assert.Equal(3, (await Body(await Anonymous.GetAsync(Events(form.ShareToken)))).AsArray().Count);
+
+        await SubmitForm(form.ShareToken, new { q1 = "secret" });
+
+        Assert.Equal(3, (await Body(await Client.GetAsync(Events(form.ShareToken)))).AsArray().Count);
+        foreach (var client in new[] { Anonymous, other })
+        {
+            var log = await Body(await client.GetAsync(Events(form.ShareToken)));
+            Assert.Equal("completed", (string?)Assert.Single(log.AsArray())!["type"]);
+            Assert.DoesNotContain("secret", log.ToJsonString());
+        }
+    }
+
     [Theory]
     [InlineData("{}", "events", "The Events field is required.")]
     [InlineData("""{"events": [{"type": "started", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "events[0].seq", "The Seq field is required.")]
