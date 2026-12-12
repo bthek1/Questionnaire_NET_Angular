@@ -18,7 +18,7 @@ public static class FormActivityEndpoints
                 ClaimsPrincipal user, AppDbContext db, [Range(1, 100)] int limit = 20) =>
             {
                 var owned = db.Forms.OwnedBy(user);
-                var latest = await db.FormEvents
+                var latest = await db.RespondentEvents
                     .Where(e => owned.Any(f => f.Id == e.FormId))
                     .GroupBy(e => e.FormId)
                     .Select(g => new { FormId = g.Key, LastAt = g.Max(e => e.ServerAt), Count = g.Count() })
@@ -31,9 +31,9 @@ public static class FormActivityEndpoints
                     .Select(f => new { f.Id, f.Name, f.FormTypeId, f.FormType.Title, f.StartedAt, f.SubmittedAt })
                     .ToDictionaryAsync(f => f.Id);
                 // EF cannot translate a Take inside a GroupBy; the (form_id, seq) index serves this count.
-                var events = (await db.FormEvents
+                var events = (await db.RespondentEvents
                         .Where(e => ids.Contains(e.FormId)
-                            && db.FormEvents.Count(o => o.FormId == e.FormId && o.Seq > e.Seq) < EventsPerForm)
+                            && db.RespondentEvents.Count(o => o.FormId == e.FormId && o.Seq > e.Seq) < EventsPerForm)
                         .ToListAsync())
                     .ToLookup(e => e.FormId);
 

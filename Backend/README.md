@@ -145,7 +145,7 @@ Issue #15 records what a respondent does while they fill in a form, so the owner
 
 | Piece | What it is | Where |
 |---|---|---|
-| Table `form_events` | `id`, `form_id` (cascade delete), `seq` (0 or more), `type` (max 32), `payload_json` (`jsonb`), `client_at`, `server_at`. Unique `(form_id, seq)` | `Data/Entities.cs`, `AppDbContext` |
+| Table `form_events` | `id`, `form_id` (cascade delete), `seq` (0 or more, null on a [server event](#server-events)), `type` (max 32), `payload_json` (`jsonb`), `client_at`, `server_at`. Unique `(form_id, seq)` | `Data/Entities.cs`, `AppDbContext` |
 | `GET /api/forms/by-token/{token}/events` | The log in `seq` order, for the respondent to resume | `Api/FormEventEndpoints.cs` |
 | `GET /api/forms/{id}/events` | The same log, for the owner's replay page | `Api/FormEventEndpoints.cs` |
 | `POST /api/forms/by-token/{token}/events` | Appends `{ events: [{ seq, type, at, payload }] }`, then 204. 404 for an unknown token, 409 after submit | `Api/FormEventEndpoints.cs` |
@@ -155,7 +155,24 @@ Issue #15 records what a respondent does while they fill in a form, so the owner
 
 The POST is idempotent. The client resends a failed batch with the same `seq` values, and `ON CONFLICT (form_id, seq) DO NOTHING` skips the rows already stored. The insert selects from `forms ... WHERE submitted_at IS NULL`, so a submit that lands between the 409 check and the insert still blocks it. The same statement sets `forms.started_at` when it stores the first event; an empty batch, a resend or a rejected batch leaves it unchanged. The migration `AddFormStartedAt` backfilled it from the earliest `server_at`.
 
-Limits (`FormEventLimits` in `Api/Requests.cs`):
+### Server events
+
+The API writes two events itself, at most one of each per form. A partial unique index on `(form_id, type)` enforces that.
+
+| Type | Written when | Where |
+|---|---|---|
+| `created` | A form row is inserted: by an owner, a visitor, a battery or a public start | `AppDbContext.StampTimes`, so a new way to create a form needs no extra code |
+| `submitted` | The submit succeeds, with or without a browser log | The same SQL statement as the update in `SubmitForm` |
+
+- They have no `seq`, because the browser numbers its own events from 0. `ck_form_events_server_type` ties the two: `seq` is null exactly for these types.
+- Read the respondent log through `AppDbContext.RespondentEvents`, never `FormEvents`. The fold, the replay, the resume, the activity page, the event limit and `started_at` use respondent events only.
+- `completed` means the respondent pressed Complete. `submitted` means the server stored the answers. A `completed` without a `submitted` points to a failed submit.
+- A browser cannot send these types (400). The payload is `{}`, and `client_at` equals `server_at`.
+- The migration `AddServerFormEvents` backfilled both from `created_at` and `submitted_at`.
+
+### Limits
+
+`FormEventLimits` in `Api/Requests.cs`:
 
 | Limit | Value | Error |
 |---|---|---|
@@ -198,6 +215,7 @@ How the harness works (`Infrastructure.cs`):
 | `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, two SQL queries per list |
 | `ContractTests.cs` | `ContractTests` | contract edge cases: 404 problems on every resource, malformed JSON, OpenAPI document (typed schemas, matches the committed file), non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
 | `FormEventTests.cs` | `FormEventTests` | the three event endpoints (order, 404, 409, idempotent resend, validation problems, limits, cascade delete), `started_at` (set by the first stored event, not by empty or rejected batches) and the submit check (match, mismatch, gaps, no log) |
+| `FormServerEventTests.cs` | `FormServerEventTests` | the `created` and `submitted` events: every way to create a form, one per submit, kept out of the log and the activity, refused from a browser, the migration backfill and its undo |
 | `FormActivityTests.cs` | `FormActivityTests` | `GET /api/forms/activity`: grouping and order, exact fields, the 10-event cap, forms without events, `limit` and its validation message, owner scoping |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer formatting (Yes/No, lists, objects), choice matching, date format, file name, the PDF endpoint |
 | `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), database names match the model, old history columns renamed, idempotent migrate, `form_type_ids` jsonb to `uuid[]` conversion, forms from before `AddPublicForms` stay private, `TimeProvider` timestamps, constraints |

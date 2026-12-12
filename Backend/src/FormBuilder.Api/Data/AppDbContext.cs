@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
     public DbSet<BatteryType> BatteryTypes => Set<BatteryType>();
     public DbSet<Battery> Batteries => Set<Battery>();
     public DbSet<FormEvent> FormEvents => Set<FormEvent>();
+    public IQueryable<FormEvent> RespondentEvents => FormEvents.Where(x => x.Seq != null);
 
     // Cookie and reset-code keys. Kept in the database so a restart or a new
     // container does not sign everyone out.
@@ -88,10 +89,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
 
         b.Entity<FormEvent>(e =>
         {
-            e.ToTable(t => t.HasCheckConstraint("ck_form_events_seq", "seq >= 0"));
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_form_events_seq", "seq >= 0");
+                t.HasCheckConstraint("ck_form_events_server_type", "(seq IS NULL) = (type IN ('created', 'submitted'))");
+            });
             e.Property(x => x.Type).HasMaxLength(32);
             e.Property(x => x.PayloadJson).HasColumnType("jsonb");
             e.HasIndex(x => new { x.FormId, x.Seq }).IsUnique();
+            e.HasIndex(x => new { x.FormId, x.Type }).IsUnique().HasFilter("seq IS NULL");
             e.HasOne<Form>().WithMany()
                 .HasForeignKey(x => x.FormId)
                 .OnDelete(DeleteBehavior.Cascade);
@@ -113,8 +119,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
     private void StampTimes()
     {
         var now = _time.GetUtcNowMicros();
-        foreach (var entry in ChangeTracker.Entries<ITimestamped>())
+        // ToList: adding the events below changes the tracker.
+        foreach (var entry in ChangeTracker.Entries<ITimestamped>().ToList())
         {
+            // Here, not in each endpoint, so no way to create a form can miss its event.
+            if (entry is { State: EntityState.Added, Entity: Form form })
+                FormEvents.Add(new FormEvent { FormId = form.Id, Type = FormEvent.Created, ClientAt = now, ServerAt = now });
+
             if (entry.State == EntityState.Added)
             {
                 entry.Entity.CreatedAt = now;

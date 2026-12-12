@@ -24,7 +24,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
     private async Task<int> Stored(Guid formId)
     {
         await using var db = Db();
-        return await db.FormEvents.CountAsync(x => x.FormId == formId);
+        return await db.RespondentEvents.CountAsync(x => x.FormId == formId);
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         var form = await SeedForm();
         await Append(form.ShareToken, Event(0, at: "2020-01-01T00:00:00Z"));
         await using var db = Db();
-        var stored = await db.FormEvents.SingleAsync(x => x.FormId == form.Id);
+        var stored = await db.RespondentEvents.SingleAsync(x => x.FormId == form.Id);
         Assert.Equal(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), stored.ClientAt);
         Assert.True(stored.ServerAt > stored.ClientAt);
     }
@@ -297,6 +297,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         var form = await SeedForm();
         await Append(form.ShareToken, Event(0), Event(1));
         Assert.Equal(204, (int)(await Client.DeleteAsync($"/api/forms/{form.Id}")).StatusCode);
-        Assert.Equal(0, await Stored(form.Id));
+        await using var db = Db();
+        Assert.False(await db.FormEvents.AnyAsync());
     }
 }

@@ -11,7 +11,7 @@ public static class FormEventFold
 {
     public sealed record Step(JsonObject Data, int PageNo);
 
-    /// <summary>The state after each event, in the order given.</summary>
+    /// <summary>The state after each respondent event, in the order given.</summary>
     public static List<Step> Fold(IEnumerable<FormEvent> events)
     {
         var bySeq = new Dictionary<int, Step>();
@@ -42,7 +42,7 @@ public static class FormEventFold
                     break;
                 // completed, opened and closed keep the state.
             }
-            bySeq[e.Seq] = cur;
+            bySeq[e.Seq!.Value] = cur;
             steps.Add(cur);
         }
         return steps;
@@ -72,14 +72,14 @@ public static class FormEventCheck
 {
     public static async Task RecordAsync(AppDbContext db, Guid formId, string answersJson, ILogger logger)
     {
-        var events = await db.FormEvents.AsNoTracking()
+        var events = await db.RespondentEvents.AsNoTracking()
             .Where(x => x.FormId == formId).OrderBy(x => x.Seq).ToListAsync();
         if (events.Count == 0) return;
 
         var folded = FormEventFold.Fold(events)[^1].Data;
         var answers = JsonNode.Parse(answersJson) as JsonObject ?? [];
         var difference = FormEventFold.FirstDifference(folded, answers);
-        var gaps = events[^1].Seq + 1 - events.Count;
+        var gaps = events[^1].Seq!.Value + 1 - events.Count;
 
         await db.Forms.Where(x => x.Id == formId).ExecuteUpdateAsync(s => s
             .SetProperty(x => x.EventsMatch, difference is null)

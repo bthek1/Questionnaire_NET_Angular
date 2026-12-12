@@ -301,7 +301,7 @@ namespace FormBuilder.Api.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("payload_json");
 
-                    b.Property<int>("Seq")
+                    b.Property<int?>("Seq")
                         .HasColumnType("integer")
                         .HasColumnName("seq");
 
@@ -322,9 +322,16 @@ namespace FormBuilder.Api.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_form_events_form_id_seq");
 
+                    b.HasIndex("FormId", "Type")
+                        .IsUnique()
+                        .HasDatabaseName("ix_form_events_form_id_type")
+                        .HasFilter("seq IS NULL");
+
                     b.ToTable("form_events", null, t =>
                         {
                             t.HasCheckConstraint("ck_form_events_seq", "seq >= 0");
+
+                            t.HasCheckConstraint("ck_form_events_server_type", "(seq IS NULL) = (type IN ('created', 'submitted'))");
                         });
                 });
 

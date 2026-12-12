@@ -75,15 +75,23 @@ public class Battery : ITimestamped
     public DateTime UpdatedAt { get; set; }
 }
 
-// One respondent interaction (Frontend/src/app/lib/form-events.ts). Append-only: rows
-// are never updated, and (form_id, seq) is unique so a retried batch stores nothing twice.
+// Append-only: rows are never updated. Two writers share the table:
+// - The respondent's browser (Frontend/src/app/lib/form-events.ts) numbers its events with
+//   Seq, unique per form, so a retried batch stores nothing twice. This is the log that
+//   fold and the replay read: AppDbContext.RespondentEvents.
+// - The server writes one Created and one Submitted event per form, in the transaction
+//   that makes the change. They have no Seq, so they cannot take a number from the browser.
 public class FormEvent
 {
+    public const string Created = "created";
+    public const string Submitted = "submitted";
+
     public long Id { get; set; }
     public Guid FormId { get; set; }
-    public int Seq { get; set; }
+    public int? Seq { get; set; }
     public string Type { get; set; } = "";
     public string PayloadJson { get; set; } = "{}";
+    // On a server event, the same as ServerAt.
     public DateTime ClientAt { get; set; }
     public DateTime ServerAt { get; set; }
 }

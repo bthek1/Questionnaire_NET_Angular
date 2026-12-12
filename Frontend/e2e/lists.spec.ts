@@ -23,6 +23,13 @@ test.afterEach(async ({ request }) => {
 })
 
 const range = (page: Page) => page.getByTestId('page-range')
+// The search waits for a pause in typing. On a database that holds only this test's rows the
+// range is right before it runs, and it would then undo a click on Next.
+async function search(page: Page, text: string) {
+  await page.getByRole('searchbox').fill(text)
+  await expect(page).toHaveURL((url) => url.searchParams.get('search') === text)
+}
+
 const names = (page: Page, column: number) =>
   page.locator('tbody tr').locator(`td:nth-child(${column})`).allInnerTexts()
 
@@ -38,7 +45,7 @@ test('the owner searches, orders, pages and filters the forms', async ({ page, r
   }
 
   await page.goto('/forms')
-  await page.getByRole('searchbox').fill(title)
+  await search(page, title)
   await expect(range(page)).toHaveText('1 to 25 of 27')
   expect((await names(page, 2))[0]).toBe('Run 27')
 
@@ -109,7 +116,7 @@ test('a visitor searches and pages the forms', async ({ browser, request }) => {
   const page = await context.newPage()
 
   await page.goto('/instances/forms')
-  await page.getByRole('searchbox').fill(title)
+  await search(page, title)
   await expect(range(page)).toHaveText('1 to 25 of 26')
   await shoot(page, 'visitor-forms-paged')
   await page.getByRole('button', { name: 'Next' }).click()
@@ -146,7 +153,7 @@ test('batteries are filtered by status and paged, for the owner and a visitor', 
   }
 
   await page.goto('/batteries')
-  await page.getByRole('searchbox').fill(title)
+  await search(page, title)
   await expect(range(page)).toHaveText('1 to 25 of 26')
   await shoot(page, 'batteries-paged')
   await page.getByRole('button', { name: 'Next' }).click()
@@ -162,7 +169,7 @@ test('batteries are filtered by status and paged, for the owner and a visitor', 
   })
   const visitor = await context.newPage()
   await visitor.goto('/instances/batteries')
-  await visitor.getByRole('searchbox').fill(title)
+  await search(visitor, title)
   await expect(range(visitor)).toHaveText('1 to 25 of 26')
   await visitor.getByLabel('Order').selectOption({ label: 'Name, A to Z' })
   await expect(visitor.locator('tbody tr').first()).toContainText('Cohort 01')
@@ -185,7 +192,7 @@ test('the type lists page and search, and the pickers still hold every type', as
 
   for (const path of ['form-types', 'battery-types']) {
     await page.goto(`/${path}`)
-    await page.getByRole('searchbox').fill(title)
+    await search(page, title)
     await expect(range(page)).toHaveText('1 to 25 of 26')
     await page.getByLabel('Order').selectOption({ label: 'Title, A to Z' })
     await expect(page.locator('tbody tr').first()).toContainText(`${title} 01`)

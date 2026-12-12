@@ -43,8 +43,8 @@ public static class FormEventEndpoints
             if (Invalid(events) is { } invalid) return invalid;
 
             var seqs = events.Select(e => e.Seq!.Value).ToArray();
-            var stored = await db.FormEvents.CountAsync(x => x.FormId == form.Id);
-            var resent = await db.FormEvents.CountAsync(x => x.FormId == form.Id && seqs.Contains(x.Seq));
+            var stored = await db.RespondentEvents.CountAsync(x => x.FormId == form.Id);
+            var resent = await db.RespondentEvents.CountAsync(x => x.FormId == form.Id && seqs.Contains(x.Seq!.Value));
             if (stored + seqs.Length - resent > FormEventLimits.PerForm)
                 return ApiResults.BadRequest($"A form stores at most {FormEventLimits.PerForm} events.");
 
@@ -78,7 +78,7 @@ public static class FormEventEndpoints
     }
 
     private static async Task<List<FormEventDto>> List(AppDbContext db, Guid formId) =>
-        (await db.FormEvents.AsNoTracking().Where(x => x.FormId == formId).OrderBy(x => x.Seq).ToListAsync())
+        (await db.RespondentEvents.AsNoTracking().Where(x => x.FormId == formId).OrderBy(x => x.Seq).ToListAsync())
             .Select(FormEventDto.From).ToList();
 
     // Checks AddValidation() cannot express: they span the batch or read the JSON.

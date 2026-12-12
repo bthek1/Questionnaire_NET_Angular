@@ -109,7 +109,8 @@ public record PriorAnswersDto(JsonElement Answers);
 
 public record FormEventDto(int Seq, string Type, DateTime At, JsonElement Payload)
 {
-    public static FormEventDto From(FormEvent e) => new(e.Seq, e.Type, e.ClientAt, ApiJson.Parse(e.PayloadJson));
+    // Respondent events only: a server event has no Seq.
+    public static FormEventDto From(FormEvent e) => new(e.Seq!.Value, e.Type, e.ClientAt, ApiJson.Parse(e.PayloadJson));
 }
 
 public record HealthDto(string Status);

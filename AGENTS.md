@@ -114,6 +114,7 @@ Each owner has an account (email and password) and sees only their own form type
 
 Every respondent interaction is an event (`started`, `value_changed`, `page_changed`, `jumped`, `completed`, `opened`, `closed`) in `form_events`. `answers` stays the source of truth; the log is for history, resume and replay. Payloads and fold rules: [survey-json.instructions.md](.github/instructions/survey-json.instructions.md#form-event-log). Endpoints, limits and the submit check: [Backend/README.md](Backend/README.md#form-event-log).
 
+- The server also writes `created` and `submitted` to `form_events`, with a null `seq` ([Backend/README.md](Backend/README.md#server-events)). They are not part of the respondent log: read that through `db.RespondentEvents`, never `db.FormEvents`.
 - `fold` exists in TypeScript and C#. Both run `testdata/form-events.json`. Change them together; [add-form-event-type.prompt.md](.github/prompts/add-form-event-type.prompt.md) lists every file.
 - The invariant is `fold(log).at(-1).data == answers`. The submit sets `forms.events_match` and `forms.event_gaps`; `just events-report` prints the rates (target 0%).
 - The log is append-only. A click on an older row only shows that point (`RecordedSurvey.viewing`, banner `history-viewing`) and logs nothing. The first answer change, or a complete, from there appends `jumped`, then the `derived` expression recomputes from the restore, then `page_changed` if the respondent moved page while looking. The newest row or "Back to latest" returns without logging.
@@ -198,7 +199,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 467 frontend unit tests (42 files), 378 backend tests (`just net-test`), 40 Playwright tests plus the `setup` project.
+- **Counts**: 467 frontend unit tests (42 files), 386 backend tests (`just net-test`), 40 Playwright tests plus the `setup` project.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.

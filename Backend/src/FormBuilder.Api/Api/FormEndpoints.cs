@@ -195,17 +195,22 @@ public static class FormEndpoints
             var metrics = RequestText.Json(req?.Metrics, "{}");
             var now = time.GetUtcNowMicros();
 
-            // One conditional UPDATE, so two concurrent submits cannot both win.
+            // One conditional UPDATE, so two concurrent submits cannot both win. The submitted
+            // event is in the same statement: it exists exactly when the submit did.
             // Raw SQL because EF 10 ExecuteUpdate cannot set a column from a navigation.
             var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE forms AS q
-                SET answers_json = {answers}::jsonb,
-                    metrics_json = {metrics}::jsonb,
-                    form_json_snapshot = t.form_json,
-                    submitted_at = {now},
-                    updated_at = {now}
-                FROM form_types AS t
-                WHERE t.id = q.form_type_id AND q.share_token = {token} AND q.submitted_at IS NULL
+                WITH submitted AS (
+                    UPDATE forms AS q
+                    SET answers_json = {answers}::jsonb,
+                        metrics_json = {metrics}::jsonb,
+                        form_json_snapshot = t.form_json,
+                        submitted_at = {now},
+                        updated_at = {now}
+                    FROM form_types AS t
+                    WHERE t.id = q.form_type_id AND q.share_token = {token} AND q.submitted_at IS NULL
+                    RETURNING q.id)
+                INSERT INTO form_events (form_id, type, payload_json, client_at, server_at)
+                SELECT id, {FormEvent.Submitted}, {"{}"}::jsonb, {now}, {now} FROM submitted
                 """);
             if (updated == 0) return ApiResults.Conflict("This form was already submitted.");
 

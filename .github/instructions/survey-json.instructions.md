@@ -195,7 +195,7 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 
 ## Form Event Log
 
-`RecordedSurvey` (`Frontend/src/app/survey/recorded-survey.ts`) records each respondent interaction in `form_events.payload_json`. Each event is `{ seq, type, at, payload }`. `seq` counts from 0 per form, and `at` is the client time.
+`RecordedSurvey` (`Frontend/src/app/survey/recorded-survey.ts`) records each respondent interaction in `form_events.payload_json`. Each event is `{ seq, type, at, payload }`. `seq` counts from 0 per form, and `at` is the client time. The table also holds the server's own `created` and `submitted` rows, which have no `seq` and never reach the frontend ([Server events](../../Backend/README.md#server-events)).
 
 | `type` | `payload` | Fold effect |
 |---|---|---|
