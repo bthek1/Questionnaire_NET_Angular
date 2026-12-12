@@ -150,7 +150,7 @@ form-types/new         create from a template, then open the builder
 form-types/share       share URLs (known bug: built from the type id)
 form-types/:id/json    builder
 forms                  instances by type (Pending/In progress/Submitted, View opens the take link in a new tab until submitted, Copy Link, Results, Make public or Make private; badges Public and Public response)
-forms/new              deploy (?typeId= preselects; "Open to everyone" is off by default)
+forms/new              deploy (?typeId= preselects; "Open to everyone" is on by default)
 forms/:id              -> redirect to results
 forms/:id/results      metric cards + Download PDF
 forms/:id/view         read-only answers (snapshot after submit); the list links here only for submitted forms
@@ -256,7 +256,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `pages/browse/browse.spec.ts` | preview (read-only, single page), Start (opens the new take link, one request per double click, refused start), missing or private form |
 | `pages/instances/instances.spec.ts` | form and battery instance lists: every status, only public forms link, submitted count, loading, empty, error and retry; Open and Rename only on rows created in this browser and not submitted; rename dialog; new page (form and battery) |
 | `pages/activity/activity.page.spec.ts` | loading, error, empty, cards (status, count, hidden jumps, links), timeline (event types, gaps, link to older events in the replay), Show more, Refresh |
-| `pages/forms/*.spec.ts` | list (filter, Pending/In progress/Submitted badges, View target, public badges and switch, delete), view (live or snapshot, read-only, links), new (deploy, public checkbox), results (snapshot and stored metrics, Replay link), replay (snapshot vs live JSON, form changed warning, step, seek, play speeds) |
+| `pages/forms/*.spec.ts` | list (filter, Pending/In progress/Submitted badges, View target, public badges and switch, delete), view (live or snapshot, read-only, links), new (deploy, public checkbox on by default), results (snapshot and stored metrics, Replay link), replay (snapshot vs live JSON, form changed warning, step, seek, play speeds) |
 | `pages/take/take.page.spec.ts` | respondent view, `started` and `completed` flushed before submit, submit with metrics, thank-you after refetch, link to the form list only for a public response |
 | `pages/battery-types/battery-types.spec.ts` | list, new, edit (add, reorder, remove, save) |
 | `pages/batteries/batteries.spec.ts` | list and detail status badges (Pending, In progress, Complete), new (`batteryTypeId`) |

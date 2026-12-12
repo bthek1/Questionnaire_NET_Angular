@@ -34,6 +34,7 @@ public static class FormEndpoints
 
         // A visitor may create a form of any type. It is marked IsPublicResponse: the caller
         // gets the share token, so the form must not receive earlier answers of the same type.
+        // An owner's form is public unless they say otherwise; a visitor's never is.
         g.MapPost("", async Task<Results<Created<FormDto>, ValidationProblem>> (CreateFormRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
             if (await MissingType(req.FormTypeId, db.FormTypes.UsableBy(user)) is { } problem) return problem;
@@ -46,7 +47,7 @@ public static class FormEndpoints
                 Name = req.Name?.Trim() ?? "",
                 AnswersJson = RequestText.Json(req.Answers, "{}"),
                 MetricsJson = RequestText.Json(req.Metrics, "{}"),
-                IsPublic = req.IsPublic ?? false,
+                IsPublic = req.IsPublic ?? !user.IsVisitor(),
                 IsPublicResponse = user.IsVisitor(),
             };
             db.Add(q);
@@ -187,13 +188,14 @@ public static class FormEndpoints
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, AppDbContext db, TimeProvider time, ILoggerFactory logs) =>
+        g.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, AppDbContext db, TimeProvider time, VisitorIdentity visitor, ILoggerFactory logs) =>
         {
             if (!await db.Forms.AnyAsync(x => x.ShareToken == token)) return ApiResults.NotFound(Model);
 
             var answers = RequestText.Json(req?.Answers, "{}");
             var metrics = RequestText.Json(req?.Metrics, "{}");
             var now = time.GetUtcNowMicros();
+            var visitorId = visitor.GetOrCreate();
 
             // One conditional UPDATE, so two concurrent submits cannot both win. The submitted
             // event is in the same statement: it exists exactly when the submit did.
@@ -209,8 +211,8 @@ public static class FormEndpoints
                     FROM form_types AS t
                     WHERE t.id = q.form_type_id AND q.share_token = {token} AND q.submitted_at IS NULL
                     RETURNING q.id)
-                INSERT INTO form_events (form_id, type, payload_json, client_at, server_at)
-                SELECT id, {FormEvent.Submitted}, {"{}"}::jsonb, {now}, {now} FROM submitted
+                INSERT INTO form_events (form_id, type, payload_json, client_at, server_at, visitor_id)
+                SELECT id, {FormEvent.Submitted}, {"{}"}::jsonb, {now}, {now}, {visitorId}::uuid FROM submitted
                 """);
             if (updated == 0) return ApiResults.Conflict("This form was already submitted.");
 

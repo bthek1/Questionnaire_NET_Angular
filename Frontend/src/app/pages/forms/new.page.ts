@@ -87,7 +87,7 @@ export class NewFormPage {
   protected readonly model = linkedSignal(() => ({
     typeId: this.typeId() ?? '',
     name: '',
-    isPublic: false,
+    isPublic: true,
   }))
   protected readonly form = form(
     this.model,

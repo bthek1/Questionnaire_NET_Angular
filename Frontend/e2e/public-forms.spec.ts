@@ -66,7 +66,7 @@ test('the owner deploys a public form, makes it private and public again', async
 
   await page.goto(`/forms/new?typeId=${type.id}`)
   await fill(page.getByLabel('Name (optional)'), 'Spring survey')
-  await page.getByLabel('Open to everyone').check()
+  await expect(page.getByLabel('Open to everyone')).toBeChecked()
   await shoot(page, 'public-deploy')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page).toHaveURL(/\/forms$/)

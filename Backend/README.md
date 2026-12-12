@@ -107,7 +107,7 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 
 ## Public forms
 
-Issue #17 lets visitors without an account browse, preview and complete forms. The owner chooses which ones: `forms.is_public` is false by default, and `isPublic` on `POST` or `PATCH /api/forms` changes it.
+Issue #17 lets visitors without an account browse, preview and complete forms. The owner chooses which ones: a form an owner creates is public unless `POST /api/forms` sends `isPublic: false`, and `PATCH /api/forms/{id}` changes it. Battery slots and forms made by visitors are always private. The default is in the endpoint, not the database: `Form.IsPublic` is false until something sets it.
 
 | Endpoint | Returns |
 |---|---|
@@ -206,7 +206,7 @@ How the harness works (`Infrastructure.cs`):
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
 | `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 18 owner endpoints answer 401 signed out, all 8 share-token endpoints reach their handler, 401 is a problem, unknown routes |
 | `OwnershipTests.cs` | `OwnershipTests` | a second user gets 404 on each owner row and endpoint, lists show only own rows, no deploying or linking another owner's types, owner set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
-| `PublicFormTests.cs` | `PublicFormTests` | private by default, the `isPublic` switch and who cannot use it, the preview (no token, answers or owner), separate copies per visitor, private forms look missing, prior answers kept apart, the start limit, visitor events reach only the owner, responses outlive the listed form, the preview follows edits to the type |
+| `PublicFormTests.cs` | `PublicFormTests` | public by default for an owner and never for a visitor, the `isPublic` switch and who cannot use it, the preview (no token, answers or owner), separate copies per visitor, private forms look missing, prior answers kept apart, the start limit, visitor events reach only the owner, responses outlive the listed form, the preview follows edits to the type |
 | `VisitorWriteTests.cs` | `VisitorWriteTests` | visitors create, rename and complete forms and batteries; owner of the result, no prior answers, type options, no delete, no type writes, owner rows cannot be renamed by token, the shared limit |
 | `PublicInstanceTests.cs` | `PublicInstanceTests` | the lists of every form and battery: all statuses, all owners, slot order, blank tokens and answers, the full rows for their owner, a listed private form still cannot be opened, ownerless rows hidden |
 | `FormTypeTests.cs` | `FormTypeTests` | `/api/form-types` CRUD, field order, validation problems, no-op PATCH keeps `updatedAt`, CORS |

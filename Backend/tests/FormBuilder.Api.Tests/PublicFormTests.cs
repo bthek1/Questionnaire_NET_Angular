@@ -19,17 +19,19 @@ public class PublicFormTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task A_form_is_private_unless_the_owner_says_otherwise()
+    public async Task A_form_is_public_unless_the_owner_says_otherwise()
     {
         var type = await Seed(NewType());
 
         var byDefault = await Body(await Client.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id }));
-        var listed = await Body(await Client.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id, isPublic = true }));
+        var closed = await Body(await Client.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id, isPublic = false }));
+        var visitors = await Body(await Anonymous.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id }));
 
-        Assert.False((bool)byDefault["isPublic"]!);
+        Assert.True((bool)byDefault["isPublic"]!);
         Assert.False((bool)byDefault["isPublicResponse"]!);
         Assert.True((bool)byDefault["canBePublic"]!);
-        Assert.True((bool)listed["isPublic"]!);
+        Assert.False((bool)closed["isPublic"]!);
+        Assert.False((bool)visitors["isPublic"]!);
     }
 
     [Fact]
