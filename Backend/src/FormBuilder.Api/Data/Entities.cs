@@ -94,4 +94,7 @@ public class FormEvent
     // On a server event, the same as ServerAt.
     public DateTime ClientAt { get; set; }
     public DateTime ServerAt { get; set; }
+    // The browser that caused the event (VisitorIdentity). Null when the event is older than
+    // the column or was written outside a web request.
+    public Guid? VisitorId { get; set; }
 }

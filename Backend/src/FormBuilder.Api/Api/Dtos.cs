@@ -107,10 +107,17 @@ public record BatteryDto(
 
 public record PriorAnswersDto(JsonElement Answers);
 
-public record FormEventDto(int Seq, string Type, DateTime At, JsonElement Payload)
+// Visitor is the code of the browser that sent the event (VisitorIdentity.Code), for the owner.
+// Null for a respondent, and on events from before signatures were stored.
+public record FormEventDto(int Seq, string Type, DateTime At, JsonElement Payload, string? Visitor)
 {
     // Respondent events only: a server event has no Seq.
-    public static FormEventDto From(FormEvent e) => new(e.Seq!.Value, e.Type, e.ClientAt, ApiJson.Parse(e.PayloadJson));
+    public static FormEventDto ForRespondent(FormEvent e) => From(e, null);
+
+    public static FormEventDto ForOwner(FormEvent e, Guid ownerId) => From(e, VisitorIdentity.Code(ownerId, e.VisitorId));
+
+    private static FormEventDto From(FormEvent e, string? visitor) =>
+        new(e.Seq!.Value, e.Type, e.ClientAt, ApiJson.Parse(e.PayloadJson), visitor);
 }
 
 public record HealthDto(string Status);

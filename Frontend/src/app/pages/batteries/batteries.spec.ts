@@ -6,13 +6,13 @@ import { renderPage } from '@/testing/page'
 
 describe('BatteriesListPage', () => {
   it('shows the empty state', async () => {
-    const { respond, text } = await renderPage(BatteriesListPage)
+    const { respond, text } = await renderPage(BatteriesListPage, {}, [], true)
     await respond('GET', '/batteries', paged([]))
-    expect(text()).toContain('No batteries deployed yet.')
+    expect(text()).toContain('No batteries yet.')
   })
 
   it('lists batteries with Complete, In progress and Pending badges and a View link', async () => {
-    const { respond, text, button, fixture } = await renderPage(BatteriesListPage)
+    const { respond, text, button, fixture } = await renderPage(BatteriesListPage, {}, [], true)
     await respond(
       'GET',
       '/batteries',
@@ -38,7 +38,12 @@ describe('BatteriesListPage', () => {
   })
 
   it('filters by status, with Complete for submitted, and says when nothing matches', async () => {
-    const { respond, settle, text, button, fixture } = await renderPage(BatteriesListPage)
+    const { respond, settle, text, button, fixture } = await renderPage(
+      BatteriesListPage,
+      {},
+      [],
+      true,
+    )
     await respond('GET', '/batteries', paged([makeBattery()]))
     const status = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
       'select[aria-label=Status]',
@@ -61,7 +66,7 @@ describe('BatteriesListPage', () => {
   })
 
   it('deletes after confirmation and reloads', async () => {
-    const { respond, button, settle, text } = await renderPage(BatteriesListPage)
+    const { respond, button, settle, text } = await renderPage(BatteriesListPage, {}, [], true)
     await respond('GET', '/batteries', paged([makeBattery()]))
     button('Delete')[0].click()
     await settle()
@@ -70,7 +75,7 @@ describe('BatteriesListPage', () => {
     await settle()
     await respond('DELETE', '/batteries/b1')
     await respond('GET', '/batteries', paged([]))
-    expect(text()).toContain('No batteries deployed yet.')
+    expect(text()).toContain('No batteries yet.')
   })
 })
 

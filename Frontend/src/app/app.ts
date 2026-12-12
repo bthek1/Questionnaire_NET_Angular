@@ -21,8 +21,8 @@ export class App {
     { path: '/activity', label: 'Activity' },
   ]
   protected readonly visitorLinks = [
-    { path: '/instances/forms', label: 'Forms' },
-    { path: '/instances/batteries', label: 'Batteries' },
+    { path: '/forms', label: 'Forms' },
+    { path: '/batteries', label: 'Batteries' },
   ]
 
   private readonly url = toSignal(
@@ -44,6 +44,6 @@ export class App {
 
   protected async signOut() {
     await firstValueFrom(this.auth.logout())
-    await this.router.navigate(['/instances/forms'])
+    await this.router.navigate(['/forms'])
   }
 }

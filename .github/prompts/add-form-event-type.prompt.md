@@ -8,7 +8,7 @@ Add a form event type: **$args**
 
 The event log design is in [survey-json.instructions.md](../instructions/survey-json.instructions.md#form-event-log) and [Backend/README.md](../../Backend/README.md#form-event-log). The two folds must stay identical, or the submit check reports false mismatches.
 
-These steps are for an event the respondent's browser records. An event the server writes has no `seq` and skips the folds: follow [Server events](../../Backend/README.md#server-events), and add its type to `ck_form_events_server_type`.
+These steps are for an event the respondent's browser records. An event the server writes has no `seq` and skips the folds: follow [Server events](../../Backend/README.md#server-events), add its type to `ck_form_events_server_type`, and set `visitor_id` from `VisitorIdentity.GetOrCreate()`. A browser event gets its [visitor signature](../../Backend/README.md#visitor-signature) without extra code.
 
 ## Steps
 

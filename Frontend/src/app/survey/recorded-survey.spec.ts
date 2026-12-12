@@ -113,6 +113,11 @@ describe('RecordedSurvey', () => {
     expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining('Start')])
   })
 
+  it('tells the respondent that changes are recorded', async () => {
+    const { el } = await setup()
+    expect(el.querySelector('app-recording-notice')!.textContent).toContain('is recorded')
+  })
+
   it('shows each answer as a row with its title and value, newest first', async () => {
     const { model, rows, el } = await setup()
     model().setValue('age', 4)

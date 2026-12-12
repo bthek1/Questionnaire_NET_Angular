@@ -8,8 +8,6 @@ import { AuthService } from './api/auth.service'
 import { routes } from './app.routes'
 import { authGuard } from './lib/auth-guard'
 import { BrowsePreviewPage } from './pages/browse/preview.page'
-import { BatteryInstancesPage } from './pages/instances/batteries.page'
-import { FormInstancesPage } from './pages/instances/forms.page'
 import { NewInstancePage } from './pages/instances/new.page'
 import { AccountPage } from './pages/auth/account.page'
 import { ForgotPasswordPage } from './pages/auth/forgot-password.page'
@@ -17,11 +15,13 @@ import { LoginPage } from './pages/auth/login.page'
 import { ResetPasswordPage } from './pages/auth/reset-password.page'
 import { RegisterPage } from './pages/auth/register.page'
 import { TakePage } from './pages/take/take.page'
+import { BatteriesListPage } from './pages/batteries/list.page'
 import { NewBatteryPage } from './pages/batteries/new.page'
 import { NewBatteryTypePage } from './pages/battery-types/new.page'
 import { NotFoundPage } from './pages/not-found.page'
 import { NewFormTypePage } from './pages/form-types/new.page'
 import { ShareLinksPage } from './pages/form-types/share.page'
+import { FormsListPage } from './pages/forms/list.page'
 import { NewFormPage } from './pages/forms/new.page'
 import { FormViewPage } from './pages/forms/view.page'
 import { ReplayPage } from './pages/forms/replay.page'
@@ -55,7 +55,7 @@ describe('app routes', () => {
   it.each([
     ['/', '/form-types'],
     ['/browse', '/forms'],
-    ['/instances/forms', '/forms'],
+    ['/instances/forms?search=a&page=2', '/forms?search=a&page=2'],
     ['/instances/batteries', '/batteries'],
     ['/instances/forms/new', '/forms/new'],
     ['/instances/batteries/new', '/batteries/new'],
@@ -80,7 +80,7 @@ describe('app routes', () => {
     expect(landed.page).toBeInstanceOf(page)
   })
 
-  it.each(['/form-types', '/forms/q1/results', '/battery-types/b1', '/batteries/new', '/activity'])(
+  it.each(['/form-types', '/forms/q1/results', '/battery-types/b1', '/batteries/b1', '/activity'])(
     'sends a signed-out visitor from %s to login, keeping the page',
     async (url) => {
       const landed = await landOn(url, false)
@@ -91,24 +91,26 @@ describe('app routes', () => {
 
   it('starts a signed-out visitor at the form list', async () => {
     const landed = await landOn('/', false)
-    expect(landed.url).toBe('/instances/forms')
-    expect(landed.page).toBeInstanceOf(FormInstancesPage)
+    expect(landed.url).toBe('/forms')
+    expect(landed.page).toBeInstanceOf(FormsListPage)
   })
 
-  it.each([['/browse/q1', BrowsePreviewPage]])(
-    'opens %s signed out and signed in',
-    async (url, page) => {
-      expect((await landOn(url, false)).page).toBeInstanceOf(page)
-      TestBed.resetTestingModule()
-      expect((await landOn(url, true)).page).toBeInstanceOf(page)
-    },
-  )
+  it.each([
+    ['/browse/q1', BrowsePreviewPage],
+    ['/forms', FormsListPage],
+    ['/batteries', BatteriesListPage],
+  ])('opens %s signed out and signed in', async (url, page) => {
+    expect((await landOn(url, false)).page).toBeInstanceOf(page)
+    TestBed.resetTestingModule()
+    expect((await landOn(url, true)).page).toBeInstanceOf(page)
+  })
 
   it.each([
-    ['/browse', '/instances/forms', FormInstancesPage],
-    ['/instances/batteries', '/instances/batteries', BatteryInstancesPage],
-    ['/instances/forms/new', '/instances/forms/new', NewInstancePage],
-    ['/instances/batteries/new', '/instances/batteries/new', NewInstancePage],
+    ['/browse', '/forms', FormsListPage],
+    ['/instances/batteries', '/batteries', BatteriesListPage],
+    ['/forms/new', '/forms/new', NewInstancePage],
+    ['/instances/forms/new', '/forms/new', NewInstancePage],
+    ['/instances/batteries/new', '/batteries/new', NewInstancePage],
   ])('opens %s signed out', async (from, to, page) => {
     const landed = await landOn(from, false)
     expect(landed.url).toBe(to)
@@ -120,10 +122,10 @@ describe('app routes', () => {
     const isPublic = [
       '',
       'browse/:id',
-      'instances/forms',
-      'instances/batteries',
-      'instances/forms/new',
-      'instances/batteries/new',
+      'forms',
+      'forms/new',
+      'batteries',
+      'batteries/new',
       'login',
       'register',
       'forgot-password',

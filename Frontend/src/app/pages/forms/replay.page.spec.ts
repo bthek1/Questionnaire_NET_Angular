@@ -93,6 +93,32 @@ describe('ReplayPage', () => {
     expect(restored()).toEqual({ data: {}, pageNo: 0 })
   })
 
+  it('shows which browser sent each event', async () => {
+    const codes = ['7f3a9c21', '7f3a9c21', '7f3a9c21', '00c0ffee', null]
+    const { el, click } = await setup(
+      undefined,
+      log().map((e, i) => ({ ...e, visitor: codes[i] })),
+    )
+    const browser = () =>
+      el.querySelector('[data-testid="replay-browser"]')!.textContent!.replace(/\s+/g, ' ').trim()
+    expect(browser()).toBe('2 browsers sent these events. This one: 7f3a9c21')
+    await click('End')
+    expect(browser()).toBe('2 browsers sent these events. This one: Not recorded')
+    await click('Back')
+    expect(browser()).toBe('2 browsers sent these events. This one: 00c0ffee')
+  })
+
+  it('names a single browser, and says when an old log has none', async () => {
+    const one = await setup(
+      undefined,
+      log().map((e) => ({ ...e, visitor: '7f3a9c21' })),
+    )
+    expect(one.text()).toContain('Browser: 7f3a9c21')
+    TestBed.resetTestingModule()
+    const old = await setup()
+    expect(old.text()).toContain('Browser: Not recorded')
+  })
+
   it('renders the submitted snapshot after submit', async () => {
     const { survey, text } = await setup(
       makeInstance({ submittedAt: at(6000), surveyJsonSnapshot: snapshot }),

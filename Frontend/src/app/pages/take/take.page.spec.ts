@@ -74,7 +74,7 @@ describe('TakePage', () => {
   it('links back to the form list only from a public response', async () => {
     const done = { submittedAt: '2026-01-01T00:00:00Z' }
     const visitor = await setup(instance({ ...done, isPublicResponse: true }))
-    expect(visitor.button('See more forms')[0].getAttribute('href')).toBe('/instances/forms')
+    expect(visitor.button('See more forms')[0].getAttribute('href')).toBe('/forms')
     TestBed.resetTestingModule()
     const invited = await setup(instance(done))
     expect(invited.text()).not.toContain('See more forms')

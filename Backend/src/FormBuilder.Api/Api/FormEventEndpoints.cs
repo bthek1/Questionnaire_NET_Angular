@@ -19,7 +19,7 @@ public static class FormEventEndpoints
 
         g.MapGet("by-token/{token:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid token, AppDbContext db) =>
             await db.Forms.Where(x => x.ShareToken == token).Select(x => (Guid?)x.Id).FirstOrDefaultAsync() is { } id
-                ? TypedResults.Ok(await List(db, id))
+                ? TypedResults.Ok((await List(db, id)).ConvertAll(FormEventDto.ForRespondent))
                 : ApiResults.NotFound(Model))
             .WithName("ListFormEventsByToken")
             .AllowAnonymous()
@@ -27,12 +27,12 @@ public static class FormEventEndpoints
 
         g.MapGet("{id:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db) =>
             await db.Forms.OwnedBy(user).AnyAsync(x => x.Id == id)
-                ? TypedResults.Ok(await List(db, id))
+                ? TypedResults.Ok((await List(db, id)).ConvertAll(e => FormEventDto.ForOwner(e, user.UserId())))
                 : ApiResults.NotFound(Model))
             .WithName("ListFormEvents")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPost("by-token/{token:guid}/events", async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> (Guid token, AppendFormEventsRequest req, AppDbContext db, TimeProvider time) =>
+        g.MapPost("by-token/{token:guid}/events", async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> (Guid token, AppendFormEventsRequest req, AppDbContext db, TimeProvider time, VisitorIdentity visitor) =>
         {
             var form = await db.Forms.Where(x => x.ShareToken == token)
                 .Select(x => new { x.Id, x.SubmittedAt }).FirstOrDefaultAsync();
@@ -52,14 +52,15 @@ public static class FormEventEndpoints
             var payloads = events.Select(e => e.Payload.GetRawText()).ToArray();
             var ats = events.Select(e => e.At!.Value.UtcDateTime).ToArray();
             var now = time.GetUtcNowMicros();
+            var visitorId = visitor.GetOrCreate();
 
             // One statement: a retried batch skips the seqs already stored, a submit that
             // lands after the check above still blocks the insert, and the first stored
             // event marks the form as started.
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 WITH inserted AS (
-                    INSERT INTO form_events (form_id, seq, type, payload_json, client_at, server_at)
-                    SELECT f.id, u.seq, u.type, u.payload::jsonb, u.at, {now}
+                    INSERT INTO form_events (form_id, seq, type, payload_json, client_at, server_at, visitor_id)
+                    SELECT f.id, u.seq, u.type, u.payload::jsonb, u.at, {now}, {visitorId}::uuid
                     FROM forms AS f, unnest({seqs}, {types}, {payloads}, {ats}) AS u(seq, type, payload, at)
                     WHERE f.id = {form.Id} AND f.submitted_at IS NULL
                     ON CONFLICT (form_id, seq) DO NOTHING
@@ -77,9 +78,8 @@ public static class FormEventEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
     }
 
-    private static async Task<List<FormEventDto>> List(AppDbContext db, Guid formId) =>
-        (await db.RespondentEvents.AsNoTracking().Where(x => x.FormId == formId).OrderBy(x => x.Seq).ToListAsync())
-            .Select(FormEventDto.From).ToList();
+    private static Task<List<FormEvent>> List(AppDbContext db, Guid formId) =>
+        db.RespondentEvents.AsNoTracking().Where(x => x.FormId == formId).OrderBy(x => x.Seq).ToListAsync();
 
     // Checks AddValidation() cannot express: they span the batch or read the JSON.
     private static ValidationProblem? Invalid(List<FormEventInput> events)

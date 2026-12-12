@@ -2,6 +2,7 @@ import { computed, effect, inject, linkedSignal, untracked } from '@angular/core
 import { rxResource, toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, Router, type ParamMap } from '@angular/router'
 import type { Observable } from 'rxjs'
+import { AuthService } from '@/api/auth.service'
 import type { Paged } from '@/types'
 import type { FormStatus } from './form-status'
 
@@ -99,9 +100,12 @@ export function pagedList<T>(
   const router = inject(Router)
   const params = toSignal(route.queryParamMap, { initialValue: route.snapshot.queryParamMap })
   const state = linkedSignal<ListState>(() => readListState(params(), sorts), { equal: sameState })
+  // The API answers each session differently, and signing out can stay on the same page.
+  const user = inject(AuthService).user
+  const userId = computed(() => user()?.id)
   const resource = rxResource({
-    params: state,
-    stream: ({ params }) => fetch(request(params)),
+    params: () => ({ state: state(), userId: userId() }),
+    stream: ({ params }) => fetch(request(params.state)),
   })
 
   function request(current: ListState): ListRequest {
@@ -115,10 +119,14 @@ export function pagedList<T>(
     return value && value.page <= lastPage(value) ? value : undefined
   })
   // The resource drops its value when the state changes. Keeping the last page on screen
-  // avoids a flash of skeletons on each page turn.
-  const data = linkedSignal<Paged<T> | undefined, Paged<T> | undefined>({
-    source: loaded,
-    computation: (value, previous) => value ?? previous?.value,
+  // avoids a flash of skeletons on each page turn. Rows of another session never stay.
+  const data = linkedSignal<
+    { value: Paged<T> | undefined; userId: string | undefined },
+    Paged<T> | undefined
+  >({
+    source: () => ({ value: loaded(), userId: userId() }),
+    computation: ({ value, userId }, previous) =>
+      value ?? (previous?.source.userId === userId ? previous?.value : undefined),
   })
 
   /** Changes part of the state. Anything but a page turn goes back to page 1. */

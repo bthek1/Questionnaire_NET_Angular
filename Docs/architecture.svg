@@ -35,7 +35,7 @@
   <text x="47" y="199" class="mono">/form-types/:id/json</text>
   <text x="225" y="199" class="mono">builder</text>
   <text x="47" y="216" class="mono">/forms</text>
-  <text x="225" y="216" class="mono">list (status), new, :id/view</text>
+  <text x="225" y="216" class="mono">:id/view (list is public)</text>
   <text x="47" y="233" class="mono">/forms/:id/results</text>
   <text x="225" y="233" class="mono">metric cards, PDF link</text>
   <text x="47" y="250" class="mono">/forms/:id/replay</text>
@@ -43,17 +43,17 @@
   <text x="47" y="267" class="mono">/battery-types</text>
   <text x="225" y="267" class="mono">list, new, :id</text>
   <text x="47" y="284" class="mono">/batteries</text>
-  <text x="225" y="284" class="mono">list, new, :id</text>
+  <text x="225" y="284" class="mono">:id (list is public)</text>
   <text x="47" y="301" class="mono">/activity</text>
   <text x="225" y="301" class="mono">recent events by form</text>
-  <text x="47" y="323" class="mono dim">authGuard on every route; signed out: /login?returnUrl=</text>
+  <text x="47" y="323" class="mono dim">authGuard on these; signed out: /login?returnUrl=</text>
   <rect x="35" y="349" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="369" class="bt">Public pages (no account)</text>
   <text x="47" y="391" class="mono pub">/browse/:id</text>
   <text x="225" y="391" class="mono dim">public form preview</text>
-  <text x="47" y="408" class="mono pub">/instances/*</text>
+  <text x="47" y="408" class="mono pub">/forms, /batteries</text>
   <text x="47" y="425" class="mono pub">/take, /take-battery</text>
-  <text x="225" y="408" class="mono dim">list all, create own</text>
+  <text x="225" y="408" class="mono dim">list, new; by session</text>
   <text x="225" y="425" class="mono dim">/:shareToken</text>
   <rect x="35" y="456" width="410" height="109" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="476" class="bt">Auth pages (pages/auth/)</text>
@@ -87,11 +87,14 @@
   <text x="47" y="977" class="mono">SurveyRenderer: survey-core 2.5.22 (patched)</text>
   <text x="47" y="994" class="mono">RecordedSurvey: records events, resumes</text>
   <text x="47" y="1011" class="mono">EditHistoryPanel: live edits, jump back</text>
-  <rect x="35" y="1042" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="1062" class="bt">Pure logic (lib/)</text>
+  <rect x="35" y="1042" width="410" height="143" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="1062" class="bt">Shared logic (lib/)</text>
   <text x="47" y="1084" class="mono">form-events: fold, formHash, diffAnswers</text>
   <text x="47" y="1101" class="mono">event-buffer: batched, retried sends</text>
   <text x="47" y="1118" class="mono">metrics: evaluateMetrics at submit</text>
+  <text x="47" y="1135" class="mono">history-graph: timeline and past branches</text>
+  <text x="47" y="1152" class="mono">paged-list: page, order, search in the URL</text>
+  <text x="47" y="1169" class="mono">created-instances: visitor's own rows</text>
 
   <!-- ============ Backend ============ -->
   <rect x="540" y="80" width="440" height="1158" rx="10" fill="#1d1630" stroke="#8b6cf0" stroke-width="1.5"/>
@@ -103,10 +106,10 @@
   <text x="567" y="199" class="mono">UseAuthentication, UseAuthorization, UseRateLimiter</text>
   <text x="567" y="216" class="mono">fallback policy: signed-in user required</text>
   <text x="567" y="233" class="mono dim">  unless the endpoint has .AllowAnonymous()</text>
-  <text x="567" y="250" class="mono dim">CORS, TimeProvider, snake_case JSON</text>
+  <text x="567" y="250" class="mono dim">CORS, TimeProvider, camelCase JSON</text>
   <rect x="555" y="281" width="410" height="622" rx="6" class="box" stroke="#8b6cf0" stroke-width="2"/>
   <text x="567" y="301" class="bt">Minimal API endpoints (Api/)</text>
-  <text x="953" y="323" class="small" text-anchor="end" fill="#3fb950">green = public (no account needed)</text>
+  <text x="953" y="323" class="small" text-anchor="end" style="fill: #3fb950">green = public (no account needed)</text>
   <text x="567" y="323" class="mono grp">/api/form-types</text>
   <text x="580" y="340" class="mono">GET POST</text>
   <text x="700" y="340" class="mono dim">list, create; <tspan class="pub">GET /options</tspan></text>
@@ -148,40 +151,40 @@
   <text x="700" y="697" class="mono pub">/by-token/{token} (PATCH: rename)</text>
   <text x="567" y="714" class="mono grp">/api/health</text>
   <text x="580" y="731" class="mono">GET</text>
-  <text x="700" y="731" class="mono dim">liveness</text>
+  <text x="700" y="731" class="mono pub">liveness</text>
   <text x="567" y="748" class="mono grp">/api/auth</text>
   <text x="580" y="765" class="mono">POST</text>
   <text x="700" y="765" class="mono pub">register, login (?useCookies=true)</text>
   <text x="580" y="782" class="mono">POST</text>
-  <text x="700" y="782" class="mono pub">forgotPassword, resetPassword</text>
-  <text x="580" y="799" class="mono">GET</text>
-  <text x="700" y="799" class="mono pub">config</text>
+  <text x="700" y="782" class="mono pub">forgotPassword, resetPassword, refresh</text>
+  <text x="580" y="799" class="mono">POST</text>
+  <text x="700" y="799" class="mono pub">resendConfirmationEmail</text>
   <text x="580" y="816" class="mono">GET</text>
-  <text x="700" y="816" class="mono">me</text>
+  <text x="700" y="816" class="mono"><tspan class="pub">config, confirmEmail</tspan>, me</text>
   <text x="580" y="833" class="mono">POST</text>
   <text x="700" y="833" class="mono">logout</text>
   <text x="580" y="850" class="mono">GET POST</text>
-  <text x="700" y="850" class="mono">manage/info</text>
+  <text x="700" y="850" class="mono">manage/info, manage/2fa (POST)</text>
   <text x="567" y="871" class="mono dim">owner endpoints are scoped with OwnedBy(user):</text>
   <text x="567" y="888" class="mono dim">another owner's row is 404</text>
   <rect x="555" y="918" width="200" height="75" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
-  <text x="567" y="938" class="bt">PDF export (Pdf/)</text>
-  <text x="567" y="960" class="mono">QuestPDF: ResponsePdf</text>
-  <text x="567" y="977" class="mono dim">+ QuestionResolver</text>
+  <text x="567" y="938" class="bt">OpenAPI document</text>
+  <text x="567" y="960" class="mono">/openapi/v1.json</text>
+  <text x="567" y="977" class="mono dim">Backend/openapi/*.json</text>
   <rect x="765" y="918" width="200" height="75" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
-  <text x="777" y="938" class="bt">OpenAPI document</text>
-  <text x="777" y="960" class="mono">/openapi/v1.json</text>
-  <text x="777" y="977" class="mono dim">Backend/openapi/*.json</text>
-  <rect x="555" y="1008" width="410" height="107" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
+  <text x="777" y="938" class="bt">PDF export (Pdf/)</text>
+  <text x="777" y="960" class="mono">QuestPDF: ResponsePdf</text>
+  <text x="777" y="977" class="mono dim">+ QuestionResolver</text>
+  <rect x="555" y="1008" width="410" height="90" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
   <text x="567" y="1028" class="bt">Auth (Auth/)</text>
   <text x="567" y="1050" class="mono">Identity + cookie (HttpOnly, SameSite=Strict)</text>
   <text x="567" y="1067" class="mono">Data Protection keys in Postgres</text>
-  <text x="567" y="1084" class="mono">LoggingEmailSender (+ dev mailbox)</text>
-  <text x="567" y="1101" class="mono dim">create-user CLI</text>
-  <rect x="555" y="1130" width="410" height="92" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
-  <text x="567" y="1150" class="bt">EF Core 10 + Npgsql (Data/)</text>
-  <text x="567" y="1172" class="mono">AppDbContext, migrations (just net-migrate)</text>
-  <text x="567" y="1189" class="mono">FormEventFold: fold, submit check</text>
+  <text x="567" y="1084" class="mono">LoggingEmailSender, dev mailbox, create-user CLI</text>
+  <rect x="555" y="1113" width="410" height="109" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
+  <text x="567" y="1133" class="bt">EF Core 10 + Npgsql (Data/)</text>
+  <text x="567" y="1155" class="mono">AppDbContext, migrations (just net-migrate)</text>
+  <text x="567" y="1172" class="mono">FormEventFold: fold, submit check</text>
+  <text x="567" y="1189" class="mono">VisitorIdentity: random id per browser (cookie)</text>
   <text x="567" y="1206" class="mono dim">SurveyJS JSON stored as raw jsonb</text>
 
   <!-- ============ Database ============ -->
@@ -236,7 +239,7 @@
   <text x="1230" y="575" class="mono dim">bool</text>
   <text x="1090" y="592" class="mono">created/updated_at</text>
   <text x="1230" y="592" class="mono dim">timestamptz</text>
-  <rect x="1080" y="636" width="290" height="153" rx="5" class="box" stroke="#4a86c5"/>
+  <rect x="1080" y="636" width="290" height="170" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,660 V641 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V660 z" fill="#2f5f8f"/>
   <text x="1090" y="653" class="tname">form_events</text>
   <text x="1090" y="676" class="mono">id</text>
@@ -253,26 +256,28 @@
   <text x="1230" y="761" class="mono dim">timestamptz</text>
   <text x="1090" y="778" class="mono">server_at</text>
   <text x="1230" y="778" class="mono dim">timestamptz</text>
-  <text x="1090" y="807" class="small">unique (form_id, seq): a resent batch is skipped</text>
-  <rect x="1080" y="839" width="290" height="170" rx="5" class="box" stroke="#4a86c5"/>
-  <path d="M1080,863 V844 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V863 z" fill="#2f5f8f"/>
-  <text x="1090" y="856" class="tname">asp_net_users</text>
-  <text x="1090" y="879" class="mono">id</text>
-  <text x="1230" y="879" class="mono dim">uuid PK</text>
-  <text x="1090" y="896" class="mono">email</text>
-  <text x="1230" y="896" class="mono dim">varchar(256)</text>
-  <text x="1090" y="913" class="mono">normalized_email</text>
+  <text x="1090" y="795" class="mono">visitor_id</text>
+  <text x="1230" y="795" class="mono dim">uuid null: browser</text>
+  <text x="1090" y="824" class="small">unique (form_id, seq): a resent batch is skipped</text>
+  <rect x="1080" y="856" width="290" height="170" rx="5" class="box" stroke="#4a86c5"/>
+  <path d="M1080,880 V861 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V880 z" fill="#2f5f8f"/>
+  <text x="1090" y="873" class="tname">asp_net_users</text>
+  <text x="1090" y="896" class="mono">id</text>
+  <text x="1230" y="896" class="mono dim">uuid PK</text>
+  <text x="1090" y="913" class="mono">email</text>
   <text x="1230" y="913" class="mono dim">varchar(256)</text>
-  <text x="1090" y="930" class="mono">password_hash</text>
-  <text x="1230" y="930" class="mono dim">text null</text>
-  <text x="1090" y="947" class="mono">security_stamp</text>
+  <text x="1090" y="930" class="mono">normalized_email</text>
+  <text x="1230" y="930" class="mono dim">varchar(256)</text>
+  <text x="1090" y="947" class="mono">password_hash</text>
   <text x="1230" y="947" class="mono dim">text null</text>
-  <text x="1090" y="964" class="mono">lockout_end</text>
-  <text x="1230" y="964" class="mono dim">timestamptz null</text>
-  <text x="1090" y="981" class="mono">access_failed_count</text>
-  <text x="1230" y="981" class="mono dim">int</text>
-  <text x="1090" y="998" class="mono">email_confirmed</text>
-  <text x="1230" y="998" class="mono dim">bool</text>
+  <text x="1090" y="964" class="mono">security_stamp</text>
+  <text x="1230" y="964" class="mono dim">text null</text>
+  <text x="1090" y="981" class="mono">lockout_end</text>
+  <text x="1230" y="981" class="mono dim">timestamptz null</text>
+  <text x="1090" y="998" class="mono">access_failed_count</text>
+  <text x="1230" y="998" class="mono dim">int</text>
+  <text x="1090" y="1015" class="mono">email_confirmed</text>
+  <text x="1230" y="1015" class="mono dim">bool</text>
   <rect x="1415" y="140" width="230" height="136" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1415,164 V145 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V164 z" fill="#2f5f8f"/>
   <text x="1425" y="157" class="tname">battery_types</text>
@@ -310,21 +315,22 @@
   <text x="1538" y="300" class="lbl">cascade</text>
   <path d="M1370,367 H1392 V353 H1412" class="link" marker-end="url(#arrow)"/>
   <text x="1392" y="385" class="small" text-anchor="middle">set null</text>
-  <path d="M1080,193 H1068 V875 H1077" class="link" marker-end="url(#arrow)"/>
-  <text x="1090" y="826" class="lbl">cascade (owner_id)</text>
-  <path d="M1645,193 H1653 V875 H1373" class="link" marker-end="url(#arrow)"/>
-  <text x="1440" y="869" class="lbl">cascade (owner_id)</text>
-  <rect x="1415" y="466" width="230" height="92" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
+  <path d="M1080,193 H1068 V892 H1077" class="link" marker-end="url(#arrow)"/>
+  <text x="1090" y="843" class="lbl">cascade (owner_id)</text>
+  <path d="M1645,193 H1653 V892 H1373" class="link" marker-end="url(#arrow)"/>
+  <text x="1440" y="886" class="lbl">cascade (owner_id)</text>
+  <rect x="1415" y="466" width="230" height="109" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
   <text x="1427" y="486" class="bt">Keys and checks</text>
   <text x="1427" y="508" class="mono">ck_forms_battery_order</text>
   <text x="1427" y="525" class="mono">ck_form_events_seq</text>
-  <text x="1427" y="542" class="mono dim">snake_case names (EF)</text>
-  <rect x="1415" y="904" width="230" height="109" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
-  <text x="1427" y="924" class="bt">Other Identity tables</text>
-  <text x="1427" y="946" class="mono">asp_net_user_claims</text>
-  <text x="1427" y="963" class="mono">asp_net_user_logins</text>
-  <text x="1427" y="980" class="mono">asp_net_user_tokens</text>
-  <text x="1427" y="997" class="mono">data_protection_keys</text>
+  <text x="1427" y="542" class="mono">ck_form_events_server_type</text>
+  <text x="1427" y="559" class="mono dim">snake_case names (EF)</text>
+  <rect x="1415" y="921" width="230" height="109" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
+  <text x="1427" y="941" class="bt">Other Identity tables</text>
+  <text x="1427" y="963" class="mono">asp_net_user_claims</text>
+  <text x="1427" y="980" class="mono">asp_net_user_logins</text>
+  <text x="1427" y="997" class="mono">asp_net_user_tokens</text>
+  <text x="1427" y="1014" class="mono">data_protection_keys</text>
   <path d="M1415,1110 H1455" class="link" marker-end="url(#arrow)"/>
   <text x="1463" y="1114" class="lbl">FK; label = on delete</text>
   <path d="M1415,1132 H1455" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
@@ -375,7 +381,7 @@
   <path d="M1340,1350 H1367" class="link" marker-end="url(#arrow)"/>
   <rect x="1370" y="1313" width="270" height="74" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
   <text x="1382" y="1333" class="bt">form_events</text>
-  <text x="1382" y="1355" class="mono">append-only log per form</text>
+  <text x="1382" y="1355" class="mono">append-only; visitor_id = browser</text>
   <text x="1382" y="1372" class="mono dim">+ server: created, submitted</text>
   <text x="40" y="1437" class="bt">Check</text>
   <text x="40" y="1455" class="small">at submit</text>
@@ -396,8 +402,8 @@
   <path d="M1040,1442 H1067" class="link" marker-end="url(#arrow)"/>
   <rect x="1070" y="1405" width="270" height="74" rx="6" class="box" stroke="#8b949e" stroke-width="1"/>
   <text x="1082" y="1425" class="bt">just events-report</text>
-  <text x="1082" y="1447" class="mono">mismatch and gap rates</text>
-  <text x="1082" y="1464" class="mono dim">target 0% for both</text>
+  <text x="1082" y="1447" class="mono">mismatch, gaps, missing visitor_id</text>
+  <text x="1082" y="1464" class="mono dim">target 0 for all three</text>
   <text x="40" y="1529" class="bt">Resume, replay</text>
   <text x="40" y="1547" class="small">respondent, owner</text>
   <rect x="170" y="1497" width="270" height="74" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
@@ -408,7 +414,7 @@
   <rect x="470" y="1497" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
   <text x="482" y="1517" class="bt">GET .../events</text>
   <text x="482" y="1539" class="mono">by-token/{token}: respondent</text>
-  <text x="482" y="1556" class="mono dim">{id}: owner</text>
+  <text x="482" y="1556" class="mono dim">{id}: owner, + visitor code</text>
   <path d="M740,1534 H767" class="link" marker-end="url(#arrow)"/>
   <rect x="770" y="1497" width="270" height="74" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="782" y="1517" class="bt">fold(events)</text>

@@ -32,7 +32,7 @@ export class FormsService {
     return this.http.get<Paged<Form>>(this.url, { params: query })
   }
 
-  /** The number of forms of each own type, including types without forms. */
+  /** The number of forms of each type in `list`, including types without forms. */
   counts(): Observable<FormCount[]> {
     return this.http.get<FormCount[]>(`${this.url}/counts`)
   }

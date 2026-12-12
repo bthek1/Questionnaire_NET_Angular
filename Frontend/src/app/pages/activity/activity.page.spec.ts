@@ -20,13 +20,21 @@ function group(overrides: Partial<FormActivityDto> = {}): FormActivityDto {
         type: 'value_changed',
         at: '2026-01-01T00:02:00Z',
         payload: { name: 'q1', title: 'Mood', value: true },
+        visitor: null,
       },
-      { seq: 1, type: 'jumped', at: '2026-01-01T00:01:00Z', payload: { toSeq: 0 } },
+      {
+        seq: 1,
+        type: 'jumped',
+        at: '2026-01-01T00:01:00Z',
+        payload: { toSeq: 0 },
+        visitor: null,
+      },
       {
         seq: 0,
         type: 'started',
         at: '2026-01-01T00:00:00Z',
         payload: { data: {}, pageNo: 0, formHash: 'h' },
+        visitor: null,
       },
     ],
     ...overrides,
@@ -89,6 +97,23 @@ describe('ActivityPage', () => {
       '1 more in the replay',
     )
     expect(first.querySelector('[data-testid=activity-earlier]')).toBeNull()
+  })
+
+  it('names the browser, counts several, and says nothing for old events', async () => {
+    const page = await renderPage(ActivityPage)
+    const from = (formId: string, ...codes: (string | null)[]) => {
+      const g = group({ formId })
+      return { ...g, events: g.events.map((e, i) => ({ ...e, visitor: codes[i] ?? null })) }
+    }
+    await page.respond('GET', URL, [
+      from('f1', '7f3a9c21', '7f3a9c21', '7f3a9c21'),
+      from('f2', '7f3a9c21', '7f3a9c21', '00c0ffee'),
+      from('f3'),
+    ])
+    const labels = groups(page.fixture.nativeElement).map((g) =>
+      g.querySelector('[data-testid=activity-browser]')?.textContent!.trim(),
+    )
+    expect(labels).toEqual(['Browser 7f3a9c21', '2 browsers', undefined])
   })
 
   it('draws a timeline with the gap between visible events and a link to older ones', async () => {

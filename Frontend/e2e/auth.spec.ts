@@ -49,8 +49,8 @@ async function seedForm(): Promise<Entity> {
 
 test('an owner page sends a signed-out visitor to login, then back', async ({ page }) => {
   const errors = trackConsoleErrors(page)
-  await page.goto('/forms')
-  await expect(page).toHaveURL(/\/login\?returnUrl=%2Fforms$/)
+  await page.goto('/activity')
+  await expect(page).toHaveURL(/\/login\?returnUrl=%2Factivity$/)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Form Types' })).toHaveCount(0)
   await shoot(page, 'auth-login')
@@ -59,7 +59,7 @@ test('an owner page sends a signed-out visitor to login, then back', async ({ pa
   await fill(page.getByLabel('Password'), E2E_OWNER.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
 
-  await expect(page).toHaveURL(/\/forms$/)
+  await expect(page).toHaveURL(/\/activity$/)
   await expect(page.getByTestId('signed-in-email')).toHaveText(E2E_OWNER.email)
   await shoot(page, 'auth-signed-in-header')
   // The 401 from /auth/me at startup is the expected signed-out answer.
@@ -105,11 +105,17 @@ test('sign out ends the session', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByTestId('signed-in-email')).toHaveText(OTHER.email)
 
+  // The list has the same URL signed out, so it must change its content in place.
+  await page.goto('/forms')
+  await expect(page.getByRole('heading', { name: 'Form Types' })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out' }).click()
 
-  await expect(page).toHaveURL(/\/instances\/forms$/)
-  await page.goto('/batteries')
-  await expect(page).toHaveURL(/\/login\?returnUrl=%2Fbatteries$/)
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
+  await expect(page).toHaveURL(/\/forms$/)
+  await expect(page.getByRole('heading', { name: 'Form Types' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /copy link|delete/i })).toHaveCount(0)
+  await page.goto('/form-types')
+  await expect(page).toHaveURL(/\/login\?returnUrl=%2Fform-types$/)
 })
 
 test('a respondent opens a take link without an account', async ({ page }) => {

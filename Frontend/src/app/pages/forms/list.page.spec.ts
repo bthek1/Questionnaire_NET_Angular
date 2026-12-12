@@ -37,7 +37,7 @@ const counts = [
 ]
 
 async function setup(instances: Form[] = [pending, submitted, scored, started]) {
-  const page = await renderPage(FormsListPage)
+  const page = await renderPage(FormsListPage, {}, [], true)
   await page.respond('GET', '/forms/counts', counts)
   await page.respond('GET', '/forms', paged(instances))
   return page
@@ -45,14 +45,14 @@ async function setup(instances: Form[] = [pending, submitted, scored, started]) 
 
 describe('FormsListPage', () => {
   it('shows a skeleton while loading', async () => {
-    const { fixture, http } = await renderPage(FormsListPage)
+    const { fixture, http } = await renderPage(FormsListPage, {}, [], true)
     expect((fixture.nativeElement as HTMLElement).querySelector('app-skeleton')).not.toBeNull()
     http.match(() => true)
   })
 
   it('shows the empty state', async () => {
     const { text } = await setup([])
-    expect(text()).toContain('No forms deployed yet.')
+    expect(text()).toContain('No forms yet.')
   })
 
   it('lists instances with Pending, In progress and Submitted badges', async () => {
@@ -65,6 +65,13 @@ describe('FormsListPage', () => {
       'In progress',
     ])
     expect(badges[3].querySelector('span')!.className).toContain('bg-blue-50')
+  })
+
+  it('has the columns that visitors get', async () => {
+    const { fixture } = await setup()
+    const root = fixture.nativeElement as HTMLElement
+    const headers = [...root.querySelectorAll('th')].map((th) => th.textContent!.trim())
+    expect(headers).toEqual(['Type', 'Name', 'Status', 'Created', 'Actions'])
   })
 
   it('opens the respondent link in a new tab until the form is submitted', async () => {
@@ -114,7 +121,7 @@ describe('FormsListPage', () => {
     await settle()
     await respond('GET', '/forms?status=submitted', paged([]))
     expect(text()).toContain('Nothing matches these filters.')
-    expect(text()).not.toContain('No forms deployed yet.')
+    expect(text()).not.toContain('No forms yet.')
     button('Clear filters')[0].click()
     await settle()
     await respond('GET', '/forms', paged([pending]))
@@ -122,11 +129,11 @@ describe('FormsListPage', () => {
   })
 
   it('offers a retry after a failure', async () => {
-    const { button, respond, settle, text } = await renderPage(FormsListPage)
+    const { button, respond, settle, text } = await renderPage(FormsListPage, {}, [], true)
     await respond('GET', '/forms/counts', counts)
     await respond('GET', '/forms', 500)
     expect(text()).toContain('Could not load the forms.')
-    expect(text()).not.toContain('No forms deployed yet.')
+    expect(text()).not.toContain('No forms yet.')
     button('Try again')[0].click()
     await settle()
     await respond('GET', '/forms', paged([pending]))

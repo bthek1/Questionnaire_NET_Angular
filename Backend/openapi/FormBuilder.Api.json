@@ -2611,7 +2611,8 @@
           "seq",
           "type",
           "at",
-          "payload"
+          "payload",
+          "visitor"
         ],
         "type": "object",
         "properties": {
@@ -2628,6 +2629,12 @@
           },
           "payload": {
             "$ref": "#/components/schemas/JsonElement"
+          },
+          "visitor": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

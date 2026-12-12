@@ -115,7 +115,7 @@ test('a visitor searches and pages the forms', async ({ browser, request }) => {
   })
   const page = await context.newPage()
 
-  await page.goto('/instances/forms')
+  await page.goto('/forms')
   await search(page, title)
   await expect(range(page)).toHaveText('1 to 25 of 26')
   await shoot(page, 'visitor-forms-paged')
@@ -168,7 +168,7 @@ test('batteries are filtered by status and paged, for the owner and a visitor', 
     storageState: { cookies: [], origins: [] },
   })
   const visitor = await context.newPage()
-  await visitor.goto('/instances/batteries')
+  await visitor.goto('/batteries')
   await search(visitor, title)
   await expect(range(visitor)).toHaveText('1 to 25 of 26')
   await visitor.getByLabel('Order').selectOption({ label: 'Name, A to Z' })

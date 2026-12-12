@@ -53,7 +53,7 @@ Run from the repo root.
 | `just net-coverage` | Run all tests with line coverage and print a per-file table (`scripts/coverage.py`) |
 | `just net-migration Name` | Add an EF migration |
 | `just net-create-user email` | Create a user with a confirmed email (asks for the password without echoing it), and give them every form type and battery type that has no owner. Use it when registration is off, and once on a database from before accounts |
-| `just events-report` | Event log reliability on the dev database: mismatch and gap rates over submitted forms with a log, then the latest 10 problem forms |
+| `just events-report` | Event log reliability on the dev database: mismatch and gap rates over submitted forms with a log, then the latest 10 problem forms, then events without a visitor signature |
 | `docker compose -f Backend/docker-compose.yml --profile api up -d --build` | Run Postgres and the API image (`Dockerfile`) in Docker instead of `dotnet run` |
 
 ## Configuration
@@ -145,7 +145,7 @@ Issue #15 records what a respondent does while they fill in a form, so the owner
 
 | Piece | What it is | Where |
 |---|---|---|
-| Table `form_events` | `id`, `form_id` (cascade delete), `seq` (0 or more, null on a [server event](#server-events)), `type` (max 32), `payload_json` (`jsonb`), `client_at`, `server_at`. Unique `(form_id, seq)` | `Data/Entities.cs`, `AppDbContext` |
+| Table `form_events` | `id`, `form_id` (cascade delete), `seq` (0 or more, null on a [server event](#server-events)), `type` (max 32), `payload_json` (`jsonb`), `client_at`, `server_at`, `visitor_id` (null allowed, see [Visitor signature](#visitor-signature)). Unique `(form_id, seq)` | `Data/Entities.cs`, `AppDbContext` |
 | `GET /api/forms/by-token/{token}/events` | The log in `seq` order, for the respondent to resume | `Api/FormEventEndpoints.cs` |
 | `GET /api/forms/{id}/events` | The same log, for the owner's replay page | `Api/FormEventEndpoints.cs` |
 | `POST /api/forms/by-token/{token}/events` | Appends `{ events: [{ seq, type, at, payload }] }`, then 204. 404 for an unknown token, 409 after submit | `Api/FormEventEndpoints.cs` |
@@ -170,6 +170,23 @@ The API writes two events itself, at most one of each per form. A partial unique
 - A browser cannot send these types (400). The payload is `{}`, and `client_at` equals `server_at`.
 - The migration `AddServerFormEvents` backfilled both from `created_at` and `submitted_at`.
 
+### Visitor signature
+
+Every event, from a respondent or the server, stores `visitor_id`: a random id for the browser that caused it (issue #19). It shows the owner whether one browser or several worked on a form.
+
+| Piece | What it does | Where |
+|---|---|---|
+| Cookie `visitor` | A random UUID. Set by the first write that records an event, never by a read. `HttpOnly`, `SameSite=Strict`, `Secure` outside Development, 180 days without renewal | `Data/VisitorIdentity.cs` |
+| Column `form_events.visitor_id` | The UUID from the cookie. Null on events from before the migration `AddFormEventVisitor`, and on rows written outside a web request | `AppDbContext.StampTimes`, and the SQL in `AppendFormEvents` and `SubmitForm` |
+| Field `visitor` in the API | 8 hex characters of SHA-256 over the owner id and the visitor id. Only the owner gets it (`/forms/{id}/events` and `/forms/activity`); the share-token log returns null | `VisitorIdentity.Code`, `FormEventDto.ForOwner` |
+
+- A new place that writes to `form_events` must set `visitor_id` from `VisitorIdentity.GetOrCreate()`. `just events-report` counts the events without one; the target is 0.
+- Never return the raw id. The code differs per owner, so two owners cannot match their visitors.
+- It is not the session and grants no access. Anyone can delete the cookie for a new id, so do not use it for limits or "one response per person".
+- It identifies a browser, not a person. A shared computer gives one code to several people. A private window or a second device gives one person a second code. A browser that blocks cookies gets a new code on every request.
+- Signed-in users get the same kind of signature. The account is not stored on the event.
+- Pages where a visitor starts, creates or answers a form show `app-recording-notice`.
+
 ### Limits
 
 `FormEventLimits` in `Api/Requests.cs`:
@@ -183,11 +200,11 @@ The API writes two events itself, at most one of each per form. A partial unique
 
 Payload shapes are in [survey-json.instructions.md](../.github/instructions/survey-json.instructions.md#form-event-log). To add an event type, follow [add-form-event-type.prompt.md](../.github/prompts/add-form-event-type.prompt.md).
 
-`events_match` is null when the form has no log (it started before issue #15). `event_gaps` counts missing `seq` values, which means a lost batch. `just events-report` prints both as rates; the target is 0% for each.
+`events_match` is null when the form has no log (it started before issue #15). `event_gaps` counts missing `seq` values, which means a lost batch. `just events-report` prints both as rates; the target is 0% for each. It also prints the events without a [visitor signature](#visitor-signature) and the forms with events from more than one browser.
 
 ## Migrations
 
-The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, `RenameQuestionnaireToForm` moved every name to `forms_*`, and `RenameTablesToDotNetNames` moved them to the snake case convention names. Every existing database has these applied, so they stay. `FormTypeIdsToUuidArray` changed `battery_types.form_type_ids` from a Django-style `jsonb` list to `uuid[]` (`List<Guid>` in the model) and dropped any non-UUID items. The code that adopted a Django-built database was removed in issue #12. `AddFormEvents` and `AddFormEventChecks` (issue #15) add the `form_events` table and the `events_match` and `event_gaps` columns on `forms`. `AddPublicForms` (issue #17) adds `is_public` and `is_public_response`, both false for existing rows. `Database.MigrateAsync` renames the history table columns (`MigrationId` to `migration_id`) once on databases migrated before the naming convention, because the convention applies to that table too.
+The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, `RenameQuestionnaireToForm` moved every name to `forms_*`, and `RenameTablesToDotNetNames` moved them to the snake case convention names. Every existing database has these applied, so they stay. `FormTypeIdsToUuidArray` changed `battery_types.form_type_ids` from a Django-style `jsonb` list to `uuid[]` (`List<Guid>` in the model) and dropped any non-UUID items. The code that adopted a Django-built database was removed in issue #12. `AddFormEvents` and `AddFormEventChecks` (issue #15) add the `form_events` table and the `events_match` and `event_gaps` columns on `forms`. `AddPublicForms` (issue #17) adds `is_public` and `is_public_response`, both false for existing rows. `AddFormEventVisitor` (issue #19) adds `form_events.visitor_id`, null for existing rows. `Database.MigrateAsync` renames the history table columns (`MigrationId` to `migration_id`) once on databases migrated before the naming convention, because the convention applies to that table too.
 
 Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EFCore.NamingConventions`), set in `AppDbContext.OnConfiguring`: tables `form_types`, `forms`, `battery_types`, `batteries`, `form_events`, and names such as `pk_forms`, `ak_forms_share_token`, `fk_forms_form_types_form_type_id`, `ix_forms_form_type_id`. Rename migrations use raw SQL so no key is dropped and rebuilt; `SchemaTests.Migrated_constraint_and_index_names_match_the_model` checks that the database names still match the model.
 
@@ -216,6 +233,7 @@ How the harness works (`Infrastructure.cs`):
 | `ContractTests.cs` | `ContractTests` | contract edge cases: 404 problems on every resource, malformed JSON, OpenAPI document (typed schemas, matches the committed file), non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
 | `FormEventTests.cs` | `FormEventTests` | the three event endpoints (order, 404, 409, idempotent resend, validation problems, limits, cascade delete), `started_at` (set by the first stored event, not by empty or rejected batches) and the submit check (match, mismatch, gaps, no log) |
 | `FormServerEventTests.cs` | `FormServerEventTests` | the `created` and `submitted` events: every way to create a form, one per submit, kept out of the log and the activity, refused from a browser, the migration backfill and its undo |
+| `FormEventVisitorTests.cs` | `FormEventVisitorTests` | the visitor signature: every event type and way to create a form, one per browser, kept by a resend and a sign-in, cookie flags, invalid cookies, the owner's codes, raw id never returned |
 | `FormActivityTests.cs` | `FormActivityTests` | `GET /api/forms/activity`: grouping and order, exact fields, the 10-event cap, forms without events, `limit` and its validation message, owner scoping |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer formatting (Yes/No, lists, objects), choice matching, date format, file name, the PDF endpoint |
 | `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), database names match the model, old history columns renamed, idempotent migrate, `form_type_ids` jsonb to `uuid[]` conversion, forms from before `AddPublicForms` stay private, `TimeProvider` timestamps, constraints |

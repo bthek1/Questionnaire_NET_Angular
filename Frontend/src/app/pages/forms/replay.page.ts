@@ -12,7 +12,7 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { RouterLink } from '@angular/router'
 import { FormsService } from '@/api/forms.service'
 import { localDateTime } from '@/lib/format'
-import { fold, formHash } from '@/lib/form-events'
+import { browserCodes, fold, formHash } from '@/lib/form-events'
 import { FORM_STATUS_LABEL, formStatus } from '@/lib/form-status'
 import { EditHistoryPanel } from '@/survey/edit-history-panel'
 import { SurveyRenderer } from '@/survey/survey-renderer'
@@ -122,7 +122,7 @@ export const SPEEDS = [1, 4, 16] as const
               <input
                 type="range"
                 aria-label="Event"
-                class="flex-1 accent-[var(--color-primary)]"
+                class="min-w-16 flex-1 accent-[var(--color-primary)]"
                 min="0"
                 [max]="last()"
                 [value]="index()"
@@ -136,6 +136,19 @@ export const SPEEDS = [1, 4, 16] as const
                 {{ localDateTime(current()?.at ?? '') }}
               </span>
             </div>
+            <p
+              data-testid="replay-browser"
+              class="w-full text-xs text-[var(--color-muted-foreground)]"
+            >
+              @if (browsers().length > 1) {
+                {{ browsers().length }} browsers sent these events. This one:
+              } @else {
+                Browser:
+              }
+              <span class="font-medium tabular-nums">{{
+                current()?.visitor ?? 'Not recorded'
+              }}</span>
+            </p>
           </div>
 
           <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-6">
@@ -177,6 +190,7 @@ export class ReplayPage {
     stream: ({ params }) => this.api.listEventsForForm(params),
   })
   protected readonly events = computed(() => (this.log.hasValue() ? this.log.value() : []))
+  protected readonly browsers = computed(() => browserCodes(this.events()))
   private readonly steps = computed(() => fold(this.events()))
   protected readonly last = computed(() => Math.max(this.events().length - 1, 0))
 

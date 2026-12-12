@@ -1,9 +1,10 @@
 import { TestBed } from '@angular/core/testing'
-import { BatteryInstancesPage } from './batteries.page'
-import { FormInstancesPage } from './forms.page'
 import { NewInstancePage } from './new.page'
+import { BatteriesListPage } from '@/pages/batteries/list.page'
+import { FormsListPage } from '@/pages/forms/list.page'
 import { CreatedInstances } from '@/lib/created-instances'
-import { paged } from '@/testing/fixtures'
+import { AuthService } from '@/api/auth.service'
+import { makeInstance, paged } from '@/testing/fixtures'
 import { renderPage } from '@/testing/page'
 
 const at = '2026-01-02T00:00:00Z'
@@ -23,7 +24,15 @@ function type(root: HTMLElement, selector: string, value: string) {
   field.dispatchEvent(new Event('change'))
 }
 
-describe('FormInstancesPage', () => {
+const counts = [{ formTypeId: 't1', title: 'Mood Check', count: 3 }]
+
+async function visitorForms(queryParams: Record<string, string> = {}) {
+  const page = await renderPage(FormsListPage, {}, [], false, queryParams)
+  await page.respond('GET', '/forms/counts', counts)
+  return page
+}
+
+describe('FormsListPage for a visitor', () => {
   const url = '/forms'
   const form = {
     id: 'f1',
@@ -36,7 +45,7 @@ describe('FormInstancesPage', () => {
   }
 
   it('shows complete and incomplete forms with their status', async () => {
-    const { fixture, respond } = await renderPage(FormInstancesPage)
+    const { fixture, respond } = await visitorForms()
     expect(fixture.nativeElement.querySelector('app-skeleton')).not.toBeNull()
     await respond(
       'GET',
@@ -55,20 +64,60 @@ describe('FormInstancesPage', () => {
   })
 
   it('links only public forms, to their preview', async () => {
-    const { fixture, respond } = await renderPage(FormInstancesPage)
+    const { fixture, respond } = await visitorForms()
     await respond('GET', url, paged([form, { ...form, id: 'f2', isPublic: true }]))
     const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody a')]
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/browse/f2'])
+    // The type title and the Preview button.
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/browse/f2', '/browse/f2'])
+  })
+
+  it('has the same type list and columns as for an owner, without the owner actions', async () => {
+    const { fixture, respond, http } = await visitorForms()
+    await respond('GET', url, paged([form]))
+    const root = fixture.nativeElement as HTMLElement
+    expect(root.querySelector('aside')!.textContent).toMatch(/All types\s*Mood Check\s*3/)
+    const headers = [...root.querySelectorAll('th')].map((th) => th.textContent!.trim())
+    expect(headers).toEqual(['Type', 'Name', 'Status', 'Created', 'Actions'])
+    expect(root.querySelector('tbody button, tbody a, app-copy-button')).toBeNull()
+    http.verify()
+  })
+
+  it('drops the rows of the owner at sign out, then shows the list for visitors', async () => {
+    const { fixture, respond, text, settle, http } = await renderPage(FormsListPage, {}, [], true)
+    await respond('GET', '/forms/counts', [])
+    await respond('GET', url, paged([makeInstance({ id: 'own', name: 'Secret run' })]))
+    expect(text()).toContain('Secret run')
+    TestBed.inject(AuthService).logout().subscribe()
+    await respond('POST', '/auth/logout')
+    expect(text()).not.toContain('Secret run')
+    expect(fixture.nativeElement.querySelector('app-skeleton')).not.toBeNull()
+    await respond('GET', '/forms/counts', counts)
+    await respond('GET', url, paged([form]))
+    expect(text()).toContain('Spring')
+    expect(fixture.nativeElement.querySelector('app-copy-button')).toBeNull()
+    await settle()
+    http.verify()
+  })
+
+  it('can leave the type filter of a shared link', async () => {
+    const type = '0b0e0000-0000-7000-8000-000000000001'
+    const { respond, button, settle, fixture } = await visitorForms({ type })
+    await respond('GET', `${url}?formTypeId=${type}`, paged([form]))
+    expect(rows(fixture.nativeElement)[0][0]).toBe('Spring')
+    button('All types')[0].click()
+    await settle()
+    await respond('GET', url, paged([form]))
+    expect(rows(fixture.nativeElement)[0][0]).toBe('Mood Check')
   })
 
   it('says when there are none', async () => {
-    const { respond, text } = await renderPage(FormInstancesPage)
+    const { respond, text } = await visitorForms()
     await respond('GET', url, paged([]))
     expect(text()).toContain('No forms yet.')
   })
 
   it('offers a retry after a failure', async () => {
-    const { respond, text, button, settle } = await renderPage(FormInstancesPage)
+    const { respond, text, button, settle } = await visitorForms()
     await respond('GET', url, 500)
     expect(text()).toContain('Could not load the forms.')
     button('Try again')[0].click()
@@ -78,7 +127,7 @@ describe('FormInstancesPage', () => {
   })
 })
 
-describe('BatteryInstancesPage', () => {
+describe('BatteriesListPage for a visitor', () => {
   const url = '/batteries'
   const todo = { formTypeName: 'Mood Check', startedAt: null, submittedAt: null }
   const done = { ...todo, startedAt: at, submittedAt: at }
@@ -92,7 +141,7 @@ describe('BatteryInstancesPage', () => {
   }
 
   it('shows complete and incomplete batteries with their progress', async () => {
-    const { fixture, respond } = await renderPage(BatteryInstancesPage)
+    const { fixture, respond } = await renderPage(BatteriesListPage)
     expect(fixture.nativeElement.querySelector('app-skeleton')).not.toBeNull()
     await respond(
       'GET',
@@ -112,13 +161,13 @@ describe('BatteryInstancesPage', () => {
   })
 
   it('says when there are none', async () => {
-    const { respond, text } = await renderPage(BatteryInstancesPage)
+    const { respond, text } = await renderPage(BatteriesListPage)
     await respond('GET', url, paged([]))
     expect(text()).toContain('No batteries yet.')
   })
 
   it('offers a retry after a failure', async () => {
-    const { respond, text, button, settle } = await renderPage(BatteryInstancesPage)
+    const { respond, text, button, settle } = await renderPage(BatteriesListPage)
     await respond('GET', url, 500)
     expect(text()).toContain('Could not load the batteries.')
     button('Try again')[0].click()
@@ -131,7 +180,7 @@ describe('BatteryInstancesPage', () => {
 describe.each([
   {
     kind: 'form' as const,
-    page: FormInstancesPage,
+    page: FormsListPage,
     url: '/forms',
     take: '/take/tok',
     row: { formType: { title: 'Mood' }, startedAt: at, submittedAt: null },
@@ -139,7 +188,7 @@ describe.each([
   },
   {
     kind: 'battery' as const,
-    page: BatteryInstancesPage,
+    page: BatteriesListPage,
     url: '/batteries',
     take: '/take-battery/tok',
     row: { batteryTypeName: 'Intake', forms: [], isComplete: false },
@@ -150,6 +199,7 @@ describe.each([
   const open = async (list: object[]) => {
     localStorage.setItem('createdInstances', JSON.stringify({ mine: 'tok' }))
     const rendered = await renderPage<unknown>(page)
+    if (kind === 'form') await rendered.respond('GET', '/forms/counts', counts)
     await rendered.respond('GET', url, paged(list))
     return rendered
   }
@@ -205,6 +255,7 @@ describe.each([
     await respond('GET', kind === 'form' ? '/form-types/options' : '/battery-types/options', [
       { id: 't1', title: 'Mood' },
     ])
+    expect(text()).toContain('Each change you make in a form is recorded')
     button('Create')[0].click()
     await settle()
     expect(text()).toContain('Please select a type.')
@@ -223,7 +274,7 @@ describe.each([
     const req = await respond('POST', url, { id: 'mine', shareToken: 'tok' })
     expect(req.body).toEqual({ [field]: 't1', name: 'Spring' })
     expect(TestBed.inject(CreatedInstances).token('mine')).toBe('tok')
-    expect(navigate).toHaveBeenCalledWith([`/instances${url}`])
+    expect(navigate).toHaveBeenCalledWith([url])
   })
 })
 

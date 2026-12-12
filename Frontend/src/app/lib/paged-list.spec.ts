@@ -1,3 +1,4 @@
+import { provideHttpClient } from '@angular/common/http'
 import { Component } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { convertToParamMap, provideRouter, Router } from '@angular/router'
@@ -51,7 +52,7 @@ describe('pagedList', () => {
   async function open(url: string) {
     requests = []
     TestBed.configureTestingModule({
-      providers: [provideRouter([{ path: 'list', component: Page }])],
+      providers: [provideHttpClient(), provideRouter([{ path: 'list', component: Page }])],
     })
     const harness = await RouterTestingHarness.create()
     const { list } = await harness.navigateByUrl(url, Page)

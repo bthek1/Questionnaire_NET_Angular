@@ -181,7 +181,8 @@ db-reset:
     docker compose -f {{net_dir}}/docker-compose.yml down -v
 
 # Reliability of the form event log: submits whose stored log folds to the
-# submitted answers (events_match) and submits with missing seqs (event_gaps)
+# submitted answers (events_match), submits with missing seqs (event_gaps), and events
+# without an anonymous visitor signature (visitor_id)
 [group('database')]
 events-report:
     #!/usr/bin/env bash
@@ -199,6 +200,15 @@ events-report:
       SELECT id, submitted_at, events_match, event_gaps
       FROM forms WHERE NOT events_match OR event_gaps > 0
       ORDER BY submitted_at DESC LIMIT 10"
+    psql -c "
+      WITH signed AS (SELECT min(id) AS first_id FROM form_events WHERE visitor_id IS NOT NULL)
+      SELECT count(*) AS events_since_first_signed,
+             count(*) FILTER (WHERE visitor_id IS NULL) AS unsigned,
+             count(DISTINCT visitor_id) AS browsers,
+             (SELECT count(*) FROM (
+                SELECT form_id FROM form_events WHERE seq IS NOT NULL
+                GROUP BY form_id HAVING count(DISTINCT visitor_id) > 1) AS f) AS forms_with_many_browsers
+      FROM form_events, signed WHERE id >= first_id"
 
 # Show Postgres container logs
 [group('database')]

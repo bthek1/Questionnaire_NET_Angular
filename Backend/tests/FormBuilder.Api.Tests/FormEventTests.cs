@@ -38,7 +38,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
 
         var body = (await Body(await Client.GetAsync(Events(form.ShareToken)))).AsArray();
         Assert.Equal([0, 1], body.Select(e => (int)e!["seq"]!));
-        Assert.Equal(["seq", "type", "at", "payload"], body[0]!.AsObject().Select(p => p.Key));
+        Assert.Equal(["seq", "type", "at", "payload", "visitor"], body[0]!.AsObject().Select(p => p.Key));
         Assert.Equal("started", (string?)body[0]!["type"]);
         Assert.True(JsonEquals(body[1]!["payload"], """{"name": "q1", "value": "a", "title": "Question 1"}"""));
         Assert.Equal("2026-01-01T00:00:00Z", (string?)body[1]!["at"]);

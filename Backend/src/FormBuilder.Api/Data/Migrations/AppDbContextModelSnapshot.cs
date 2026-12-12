@@ -315,6 +315,10 @@ namespace FormBuilder.Api.Data.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("type");
 
+                    b.Property<Guid?>("VisitorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("visitor_id");
+
                     b.HasKey("Id")
                         .HasName("pk_form_events");
 

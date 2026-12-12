@@ -96,7 +96,7 @@ test('a visitor gets from the root to a preview without an account', async ({
   const { page, errors } = await visitor(browser)
 
   await page.goto('/')
-  await expect(page).toHaveURL(/\/instances\/forms$/)
+  await expect(page).toHaveURL(/\/forms$/)
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
   await page.getByRole('link', { name: open.title }).click()
   await expect(page.getByRole('heading', { name: open.title })).toBeVisible()
@@ -133,10 +133,10 @@ test('a visitor sees every form and battery with its status, but cannot open or 
   }
 
   const { page, errors } = await visitor(browser)
-  await page.goto('/instances/batteries')
+  await page.goto('/batteries')
   const header = page.getByRole('navigation')
   await header.getByRole('link', { name: 'Forms', exact: true }).click()
-  await expect(page).toHaveURL(/\/instances\/forms$/)
+  await expect(page).toHaveURL(/\/forms$/)
   // The deployed private form and its battery slot.
   const hiddenRows = page.getByRole('row').filter({ hasText: hidden.title })
   await expect(hiddenRows).toHaveCount(2)
@@ -147,7 +147,10 @@ test('a visitor sees every form and battery with its status, but cannot open or 
     .filter({ hasText: open.title })
     .filter({ hasText: 'Spring' })
   await expect(openRow).toContainText('Pending')
-  await expect(openRow.getByRole('link')).toHaveAttribute('href', `/browse/${open.id}`)
+  await expect(openRow.getByRole('link', { name: 'Preview' })).toHaveAttribute(
+    'href',
+    `/browse/${open.id}`,
+  )
   await shoot(page, 'visitor-forms')
 
   await header.getByRole('link', { name: 'Batteries' }).click()
@@ -220,10 +223,11 @@ test('a form made private while a visitor reads the preview cannot be started', 
 
 test('a signed-in user can start an open form', async ({ page, request }) => {
   const open = await seed(request, 'E2E Signed in', true)
-  // Their own list, not the visitor list.
+  // An old link to the visitor list now opens the one list, with the owner's actions.
   await page.goto('/instances/forms')
   await expect(page).toHaveURL(/\/forms$/)
-  await expect(page.getByRole('link', { name: '+ New Deployment' })).toBeVisible()
+  const row = page.getByRole('row').filter({ hasText: open.title })
+  await expect(row.getByRole('button', { name: 'Delete' })).toBeVisible()
 
   await page.goto(`/browse/${open.id}`)
   await page.getByRole('button', { name: 'Start' }).click()
@@ -237,13 +241,13 @@ test('a visitor creates, renames and completes a form', async ({ browser, reques
   cleanup.track('/form-types', type.id)
   const { page, errors } = await visitor(browser)
 
-  await page.goto('/instances/forms')
+  await page.goto('/forms')
   await page.getByRole('link', { name: '+ New Form' }).click()
   await page.getByLabel('Form Type').selectOption({ label: title })
   await fill(page.getByLabel('Name (optional)'), 'First name')
   await shoot(page, 'visitor-new-form')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
-  await expect(page).toHaveURL(/\/instances\/forms$/)
+  await expect(page).toHaveURL(/\/forms$/)
 
   const row = page.getByRole('row').filter({ hasText: title })
   await row.getByRole('button', { name: 'Rename' }).click()
@@ -256,7 +260,7 @@ test('a visitor creates, renames and completes a form', async ({ browser, reques
 
   // Another visitor sees the row but has no key to it.
   const stranger = await visitor(browser)
-  await stranger.page.goto('/instances/forms')
+  await stranger.page.goto('/forms')
   const theirRow = stranger.page.getByRole('row').filter({ hasText: title })
   await expect(theirRow).toContainText('Second name')
   await expect(theirRow.getByRole('button')).toHaveCount(0)
@@ -298,12 +302,12 @@ test('a visitor creates a battery and fills in its first form', async ({ browser
   cleanup.track('/battery-types', batteryType.id)
   const { page, errors } = await visitor(browser)
 
-  await page.goto('/instances/batteries')
+  await page.goto('/batteries')
   await page.getByRole('link', { name: '+ New Battery' }).click()
   await page.getByLabel('Battery Type').selectOption({ label: title })
   await shoot(page, 'visitor-new-battery')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
-  await expect(page).toHaveURL(/\/instances\/batteries$/)
+  await expect(page).toHaveURL(/\/batteries$/)
 
   const row = page.getByRole('row').filter({ hasText: title })
   await row.getByRole('button', { name: 'Rename' }).click()
@@ -318,7 +322,7 @@ test('a visitor creates a battery and fills in its first form', async ({ browser
   await typeAnswer(page, 'Your name', 'Ada')
   await page.getByRole('button', { name: 'Complete' }).click()
   await expect(page.getByText('Survey 2 of 2')).toBeVisible()
-  await page.goto('/instances/batteries')
+  await page.goto('/batteries')
   await expect(row).toContainText('1 of 2')
   expect(unexpected(errors)).toEqual([])
   await page.context().close()

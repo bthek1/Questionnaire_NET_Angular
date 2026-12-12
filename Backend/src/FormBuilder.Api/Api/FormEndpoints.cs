@@ -26,11 +26,13 @@ public static class FormEndpoints
             .ProducesValidationProblem();
 
         // Per type, including the types without forms: a page of forms cannot be counted by the client.
+        // Covers the same forms as the list above, so a visitor gets the types of every owner.
         g.MapGet("counts", async (ClaimsPrincipal user, AppDbContext db) =>
-            await db.FormTypes.OwnedBy(user).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            await db.FormTypes.UsableBy(user).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
                 .Select(x => new FormCountDto(x.Id, x.Title, db.Forms.Count(f => f.FormTypeId == x.Id)))
                 .ToListAsync())
-            .WithName("CountForms");
+            .WithName("CountForms")
+            .AllowAnonymous();
 
         // A visitor may create a form of any type. It is marked IsPublicResponse: the caller
         // gets the share token, so the form must not receive earlier answers of the same type.

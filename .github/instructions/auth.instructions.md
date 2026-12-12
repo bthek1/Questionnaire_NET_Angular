@@ -14,6 +14,7 @@ Owners sign in with ASP.NET Core Identity and a cookie. Respondents have no acco
 - If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (17) and add it to `OwnershipTests.Another_user_gets_404_for_every_row_of_the_owner`.
 - There is no separate public API. An endpoint that serves owners and visitors checks `user.IsVisitor()` and returns `FormDto.ForVisitor` or `BatteryDto.ForVisitor` to anyone who is not the owner. Never return `From` there: it holds the share token and the answers. A new secret field must be blanked in `ForVisitor`. An anonymous endpoint that writes needs `.RequireRateLimiting(...)`. See [Public forms](../../Backend/README.md#public-forms).
 - A visitor edits only through the share token of a row they created (`IsPublicResponse`), never by id.
+- The `visitor` cookie is not a session. It only marks which browser caused a form event ([Visitor signature](../../Backend/README.md#visitor-signature)). Never use it to allow or refuse a request, and never return its value.
 
 ## A query over owner data
 
@@ -34,7 +35,7 @@ Owners sign in with ASP.NET Core Identity and a cookie. Respondents have no acco
 
 ## Frontend
 
-- Owner routes get `canActivate: [authGuard]` (`lib/auth-guard.ts`). Public routes (browse, instances, take pages, login, reset) get none and go on the public list in `app.routes.spec.ts`; `login` and `register` get `guestGuard`, and a visitor list with an owner page gets `visitorGuard('/owner-page')`. Add a case to `app.routes.spec.ts`.
+- Owner routes get `canActivate: [authGuard]` (`lib/auth-guard.ts`). Public routes (browse, the form and battery lists, take pages, login, reset) get none and go on the public list in `app.routes.spec.ts`; `login` and `register` get `guestGuard`, A URL with one page for owners and another for visitors has two routes; `canMatch: [signedIn]` on the first picks the owner's. A page that serves both reads `AuthService.user()`. Add a case to `app.routes.spec.ts`.
 - `AuthService.user()` is the session. Do not read cookies; the session cookie is HttpOnly.
 - Any `returnUrl` goes through `safeReturnUrl`.
 - Specs that render guarded routes load a user first: flush `/api/auth/me` (see `landOn` in `app.routes.spec.ts`).

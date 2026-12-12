@@ -3,7 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { RouterLink } from '@angular/router'
 import { FormsService, type FormActivity } from '@/api/forms.service'
 import { localDateTime, relativeTime, shortDuration } from '@/lib/format'
-import { describeEvent, type FormEventType } from '@/lib/form-events'
+import { browserCodes, describeEvent, type FormEventType } from '@/lib/form-events'
 import { FORM_STATUS_LABEL, formStatus } from '@/lib/form-status'
 import { ButtonDirective } from '@/ui/button'
 import { Skeleton } from '@/ui/skeleton'
@@ -77,6 +77,14 @@ const DOT_CLASS: Record<FormEventType, string> = {
                     }}</time>
                     <span aria-hidden="true">|</span>
                     <span>{{ group.eventCount }} event{{ group.eventCount === 1 ? '' : 's' }}</span>
+                    @if (browsers(group); as label) {
+                      <span aria-hidden="true">|</span>
+                      <span
+                        data-testid="activity-browser"
+                        title="The browser that sent the events below"
+                        >{{ label }}</span
+                      >
+                    }
                   </p>
                 </div>
                 <app-status-badge [status]="status">{{ statusLabel[status] }}</app-status-badge>
@@ -209,6 +217,11 @@ export class ActivityPage {
 
   protected hasEarlier(group: FormActivity) {
     return group.eventCount > group.events.length
+  }
+
+  protected browsers(group: FormActivity) {
+    const codes = browserCodes(group.events)
+    return codes.length > 1 ? `${codes.length} browsers` : codes[0] && `Browser ${codes[0]}`
   }
 
   /** The line through a dot reaches only toward its neighbours: older left, newer right. */

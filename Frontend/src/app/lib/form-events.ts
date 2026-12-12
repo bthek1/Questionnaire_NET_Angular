@@ -10,6 +10,11 @@ interface EventBase {
   seq: number
   /** Client time, ISO 8601. */
   at: string
+  /**
+   * A code for the browser that sent the event, set by the server for the owner. Null for
+   * a respondent, and on events from before signatures were stored.
+   */
+  visitor?: string | null
 }
 
 /**
@@ -139,6 +144,11 @@ export function formatValue(value: unknown, max = 40): string {
   else if (typeof value === 'object') text = JSON.stringify(value)
   else text = String(value)
   return text.length > max ? `${text.slice(0, max - 3)}...` : text
+}
+
+/** The codes of the browsers in a log, in order of appearance. */
+export function browserCodes(events: readonly FormEvent[]): string[] {
+  return [...new Set(events.flatMap((e) => e.visitor || []))]
 }
 
 /**

@@ -1,5 +1,6 @@
 import fixtures from '../../../../testdata/form-events.json'
 import {
+  browserCodes,
   describeEvent,
   diffAnswers,
   fold,
@@ -11,6 +12,22 @@ import {
 } from './form-events'
 
 const cases = fixtures as unknown as { name: string; events: FormEvent[]; steps: Step[] }[]
+
+describe('browserCodes', () => {
+  const event = (seq: number, visitor?: string | null): FormEvent => ({
+    seq,
+    at: '2026-01-01T00:00:00Z',
+    type: 'opened',
+    payload: {},
+    visitor,
+  })
+
+  it('lists each browser once, in order, and skips events without a code', () => {
+    const log = [event(0), event(1, 'b'), event(2, 'a'), event(3, null), event(4, 'b')]
+    expect(browserCodes(log)).toEqual(['b', 'a'])
+    expect(browserCodes([event(0, null)])).toEqual([])
+  })
+})
 
 describe('fold', () => {
   it.each(cases.map((c) => [c.name, c] as const))('%s', (_, c) => {

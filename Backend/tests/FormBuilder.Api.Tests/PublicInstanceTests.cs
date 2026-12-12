@@ -27,6 +27,27 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
+    public async Task Visitors_get_the_form_count_of_every_owners_types()
+    {
+        var other = await SignedInClient("other@example.com");
+        var theirs = await Body(await other.PostAsJsonAsync("/api/form-types", new { title = "Theirs", formJson = new { } }));
+        var mine = await Seed(NewType("Mine"));
+        await Seed(new Form { FormTypeId = mine.Id });
+        await Seed(new Form { FormTypeId = mine.Id, SubmittedAt = Time });
+        await using (var db = Db())
+        {
+            db.Add(new FormType { Title = "Ownerless", FormJson = "{}" });
+            await db.SaveChangesAsync();
+        }
+
+        var counts = (await Body(await Anonymous.GetAsync($"{Forms}/counts"))).AsArray();
+
+        Assert.Equal([("Mine", 2), ("Theirs", 0)], counts.Select(c => ((string)c!["title"]!, (int)c["count"]!)).Order());
+        Assert.All(counts, c => Assert.Equal(["formTypeId", "title", "count"], c!.AsObject().Select(p => p.Key)));
+        Assert.Contains((string)theirs["id"]!, counts.Select(c => (string)c!["formTypeId"]!));
+    }
+
+    [Fact]
     public async Task Visitors_see_every_form_complete_or_not_newest_first()
     {
         var type = await Seed(NewType("Mood"));

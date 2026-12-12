@@ -669,6 +669,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             payload: components["schemas"]["JsonElement"];
+            visitor: null | string;
         };
         FormEventInput: {
             /** Format: int32 */

@@ -6,11 +6,12 @@ import { CreatedInstances } from '@/lib/created-instances'
 import { mutation } from '@/lib/mutation'
 import { SurveyRenderer } from '@/survey/survey-renderer'
 import { ButtonDirective } from '@/ui/button'
+import { RecordingNotice } from '@/ui/recording-notice'
 import { Skeleton } from '@/ui/skeleton'
 
 /** A public form before a visitor starts it: every page at once, read-only. */
 @Component({
-  imports: [RouterLink, ButtonDirective, Skeleton, SurveyRenderer],
+  imports: [RouterLink, ButtonDirective, RecordingNotice, Skeleton, SurveyRenderer],
   template: `
     @if (form.isLoading() && !form.hasValue()) {
       <app-skeleton />
@@ -20,12 +21,12 @@ import { Skeleton } from '@/ui/skeleton'
         <p class="text-sm text-[var(--color-muted-foreground)]">
           It may have been removed or made private.
         </p>
-        <a appButton variant="outline" routerLink="/instances/forms">See all forms</a>
+        <a appButton variant="outline" routerLink="/forms">See all forms</a>
       </div>
     } @else {
       @let f = form.value();
       <div class="space-y-6">
-        <a appButton size="sm" variant="outline" routerLink="/instances/forms">← Forms</a>
+        <a appButton size="sm" variant="outline" routerLink="/forms">← Forms</a>
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="min-w-0 space-y-1">
             <h1 class="break-words text-2xl font-semibold">{{ f.formType.title }}</h1>
@@ -45,6 +46,7 @@ import { Skeleton } from '@/ui/skeleton'
         >
           This is a preview. Press Start to fill in your own copy.
         </p>
+        <app-recording-notice />
         <app-survey-renderer [surveyJson]="json()!" [readOnly]="true" />
       </div>
     }

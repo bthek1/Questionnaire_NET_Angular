@@ -48,9 +48,17 @@
   </aside>
 
   <div class="min-w-0 flex-1 space-y-6">
-    <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-semibold">{{ heading() }}</h1>
-      <a appButton routerLink="/forms/new">+ New Deployment</a>
+    <div class="flex items-start justify-between gap-4">
+      <div class="space-y-1">
+        <h1 class="text-2xl font-semibold">{{ heading() }}</h1>
+        @if (!user()) {
+          <p class="text-sm text-[var(--color-muted-foreground)]">
+            The forms of every owner. You can fill in the public ones, and rename and open the ones
+            you created in this browser until you submit them.
+          </p>
+        }
+      </div>
+      <a appButton class="shrink-0" routerLink="/forms/new">+ New Form</a>
     </div>
 
     @if (setPublic.error(); as error) {
@@ -70,8 +78,8 @@
       <div
         class="rounded-lg border border-dashed p-12 text-center text-[var(--color-muted-foreground)]"
       >
-        <p class="mb-4">No forms deployed yet.</p>
-        <a appButton variant="outline" routerLink="/forms/new">Deploy one</a>
+        <p class="mb-4">No forms yet.</p>
+        <a appButton variant="outline" routerLink="/forms/new">Create one</a>
       </div>
     } @else {
       <div class="overflow-x-auto rounded-lg border" [attr.aria-busy]="instances.loading()">
@@ -85,6 +93,7 @@
               }
               <th class="px-4 py-3">Name</th>
               <th class="px-4 py-3">Status</th>
+              <th class="px-4 py-3">Created</th>
               <th class="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
@@ -93,7 +102,15 @@
               <tr class="bg-[var(--color-card)] hover:bg-[var(--color-muted)]">
                 @if (!selectedTypeId()) {
                   <td class="px-4 py-3 font-medium">
-                    {{ inst.formType?.title ?? inst.formTypeId }}
+                    @if (inst.isPublic) {
+                      <a
+                        [routerLink]="['/browse', inst.id]"
+                        class="text-[var(--color-primary)] underline underline-offset-2 hover:decoration-2"
+                        >{{ inst.formType.title }}</a
+                      >
+                    } @else {
+                      {{ inst.formType.title }}
+                    }
                   </td>
                 }
                 <td class="px-4 py-3 text-[var(--color-muted-foreground)]">
@@ -117,72 +134,92 @@
                     }
                   </div>
                 </td>
+                <td class="whitespace-nowrap px-4 py-3 text-[var(--color-muted-foreground)]">
+                  {{ localDate(inst.createdAt) }}
+                </td>
                 <td class="px-4 py-3">
                   <div class="flex items-center justify-end gap-2">
-                    @if (inst.submittedAt) {
-                      <a
+                    @if (user()) {
+                      @if (inst.submittedAt) {
+                        <a
+                          appButton
+                          size="sm"
+                          variant="outline"
+                          [routerLink]="['/forms', inst.id, 'view']"
+                          >View</a
+                        >
+                      } @else {
+                        <a
+                          appButton
+                          size="sm"
+                          variant="outline"
+                          [href]="links.form(inst.shareToken)"
+                          target="_blank"
+                          rel="noopener"
+                          >View</a
+                        >
+                      }
+                      <app-copy-button
+                        [id]="inst.shareToken"
+                        label="Copy Link"
+                        [shareUrl]="links.form(inst.shareToken)"
+                      />
+                      @if (hasMetrics(inst)) {
+                        <a
+                          appButton
+                          size="sm"
+                          variant="outline"
+                          [routerLink]="['/forms', inst.id, 'results']"
+                          >Results</a
+                        >
+                      }
+                      @if (inst.isPublic) {
+                        <button
+                          appButton
+                          size="sm"
+                          variant="outline"
+                          type="button"
+                          [disabled]="setPublic.pending()"
+                          (click)="changePublic(inst.id, false)"
+                        >
+                          Make private
+                        </button>
+                      } @else if (inst.canBePublic) {
+                        <button
+                          appButton
+                          size="sm"
+                          variant="outline"
+                          type="button"
+                          (click)="pendingPublish.set(inst.id)"
+                        >
+                          Make public
+                        </button>
+                      }
+                      <button
                         appButton
                         size="sm"
-                        variant="outline"
-                        [routerLink]="['/forms', inst.id, 'view']"
-                        >View</a
+                        variant="destructive"
+                        type="button"
+                        (click)="pendingDelete.set(inst.id)"
                       >
-                    } @else {
-                      <a
-                        appButton
-                        size="sm"
-                        variant="outline"
-                        [href]="links.form(inst.shareToken)"
-                        target="_blank"
-                        rel="noopener"
-                        >View</a
-                      >
-                    }
-                    <app-copy-button
-                      [id]="inst.shareToken"
-                      label="Copy Link"
-                      [shareUrl]="links.form(inst.shareToken)"
-                    />
-                    @if (hasMetrics(inst)) {
-                      <a
-                        appButton
-                        size="sm"
-                        variant="outline"
-                        [routerLink]="['/forms', inst.id, 'results']"
-                        >Results</a
-                      >
-                    }
-                    @if (inst.isPublic) {
+                        Delete
+                      </button>
+                    } @else if (token(inst); as token) {
                       <button
                         appButton
                         size="sm"
                         variant="outline"
                         type="button"
-                        [disabled]="setPublic.pending()"
-                        (click)="changePublic(inst.id, false)"
+                        (click)="renaming.set({ name: inst.name, token })"
                       >
-                        Make private
+                        Rename
                       </button>
-                    } @else if (inst.canBePublic) {
-                      <button
-                        appButton
-                        size="sm"
-                        variant="outline"
-                        type="button"
-                        (click)="pendingPublish.set(inst.id)"
+                      <a appButton size="sm" [routerLink]="['/take', token]">Open</a>
+                    } @else if (inst.isPublic) {
+                      <a appButton size="sm" variant="outline" [routerLink]="['/browse', inst.id]"
+                        >Preview</a
                       >
-                        Make public
-                      </button>
                     }
-                    <button
-                      appButton
-                      size="sm"
-                      variant="destructive"
-                      type="button"
-                      (click)="pendingDelete.set(inst.id)"
-                    >
-                      Delete
-                    </button>
                   </div>
                 </td>
               </tr>
@@ -191,6 +228,16 @@
         </table>
       </div>
       <app-pager [list]="instances" />
+    }
+
+    @if (renaming(); as r) {
+      <app-rename-instance
+        kind="form"
+        [name]="r.name"
+        [shareToken]="r.token"
+        (renamed)="renaming.set(null); instances.reload()"
+        (cancelled)="renaming.set(null)"
+      />
     }
 
     @if (pendingPublish(); as id) {

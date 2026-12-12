@@ -1,45 +1,26 @@
 import { inject } from '@angular/core'
 import type { Routes } from '@angular/router'
 import { AuthService } from './api/auth.service'
-import { authGuard, guestGuard, visitorGuard } from './lib/auth-guard'
+import { authGuard, guestGuard, signedIn } from './lib/auth-guard'
 
 // The e2e suite (Frontend/e2e/) depends on these URLs. Owner pages need a session
-// (authGuard); browse, instances, the take pages and Not Found are public.
+// (authGuard). The form and battery lists show what the session allows. Browse, the take
+// pages and Not Found are public.
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'instances/forms'),
+    redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'forms'),
   },
-  // The list of open forms used to be here; old links still work.
-  { path: 'browse', pathMatch: 'full', redirectTo: '/instances/forms' },
+  // Old links. Relative, so a redirect keeps the page and the filters.
+  { path: 'browse', pathMatch: 'full', redirectTo: 'forms' },
+  { path: 'instances/forms', redirectTo: 'forms', pathMatch: 'full' },
+  { path: 'instances/batteries', redirectTo: 'batteries', pathMatch: 'full' },
+  { path: 'instances/forms/new', redirectTo: 'forms/new' },
+  { path: 'instances/batteries/new', redirectTo: 'batteries/new' },
   {
     path: 'browse/:id',
     loadComponent: () => import('./pages/browse/preview.page').then((m) => m.BrowsePreviewPage),
-  },
-  {
-    path: 'instances/forms',
-    canActivate: [visitorGuard('/forms')],
-    loadComponent: () => import('./pages/instances/forms.page').then((m) => m.FormInstancesPage),
-  },
-  {
-    path: 'instances/batteries',
-    canActivate: [visitorGuard('/batteries')],
-    loadComponent: () =>
-      import('./pages/instances/batteries.page').then((m) => m.BatteryInstancesPage),
-  },
-  // `kind` is a route input of NewInstancePage.
-  {
-    path: 'instances/forms/new',
-    canActivate: [visitorGuard('/forms/new')],
-    data: { kind: 'form' },
-    loadComponent: () => import('./pages/instances/new.page').then((m) => m.NewInstancePage),
-  },
-  {
-    path: 'instances/batteries/new',
-    canActivate: [visitorGuard('/batteries/new')],
-    data: { kind: 'battery' },
-    loadComponent: () => import('./pages/instances/new.page').then((m) => m.NewInstancePage),
   },
   {
     path: 'login',
@@ -94,13 +75,18 @@ export const routes: Routes = [
   },
   {
     path: 'forms',
-    canActivate: [authGuard],
     loadComponent: () => import('./pages/forms/list.page').then((m) => m.FormsListPage),
   },
   {
     path: 'forms/new',
-    canActivate: [authGuard],
+    canMatch: [signedIn],
     loadComponent: () => import('./pages/forms/new.page').then((m) => m.NewFormPage),
+  },
+  // The same URL signed out. `kind` is a route input of NewInstancePage.
+  {
+    path: 'forms/new',
+    data: { kind: 'form' },
+    loadComponent: () => import('./pages/instances/new.page').then((m) => m.NewInstancePage),
   },
   { path: 'forms/:id', pathMatch: 'full', redirectTo: '/forms/:id/results' },
   {
@@ -142,13 +128,18 @@ export const routes: Routes = [
   },
   {
     path: 'batteries',
-    canActivate: [authGuard],
     loadComponent: () => import('./pages/batteries/list.page').then((m) => m.BatteriesListPage),
   },
   {
     path: 'batteries/new',
-    canActivate: [authGuard],
+    canMatch: [signedIn],
     loadComponent: () => import('./pages/batteries/new.page').then((m) => m.NewBatteryPage),
+  },
+  // The same URL signed out. `kind` is a route input of NewInstancePage.
+  {
+    path: 'batteries/new',
+    data: { kind: 'battery' },
+    loadComponent: () => import('./pages/instances/new.page').then((m) => m.NewInstancePage),
   },
   {
     path: 'batteries/:id',

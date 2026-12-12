@@ -11,7 +11,7 @@ import { App } from './app'
 @Component({ template: '' })
 class Blank {}
 
-async function render(signedIn: boolean, url = '/instances/forms', allowRegistration = true) {
+async function render(signedIn: boolean, url = '/forms', allowRegistration = true) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: '**', component: Blank }]),
@@ -53,12 +53,12 @@ describe('App header', () => {
     expect(header()).toContain('Sign out')
   })
 
-  it('gives a signed-out visitor the instance lists, sign in and create account', async () => {
+  it('gives a signed-out visitor the form and battery lists, sign in and create account', async () => {
     const { el, header } = await render(false)
     const links = [...el.querySelectorAll('header nav a')].slice(1)
     expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-      ['Forms', '/instances/forms'],
-      ['Batteries', '/instances/batteries'],
+      ['Forms', '/forms'],
+      ['Batteries', '/batteries'],
       ['Create account', '/register'],
       ['Sign in', '/login'],
     ])
@@ -67,7 +67,7 @@ describe('App header', () => {
   })
 
   it('hides Create account when registration is off', async () => {
-    const { header } = await render(false, '/instances/forms', false)
+    const { header } = await render(false, '/forms', false)
     expect(header()).toContain('Sign in')
     expect(header()).not.toContain('Create account')
   })
@@ -95,7 +95,7 @@ describe('App header', () => {
     http.expectOne('/api/auth/config').flush({ allowRegistration: true })
     await fixture.whenStable()
     fixture.detectChanges()
-    expect(navigate).toHaveBeenCalledWith(['/instances/forms'])
+    expect(navigate).toHaveBeenCalledWith(['/forms'])
     expect(header()).not.toContain('Sign out')
   })
 })

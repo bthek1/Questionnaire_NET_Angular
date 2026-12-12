@@ -11,10 +11,11 @@ import { CreatedInstances } from '@/lib/created-instances'
 import { mutation } from '@/lib/mutation'
 import { ButtonDirective } from '@/ui/button'
 import { FORM_FIELDS } from '@/ui/fields'
+import { RecordingNotice } from '@/ui/recording-notice'
 
 /** A visitor without an account creates a form or battery of any type. */
 @Component({
-  imports: [FormField, FormRoot, RouterLink, ButtonDirective, FORM_FIELDS],
+  imports: [FormField, FormRoot, RouterLink, ButtonDirective, RecordingNotice, FORM_FIELDS],
   template: `
     <div class="mx-auto max-w-md space-y-6">
       <h1 class="text-2xl font-semibold">{{ kind() === 'form' ? 'New Form' : 'New Battery' }}</h1>
@@ -66,6 +67,7 @@ import { FORM_FIELDS } from '@/ui/fields'
             The owner of the type can read your answers. You can come back to this
             {{ kind() }} only from this browser.
           </p>
+          <app-recording-notice />
           @if (create.error(); as error) {
             <p role="alert" class="text-sm text-red-600">{{ error.message }}</p>
           }
@@ -90,9 +92,7 @@ export class NewInstancePage {
   private router = inject(Router)
   private created = inject(CreatedInstances)
 
-  protected readonly list = computed(() =>
-    this.kind() === 'form' ? '/instances/forms' : '/instances/batteries',
-  )
+  protected readonly list = computed(() => (this.kind() === 'form' ? '/forms' : '/batteries'))
   protected readonly types = rxResource({
     params: () => this.kind(),
     stream: ({ params }) =>

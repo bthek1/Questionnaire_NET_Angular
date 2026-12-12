@@ -3,7 +3,9 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http'
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing'
 import { TestBed } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
-import { provideRouter, Router } from '@angular/router'
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router'
+import { AuthService } from '@/api/auth.service'
+import { of } from 'rxjs'
 import { apiInterceptor } from '@/api/http'
 import { SurveyRenderer, type ValueChange } from '@/survey/survey-renderer'
 import type { Step } from '@/lib/form-events'
@@ -38,6 +40,9 @@ export async function renderPage<T>(
   inputs: Record<string, unknown> = {},
   /** Child components that import SurveyRenderer themselves. */
   rendererHosts: Type<unknown>[] = [],
+  /** Loads a user first. Only pages that differ for visitors need it. */
+  signedIn = false,
+  queryParams: Record<string, string> = {},
 ) {
   TestBed.configureTestingModule({
     providers: [
@@ -56,6 +61,16 @@ export async function renderPage<T>(
   const router = TestBed.inject(Router)
   const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true)
   const navigateByUrl = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true)
+  if (signedIn) {
+    TestBed.inject(AuthService).load().subscribe()
+    http.expectOne('/api/auth/me').flush({ id: 'u1', email: 'a@example.com' })
+  }
+  if (Object.keys(queryParams).length) {
+    const map = convertToParamMap(queryParams)
+    const route = TestBed.inject(ActivatedRoute)
+    vi.spyOn(route, 'queryParamMap', 'get').mockReturnValue(of(map))
+    vi.spyOn(route.snapshot, 'queryParamMap', 'get').mockReturnValue(map)
+  }
   const fixture = TestBed.createComponent(page)
   for (const [key, value] of Object.entries(inputs)) fixture.componentRef.setInput(key, value)
   fixture.detectChanges()
@@ -73,15 +88,22 @@ export async function renderPage<T>(
   /** Answers the one pending request for method + url. A number body is an error status. */
   const respond = async (method: string, url: string, body: unknown = null) => {
     const req = http.expectOne({ method, url: `/api${url}` })
-    if (typeof body === 'number') req.flush({ detail: 'error' }, { status: body, statusText: 'Error' })
-    else req.flush(body as object, method === 'DELETE' ? { status: 204, statusText: 'No Content' } : undefined)
+    if (typeof body === 'number')
+      req.flush({ detail: 'error' }, { status: body, statusText: 'Error' })
+    else
+      req.flush(
+        body as object,
+        method === 'DELETE' ? { status: 204, statusText: 'No Content' } : undefined,
+      )
     await settle()
     return req.request
   }
 
   const text = () => (fixture.nativeElement as HTMLElement).textContent ?? ''
-  const survey = () => fixture.debugElement.query(By.directive(StubSurveyRenderer))
-    ?.componentInstance as StubSurveyRenderer | undefined
+  const survey = () =>
+    fixture.debugElement.query(By.directive(StubSurveyRenderer))?.componentInstance as
+      | StubSurveyRenderer
+      | undefined
 
   /** The button or link whose trimmed text is exactly `label`. */
   const button = (label: string) => {

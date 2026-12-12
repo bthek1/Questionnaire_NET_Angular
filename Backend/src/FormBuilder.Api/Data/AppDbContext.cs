@@ -5,9 +5,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FormBuilder.Api.Data;
 
-// TimeProvider comes from DI in the app; tests that build the context directly get the system clock.
+// TimeProvider and VisitorIdentity come from DI in the app; tests that build the context directly
+// get the system clock and write events without a visitor.
 // IdentityUserContext, not IdentityDbContext: users without role tables, because nothing uses roles yet.
-public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? time = null)
+public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? time = null, VisitorIdentity? visitor = null)
     : IdentityUserContext<AppUser, Guid>(options), IDataProtectionKeyContext
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
@@ -124,7 +125,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
         {
             // Here, not in each endpoint, so no way to create a form can miss its event.
             if (entry is { State: EntityState.Added, Entity: Form form })
-                FormEvents.Add(new FormEvent { FormId = form.Id, Type = FormEvent.Created, ClientAt = now, ServerAt = now });
+                FormEvents.Add(new FormEvent
+                {
+                    FormId = form.Id, Type = FormEvent.Created, ClientAt = now, ServerAt = now,
+                    VisitorId = visitor?.GetOrCreate(),
+                });
 
             if (entry.State == EntityState.Added)
             {

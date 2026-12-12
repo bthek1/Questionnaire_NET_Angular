@@ -25,6 +25,7 @@ import {
   type Step,
 } from '@/lib/form-events'
 import { ButtonDirective } from '@/ui/button'
+import { RecordingNotice } from '@/ui/recording-notice'
 import { EditHistoryPanel } from './edit-history-panel'
 import { SurveyRenderer, type ValueChange } from './survey-renderer'
 
@@ -61,8 +62,9 @@ interface Travel {
 
 @Component({
   selector: 'app-recorded-survey',
-  imports: [SurveyRenderer, EditHistoryPanel, ButtonDirective],
+  imports: [SurveyRenderer, EditHistoryPanel, ButtonDirective, RecordingNotice],
   template: `
+    <app-recording-notice class="mb-4" />
     <!-- On a phone the panel is a drawer; a floating button would cover the survey's own buttons. -->
     <div class="mb-3 flex justify-end lg:hidden">
       <button

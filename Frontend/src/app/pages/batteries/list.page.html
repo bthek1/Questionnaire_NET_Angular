@@ -1,7 +1,15 @@
 <div class="space-y-6">
-  <div class="flex items-center justify-between">
-    <h1 class="text-2xl font-semibold">Battery Instances</h1>
-    <a appButton routerLink="/batteries/new">+ Deploy Battery</a>
+  <div class="flex items-start justify-between gap-4">
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold">Batteries</h1>
+      @if (!user()) {
+        <p class="text-sm text-[var(--color-muted-foreground)]">
+          Every battery and its status. You can rename and open the batteries you created in this
+          browser until they are complete.
+        </p>
+      }
+    </div>
+    <a appButton class="shrink-0" routerLink="/batteries/new">+ New Battery</a>
   </div>
 
   <app-list-controls
@@ -21,8 +29,8 @@
     <div
       class="rounded-lg border border-dashed p-12 text-center text-[var(--color-muted-foreground)]"
     >
-      <p class="mb-4">No batteries deployed yet.</p>
-      <a appButton variant="outline" routerLink="/batteries/new">Deploy one</a>
+      <p class="mb-4">No batteries yet.</p>
+      <a appButton variant="outline" routerLink="/batteries/new">Create one</a>
     </div>
   } @else {
     <div class="overflow-x-auto rounded-lg border" [attr.aria-busy]="batteries.loading()">
@@ -34,6 +42,7 @@
             <th class="px-4 py-3">Name</th>
             <th class="px-4 py-3">Battery Type</th>
             <th class="px-4 py-3">Status</th>
+            <th class="px-4 py-3">Submitted</th>
             <th class="px-4 py-3">Created</th>
             <th class="px-4 py-3 text-right">Actions</th>
           </tr>
@@ -41,7 +50,9 @@
         <tbody class="divide-y">
           @for (b of page.items; track b.id) {
             <tr class="bg-[var(--color-card)] hover:bg-[var(--color-muted)]">
-              <td class="px-4 py-3 font-medium">{{ b.name || '—' }}</td>
+              <td class="px-4 py-3 font-medium">
+                {{ b.name || '—' }}
+              </td>
               <td class="px-4 py-3 text-[var(--color-muted-foreground)]">
                 {{ b.batteryTypeName }}
               </td>
@@ -50,28 +61,44 @@
                   statusLabel[batteryStatus(b)]
                 }}</app-status-badge>
               </td>
-              <td class="px-4 py-3 text-[var(--color-muted-foreground)]">
+              <td class="whitespace-nowrap px-4 py-3 text-[var(--color-muted-foreground)]">
+                {{ submitted(b) }} of {{ b.forms.length }}
+              </td>
+              <td class="whitespace-nowrap px-4 py-3 text-[var(--color-muted-foreground)]">
                 {{ localDate(b.createdAt) }}
               </td>
               <td class="px-4 py-3">
                 <div class="flex items-center justify-end gap-2">
-                  <a appButton size="sm" variant="outline" [routerLink]="['/batteries', b.id]"
-                    >View</a
-                  >
-                  <app-copy-button
-                    [id]="b.shareToken"
-                    label="Copy Link"
-                    [shareUrl]="links.battery(b.shareToken)"
-                  />
-                  <button
-                    appButton
-                    size="sm"
-                    variant="destructive"
-                    type="button"
-                    (click)="pendingDelete.set(b.id)"
-                  >
-                    Delete
-                  </button>
+                  @if (user()) {
+                    <a appButton size="sm" variant="outline" [routerLink]="['/batteries', b.id]"
+                      >View</a
+                    >
+                    <app-copy-button
+                      [id]="b.shareToken"
+                      label="Copy Link"
+                      [shareUrl]="links.battery(b.shareToken)"
+                    />
+                    <button
+                      appButton
+                      size="sm"
+                      variant="destructive"
+                      type="button"
+                      (click)="pendingDelete.set(b.id)"
+                    >
+                      Delete
+                    </button>
+                  } @else if (token(b); as token) {
+                    <button
+                      appButton
+                      size="sm"
+                      variant="outline"
+                      type="button"
+                      (click)="renaming.set({ name: b.name, token })"
+                    >
+                      Rename
+                    </button>
+                    <a appButton size="sm" [routerLink]="['/take-battery', token]">Open</a>
+                  }
                 </div>
               </td>
             </tr>
@@ -80,6 +107,16 @@
       </table>
     </div>
     <app-pager [list]="batteries" />
+  }
+
+  @if (renaming(); as r) {
+    <app-rename-instance
+      kind="battery"
+      [name]="r.name"
+      [shareToken]="r.token"
+      (renamed)="renaming.set(null); batteries.reload()"
+      (cancelled)="renaming.set(null)"
+    />
   }
 
   @if (pendingDelete(); as id) {
