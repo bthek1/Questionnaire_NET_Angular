@@ -51,6 +51,8 @@ public record FormDto(
     private static readonly JsonElement Blank = ApiJson.Parse("{}");
 }
 
+public record FormCountDto(Guid FormTypeId, string Title, int Count);
+
 // The key to one visitor's own copy of a public form. The id finds it in GET /api/forms.
 public record PublicResponseDto(Guid Id, Guid ShareToken);
 

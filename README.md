@@ -52,7 +52,7 @@ Form types are templates. Forms are deployed instances with a share link. Batter
 1. **Builder**: `/form-types/:id/json` edits the SurveyJS JSON in a visual or raw JSON mode, with a live preview.
 2. **Respondent**: `/take/:shareToken` and `/take-battery/:shareToken` are public pages that render the survey and submit answers with computed metrics.
 3. **Owner**: `/forms/:id/results` shows the metric cards and links the PDF.
-4. **Visitors without an account**: `/instances/forms` and `/instances/batteries` list every form and battery, private ones too, with name and status only. From there a visitor previews a form its owner made public, presses Start and fills in their own copy. Only signed-in users create forms and batteries or see answers.
+4. **Visitors without an account**: `/instances/forms` and `/instances/batteries` list every form and battery, private ones too, with name and status only. From there a visitor previews a form its owner made public, presses Start and fills in their own copy. Visitors can also create a form or battery of any type, then rename it and fill it in from the same browser until it is submitted. Only signed-in users create form types and battery types, delete anything or see the answers of others.
 5. **Activity**: `/activity` lists recent respondent events grouped by form, newest first, each form as a horizontal timeline that links to its replay.
 
 ## Project Structure

@@ -64,8 +64,8 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         await SeedOwnerRows();
         var other = await SignedInClient("other@example.com");
 
-        Assert.Empty((await Body(await other.GetAsync(url))).AsArray());
-        Assert.Single((await Body(await Client.GetAsync(url))).AsArray());
+        Assert.Empty((await Rows(await other.GetAsync(url))));
+        Assert.Single((await Rows(await Client.GetAsync(url))));
     }
 
     [Fact]
@@ -146,8 +146,8 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
     {
         await AddOwnerless();
 
-        Assert.Empty((await Body(await Client.GetAsync("/api/form-types"))).AsArray());
-        Assert.Empty((await Body(await Client.GetAsync("/api/battery-types"))).AsArray());
+        Assert.Empty((await Rows(await Client.GetAsync("/api/form-types"))));
+        Assert.Empty((await Rows(await Client.GetAsync("/api/battery-types"))));
     }
 
     [Fact]
@@ -163,9 +163,9 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
             "Created admin@example.com.\nClaimed 1 form types and 1 battery types that had no owner.",
             output.ToString().Trim().ReplaceLineEndings("\n"));
         var admin = await SignedInClient("admin@example.com", register: false);
-        Assert.Equal("Old type", (string?)(await Body(await admin.GetAsync("/api/form-types"))).AsArray().Single()!["title"]);
-        Assert.Single((await Body(await admin.GetAsync("/api/battery-types"))).AsArray());
-        Assert.Equal("Owner type", (string?)(await Body(await Client.GetAsync("/api/form-types"))).AsArray().Single()!["title"]);
+        Assert.Equal("Old type", (string?)(await Rows(await admin.GetAsync("/api/form-types"))).Single()!["title"]);
+        Assert.Single((await Rows(await admin.GetAsync("/api/battery-types"))));
+        Assert.Equal("Owner type", (string?)(await Rows(await Client.GetAsync("/api/form-types"))).Single()!["title"]);
     }
 
     [Fact]

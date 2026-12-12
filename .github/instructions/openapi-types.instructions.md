@@ -19,6 +19,7 @@ Dtos.cs / Requests.cs --just api-types--> Backend/openapi/FormBuilder.Api.json -
 ## Backend rules that keep the document accurate
 
 - Request records: a parameter without a default is `required` in the schema. `[Required]` alone does not do that. Give every optional parameter `= null`, and keep `[Required]` parameters first with no default.
+- Query strings: an `[AsParameters]` class with nullable properties, as in `Api/ListQueries.cs`. A record with validation attributes on its parameters makes the document generator throw. `ApiJson.CamelCaseQueryNames` documents the names in camelCase.
 - Do not expose `JsonElement` for anything but a JSON object. `ApiJson.DescribeJsonElement` maps it to `{type: object}`, which becomes `Record<string, unknown>` (`--empty-objects-unknown`). Use a typed list or record for anything else, like `List<Guid> FormTypeIds`.
 - Return a named record from every endpoint, never an anonymous type.
 - `NumberHandling` is `Strict`. Do not loosen it: the Web default turns every int into `integer | string`.

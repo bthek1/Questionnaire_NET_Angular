@@ -29,13 +29,15 @@ install:
 dev: db-up
     #!/usr/bin/env bash
     set -e
-    # Build once, so the two `dotnet run`s below do not rebuild and their build
-    # progress does not interleave with ng serve output.
+    # Build first, so a compile error stops here and the migrate run does not rebuild.
     dotnet build {{net_api}} -v q --nologo
     dotnet run --no-build --project {{net_api}} -- migrate
-    dotnet run --no-build --project {{net_api}} &
-    # `dotnet run` starts the API as a child process, so free the ports, not just the PID.
-    trap "fuser -k 8000/tcp 4200/tcp 2>/dev/null" EXIT INT TERM
+    # Non-interactive: a background process cannot answer the "restart?" prompt.
+    dotnet watch --non-interactive --project {{net_api}} run &
+    api_pid=$!
+    # Kill the watcher (a child of the `dotnet` command) first, or it restarts the API on
+    # the next edit. It ignores SIGTERM here, hence KILL. Then free the ports.
+    trap "pkill -KILL -P $api_pid || true; kill -KILL $api_pid 2>/dev/null || true; fuser -k 8000/tcp 4200/tcp 2>/dev/null" EXIT INT TERM
     just fe dev
 
 # Angular dev server only, on :4200 (proxies /api to :8000)
@@ -150,6 +152,11 @@ api-types:
 [group('dotnet')]
 api-types-check:
     just fe api-types:check
+
+# Time the list endpoints on 10,000 forms, in a throwaway database. Needs Postgres (`just db-up`)
+[group('dotnet')]
+list-bench:
+    uv run --no-project --with rich {{net_dir}}/scripts/list_bench.py
 
 # Add an EF migration: just net-migration AddSomething
 [group('dotnet')]

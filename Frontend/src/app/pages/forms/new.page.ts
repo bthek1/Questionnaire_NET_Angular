@@ -83,7 +83,7 @@ export class NewFormPage {
   private api = inject(FormsService)
   private router = inject(Router)
   private typesApi = inject(FormTypesService)
-  protected readonly types = rxResource({ stream: () => this.typesApi.list() })
+  protected readonly types = rxResource({ stream: () => this.typesApi.ownOptions() })
   protected readonly model = linkedSignal(() => ({
     typeId: this.typeId() ?? '',
     name: '',

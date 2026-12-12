@@ -6,7 +6,7 @@ const types = [makeType({ id: 'tA', title: 'Alpha' }), makeType({ id: 'tB', titl
 
 async function setup(inputs: Record<string, unknown> = {}) {
   const page = await renderPage(NewFormPage, inputs)
-  await page.respond('GET', '/form-types', types)
+  await page.respond('GET', '/form-types/options?mine=true', types)
   const el = page.fixture.nativeElement as HTMLElement
   const select = el.querySelector('select') as HTMLSelectElement
   const submit = () => {

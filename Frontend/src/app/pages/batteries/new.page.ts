@@ -69,7 +69,7 @@ export class NewBatteryPage {
   private api = inject(BatteriesService)
   private typesApi = inject(BatteryTypesService)
   private router = inject(Router)
-  protected readonly types = rxResource({ stream: () => this.typesApi.list() })
+  protected readonly types = rxResource({ stream: () => this.typesApi.ownOptions() })
   protected readonly model = linkedSignal(() => ({ typeId: this.batteryTypeId() ?? '', name: '' }))
   protected readonly form = form(
     this.model,

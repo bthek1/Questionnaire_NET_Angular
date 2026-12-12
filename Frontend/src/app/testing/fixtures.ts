@@ -1,4 +1,4 @@
-import type { Battery, BatterySlot, BatteryType, Form, FormType } from '@/types'
+import type { Battery, BatterySlot, BatteryType, Form, FormType, Paged } from '@/types'
 
 export function makeType(overrides: Partial<FormType> = {}): FormType {
   return {
@@ -73,4 +73,9 @@ export function makeBattery(overrides: Partial<Battery> = {}): Battery {
     updatedAt: '2026-01-02T00:00:00Z',
     ...overrides,
   }
+}
+
+/** One page of a list endpoint. */
+export function paged<T>(items: T[], overrides: Partial<Paged<T>> = {}): Paged<T> {
+  return { items, total: items.length, page: 1, pageSize: 25, ...overrides }
 }

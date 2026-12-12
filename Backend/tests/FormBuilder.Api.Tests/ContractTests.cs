@@ -152,9 +152,9 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         var b1 = await Seed(new Battery { BatteryTypeId = bt.Id, Name = "first" });
         var b2 = await Seed(new Battery { BatteryTypeId = bt.Id, Name = "second" });
 
-        var qs = (await Body(await Client.GetAsync("/api/forms"))).AsArray();
+        var qs = (await Rows(await Client.GetAsync("/api/forms")));
         Assert.Equal([q2.Id.ToString(), q1.Id.ToString()], qs.Select(x => (string)x!["id"]!));
-        var bs = (await Body(await Client.GetAsync("/api/batteries"))).AsArray();
+        var bs = (await Rows(await Client.GetAsync("/api/batteries")));
         Assert.Equal([b2.Id.ToString(), b1.Id.ToString()], bs.Select(x => (string)x!["id"]!));
     }
 

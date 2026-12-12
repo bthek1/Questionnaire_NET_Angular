@@ -1,11 +1,17 @@
 // Generated from the backend OpenAPI document by `just api-types`. Do not
 // declare API shapes by hand here; alias them from the schema.
-import type { components } from '@/api/schema'
+import type { components, operations } from '@/api/schema'
 
 type Schemas = components['schemas']
 
 export type FormType = Schemas['FormTypeDto']
 export type Form = Schemas['FormDto']
+export type FormCount = Schemas['FormCountDto']
+// Every list endpoint answers this shape; the schema has one copy per item type.
+export type Paged<T> = Omit<Schemas['PagedDtoOfFormDto'], 'items'> & { items: T[] }
+export type FormListQuery = NonNullable<operations['ListForms']['parameters']['query']>
+export type TypeListQuery = NonNullable<operations['ListFormTypes']['parameters']['query']>
+export type BatteryListQuery = NonNullable<operations['ListBatteries']['parameters']['query']>
 export type BatteryType = Schemas['BatteryTypeDto']
 export type BatterySlot = Schemas['BatterySlotDto']
 export type Battery = Schemas['BatteryDto']
@@ -20,6 +26,8 @@ export type UpdateBatteryTypeRequest = Schemas['UpdateBatteryTypeRequest']
 export type CreateBatteryRequest = Schemas['CreateBatteryRequest']
 export type PriorAnswers = Schemas['PriorAnswersDto']
 export type FormEventDto = Schemas['FormEventDto']
+export type TypeOption = Schemas['TypeOptionDto']
+export type RenameRequest = Schemas['RenameRequest']
 export type PublicResponse = Schemas['PublicResponseDto']
 export type FormActivityDto = Schemas['FormActivityDto']
 export type AppendFormEventsRequest = Schemas['AppendFormEventsRequest']

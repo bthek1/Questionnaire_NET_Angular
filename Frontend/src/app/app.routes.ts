@@ -28,6 +28,19 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/instances/batteries.page').then((m) => m.BatteryInstancesPage),
   },
+  // `kind` is a route input of NewInstancePage.
+  {
+    path: 'instances/forms/new',
+    canActivate: [visitorGuard('/forms/new')],
+    data: { kind: 'form' },
+    loadComponent: () => import('./pages/instances/new.page').then((m) => m.NewInstancePage),
+  },
+  {
+    path: 'instances/batteries/new',
+    canActivate: [visitorGuard('/batteries/new')],
+    data: { kind: 'battery' },
+    loadComponent: () => import('./pages/instances/new.page').then((m) => m.NewInstancePage),
+  },
   {
     path: 'login',
     canActivate: [guestGuard],

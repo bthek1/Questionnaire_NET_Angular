@@ -11,14 +11,16 @@ Owners sign in with ASP.NET Core Identity and a cookie. Respondents have no acco
 
 - It needs a signed-in user by default (fallback policy in `Auth/AuthSetup.cs`). Do nothing for an owner endpoint.
 - Make it public only with `.AllowAnonymous()`, and add its `"METHOD /route"` to the list in `EndpointAuthTests.cs`. That test fails for any anonymous endpoint not in the list.
-- If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (19) and add it to `OwnershipTests.Another_user_gets_404_for_every_row_of_the_owner`.
+- If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (17) and add it to `OwnershipTests.Another_user_gets_404_for_every_row_of_the_owner`.
 - There is no separate public API. An endpoint that serves owners and visitors checks `user.IsVisitor()` and returns `FormDto.ForVisitor` or `BatteryDto.ForVisitor` to anyone who is not the owner. Never return `From` there: it holds the share token and the answers. A new secret field must be blanked in `ForVisitor`. An anonymous endpoint that writes needs `.RequireRateLimiting(...)`. See [Public forms](../../Backend/README.md#public-forms).
+- A visitor edits only through the share token of a row they created (`IsPublicResponse`), never by id.
 
 ## A query over owner data
 
+- A list that visitors may read filters with `.VisibleTo(user)`. Apply it before the query's `Filter`, so `total` never counts a hidden row.
 - Take `ClaimsPrincipal user` as a handler parameter and filter with `.OwnedBy(user)` (`Api/Ownership.cs`). Forms go through their type, batteries through their battery type.
 - Another owner's row must answer exactly like a missing one: `ApiResults.NotFound(...)` or "does not exist" validation. Never 403.
-- A request that names another row (a type id, a battery type id) must check that row with `OwnedBy` too.
+- A request that names another row (a type id, a battery type id) must check that row with `OwnedBy` too. Creating a form or battery uses `UsableBy`, which lets a visitor pick any owner's type ([Visitor writes](../../Backend/README.md#visitor-writes)).
 - Set `OwnerId = user.UserId()` on create. Never read an owner from the body.
 - Do not add a global query filter: the share-token endpoints serve respondents, who have no user.
 

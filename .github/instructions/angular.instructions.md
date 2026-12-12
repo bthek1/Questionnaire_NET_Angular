@@ -35,6 +35,7 @@ Angular 22, standalone components, zoneless change detection, signals. It talks 
 ## Patterns
 
 - Read data with `rxResource({ params, stream })` over a service call. Check `hasValue()` before `value()`: `value()` throws in the error state. Show the loading state only when `isLoading() && !hasValue()`, because `reload()` also sets `isLoading`.
+- Read a paged list with `pagedList(fetch, sorts)` from `lib/paged-list.ts`, not `rxResource`. It keeps the rows on screen while the next page loads, holds page, order and filters in the URL, and leaves a page that no longer exists. Draw it with `LIST_CONTROLS` as in `pages/batteries/list.page.html`: error, loading, no matches, empty, then the rows and `app-pager`. A list answers at most 100 rows, so never count or filter its rows in the browser.
 - Write with `mutation(fn)` from `lib/mutation.ts`, then call `.reload()` on the resources the change affects.
 - Route params and query params arrive as signal inputs (`id = input.required<string>()`) through `withComponentInputBinding()`.
 - Page forms use Signal Forms (`@angular/forms/signals`): `form(model, schema, { submission: { action } })`, `<form [formRoot]="form">`, and `[formField]="form.x"` on each control. Validation lives in the schema, and the action runs only when the form is valid. Never write `(input)="x.set($any($event.target).value)"`.

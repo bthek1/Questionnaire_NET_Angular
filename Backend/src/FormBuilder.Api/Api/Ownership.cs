@@ -33,11 +33,19 @@ public static class Ownership
         return q.Where(x => x.OwnerId == id);
     }
 
+    // Rows the caller may list: their own, or for a visitor every owner's. Rows without an
+    // owner stay hidden until create-user claims them.
+    public static IQueryable<Form> VisibleTo(this IQueryable<Form> q, ClaimsPrincipal user) =>
+        user.IsVisitor() ? q.Where(x => x.FormType.OwnerId != null) : q.OwnedBy(user);
+
     public static IQueryable<Form> OwnedBy(this IQueryable<Form> q, ClaimsPrincipal user)
     {
         var id = user.UserId();
         return q.Where(x => x.FormType.OwnerId == id);
     }
+
+    public static IQueryable<Battery> VisibleTo(this IQueryable<Battery> q, ClaimsPrincipal user) =>
+        user.IsVisitor() ? q.Where(x => x.BatteryType.OwnerId != null) : q.OwnedBy(user);
 
     public static IQueryable<Battery> OwnedBy(this IQueryable<Battery> q, ClaimsPrincipal user)
     {

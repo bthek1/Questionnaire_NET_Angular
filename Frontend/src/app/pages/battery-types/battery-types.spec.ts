@@ -1,7 +1,7 @@
 import { BatteryTypeEditPage } from './edit.page'
 import { BatteryTypesListPage } from './list.page'
 import { NewBatteryTypePage } from './new.page'
-import { makeBatteryType, makeType } from '@/testing/fixtures'
+import { makeBatteryType, makeType, paged } from '@/testing/fixtures'
 import { renderPage } from '@/testing/page'
 
 function typeIn(el: HTMLElement, selector: string) {
@@ -19,15 +19,17 @@ function submitForm(el: HTMLElement) {
 describe('BatteryTypesListPage', () => {
   it('shows the empty state', async () => {
     const { respond, text } = await renderPage(BatteryTypesListPage)
-    await respond('GET', '/battery-types', [])
+    await respond('GET', '/battery-types', paged([]))
     expect(text()).toContain('No battery types yet.')
   })
 
   it('lists types with survey counts, Edit and Deploy links', async () => {
     const { respond, text, button } = await renderPage(BatteryTypesListPage)
-    await respond('GET', '/battery-types', [
-      makeBatteryType({ id: 'bt1', title: 'Intake', formTypeIds: ['a', 'b'] }),
-    ])
+    await respond(
+      'GET',
+      '/battery-types',
+      paged([makeBatteryType({ id: 'bt1', title: 'Intake', formTypeIds: ['a', 'b'] })]),
+    )
     expect(text()).toContain('Intake')
     expect(text()).toContain('2')
     expect(button('Edit')[0].getAttribute('href')).toBe('/battery-types/bt1')
@@ -36,14 +38,14 @@ describe('BatteryTypesListPage', () => {
 
   it('deletes after confirmation and reloads', async () => {
     const { respond, button, settle, text } = await renderPage(BatteryTypesListPage)
-    await respond('GET', '/battery-types', [makeBatteryType()])
+    await respond('GET', '/battery-types', paged([makeBatteryType()]))
     button('Delete')[0].click()
     await settle()
     expect(text()).toContain('Delete Battery Type?')
     button('Delete').at(-1)!.click()
     await settle()
     await respond('DELETE', '/battery-types/bt1')
-    await respond('GET', '/battery-types', [])
+    await respond('GET', '/battery-types', paged([]))
     expect(text()).toContain('No battery types yet.')
   })
 })
@@ -101,7 +103,7 @@ describe('BatteryTypeEditPage', () => {
   async function setup() {
     const page = await renderPage(BatteryTypeEditPage, { id: 'bt1' })
     await page.respond('GET', '/battery-types/bt1', makeBatteryType({ formTypeIds: ['a', 'b'] }))
-    await page.respond('GET', '/form-types', all)
+    await page.respond('GET', '/form-types/options?mine=true', all)
     const el = page.fixture.nativeElement as HTMLElement
     const rows = () =>
       [...el.querySelectorAll('.flex-1')]

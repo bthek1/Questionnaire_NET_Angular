@@ -1,5 +1,6 @@
+import type { Form } from '@/types'
 import { FormsListPage } from './list.page'
-import { makeInstance, makeType } from '@/testing/fixtures'
+import { makeInstance, makeType, paged } from '@/testing/fixtures'
 import { renderPage } from '@/testing/page'
 
 const typeA = makeType({ id: 'tA', title: 'Alpha Survey' })
@@ -30,10 +31,15 @@ const scored = makeInstance({
   answers: { mood: 3 },
 })
 
-async function setup(instances: unknown = [pending, submitted, scored, started]) {
+const counts = [
+  { formTypeId: 'tA', title: 'Alpha Survey', count: 3 },
+  { formTypeId: 'tB', title: 'Beta Survey', count: 1 },
+]
+
+async function setup(instances: Form[] = [pending, submitted, scored, started]) {
   const page = await renderPage(FormsListPage)
-  await page.respond('GET', '/form-types', [typeA, typeB])
-  await page.respond('GET', '/forms', instances)
+  await page.respond('GET', '/forms/counts', counts)
+  await page.respond('GET', '/forms', paged(instances))
   return page
 }
 
@@ -83,18 +89,47 @@ describe('FormsListPage', () => {
   })
 
   it('filters by type from the sidebar and updates the heading', async () => {
-    const { button, text, settle, fixture } = await setup()
+    const { button, text, settle, fixture, respond } = await setup()
     const beta = [...(fixture.nativeElement as HTMLElement).querySelectorAll('aside button')].find(
       (b) => b.textContent?.includes('Beta Survey'),
     ) as HTMLElement
     expect(beta.textContent).toContain('1')
     beta.click()
     await settle()
+    await respond('GET', '/forms?formTypeId=tB', paged([submitted]))
     expect(fixture.nativeElement.querySelector('h1').textContent).toBe('Beta Survey')
     expect(text()).toContain('Second run')
     expect(text()).not.toContain('First run')
     button('All types')[0].click()
     await settle()
+    await respond('GET', '/forms', paged([pending, submitted]))
+    expect(text()).toContain('First run')
+  })
+
+  it('says so when the filters match nothing, and clears them', async () => {
+    const { button, fixture, respond, settle, text } = await setup()
+    const status = fixture.nativeElement.querySelector('select[aria-label=Status]')
+    status.value = 'submitted'
+    status.dispatchEvent(new Event('change'))
+    await settle()
+    await respond('GET', '/forms?status=submitted', paged([]))
+    expect(text()).toContain('Nothing matches these filters.')
+    expect(text()).not.toContain('No forms deployed yet.')
+    button('Clear filters')[0].click()
+    await settle()
+    await respond('GET', '/forms', paged([pending]))
+    expect(text()).toContain('First run')
+  })
+
+  it('offers a retry after a failure', async () => {
+    const { button, respond, settle, text } = await renderPage(FormsListPage)
+    await respond('GET', '/forms/counts', counts)
+    await respond('GET', '/forms', 500)
+    expect(text()).toContain('Could not load the forms.')
+    expect(text()).not.toContain('No forms deployed yet.')
+    button('Try again')[0].click()
+    await settle()
+    await respond('GET', '/forms', paged([pending]))
     expect(text()).toContain('First run')
   })
 
@@ -121,13 +156,13 @@ describe('FormsListPage', () => {
     button('Make public').at(-1)!.click()
     await settle()
     expect((await respond('PATCH', '/forms/i1', {})).body).toEqual({ isPublic: true })
-    await respond('GET', '/forms', [{ ...pending, isPublic: true }])
+    await respond('GET', '/forms', paged([{ ...pending, isPublic: true }]))
     expect(text()).not.toContain('Make this form public?')
 
     button('Make private')[0].click()
     await settle()
     expect((await respond('PATCH', '/forms/i1', {})).body).toEqual({ isPublic: false })
-    await respond('GET', '/forms', [pending])
+    await respond('GET', '/forms', paged([pending]))
     expect(button('Make public')).toHaveLength(1)
   })
 
@@ -136,7 +171,7 @@ describe('FormsListPage', () => {
     button('Make private')[0].click()
     await settle()
     await respond('PATCH', '/forms/i1', 500)
-    await respond('GET', '/forms', [{ ...pending, isPublic: true }])
+    await respond('GET', '/forms', paged([{ ...pending, isPublic: true }]))
     expect(text()).toContain('error')
   })
 
@@ -148,7 +183,9 @@ describe('FormsListPage', () => {
     button('Delete').at(-1)!.click()
     await settle()
     await respond('DELETE', '/forms/i1')
-    await respond('GET', '/forms', [submitted, scored])
+    await respond('GET', '/forms', paged([submitted, scored]))
+    await respond('GET', '/forms/counts', [{ ...counts[0], count: 2 }, counts[1]])
+    expect(text()).toContain('2')
     expect(text()).not.toContain('First run')
     expect(text()).not.toContain('Delete deployment?')
   })

@@ -22,13 +22,13 @@ public class FormTests(PostgresFixture fx) : ApiTest(fx)
 
     [Fact]
     public async Task List_empty() =>
-        Assert.Equal("[]", (await Body(await Client.GetAsync(List))).ToJsonString());
+        Assert.Equal("[]", (await Rows(await Client.GetAsync(List))).ToJsonString());
 
     [Fact]
     public async Task List_contains_instance_with_nested_type()
     {
         var (type, _) = await SeedPair();
-        var body = (await Body(await Client.GetAsync(List))).AsArray();
+        var body = (await Rows(await Client.GetAsync(List)));
         Assert.Single(body);
         Assert.Equal(type.Title, (string?)body[0]!["formType"]!["title"]);
     }
@@ -213,7 +213,7 @@ public class FormTests(PostgresFixture fx) : ApiTest(fx)
             FormTypeId = type.Id,
             SubmittedAt = new DateTime(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc).AddTicks(1230),
         });
-        var body = (await Body(await Client.GetAsync(List))).AsArray();
+        var body = (await Rows(await Client.GetAsync(List)));
         Assert.Equal("2026-03-04T05:06:07.000123Z", (string?)body[0]!["submittedAt"]);
     }
 

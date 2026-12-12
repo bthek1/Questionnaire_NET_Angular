@@ -15,7 +15,7 @@ public class BatteryTypeTests(PostgresFixture fx) : ApiTest(fx)
 
     [Fact]
     public async Task List_empty() =>
-        Assert.Equal("[]", (await Body(await Client.GetAsync(List))).ToJsonString());
+        Assert.Equal("[]", (await Rows(await Client.GetAsync(List))).ToJsonString());
 
     [Fact]
     public async Task Create_returns_exact_fields()
@@ -99,7 +99,7 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
 
     [Fact]
     public async Task List_empty() =>
-        Assert.Equal("[]", (await Body(await Client.GetAsync(List))).ToJsonString());
+        Assert.Equal("[]", (await Rows(await Client.GetAsync(List))).ToJsonString());
 
     [Fact]
     public async Task Create_builds_ordered_slots_and_returns_exact_fields()
@@ -233,8 +233,9 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(405, (int)(await Client.PutAsJsonAsync(Detail(id), new { name = "x" })).StatusCode);
     }
 
+    // The count and the page, with the slots joined in.
     [Fact]
-    public async Task List_uses_one_query_regardless_of_battery_count()
+    public async Task List_uses_two_queries_regardless_of_battery_count()
     {
         var (bt, _, _) = await SetupTwo();
         for (var i = 0; i < 5; i++) await CreateBattery(bt.Id);
@@ -242,10 +243,10 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
         var counter = new QueryCounter();
         using var client = Fx.OwnerClient(Fx.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
             s.ConfigureDbContext<AppDbContext>(o => o.AddInterceptors(counter)))));
-        var body = (await Body(await client.GetAsync(List))).AsArray();
+        var body = await Rows(await client.GetAsync(List));
 
         Assert.Equal(5, body.Count);
-        Assert.Equal(1, counter.Count);
+        Assert.Equal(2, counter.Count);
     }
 
     private sealed class QueryCounter : DbCommandInterceptor

@@ -10,6 +10,7 @@ import { authGuard } from './lib/auth-guard'
 import { BrowsePreviewPage } from './pages/browse/preview.page'
 import { BatteryInstancesPage } from './pages/instances/batteries.page'
 import { FormInstancesPage } from './pages/instances/forms.page'
+import { NewInstancePage } from './pages/instances/new.page'
 import { AccountPage } from './pages/auth/account.page'
 import { ForgotPasswordPage } from './pages/auth/forgot-password.page'
 import { LoginPage } from './pages/auth/login.page'
@@ -56,6 +57,8 @@ describe('app routes', () => {
     ['/browse', '/forms'],
     ['/instances/forms', '/forms'],
     ['/instances/batteries', '/batteries'],
+    ['/instances/forms/new', '/forms/new'],
+    ['/instances/batteries/new', '/batteries/new'],
     ['/forms/q1', '/forms/q1/results'],
     ['/forms/q1/r9', '/forms/q1/results'],
   ])('redirects %s to %s', async (from, to) => {
@@ -104,6 +107,8 @@ describe('app routes', () => {
   it.each([
     ['/browse', '/instances/forms', FormInstancesPage],
     ['/instances/batteries', '/instances/batteries', BatteryInstancesPage],
+    ['/instances/forms/new', '/instances/forms/new', NewInstancePage],
+    ['/instances/batteries/new', '/instances/batteries/new', NewInstancePage],
   ])('opens %s signed out', async (from, to, page) => {
     const landed = await landOn(from, false)
     expect(landed.url).toBe(to)
@@ -117,6 +122,8 @@ describe('app routes', () => {
       'browse/:id',
       'instances/forms',
       'instances/batteries',
+      'instances/forms/new',
+      'instances/batteries/new',
       'login',
       'register',
       'forgot-password',

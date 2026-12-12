@@ -17,14 +17,20 @@ public static class FormEndpoints
         var g = app.MapGroup("/api/forms").WithTags("Forms");
 
         // An owner gets their own forms. A visitor without an account gets the forms of every
-        // owner, without answers or share tokens (FormDto.ForVisitor). Rows without an owner
-        // stay hidden until create-user claims them.
-        g.MapGet("", async (ClaimsPrincipal user, AppDbContext db) =>
-            user.IsVisitor()
-                ? (await WithType(db).Where(x => x.FormType.OwnerId != null).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(FormDto.ForVisitor)
-                : (await WithType(db).OwnedBy(user).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(FormDto.From))
+        // owner, without answers or share tokens (FormDto.ForVisitor).
+        g.MapGet("", async ([AsParameters] FormListQuery query, ClaimsPrincipal user, AppDbContext db) =>
+            await WithType(db).VisibleTo(user).Filter(query).Sort(query)
+                .ToPageAsync(query, user.IsVisitor() ? FormDto.ForVisitor : (Func<Form, FormDto>)FormDto.From))
             .WithName("ListForms")
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .ProducesValidationProblem();
+
+        // Per type, including the types without forms: a page of forms cannot be counted by the client.
+        g.MapGet("counts", async (ClaimsPrincipal user, AppDbContext db) =>
+            await db.FormTypes.OwnedBy(user).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+                .Select(x => new FormCountDto(x.Id, x.Title, db.Forms.Count(f => f.FormTypeId == x.Id)))
+                .ToListAsync())
+            .WithName("CountForms");
 
         // A visitor may create a form of any type. It is marked IsPublicResponse: the caller
         // gets the share token, so the form must not receive earlier answers of the same type.

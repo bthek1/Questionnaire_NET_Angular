@@ -18,6 +18,11 @@ export const FORM_STATUS_LABEL: Record<FormStatus, string> = {
   submitted: 'Submitted',
 }
 
+export const BATTERY_STATUS_LABEL: Record<FormStatus, string> = {
+  ...FORM_STATUS_LABEL,
+  submitted: 'Complete',
+}
+
 /** A battery is in progress once any slot has history; it is done when all are submitted. */
 export function batteryStatus(battery: { forms: FormTimes[]; isComplete: boolean }): FormStatus {
   if (battery.isComplete) return 'submitted'

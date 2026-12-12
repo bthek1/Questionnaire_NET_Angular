@@ -2,6 +2,7 @@ import { Component, computed, inject, input } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { Router, RouterLink } from '@angular/router'
 import { FormsService } from '@/api/forms.service'
+import { CreatedInstances } from '@/lib/created-instances'
 import { mutation } from '@/lib/mutation'
 import { SurveyRenderer } from '@/survey/survey-renderer'
 import { ButtonDirective } from '@/ui/button'
@@ -53,6 +54,7 @@ export class BrowsePreviewPage {
   readonly id = input.required<string>()
   private api = inject(FormsService)
   private router = inject(Router)
+  private created = inject(CreatedInstances)
 
   protected readonly form = rxResource({
     params: () => this.id(),
@@ -70,6 +72,8 @@ export class BrowsePreviewPage {
 
   protected async onStart() {
     const response = await this.start.run(this.id()).catch(() => null)
-    if (response) await this.router.navigate(['/take', response.shareToken])
+    if (!response) return
+    this.created.add(response)
+    await this.router.navigate(['/take', response.shareToken])
   }
 }

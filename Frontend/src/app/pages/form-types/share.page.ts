@@ -15,6 +15,6 @@ import { ShareLinks } from '@/lib/share-links'
 })
 export class ShareLinksPage {
   private api = inject(FormTypesService)
-  protected readonly types = rxResource({ stream: () => this.api.list() })
+  protected readonly types = rxResource({ stream: () => this.api.ownOptions() })
   protected readonly links = inject(ShareLinks)
 }

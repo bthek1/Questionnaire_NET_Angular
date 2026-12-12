@@ -13,17 +13,23 @@ public static class BatteryEndpoints
         const string model = "Battery type";
         var g = app.MapGroup("/api/battery-types").WithTags("Battery types");
 
-        g.MapGet("", async (ClaimsPrincipal user, AppDbContext db) =>
-            (await db.BatteryTypes.AsNoTracking().OwnedBy(user).OrderByDescending(x => x.CreatedAt).ToListAsync())
-            .Select(BatteryTypeDto.From))
-            .WithName("ListBatteryTypes");
+        g.MapGet("", async ([AsParameters] TypeListQuery query, ClaimsPrincipal user, AppDbContext db) =>
+            await db.BatteryTypes.AsNoTracking().OwnedBy(user).Filter(query).Sort(query).ToPageAsync(query, BatteryTypeDto.From))
+            .WithName("ListBatteryTypes")
+            .ProducesValidationProblem();
 
-        // A separate route, so the owner list still answers 401 when a session ended.
-        g.MapGet("options", async (ClaimsPrincipal user, AppDbContext db) =>
-            await db.BatteryTypes.UsableBy(user).Where(x => x.FormTypeIds.Count > 0).OrderBy(x => x.Title)
-                .Select(x => new TypeOptionDto(x.Id, x.Title)).ToListAsync())
+        // Every type the caller may create from, for a dropdown, so it has no pages. "mine" is
+        // for the owner pages: without it, an owner whose session ended would be a visitor here
+        // and get every owner's types instead of the 401 that sends them to login.
+        // A battery type without forms is only offered to its owner.
+        g.MapGet("options", async Task<Results<Ok<List<TypeOptionDto>>, ProblemHttpResult>> (ClaimsPrincipal user, AppDbContext db, bool mine = false) =>
+            mine && user.IsVisitor()
+                ? ApiResults.SignInRequired()
+                : TypedResults.Ok(await db.BatteryTypes.UsableBy(user).Where(x => mine || x.FormTypeIds.Count > 0).OrderBy(x => x.Title)
+                    .Select(x => new TypeOptionDto(x.Id, x.Title)).ToListAsync()))
             .WithName("ListBatteryTypeOptions")
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         g.MapPost("", async Task<Results<Created<BatteryTypeDto>, ValidationProblem>> (CreateBatteryTypeRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
@@ -79,12 +85,12 @@ public static class BatteryEndpoints
         var g = app.MapGroup("/api/batteries").WithTags("Batteries");
 
         // Like GET /api/forms: a visitor gets every owner's batteries, without share tokens.
-        g.MapGet("", async (ClaimsPrincipal user, AppDbContext db) =>
-            user.IsVisitor()
-                ? (await Full(db).Where(x => x.BatteryType.OwnerId != null).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(BatteryDto.ForVisitor)
-                : (await Full(db).OwnedBy(user).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(BatteryDto.From))
+        g.MapGet("", async ([AsParameters] BatteryListQuery query, ClaimsPrincipal user, AppDbContext db) =>
+            await Full(db).VisibleTo(user).Filter(query).Sort(query)
+                .ToPageAsync(query, user.IsVisitor() ? BatteryDto.ForVisitor : (Func<Battery, BatteryDto>)BatteryDto.From))
             .WithName("ListBatteries")
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .ProducesValidationProblem();
 
         // Creates the battery plus one form per type id, in order, all or nothing. A visitor
         // may use any battery type; the slots are marked IsPublicResponse, as in CreateForm.

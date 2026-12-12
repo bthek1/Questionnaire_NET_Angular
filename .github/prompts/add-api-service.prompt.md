@@ -10,6 +10,7 @@ Add an API service for the resource: **$args**
 
 1. **Types**: the types come from the backend ([openapi-types.instructions.md](../instructions/openapi-types.instructions.md)).
    - Add the endpoints, DTO and request records in `Backend/` first. Follow [auth.instructions.md](../instructions/auth.instructions.md): an owner query goes through `OwnedBy(user)`, and visitors without an account get a blanked `ForVisitor` DTO from the same endpoint.
+   - A list endpoint is paged: follow [Lists](../../Backend/README.md#lists).
    - Run `just api-types`. It regenerates `Backend/openapi/FormBuilder.Api.json` and `Frontend/src/app/api/schema.d.ts`.
    - Add aliases to [types/index.ts](../../Frontend/src/app/types/index.ts): `export type Tag = Schemas['TagDto']` and `export type CreateTagRequest = Schemas['CreateTagRequest']`. Do not write interfaces by hand.
 
@@ -20,14 +21,15 @@ Add an API service for the resource: **$args**
      private http = inject(HttpClient)
      private url = `${inject(API_BASE_URL)}/tags`
 
-     list(): Observable<Tag[]> {
-       return this.http.get<Tag[]>(this.url)
+     list(query: TagListQuery = {}): Observable<Paged<Tag>> {
+       return this.http.get<Paged<Tag>>(this.url, { params: query })
      }
      get(id: string): Observable<Tag> {
        return this.http.get<Tag>(`${this.url}/${id}`)
      }
    }
    ```
+   - `TagListQuery` is an alias of `operations['ListTags']['parameters']['query']`, like `FormListQuery`. A list page uses `pagedList`.
    - Return `Observable`s. Pages turn them into `rxResource` reads and `mutation` writes.
    - Type request bodies with the request aliases, for example `create(payload: CreateTagRequest)`.
    - URLs have no trailing slash.

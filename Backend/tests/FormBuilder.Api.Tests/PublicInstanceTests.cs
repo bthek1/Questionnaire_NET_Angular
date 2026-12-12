@@ -35,7 +35,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         await Seed(new Form { FormTypeId = type.Id, Name = "submitted", StartedAt = Time, SubmittedAt = Time });
         await Seed(new Form { FormTypeId = type.Id, Name = "public", IsPublic = true });
 
-        var list = (await Body(await Anonymous.GetAsync(Forms))).AsArray();
+        var list = (await Rows(await Anonymous.GetAsync(Forms)));
 
         Assert.Equal(["public", "submitted", "started", "pending"], list.Select(f => (string?)f!["name"]));
         Assert.Equal([false, true, true, false], list.Select(f => f!["startedAt"] is not null));
@@ -51,7 +51,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         await SeedBattery(firstDone: Time);
         await SeedBattery(firstDone: Time, secondDone: Time);
 
-        var list = (await Body(await Anonymous.GetAsync(Batteries))).AsArray();
+        var list = (await Rows(await Anonymous.GetAsync(Batteries)));
 
         Assert.Equal([true, false, false], list.Select(b => (bool)b!["isComplete"]!));
         Assert.Equal([2, 1, 0], list.Select(b => b!["forms"]!.AsArray().Count(s => s!["submittedAt"] is not null)));
@@ -68,7 +68,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         var type = await Seed(new BatteryType { Title = "Empty" });
         await Seed(new Battery { BatteryTypeId = type.Id });
 
-        var battery = (await Body(await Anonymous.GetAsync(Batteries))).AsArray().Single()!;
+        var battery = (await Rows(await Anonymous.GetAsync(Batteries))).Single()!;
 
         Assert.False((bool)battery["isComplete"]!);
         Assert.Empty(battery["forms"]!.AsArray());
@@ -84,8 +84,8 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         var batteryType = await Body(await other.PostAsJsonAsync("/api/battery-types", new { title = "Their battery" }));
         await other.PostAsJsonAsync("/api/batteries", new { batteryTypeId = (Guid)batteryType["id"]! });
 
-        var forms = (await Body(await Anonymous.GetAsync(Forms))).AsArray();
-        var batteries = (await Body(await Anonymous.GetAsync(Batteries))).AsArray();
+        var forms = (await Rows(await Anonymous.GetAsync(Forms)));
+        var batteries = (await Rows(await Anonymous.GetAsync(Batteries)));
 
         Assert.Equal(["Slot A", "Slot B", "Theirs"], forms.Select(f => (string?)f!["formType"]!["title"]).Order());
         Assert.Equal(["Intake", "Their battery"], batteries.Select(b => (string?)b!["batteryTypeName"]).Order());
@@ -100,13 +100,13 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         var forms = await Anonymous.GetAsync(Forms);
         var batteries = await Anonymous.GetAsync(Batteries);
 
-        foreach (var form in (await Body(forms)).AsArray())
+        foreach (var form in await Rows(forms))
         {
             Assert.Equal(Guid.Empty, (Guid)form!["shareToken"]!);
             foreach (var blank in new[] { form["answers"], form["metrics"], form["surveyJsonSnapshot"], form["formType"]!["formJson"] })
                 Assert.Equal("{}", blank!.ToJsonString());
         }
-        var row = (await Body(batteries))[0]!;
+        var row = (await Rows(batteries))[0]!;
         Assert.Equal(Guid.Empty, (Guid)row["shareToken"]!);
         Assert.All(row["forms"]!.AsArray(), slot => Assert.Equal(Guid.Empty, (Guid)slot!["shareToken"]!));
         foreach (var r in new[] { forms, batteries })
@@ -124,7 +124,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
     {
         var type = await Seed(NewType());
         await Seed(new Form { FormTypeId = type.Id });
-        var id = (Guid)(await Body(await Anonymous.GetAsync(Forms)))[0]!["id"]!;
+        var id = (Guid)(await Rows(await Anonymous.GetAsync(Forms)))[0]!["id"]!;
 
         Assert.Equal(404, (int)(await Anonymous.PostAsync($"/api/forms/{id}/responses", null)).StatusCode);
         Assert.Equal(404, (int)(await Anonymous.GetAsync($"/api/forms/by-token/{id}")).StatusCode);
@@ -138,12 +138,12 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         var (battery, first, _) = await SeedBattery(firstDone: Time);
         var other = await SignedInClient("other@example.com");
 
-        var form = (await Body(await Client.GetAsync(Forms))).AsArray().Single(f => (Guid)f!["id"]! == first.Id)!;
+        var form = (await Rows(await Client.GetAsync(Forms))).Single(f => (Guid)f!["id"]! == first.Id)!;
         Assert.Equal(first.ShareToken, (Guid)form["shareToken"]!);
         Assert.Equal("secret answer", (string?)form["answers"]!["q1"]);
-        Assert.Equal(battery.ShareToken, (Guid)(await Body(await Client.GetAsync(Batteries)))[0]!["shareToken"]!);
-        Assert.Equal("[]", (await Body(await other.GetAsync(Forms))).ToJsonString());
-        Assert.Equal("[]", (await Body(await other.GetAsync(Batteries))).ToJsonString());
+        Assert.Equal(battery.ShareToken, (Guid)(await Rows(await Client.GetAsync(Batteries)))[0]!["shareToken"]!);
+        Assert.Equal("[]", (await Rows(await other.GetAsync(Forms))).ToJsonString());
+        Assert.Equal("[]", (await Rows(await other.GetAsync(Batteries))).ToJsonString());
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
             await db.SaveChangesAsync();
         }
 
-        Assert.Equal("[]", (await Body(await Anonymous.GetAsync(Forms))).ToJsonString());
-        Assert.Equal("[]", (await Body(await Anonymous.GetAsync(Batteries))).ToJsonString());
+        Assert.Equal("[]", (await Rows(await Anonymous.GetAsync(Forms))).ToJsonString());
+        Assert.Equal("[]", (await Rows(await Anonymous.GetAsync(Batteries))).ToJsonString());
     }
 }

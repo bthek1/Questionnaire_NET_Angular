@@ -16,6 +16,30 @@ ASP.NET Core 10 Minimal API with EF Core 10 on PostgreSQL. It replaced the origi
 
 The Angular app is the only client. A contract change updates the backend, the Angular service and its spec, and the e2e seeds (`Frontend/e2e/`) together.
 
+## Lists
+
+`GET /api/forms`, `/api/form-types`, `/api/battery-types` and `/api/batteries` answer one page (issue #18):
+
+```
+GET /api/forms?page=2&sort=-submittedAt&search=intake&status=submitted
+{ "items": [...], "total": 61, "page": 2, "pageSize": 25 }
+```
+
+| Parameter | Lists | Values |
+|---|---|---|
+| `page`, `pageSize` | all | from 1; 25 by default, at most 100. A page past the end is empty, with the real `total` |
+| `sort` | all | one field, `-` in front for descending. Default `-createdAt`. All have `createdAt` and `updatedAt`; types add `title`; forms and batteries add `name` and `typeTitle`; forms add `submittedAt` (not submitted comes last both ways) |
+| `search` | all | text in the name or type title, ignoring case. `%` and `_` are plain characters. Never the answers: a visitor could guess them |
+| `status` | forms, batteries | `pending`, `in_progress`, `submitted`, the rules of `Frontend/src/app/lib/form-status.ts`. Change both together |
+| `formTypeId`, `isPublic` | forms | |
+| `batteryTypeId` | batteries | |
+
+A bad value is a 400 validation problem. `GET /api/forms/counts` gives the owner the number of forms per type. The `/options` routes are not paged: a dropdown needs every type.
+
+To add a list: a query class in `Api/ListQueries.cs` (properties, not record parameters: the OpenAPI generator throws on those), `Filter` and `Sort` next to it, then `VisibleTo` or `OwnedBy` first, `.Filter(query).Sort(query).ToPageAsync(query, Dto.From)`. Every `Sort` ends with `CreatedAt` and `Id`, or rows with equal keys repeat across pages.
+
+`just list-bench` times the lists on 10,000 forms in a throwaway database. Last run: worst p95 33 ms (`/forms?pageSize=100`), target 50 ms, with no index beyond the keys.
+
 ## Commands
 
 Run from the repo root.
@@ -43,7 +67,7 @@ Environment variables:
 | `ConnectionStrings__Default` | overrides all `DB_*` values |
 | `Auth__AllowRegistration` | `false` (`true` in `appsettings.Development.json`) |
 | `Auth__RateLimitPerMinute` | `10` requests per IP per minute to login, register and forgotPassword (`120` in `appsettings.Development.json`, because the e2e suite signs in more often than that from one address) |
-| `Auth__PublicStartsPerMinute` | `10` public forms started per IP per minute |
+| `Auth__VisitorWritesPerMinute` | `10` forms and batteries created per IP per minute without an account (120 in Development) |
 | `Auth__DevMailbox` | `false` (`true` in `appsettings.Development.json`). Development only: maps `GET /api/dev/mailbox/{email}` |
 
 The default database name and credentials stay `questionnaire_db` / `questionnaire_user` / `questionnaire_pass`. Postgres creates them only when the Docker volume is first initialised, so renaming them would orphan the existing dev data.
@@ -71,7 +95,7 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 ### Who can call what
 
 - **Secure by default.** A fallback policy requires a signed-in user on every endpoint, including URLs that match no endpoint (401 signed out, 404 signed in). An endpoint is public only with `.AllowAnonymous()`.
-- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the 4 [visitor](#public-forms) endpoints (`GET /api/forms`, `GET /api/forms/{id}`, `POST /api/forms/{id}/responses`, `GET /api/batteries`), and the 6 share-token endpoints (`forms/by-token/*`, `batteries/by-token/*`). Respondents have no account; the token is their key.
+- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the visitor endpoints ([read and start](#public-forms): `GET /api/forms`, `GET /api/forms/{id}`, `POST /api/forms/{id}/responses`, `GET /api/batteries`; [create](#visitor-writes): `POST /api/forms`, `POST /api/batteries`, `GET /api/form-types/options`, `GET /api/battery-types/options`), and the 8 share-token endpoints (`forms/by-token/*`, `batteries/by-token/*`). Respondents have no account; the token is their key.
 - `EndpointAuthTests` reads the live route table. A new public endpoint must be added to its list, and every other endpoint must answer 401 signed out.
 
 ### Ownership
@@ -90,7 +114,7 @@ Issue #17 lets visitors without an account browse, preview and complete forms. T
 | `GET /api/forms` | Signed in: own forms. Signed out: the forms of every owner, private ones, battery slots and public responses too, as `FormDto.ForVisitor` |
 | `GET /api/batteries` | The same rule, as `BatteryDto.ForVisitor` |
 | `GET /api/forms/{id}` | The owner gets everything. Anyone else gets `FormDto.ForVisitor` of a public form. A private form looks like a missing one: 401 signed out (an owner whose session ended goes to login), 404 signed in |
-| `POST /api/forms/{id}/responses` | 201 `{ shareToken }` of a new form with the same type and name as the public form, marked `is_public_response`. 404 for a private form |
+| `POST /api/forms/{id}/responses` | 201 `{ id, shareToken }` of a new form with the same type and name as the public form, marked `is_public_response`. 404 for a private form |
 
 - `ForVisitor` keeps the shape of the DTO and blanks what a visitor must not see: every `shareToken` (battery slots too) is the empty GUID, and `answers`, `metrics` and `surveyJsonSnapshot` are `{}`. `formType.formJson` is `{}` unless the form is public. The share token reads and writes the answers, so a new secret field on these DTOs must be blanked there too.
 - The **name and status of every form and battery are public**. `is_public` decides only who can open and start a form. The deploy pages tell owners not to enter a person's name. Forms and batteries whose type has no owner are left out.
@@ -98,7 +122,22 @@ Issue #17 lets visitors without an account browse, preview and complete forms. T
 - A public response gets no prior answers, and its answers never pre-fill another form.
 - Battery slots and public responses cannot be public (`Form.CanBePublic`, sent as `canBePublic`).
 - Making a form private stops new starts. A response already started can still be submitted.
-- Starts have their own limit per IP (`Auth:PublicStartsPerMinute`), so a visitor who reaches it can still sign in.
+- Starts and [creates](#visitor-writes) share one limit per IP (`Auth:VisitorWritesPerMinute`), separate from login, so a visitor who reaches it can still sign in. Signed-in users have no limit.
+
+## Visitor writes
+
+A visitor without an account creates forms and batteries of any type, and renames and fills in the ones they created. They cannot delete anything, and they cannot create, change or delete a form type or battery type.
+
+| Endpoint | Signed out |
+|---|---|
+| `GET /api/form-types/options`, `GET /api/battery-types/options` | `{ id, title }` of every type that has an owner, by title. Battery types without forms are left out. Signed in: own types. `?mine=true` is for the owner pages: 401 signed out, and battery types without forms are included |
+| `POST /api/forms`, `POST /api/batteries` | 201 with the share token. Any type from the options; the row belongs to the owner of the type. `isPublic: true` is a 400 |
+| `PATCH /api/forms/by-token/{token}`, `PATCH /api/batteries/by-token/{token}` | Renames it. 404 unless a visitor created it, 409 once it is submitted or complete |
+
+- The share token from the 201 is the visitor's only key. The lists still blank it, so a visitor can edit what they created, not what others created. The frontend keeps the tokens in `localStorage`.
+- Forms and battery slots made this way are marked `is_public_response`. **Do not drop that flag**: `prior-answers` returns the latest submitted answers of the same type to any token holder, so without it a visitor could create a form and read someone else's answers.
+- For the same reason, do not put share tokens of other rows in the visitor lists without changing `prior-answers` and the by-token reads first.
+- Creating a form shows its questions, so the questions of every type with an owner are in effect public.
 
 ## Form event log
 
@@ -148,13 +187,15 @@ How the harness works (`Infrastructure.cs`):
 | File | Classes | Covers |
 |---|---|---|
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
-| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 22 owner endpoints answer 401 signed out, all 6 share-token endpoints reach their handler, 401 is a problem, unknown routes |
+| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 18 owner endpoints answer 401 signed out, all 8 share-token endpoints reach their handler, 401 is a problem, unknown routes |
 | `OwnershipTests.cs` | `OwnershipTests` | a second user gets 404 on each owner row and endpoint, lists show only own rows, no deploying or linking another owner's types, owner set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
 | `PublicFormTests.cs` | `PublicFormTests` | private by default, the `isPublic` switch and who cannot use it, the preview (no token, answers or owner), separate copies per visitor, private forms look missing, prior answers kept apart, the start limit, visitor events reach only the owner, responses outlive the listed form, the preview follows edits to the type |
+| `VisitorWriteTests.cs` | `VisitorWriteTests` | visitors create, rename and complete forms and batteries; owner of the result, no prior answers, type options, no delete, no type writes, owner rows cannot be renamed by token, the shared limit |
 | `PublicInstanceTests.cs` | `PublicInstanceTests` | the lists of every form and battery: all statuses, all owners, slot order, blank tokens and answers, the full rows for their owner, a listed private form still cannot be opened, ownerless rows hidden |
 | `FormTypeTests.cs` | `FormTypeTests` | `/api/form-types` CRUD, field order, validation problems, no-op PATCH keeps `updatedAt`, CORS |
 | `FormTests.cs` | `FormTests` | `/api/forms` CRUD, by-token, submit (snapshot, 409 on resubmit, concurrent submits), prior answers, ISO 8601 datetime output |
-| `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, one SQL query per list |
+| `FormListTests.cs`, `BatteryListTests.cs`, `TypeListTests.cs` | the same names | paging, every sort in both directions, the tie-break, filters, special characters in `search`, bad values, rows of other owners never counted, visitors get no tokens |
+| `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, two SQL queries per list |
 | `ContractTests.cs` | `ContractTests` | contract edge cases: 404 problems on every resource, malformed JSON, OpenAPI document (typed schemas, matches the committed file), non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
 | `FormEventTests.cs` | `FormEventTests` | the three event endpoints (order, 404, 409, idempotent resend, validation problems, limits, cascade delete), `started_at` (set by the first stored event, not by empty or rejected batches) and the submit check (match, mismatch, gaps, no log) |
 | `FormActivityTests.cs` | `FormActivityTests` | `GET /api/forms/activity`: grouping and order, exact fields, the 10-event cap, forms without events, `limit` and its validation message, owner scoping |

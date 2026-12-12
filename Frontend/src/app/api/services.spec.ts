@@ -19,8 +19,16 @@ describe('FormTypesService', () => {
   const base = '/api/form-types'
 
   it('lists', async () => {
-    const { result } = await expectRequest(http, api().list(), 'GET', base, [{ id: '1' }])
-    expect(result).toEqual([{ id: '1' }])
+    const page = { items: [{ id: '1' }], total: 1, page: 1, pageSize: 25 }
+    const query = { sort: 'title', search: 'mood' }
+    const url = `${base}?sort=title&search=mood`
+    const { result } = await expectRequest(http, api().list(query), 'GET', url, page)
+    expect(result).toEqual(page)
+  })
+
+  it('lists every own type for a picker', async () => {
+    const url = `${base}/options?mine=true`
+    await expectRequest(http, api().ownOptions(), 'GET', url, [])
   })
 
   it('gets one', async () => {
@@ -48,6 +56,12 @@ describe('FormTypesService', () => {
   it('deletes', async () => {
     await expectRequest(http, api().delete('1'), 'DELETE', `${base}/1`)
   })
+
+  it('gets the types to create from', async () => {
+    const list = [{ id: 'a', title: 'A' }]
+    const { result } = await expectRequest(http, api().options(), 'GET', `${base}/options`, list)
+    expect(result).toEqual(list)
+  })
 })
 
 describe('FormsService', () => {
@@ -61,9 +75,19 @@ describe('FormsService', () => {
     expect(result).toEqual({ shareToken: 'tok' })
   })
 
-  it('lists plain arrays', async () => {
-    const { result } = await expectRequest(http, api().list(), 'GET', base, [{ id: 'a' }])
-    expect(result).toEqual([{ id: 'a' }])
+  it('lists a page, with only the parameters it was given', async () => {
+    const page = { items: [{ id: 'a' }], total: 1, page: 1, pageSize: 25 }
+    const { result } = await expectRequest(http, api().list(), 'GET', base, page)
+    expect(result).toEqual(page)
+    const query = { page: 2, sort: '-name', search: 'a&b', status: 'pending', formTypeId: 't1' }
+    const url = `${base}?page=2&sort=-name&search=a%26b&status=pending&formTypeId=t1`
+    await expectRequest(http, api().list(query), 'GET', url, page)
+  })
+
+  it('counts the forms of each type', async () => {
+    const counts = [{ formTypeId: 't1', title: 'Mood', count: 2 }]
+    const { result } = await expectRequest(http, api().counts(), 'GET', `${base}/counts`, counts)
+    expect(result).toEqual(counts)
   })
 
   it('gets one and by token', async () => {
@@ -169,6 +193,12 @@ describe('FormsService', () => {
     )
     expect(result).toEqual([])
   })
+
+  it('renames by share token', async () => {
+    const url = `${base}/by-token/tok`
+    const { req } = await expectRequest(http, api().rename('tok', 'New'), 'PATCH', url, {})
+    expect(req.body).toEqual({ name: 'New' })
+  })
 })
 
 describe('BatteryTypesService', () => {
@@ -176,7 +206,9 @@ describe('BatteryTypesService', () => {
   const base = '/api/battery-types'
 
   it('lists and gets', async () => {
-    await expectRequest(http, api().list(), 'GET', base, [])
+    await expectRequest(http, api().list(), 'GET', base, {})
+    await expectRequest(http, api().list({ page: 2 }), 'GET', `${base}?page=2`, {})
+    await expectRequest(http, api().ownOptions(), 'GET', `${base}/options?mine=true`, [])
     await expectRequest(http, api().get('b'), 'GET', `${base}/b`, {})
   })
 
@@ -202,6 +234,12 @@ describe('BatteryTypesService', () => {
   it('deletes', async () => {
     await expectRequest(http, api().delete('b'), 'DELETE', `${base}/b`)
   })
+
+  it('gets the types to create from', async () => {
+    const list = [{ id: 'a', title: 'A' }]
+    const { result } = await expectRequest(http, api().options(), 'GET', `${base}/options`, list)
+    expect(result).toEqual(list)
+  })
 })
 
 describe('BatteriesService', () => {
@@ -209,7 +247,15 @@ describe('BatteriesService', () => {
   const base = '/api/batteries'
 
   it('lists, gets and gets by token', async () => {
-    await expectRequest(http, api().list(), 'GET', base, [])
+    const query = { status: 'submitted', batteryTypeId: 'bt1' }
+    await expectRequest(http, api().list(), 'GET', base, {})
+    await expectRequest(
+      http,
+      api().list(query),
+      'GET',
+      `${base}?status=submitted&batteryTypeId=bt1`,
+      {},
+    )
     await expectRequest(http, api().get('c'), 'GET', `${base}/c`, {})
     await expectRequest(http, api().getByToken('tok'), 'GET', `${base}/by-token/tok`, {})
   })
@@ -227,6 +273,12 @@ describe('BatteriesService', () => {
 
   it('deletes', async () => {
     await expectRequest(http, api().delete('c'), 'DELETE', `${base}/c`)
+  })
+
+  it('renames by share token', async () => {
+    const url = `${base}/by-token/tok`
+    const { req } = await expectRequest(http, api().rename('tok', 'New'), 'PATCH', url, {})
+    expect(req.body).toEqual({ name: 'New' })
   })
 })
 

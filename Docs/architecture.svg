@@ -53,7 +53,7 @@
   <text x="225" y="391" class="mono dim">public form preview</text>
   <text x="47" y="408" class="mono pub">/instances/*</text>
   <text x="47" y="425" class="mono pub">/take, /take-battery</text>
-  <text x="225" y="408" class="mono dim">all forms, batteries: status</text>
+  <text x="225" y="408" class="mono dim">list all, create own</text>
   <text x="225" y="425" class="mono dim">/:shareToken</text>
   <rect x="35" y="456" width="410" height="109" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="476" class="bt">Auth pages (pages/auth/)</text>
@@ -109,20 +109,20 @@
   <text x="953" y="323" class="small" text-anchor="end" fill="#3fb950">green = public (no account needed)</text>
   <text x="567" y="323" class="mono grp">/api/form-types</text>
   <text x="580" y="340" class="mono">GET POST</text>
-  <text x="700" y="340" class="mono dim">list, create</text>
+  <text x="700" y="340" class="mono dim">list, create; <tspan class="pub">GET /options</tspan></text>
   <text x="580" y="357" class="mono">GET PATCH DELETE</text>
   <text x="700" y="357" class="mono">/{id}</text>
   <text x="567" y="374" class="mono grp">/api/forms</text>
   <text x="580" y="391" class="mono">GET POST</text>
-  <text x="700" y="391" class="mono dim">list, deploy</text>
+  <text x="700" y="391" class="mono pub">list, create (any type)</text>
   <text x="580" y="408" class="mono">GET PATCH DELETE</text>
   <text x="700" y="408" class="mono">/{id}</text>
   <text x="580" y="425" class="mono">GET</text>
   <text x="700" y="425" class="mono">/{id}/pdf</text>
   <text x="580" y="442" class="mono">GET</text>
-  <text x="700" y="442" class="mono">/{id}/events, /activity</text>
-  <text x="580" y="459" class="mono">GET</text>
-  <text x="700" y="459" class="mono pub">/by-token/{token}</text>
+  <text x="700" y="442" class="mono">/{id}/events, /activity, /counts</text>
+  <text x="580" y="459" class="mono">GET PATCH</text>
+  <text x="700" y="459" class="mono pub">/by-token/{token} (PATCH: rename)</text>
   <text x="580" y="476" class="mono">GET</text>
   <text x="700" y="476" class="mono pub">/by-token/{token}/prior-answers</text>
   <text x="580" y="493" class="mono">PATCH</text>
@@ -136,16 +136,16 @@
   <text x="580" y="578" class="mono dim">ForVisitor: no share token, no answers</text>
   <text x="567" y="595" class="mono grp">/api/battery-types</text>
   <text x="580" y="612" class="mono">GET POST</text>
-  <text x="700" y="612" class="mono dim">list, create</text>
+  <text x="700" y="612" class="mono dim">list, create; <tspan class="pub">GET /options</tspan></text>
   <text x="580" y="629" class="mono">GET PATCH DELETE</text>
   <text x="700" y="629" class="mono">/{id}</text>
   <text x="567" y="646" class="mono grp">/api/batteries</text>
   <text x="580" y="663" class="mono">GET POST</text>
-  <text x="700" y="663" class="mono dim">list, deploy</text>
+  <text x="700" y="663" class="mono pub">list, create (any type)</text>
   <text x="580" y="680" class="mono">GET DELETE</text>
   <text x="700" y="680" class="mono">/{id}</text>
-  <text x="580" y="697" class="mono">GET</text>
-  <text x="700" y="697" class="mono pub">/by-token/{token}</text>
+  <text x="580" y="697" class="mono">GET PATCH</text>
+  <text x="700" y="697" class="mono pub">/by-token/{token} (PATCH: rename)</text>
   <text x="567" y="714" class="mono grp">/api/health</text>
   <text x="580" y="731" class="mono">GET</text>
   <text x="700" y="731" class="mono dim">liveness</text>

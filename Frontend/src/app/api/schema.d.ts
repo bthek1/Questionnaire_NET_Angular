@@ -292,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/forms/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CountForms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/forms/{id}": {
         parameters: {
             query?: never;
@@ -615,6 +631,13 @@ export interface components {
             eventCount: number;
             events: components["schemas"]["FormEventDto"][];
         };
+        FormCountDto: {
+            /** Format: uuid */
+            formTypeId: string;
+            title: string;
+            /** Format: int32 */
+            count: number;
+        };
         FormDto: {
             /** Format: uuid */
             id: string;
@@ -694,6 +717,42 @@ export interface components {
             password: string;
             twoFactorCode?: null | string;
             twoFactorRecoveryCode?: null | string;
+        };
+        PagedDtoOfBatteryDto: {
+            items: components["schemas"]["BatteryDto"][];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+        };
+        PagedDtoOfBatteryTypeDto: {
+            items: components["schemas"]["BatteryTypeDto"][];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+        };
+        PagedDtoOfFormDto: {
+            items: components["schemas"]["FormDto"][];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+        };
+        PagedDtoOfFormTypeDto: {
+            items: components["schemas"]["FormTypeDto"][];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
         };
         PriorAnswersDto: {
             answers: components["schemas"]["JsonElement"];
@@ -1209,7 +1268,12 @@ export interface operations {
     };
     ListFormTypes: {
         parameters: {
-            query?: never;
+            query?: {
+                sort?: string;
+                page?: number;
+                pageSize?: number;
+                search?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1222,7 +1286,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FormTypeDto"][];
+                    "application/json": components["schemas"]["PagedDtoOfFormTypeDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
         };
@@ -1262,7 +1335,9 @@ export interface operations {
     };
     ListFormTypeOptions: {
         parameters: {
-            query?: never;
+            query?: {
+                mine?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1276,6 +1351,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TypeOptionDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -1386,7 +1470,15 @@ export interface operations {
     };
     ListForms: {
         parameters: {
-            query?: never;
+            query?: {
+                sort?: string;
+                formTypeId?: string;
+                status?: string;
+                isPublic?: boolean;
+                page?: number;
+                pageSize?: number;
+                search?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1399,7 +1491,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FormDto"][];
+                    "application/json": components["schemas"]["PagedDtoOfFormDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
         };
@@ -1442,6 +1543,26 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CountForms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormCountDto"][];
                 };
             };
         };
@@ -1913,7 +2034,12 @@ export interface operations {
     };
     ListBatteryTypes: {
         parameters: {
-            query?: never;
+            query?: {
+                sort?: string;
+                page?: number;
+                pageSize?: number;
+                search?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1926,7 +2052,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BatteryTypeDto"][];
+                    "application/json": components["schemas"]["PagedDtoOfBatteryTypeDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
         };
@@ -1966,7 +2101,9 @@ export interface operations {
     };
     ListBatteryTypeOptions: {
         parameters: {
-            query?: never;
+            query?: {
+                mine?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1980,6 +2117,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TypeOptionDto"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -2090,7 +2236,14 @@ export interface operations {
     };
     ListBatteries: {
         parameters: {
-            query?: never;
+            query?: {
+                sort?: string;
+                batteryTypeId?: string;
+                status?: string;
+                page?: number;
+                pageSize?: number;
+                search?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2103,7 +2256,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BatteryDto"][];
+                    "application/json": components["schemas"]["PagedDtoOfBatteryDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
         };

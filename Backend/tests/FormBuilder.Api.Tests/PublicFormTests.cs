@@ -150,7 +150,7 @@ public class PublicFormTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(2, copies.Count);
         Assert.All(copies, c => Assert.Equal((form.FormTypeId, "Spring", false), (c.FormTypeId, c.Name, c.IsPublic)));
         // The owner reads both.
-        Assert.Equal(3, (await Body(await Client.GetAsync("/api/forms"))).AsArray().Count);
+        Assert.Equal(3, (await Rows(await Client.GetAsync("/api/forms"))).Count);
     }
 
     [Fact]

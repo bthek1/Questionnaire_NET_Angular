@@ -168,8 +168,8 @@ test('deploy a form and copy its share link', async ({ page, context, request })
 
   const row = page.getByRole('row').filter({ hasText: runName })
   await expect(row.getByText('Pending', { exact: true })).toBeVisible()
-  const list = await get<(Entity & { name: string })[]>(request, '/forms')
-  const created = list.find((q) => q.name === runName)
+  const list = await get<{ items: (Entity & { name: string })[] }>(request, '/forms')
+  const created = list.items.find((q) => q.name === runName)
   expect(created).toBeDefined()
   cleanup.track('/forms', created!.id)
 

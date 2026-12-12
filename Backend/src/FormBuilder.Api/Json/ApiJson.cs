@@ -29,6 +29,15 @@ public static class ApiJson
         return Task.CompletedTask;
     }
 
+    // An [AsParameters] property is documented as "PageSize". Binding ignores case, but the
+    // generated types should use the same names as the bodies.
+    public static Task CamelCaseQueryNames(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken _)
+    {
+        foreach (var p in (operation.Parameters ?? []).OfType<OpenApiParameter>().Where(p => p.In == ParameterLocation.Query))
+            p.Name = JsonNamingPolicy.CamelCase.ConvertName(p.Name!);
+        return Task.CompletedTask;
+    }
+
     // AddValidation() keys errors by the C# member name ("Title"). Use the JSON
     // name the client sent ("title"), like the errors the handlers add.
     public static void CamelCaseErrorKeys(ProblemDetailsContext context)

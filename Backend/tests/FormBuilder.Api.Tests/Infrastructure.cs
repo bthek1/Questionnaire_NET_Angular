@@ -131,6 +131,10 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
     protected static async Task<JsonNode> Body(HttpResponseMessage r) =>
         JsonNode.Parse(await r.Content.ReadAsStringAsync())!;
 
+    // The rows of a list endpoint's page.
+    protected static async Task<JsonArray> Rows(HttpResponseMessage r) =>
+        (await Body(r))["items"]!.AsArray();
+
     // The "errors" map of a 400 validation problem.
     protected static async Task<JsonNode> Errors(HttpResponseMessage r)
     {

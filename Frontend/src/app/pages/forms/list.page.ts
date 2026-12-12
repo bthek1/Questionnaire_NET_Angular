@@ -1,32 +1,41 @@
 import { Component, computed, inject, signal } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { RouterLink } from '@angular/router'
-import { FormTypesService } from '@/api/form-types.service'
 import { FormsService } from '@/api/forms.service'
 import { mutation } from '@/lib/mutation'
+import { FORM_SORTS, pagedList } from '@/lib/paged-list'
 import type { Form } from '@/types'
 import { ButtonDirective } from '@/ui/button'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
 import { CopyButton } from '@/ui/copy-button'
+import { LIST_CONTROLS } from '@/ui/list-controls'
 import { Skeleton } from '@/ui/skeleton'
 import { StatusBadge } from '@/ui/status-badge'
 import { ShareLinks } from '@/lib/share-links'
 import { FORM_STATUS_LABEL, formStatus } from '@/lib/form-status'
 
 @Component({
-  imports: [RouterLink, ButtonDirective, ConfirmDialog, CopyButton, Skeleton, StatusBadge],
+  imports: [
+    RouterLink,
+    ButtonDirective,
+    ConfirmDialog,
+    CopyButton,
+    LIST_CONTROLS,
+    Skeleton,
+    StatusBadge,
+  ],
   templateUrl: './list.page.html',
 })
 export class FormsListPage {
   private api = inject(FormsService)
-  private typesApi = inject(FormTypesService)
-  protected readonly instances = rxResource({ stream: () => this.api.list() })
-  private readonly typesResource = rxResource({ stream: () => this.typesApi.list() })
-  protected readonly types = computed(() =>
-    this.typesResource.hasValue() ? this.typesResource.value() : [],
+  protected readonly instances = pagedList(
+    (query) => this.api.list(query),
+    FORM_SORTS,
+    'formTypeId',
   )
-  protected readonly all = computed(() => (this.instances.hasValue() ? this.instances.value() : []))
-  protected readonly selectedTypeId = signal<string | null>(null)
+  private readonly counts = rxResource({ stream: () => this.api.counts() })
+  protected readonly types = computed(() => (this.counts.hasValue() ? this.counts.value() : []))
+  protected readonly selectedTypeId = computed(() => this.instances.state().type)
   protected readonly pendingDelete = signal<string | null>(null)
   protected readonly remove = mutation((id: string) => this.api.delete(id))
   protected readonly pendingPublish = signal<string | null>(null)
@@ -37,19 +46,10 @@ export class FormsListPage {
   protected readonly formStatus = formStatus
   protected readonly statusLabel = FORM_STATUS_LABEL
 
-  protected readonly filtered = computed(() => {
-    const id = this.selectedTypeId()
-    return id ? this.all().filter((i) => i.formTypeId === id) : this.all()
-  })
-
   protected readonly heading = computed(() => {
     const id = this.selectedTypeId()
-    return id ? (this.types().find((t) => t.id === id)?.title ?? 'Forms') : 'Forms'
+    return id ? (this.types().find((t) => t.formTypeId === id)?.title ?? 'Forms') : 'Forms'
   })
-
-  protected countFor(typeId: string) {
-    return this.all().filter((i) => i.formTypeId === typeId).length
-  }
 
   protected hasMetrics(inst: Form) {
     const json = inst.formType?.formJson as Record<string, unknown> | undefined
@@ -72,5 +72,6 @@ export class FormsListPage {
     await this.remove.run(id)
     this.pendingDelete.set(null)
     this.instances.reload()
+    this.counts.reload()
   }
 }

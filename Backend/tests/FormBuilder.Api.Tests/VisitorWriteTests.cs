@@ -43,10 +43,10 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal("Spring", (string?)form["name"]);
         Assert.True((bool)form["isPublicResponse"]!);
         Assert.False((bool)form["canBePublic"]!);
-        var own = (await Body(await Client.GetAsync("/api/forms"))).AsArray().Single()!;
+        var own = (await Rows(await Client.GetAsync("/api/forms"))).Single()!;
         Assert.Equal("Ada", (string?)own["answers"]!["q1"]);
         var other = await SignedInClient("other@example.com");
-        Assert.Equal("[]", (await Body(await other.GetAsync("/api/forms"))).ToJsonString());
+        Assert.Equal("[]", (await Rows(await other.GetAsync("/api/forms"))).ToJsonString());
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
         var battery = await Create("/api/batteries", new { batteryTypeId = type.Id, name = "Cohort" });
 
         Assert.Equal(["Slot B", "Slot A"], battery["forms"]!.AsArray().Select(s => (string?)s!["formTypeName"]));
-        Assert.Single((await Body(await Client.GetAsync("/api/batteries"))).AsArray());
+        Assert.Single((await Rows(await Client.GetAsync("/api/batteries"))));
         await using var db = Db();
         Assert.Equal(2, await db.Forms.CountAsync(x => x.IsPublicResponse));
     }
@@ -110,7 +110,29 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal($"Battery type \"{batteryType.Id}\" does not exist.", await Error("/api/batteries", new { batteryTypeId = batteryType.Id }, "batteryTypeId"));
         Assert.Equal("This battery type has no forms yet.", await Error("/api/batteries", new { batteryTypeId = empty.Id }, "batteryTypeId"));
         foreach (var url in new[] { "/api/form-types/options", "/api/battery-types/options" })
-            Assert.Equal("[]", (await Body(await Anonymous.GetAsync(url))).ToJsonString());
+            Assert.Equal("[]", (await Body(await Anonymous.GetAsync(url))).AsArray().ToJsonString());
+    }
+
+    // The owner pages ask for "mine": as a visitor they would show every owner's types.
+    [Fact]
+    public async Task Own_options_need_a_session_and_include_an_empty_battery_type()
+    {
+        await SeedBatteryType();
+        await Seed(new BatteryType { Title = "Empty" });
+
+        foreach (var url in new[] { "/api/form-types/options", "/api/battery-types/options" })
+            Assert.Equal(401, (int)(await Anonymous.GetAsync($"{url}?mine=true")).StatusCode);
+        var own = (await Body(await Client.GetAsync("/api/battery-types/options?mine=true"))).AsArray();
+        Assert.Equal(["Empty", "Intake"], own.Select(t => (string?)t!["title"]));
+    }
+
+    // A dropdown needs the whole list, so the options have no pages.
+    [Fact]
+    public async Task Options_hold_more_than_one_page_of_types()
+    {
+        for (var i = 0; i < 101; i++) await Seed(NewType($"Type {i}"));
+
+        Assert.Equal(101, (await Body(await Client.GetAsync("/api/form-types/options?mine=true"))).AsArray().Count);
     }
 
     [Fact]
@@ -129,7 +151,7 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
             Assert.Equal(titles, list.Select(t => (string?)t!["title"]));
             Assert.All(list, t => Assert.Equal(["id", "title"], t!.AsObject().Select(p => p.Key)));
             Assert.Equal(titles.Length, (await Body(await Client.GetAsync(url))).AsArray().Count);
-            Assert.Equal("[]", (await Body(await other.GetAsync(url))).ToJsonString());
+            Assert.Equal("[]", (await Body(await other.GetAsync(url))).AsArray().ToJsonString());
         }
     }
 

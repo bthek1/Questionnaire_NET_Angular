@@ -7,9 +7,13 @@ import type {
   CreateFormRequest,
   Form,
   FormActivityDto,
+  FormCount,
   FormEventDto,
+  FormListQuery,
+  Paged,
   PriorAnswers,
   PublicResponse,
+  RenameRequest,
   SubmitFormRequest,
   UpdateFormRequest,
 } from '@/types'
@@ -23,9 +27,14 @@ export class FormsService {
   private http = inject(HttpClient)
   private url = `${inject(API_BASE_URL)}/forms`
 
-  /** Own forms. Signed out: every form, with blank answers and share token. */
-  list(): Observable<Form[]> {
-    return this.http.get<Form[]>(this.url)
+  /** One page of own forms. Signed out: of every form, with blank answers and share token. */
+  list(query: FormListQuery = {}): Observable<Paged<Form>> {
+    return this.http.get<Paged<Form>>(this.url, { params: query })
+  }
+
+  /** The number of forms of each own type, including types without forms. */
+  counts(): Observable<FormCount[]> {
+    return this.http.get<FormCount[]>(`${this.url}/counts`)
   }
 
   get(id: string): Observable<Form> {
@@ -38,6 +47,12 @@ export class FormsService {
 
   create(payload: CreateFormRequest): Observable<Form> {
     return this.http.post<Form>(this.url, payload)
+  }
+
+  /** For a visitor: renames the form they created, until it is submitted. */
+  rename(shareToken: string, name: string): Observable<Form> {
+    const body: RenameRequest = { name }
+    return this.http.patch<Form>(`${this.url}/by-token/${shareToken}`, body)
   }
 
   update(id: string, payload: UpdateFormRequest): Observable<Form> {

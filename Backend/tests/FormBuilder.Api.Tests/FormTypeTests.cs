@@ -15,7 +15,7 @@ public class FormTypeTests(PostgresFixture fx) : ApiTest(fx)
     {
         var r = await Client.GetAsync(List);
         Assert.Equal(200, (int)r.StatusCode);
-        Assert.Equal("[]", (await Body(r)).ToJsonString());
+        Assert.Equal("""{"items":[],"total":0,"page":1,"pageSize":25}""", (await Body(r)).ToJsonString());
     }
 
     [Fact]
@@ -23,7 +23,7 @@ public class FormTypeTests(PostgresFixture fx) : ApiTest(fx)
     {
         await Seed(NewType("First"));
         await Seed(NewType("Second"));
-        var body = (await Body(await Client.GetAsync(List))).AsArray();
+        var body = (await Rows(await Client.GetAsync(List)));
         Assert.Equal(["Second", "First"], body.Select(x => (string)x!["title"]!));
     }
 

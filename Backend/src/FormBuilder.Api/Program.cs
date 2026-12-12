@@ -15,7 +15,9 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
     options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>())));
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ApiJson.CamelCaseErrorKeys);
 builder.Services.AddValidation();
-builder.Services.AddOpenApi(o => o.AddSchemaTransformer(ApiJson.DescribeJsonElement));
+builder.Services.AddOpenApi(o => o
+    .AddSchemaTransformer(ApiJson.DescribeJsonElement)
+    .AddOperationTransformer(ApiJson.CamelCaseQueryNames));
 builder.Services.ConfigureHttpJsonOptions(o => ApiJson.Configure(o.SerializerOptions));
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins((builder.Configuration["CORS_ALLOWED_ORIGINS"] ?? "http://localhost:4200").Split(','))

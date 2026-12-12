@@ -1,27 +1,31 @@
 import { BatteryDetailPage } from './detail.page'
 import { BatteriesListPage } from './list.page'
 import { NewBatteryPage } from './new.page'
-import { makeBattery, makeBatteryType, makeSlot } from '@/testing/fixtures'
+import { makeBattery, makeBatteryType, makeSlot, paged } from '@/testing/fixtures'
 import { renderPage } from '@/testing/page'
 
 describe('BatteriesListPage', () => {
   it('shows the empty state', async () => {
     const { respond, text } = await renderPage(BatteriesListPage)
-    await respond('GET', '/batteries', [])
+    await respond('GET', '/batteries', paged([]))
     expect(text()).toContain('No batteries deployed yet.')
   })
 
   it('lists batteries with Complete, In progress and Pending badges and a View link', async () => {
     const { respond, text, button, fixture } = await renderPage(BatteriesListPage)
-    await respond('GET', '/batteries', [
-      makeBattery({ id: 'b1', name: 'Cohort A', isComplete: true }),
-      makeBattery({ id: 'b2', name: '', isComplete: false }),
-      makeBattery({
-        id: 'b3',
-        isComplete: false,
-        forms: [makeSlot({ startedAt: '2026-01-02T12:00:00Z' })],
-      }),
-    ])
+    await respond(
+      'GET',
+      '/batteries',
+      paged([
+        makeBattery({ id: 'b1', name: 'Cohort A', isComplete: true }),
+        makeBattery({ id: 'b2', name: '', isComplete: false }),
+        makeBattery({
+          id: 'b3',
+          isComplete: false,
+          forms: [makeSlot({ startedAt: '2026-01-02T12:00:00Z' })],
+        }),
+      ]),
+    )
     expect(text()).toContain('Cohort A')
     expect(text()).toContain('—')
     const badges = [...(fixture.nativeElement as HTMLElement).querySelectorAll('app-status-badge')]
@@ -33,16 +37,39 @@ describe('BatteriesListPage', () => {
     expect(button('View')[0].getAttribute('href')).toBe('/batteries/b1')
   })
 
+  it('filters by status, with Complete for submitted, and says when nothing matches', async () => {
+    const { respond, settle, text, button, fixture } = await renderPage(BatteriesListPage)
+    await respond('GET', '/batteries', paged([makeBattery()]))
+    const status = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+      'select[aria-label=Status]',
+    )!
+    expect([...status.options].map((o) => o.text.trim())).toEqual([
+      'Any status',
+      'Pending',
+      'In progress',
+      'Complete',
+    ])
+    status.value = 'submitted'
+    status.dispatchEvent(new Event('change'))
+    await settle()
+    await respond('GET', '/batteries?status=submitted', paged([]))
+    expect(text()).toContain('Nothing matches these filters.')
+    button('Clear filters')[0].click()
+    await settle()
+    await respond('GET', '/batteries', 500)
+    expect(text()).toContain('Could not load the batteries.')
+  })
+
   it('deletes after confirmation and reloads', async () => {
     const { respond, button, settle, text } = await renderPage(BatteriesListPage)
-    await respond('GET', '/batteries', [makeBattery()])
+    await respond('GET', '/batteries', paged([makeBattery()]))
     button('Delete')[0].click()
     await settle()
     expect(text()).toContain('Delete Battery?')
     button('Delete').at(-1)!.click()
     await settle()
     await respond('DELETE', '/batteries/b1')
-    await respond('GET', '/batteries', [])
+    await respond('GET', '/batteries', paged([]))
     expect(text()).toContain('No batteries deployed yet.')
   })
 })
@@ -55,7 +82,7 @@ describe('NewBatteryPage', () => {
 
   async function setup(inputs: Record<string, unknown> = {}) {
     const page = await renderPage(NewBatteryPage, inputs)
-    await page.respond('GET', '/battery-types', types)
+    await page.respond('GET', '/battery-types/options?mine=true', types)
     const el = page.fixture.nativeElement as HTMLElement
     const select = el.querySelector('#battery-type') as HTMLSelectElement
     const submit = () => {
