@@ -11,10 +11,10 @@ function rows(root: HTMLElement) {
 }
 
 describe('FormInstancesPage', () => {
-  const url = '/public/form-instances'
+  const url = '/forms'
   const form = {
     id: 'f1',
-    formTypeTitle: 'Mood Check',
+    formType: { title: 'Mood Check' },
     name: 'Spring',
     startedAt: null,
     submittedAt: null,
@@ -62,12 +62,12 @@ describe('FormInstancesPage', () => {
 })
 
 describe('BatteryInstancesPage', () => {
-  const url = '/public/battery-instances'
-  const todo = { formTypeTitle: 'Mood Check', startedAt: null, submittedAt: null }
+  const url = '/batteries'
+  const todo = { formTypeName: 'Mood Check', startedAt: null, submittedAt: null }
   const done = { ...todo, startedAt: at, submittedAt: at }
   const battery = {
     id: 'b1',
-    batteryTypeTitle: 'Intake',
+    batteryTypeName: 'Intake',
     name: 'Cohort',
     forms: [todo, todo],
     isComplete: false,

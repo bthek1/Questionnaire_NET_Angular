@@ -1,14 +1,14 @@
 import { Component, inject } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
-import { PublicFormsService } from '@/api/public-forms.service'
+import { BatteriesService } from '@/api/batteries.service'
 import { FORM_STATUS_LABEL, batteryStatus } from '@/lib/form-status'
 import { localDate } from '@/lib/format'
-import type { PublicBatteryInstance } from '@/types'
+import type { Battery } from '@/types'
 import { ButtonDirective } from '@/ui/button'
 import { Skeleton } from '@/ui/skeleton'
 import { StatusBadge } from '@/ui/status-badge'
 
-/** Every battery of every owner with its status, read-only. Open to visitors without an account. */
+/** Every battery of every owner with its status, read-only, for visitors without an account. */
 @Component({
   imports: [ButtonDirective, Skeleton, StatusBadge],
   template: `
@@ -54,7 +54,7 @@ import { StatusBadge } from '@/ui/status-badge'
                 <tr class="bg-[var(--color-card)]">
                   <td class="px-4 py-3 font-medium">{{ b.name || '—' }}</td>
                   <td class="px-4 py-3 text-[var(--color-muted-foreground)]">
-                    {{ b.batteryTypeTitle }}
+                    {{ b.batteryTypeName }}
                   </td>
                   <td class="px-4 py-3">
                     <app-status-badge [status]="batteryStatus(b)">{{
@@ -77,13 +77,13 @@ import { StatusBadge } from '@/ui/status-badge'
   `,
 })
 export class BatteryInstancesPage {
-  private api = inject(PublicFormsService)
-  protected readonly batteries = rxResource({ stream: () => this.api.batteryInstances() })
+  private api = inject(BatteriesService)
+  protected readonly batteries = rxResource({ stream: () => this.api.list() })
   protected readonly batteryStatus = batteryStatus
   protected readonly statusLabel = FORM_STATUS_LABEL
   protected readonly localDate = localDate
 
-  protected submitted(battery: PublicBatteryInstance) {
+  protected submitted(battery: Battery) {
     return battery.forms.filter((f) => f.submittedAt).length
   }
 }

@@ -9,7 +9,7 @@ Add an API service for the resource: **$args**
 ## Steps
 
 1. **Types**: the types come from the backend ([openapi-types.instructions.md](../instructions/openapi-types.instructions.md)).
-   - Add the endpoints, DTO and request records in `Backend/` first. Follow [auth.instructions.md](../instructions/auth.instructions.md): an owner query goes through `OwnedBy(user)`, and data for visitors without an account goes under `/api/public` with its own DTO and its own service ([public-forms.service.ts](../../Frontend/src/app/api/public-forms.service.ts)).
+   - Add the endpoints, DTO and request records in `Backend/` first. Follow [auth.instructions.md](../instructions/auth.instructions.md): an owner query goes through `OwnedBy(user)`, and visitors without an account get a blanked `ForVisitor` DTO from the same endpoint.
    - Run `just api-types`. It regenerates `Backend/openapi/FormBuilder.Api.json` and `Frontend/src/app/api/schema.d.ts`.
    - Add aliases to [types/index.ts](../../Frontend/src/app/types/index.ts): `export type Tag = Schemas['TagDto']` and `export type CreateTagRequest = Schemas['CreateTagRequest']`. Do not write interfaces by hand.
 

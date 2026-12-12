@@ -16,18 +16,24 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
         "PATCH /api/forms/by-token/{token:guid}/submit",
         "GET /api/forms/by-token/{token:guid}/events",
         "POST /api/forms/by-token/{token:guid}/events",
+        "PATCH /api/forms/by-token/{token:guid}",
         "GET /api/batteries/by-token/{token:guid}",
+        "PATCH /api/batteries/by-token/{token:guid}",
     ];
 
-    // Forms their owners listed for visitors without an account, and the read-only
-    // lists of every form and battery.
-    private static readonly string[] PublicForms =
+    // Visitors without an account: every form and battery without answers or tokens,
+    // the preview of a public form and starting a response to it, the titles of the types,
+    // and creating a form or battery. Never a DELETE, and never a write to a type.
+    private static readonly string[] Visitor =
     [
-        "GET /api/public/forms",
-        "GET /api/public/forms/{id:guid}",
-        "POST /api/public/forms/{id:guid}/responses",
-        "GET /api/public/form-instances",
-        "GET /api/public/battery-instances",
+        "GET /api/forms",
+        "GET /api/forms/{id:guid}",
+        "POST /api/forms/{id:guid}/responses",
+        "POST /api/forms",
+        "GET /api/form-types/options",
+        "GET /api/batteries",
+        "POST /api/batteries",
+        "GET /api/battery-types/options",
     ];
 
     private static readonly string[] SignedOutAuth =
@@ -51,7 +57,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var anonymous = Endpoints().Where(e => e.Anonymous).Select(e => e.Key).Order();
 
-        Assert.Equal([.. ShareToken.Concat(PublicForms).Concat(SignedOutAuth).Concat(Other).Order()], anonymous);
+        Assert.Equal([.. ShareToken.Concat(Visitor).Concat(SignedOutAuth).Concat(Other).Order()], anonymous);
     }
 
     [Fact]
@@ -59,7 +65,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var owner = Endpoints().Where(e => !e.Anonymous && !e.Key.Contains("/api/auth/")).ToList();
 
-        Assert.Equal(22, owner.Count);
+        Assert.Equal(17, owner.Count);
         foreach (var e in owner)
         {
             var r = await Send(Anonymous, e.Method, e.Url);
@@ -72,7 +78,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var shared = Endpoints().Where(e => ShareToken.Contains(e.Key)).ToList();
 
-        Assert.Equal(6, shared.Count);
+        Assert.Equal(8, shared.Count);
         foreach (var e in shared)
         {
             // Not found for a random token, which proves the handler ran.

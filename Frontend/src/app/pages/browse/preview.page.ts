@@ -1,7 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { Router, RouterLink } from '@angular/router'
-import { PublicFormsService } from '@/api/public-forms.service'
+import { FormsService } from '@/api/forms.service'
 import { mutation } from '@/lib/mutation'
 import { SurveyRenderer } from '@/survey/survey-renderer'
 import { ButtonDirective } from '@/ui/button'
@@ -27,7 +27,7 @@ import { Skeleton } from '@/ui/skeleton'
         <a appButton size="sm" variant="outline" routerLink="/instances/forms">← Forms</a>
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="min-w-0 space-y-1">
-            <h1 class="break-words text-2xl font-semibold">{{ f.title }}</h1>
+            <h1 class="break-words text-2xl font-semibold">{{ f.formType.title }}</h1>
             @if (f.name) {
               <p class="break-words text-[var(--color-muted-foreground)]">{{ f.name }}</p>
             }
@@ -51,7 +51,7 @@ import { Skeleton } from '@/ui/skeleton'
 })
 export class BrowsePreviewPage {
   readonly id = input.required<string>()
-  private api = inject(PublicFormsService)
+  private api = inject(FormsService)
   private router = inject(Router)
 
   protected readonly form = rxResource({
@@ -62,7 +62,7 @@ export class BrowsePreviewPage {
   // Read-only mode hides the page buttons, so every page is shown at once.
   protected readonly json = computed(() =>
     this.form.hasValue()
-      ? { ...this.form.value().formJson, questionsOnPageMode: 'singlePage' }
+      ? { ...this.form.value().formType.formJson, questionsOnPageMode: 'singlePage' }
       : undefined,
   )
 

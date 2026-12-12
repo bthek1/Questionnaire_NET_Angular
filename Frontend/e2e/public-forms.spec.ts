@@ -221,8 +221,12 @@ test('a form made private while a visitor reads the preview cannot be started', 
 
 test('a signed-in user can start an open form', async ({ page, request }) => {
   const open = await seed(request, 'E2E Signed in', true)
+  // Their own list, not the visitor list.
   await page.goto('/instances/forms')
-  await page.getByRole('link', { name: open.title }).click()
+  await expect(page).toHaveURL(/\/forms$/)
+  await expect(page.getByRole('link', { name: '+ New Deployment' })).toBeVisible()
+
+  await page.goto(`/browse/${open.id}`)
   await page.getByRole('button', { name: 'Start' }).click()
   await expect(page).toHaveURL(/\/take\//)
   await expect(page.getByTestId('signed-in-email')).toBeVisible()

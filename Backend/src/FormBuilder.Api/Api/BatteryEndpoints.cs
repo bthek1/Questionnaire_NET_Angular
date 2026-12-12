@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Api;
@@ -16,6 +17,13 @@ public static class BatteryEndpoints
             (await db.BatteryTypes.AsNoTracking().OwnedBy(user).OrderByDescending(x => x.CreatedAt).ToListAsync())
             .Select(BatteryTypeDto.From))
             .WithName("ListBatteryTypes");
+
+        // A separate route, so the owner list still answers 401 when a session ended.
+        g.MapGet("options", async (ClaimsPrincipal user, AppDbContext db) =>
+            await db.BatteryTypes.UsableBy(user).Where(x => x.FormTypeIds.Count > 0).OrderBy(x => x.Title)
+                .Select(x => new TypeOptionDto(x.Id, x.Title)).ToListAsync())
+            .WithName("ListBatteryTypeOptions")
+            .AllowAnonymous();
 
         g.MapPost("", async Task<Results<Created<BatteryTypeDto>, ValidationProblem>> (CreateBatteryTypeRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
@@ -70,19 +78,26 @@ public static class BatteryEndpoints
         const string model = "Battery";
         var g = app.MapGroup("/api/batteries").WithTags("Batteries");
 
+        // Like GET /api/forms: a visitor gets every owner's batteries, without share tokens.
         g.MapGet("", async (ClaimsPrincipal user, AppDbContext db) =>
-            (await Full(db).OwnedBy(user).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(BatteryDto.From))
-            .WithName("ListBatteries");
+            user.IsVisitor()
+                ? (await Full(db).Where(x => x.BatteryType.OwnerId != null).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(BatteryDto.ForVisitor)
+                : (await Full(db).OwnedBy(user).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(BatteryDto.From))
+            .WithName("ListBatteries")
+            .AllowAnonymous();
 
-        // Creates the battery plus one form per type id, in order, all or nothing.
+        // Creates the battery plus one form per type id, in order, all or nothing. A visitor
+        // may use any battery type; the slots are marked IsPublicResponse, as in CreateForm.
         g.MapPost("", async Task<Results<Created<BatteryDto>, ValidationProblem>> (CreateBatteryRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
-            var batteryType = await db.BatteryTypes.AsNoTracking().OwnedBy(user).FirstOrDefaultAsync(x => x.Id == req.BatteryTypeId);
+            var batteryType = await db.BatteryTypes.AsNoTracking().UsableBy(user).FirstOrDefaultAsync(x => x.Id == req.BatteryTypeId);
             if (batteryType is null)
                 return ApiResults.Invalid("batteryTypeId", $"Battery type \"{req.BatteryTypeId}\" does not exist.");
 
             var slotTypeIds = batteryType.FormTypeIds;
-            var errors = await MissingFormTypes(slotTypeIds, user, db);
+            if (user.IsVisitor() && slotTypeIds.Count == 0)
+                return ApiResults.Invalid("batteryTypeId", "This battery type has no forms yet.");
+            var errors = await MissingFormTypes(slotTypeIds, db.FormTypes.Where(x => x.OwnerId == batteryType.OwnerId));
             if (errors.Count > 0) return ApiResults.Invalid("formTypeIds", [.. errors]);
 
             await using var tx = await db.Database.BeginTransactionAsync();
@@ -90,7 +105,7 @@ public static class BatteryEndpoints
             db.Add(battery);
             for (var i = 0; i < slotTypeIds.Count; i++)
             {
-                db.Add(new Form { FormTypeId = slotTypeIds[i], Battery = battery, BatteryOrder = i });
+                db.Add(new Form { FormTypeId = slotTypeIds[i], Battery = battery, BatteryOrder = i, IsPublicResponse = user.IsVisitor() });
             }
             await db.SaveChangesAsync();
             await tx.CommitAsync();
@@ -98,6 +113,9 @@ public static class BatteryEndpoints
             return TypedResults.Created($"/api/batteries/{battery.Id}", BatteryDto.From(await Full(db).SingleAsync(x => x.Id == battery.Id)));
         })
             .WithName("CreateBattery")
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthSetup.VisitorWritePolicy)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesValidationProblem();
 
         g.MapGet("{id:guid}", async Task<Results<Ok<BatteryDto>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db) =>
@@ -121,6 +139,24 @@ public static class BatteryEndpoints
             .WithName("GetBatteryByToken")
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        // As RenameFormByToken: only a battery that a visitor created.
+        g.MapPatch("by-token/{token:guid}", async Task<Results<Ok<BatteryDto>, ProblemHttpResult>> (Guid token, RenameRequest req, AppDbContext db) =>
+        {
+            var b = await db.Batteries.Include(x => x.BatteryType).Include(x => x.Forms).ThenInclude(x => x.FormType)
+                .FirstOrDefaultAsync(x => x.ShareToken == token && x.Forms.Any(f => f.IsPublicResponse));
+            if (b is null) return ApiResults.NotFound(model);
+            if (b.Forms.All(f => f.SubmittedAt is not null)) return ApiResults.Conflict("This battery is already complete.");
+
+            b.Name = req.Name?.Trim() ?? b.Name;
+            await db.SaveChangesAsync();
+            return TypedResults.Ok(BatteryDto.From(b));
+        })
+            .WithName("RenameBatteryByToken")
+            .AllowAnonymous()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
     }
 
     // One SQL query: battery, its type, its slots and each slot's type.
@@ -131,17 +167,17 @@ public static class BatteryEndpoints
 
     // A battery type may list only the caller's own form types.
     private static async Task<ValidationProblem?> InvalidFormTypes(List<Guid>? ids, ClaimsPrincipal user, AppDbContext db) =>
-        ids is not null && await MissingFormTypes(ids, user, db) is { Count: > 0 } errors
+        ids is not null && await MissingFormTypes(ids, db.FormTypes.OwnedBy(user)) is { Count: > 0 } errors
             ? ApiResults.Invalid("formTypeIds", [.. errors])
             : null;
 
     // The stored list can name a form type that was deleted later. Check before
     // inserting, instead of failing on the foreign key mid-insert. Another owner's
     // type reads as missing.
-    private static async Task<List<string>> MissingFormTypes(List<Guid> ids, ClaimsPrincipal user, AppDbContext db)
+    private static async Task<List<string>> MissingFormTypes(List<Guid> ids, IQueryable<FormType> allowed)
     {
         var distinct = ids.Distinct().ToList();
-        var existing = await db.FormTypes.OwnedBy(user).Where(x => distinct.Contains(x.Id)).Select(x => x.Id).ToListAsync();
+        var existing = await allowed.Where(x => distinct.Contains(x.Id)).Select(x => x.Id).ToListAsync();
         return distinct.Except(existing).Select(missing => $"Form type \"{missing}\" does not exist.").ToList();
     }
 }

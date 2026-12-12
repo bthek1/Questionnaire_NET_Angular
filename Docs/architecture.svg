@@ -67,7 +67,7 @@
   <text x="225" y="549" class="mono dim">authGuard</text>
   <rect x="35" y="580" width="410" height="160" rx="6" class="box" stroke="#e8435f" stroke-width="2"/>
   <text x="47" y="600" class="bt">API services (api/)</text>
-  <text x="47" y="622" class="mono">FormTypesService, FormsService, PublicFormsService</text>
+  <text x="47" y="622" class="mono">FormTypesService, FormsService</text>
   <text x="47" y="639" class="mono">BatteryTypesService, BatteriesService</text>
   <text x="47" y="656" class="mono">AuthService: user signal, load() at startup</text>
   <text x="47" y="673" class="mono dim">  (provideAppInitializer)</text>
@@ -129,13 +129,11 @@
   <text x="700" y="493" class="mono pub">/by-token/{token}/submit</text>
   <text x="580" y="510" class="mono">GET POST</text>
   <text x="700" y="510" class="mono pub">/by-token/{token}/events</text>
-  <text x="567" y="527" class="mono grp">/api/public</text>
-  <text x="580" y="544" class="mono">GET</text>
-  <text x="700" y="544" class="mono pub">/forms (is_public), /forms/{id}</text>
-  <text x="580" y="561" class="mono">POST</text>
-  <text x="700" y="561" class="mono pub">/forms/{id}/responses</text>
-  <text x="580" y="578" class="mono">GET</text>
-  <text x="700" y="578" class="mono pub">/form-instances, /battery-instances</text>
+  <text x="580" y="527" class="mono">POST</text>
+  <text x="700" y="527" class="mono pub">/{id}/responses (is_public)</text>
+  <text x="580" y="544" class="mono dim">signed out, GET list and /{id} of /api/forms</text>
+  <text x="580" y="561" class="mono dim">and GET list of /api/batteries answer with</text>
+  <text x="580" y="578" class="mono dim">ForVisitor: no share token, no answers</text>
   <text x="567" y="595" class="mono grp">/api/battery-types</text>
   <text x="580" y="612" class="mono">GET POST</text>
   <text x="700" y="612" class="mono dim">list, create</text>

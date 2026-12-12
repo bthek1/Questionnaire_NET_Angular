@@ -9,7 +9,7 @@ import {
 } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
 import { AuthService } from '@/api/auth.service'
-import { authGuard, guestGuard, safeReturnUrl } from './auth-guard'
+import { authGuard, guestGuard, safeReturnUrl, visitorGuard } from './auth-guard'
 
 async function setup(signedIn: boolean) {
   TestBed.configureTestingModule({
@@ -49,6 +49,15 @@ describe('guestGuard', () => {
   it('sends a signed-in user to the form types', async () => {
     const { run, router } = await setup(true)
     expect(router.serializeUrl(run(guestGuard) as never)).toBe('/form-types')
+  })
+})
+
+describe('visitorGuard', () => {
+  it('lets a visitor in and sends a signed-in user to their own page', async () => {
+    expect((await setup(false)).run(visitorGuard('/forms'))).toBe(true)
+    TestBed.resetTestingModule()
+    const { run, router } = await setup(true)
+    expect(router.serializeUrl(run(visitorGuard('/forms')) as never)).toBe('/forms')
   })
 })
 

@@ -6,8 +6,8 @@ namespace FormBuilder.Api.Tests;
 // The lists of every form and battery that visitors without an account may read.
 public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
 {
-    private const string Forms = "/api/public/form-instances";
-    private const string Batteries = "/api/public/battery-instances";
+    private const string Forms = "/api/forms";
+    private const string Batteries = "/api/batteries";
     private static readonly DateTime Time = new(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
 
     private async Task<(Battery Battery, Form First, Form Second)> SeedBattery(DateTime? firstDone = null, DateTime? secondDone = null)
@@ -21,7 +21,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         var first = await Seed(new Form
         {
             FormTypeId = a.Id, BatteryId = battery.Id, BatteryOrder = 0, StartedAt = firstDone, SubmittedAt = firstDone,
-            AnswersJson = """{"q1": "secret answer"}""",
+            AnswersJson = """{"q1": "secret answer"}""", MetricsJson = """{"m": "secret answer"}""", FormJsonSnapshot = """{"title": "secret answer"}""",
         });
         return (battery, first, second);
     }
@@ -41,7 +41,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal([false, true, true, false], list.Select(f => f!["startedAt"] is not null));
         Assert.Equal([false, true, false, false], list.Select(f => f!["submittedAt"] is not null));
         Assert.Equal([true, false, false, false], list.Select(f => (bool)f!["isPublic"]!));
-        Assert.All(list, f => Assert.Equal("Mood", (string?)f!["formTypeTitle"]));
+        Assert.All(list, f => Assert.Equal("Mood", (string?)f!["formType"]!["title"]));
     }
 
     [Fact]
@@ -57,8 +57,8 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal([2, 1, 0], list.Select(b => b!["forms"]!.AsArray().Count(s => s!["submittedAt"] is not null)));
         Assert.All(list, b =>
         {
-            Assert.Equal(("Intake", "Cohort"), ((string?)b!["batteryTypeTitle"], (string?)b["name"]));
-            Assert.Equal(["Slot A", "Slot B"], b["forms"]!.AsArray().Select(s => (string?)s!["formTypeTitle"]));
+            Assert.Equal(("Intake", "Cohort"), ((string?)b!["batteryTypeName"], (string?)b["name"]));
+            Assert.Equal(["Slot A", "Slot B"], b["forms"]!.AsArray().Select(s => (string?)s!["formTypeName"]));
         });
     }
 
@@ -87,8 +87,8 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         var forms = (await Body(await Anonymous.GetAsync(Forms))).AsArray();
         var batteries = (await Body(await Anonymous.GetAsync(Batteries))).AsArray();
 
-        Assert.Equal(["Slot A", "Slot B", "Theirs"], forms.Select(f => (string?)f!["formTypeTitle"]).Order());
-        Assert.Equal(["Intake", "Their battery"], batteries.Select(b => (string?)b!["batteryTypeTitle"]).Order());
+        Assert.Equal(["Slot A", "Slot B", "Theirs"], forms.Select(f => (string?)f!["formType"]!["title"]).Order());
+        Assert.Equal(["Intake", "Their battery"], batteries.Select(b => (string?)b!["batteryTypeName"]).Order());
     }
 
     // A share token reads and writes the answers, so one in these lists would open every form.
@@ -100,11 +100,15 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         var forms = await Anonymous.GetAsync(Forms);
         var batteries = await Anonymous.GetAsync(Batteries);
 
-        Assert.Equal(["id", "formTypeTitle", "name", "startedAt", "submittedAt", "isPublic", "createdAt"],
-            (await Body(forms))[0]!.AsObject().Select(p => p.Key));
-        var row = (await Body(batteries))[0]!.AsObject();
-        Assert.Equal(["id", "batteryTypeTitle", "name", "forms", "isComplete", "createdAt"], row.Select(p => p.Key));
-        Assert.Equal(["formTypeTitle", "startedAt", "submittedAt"], row["forms"]![0]!.AsObject().Select(p => p.Key));
+        foreach (var form in (await Body(forms)).AsArray())
+        {
+            Assert.Equal(Guid.Empty, (Guid)form!["shareToken"]!);
+            foreach (var blank in new[] { form["answers"], form["metrics"], form["surveyJsonSnapshot"], form["formType"]!["formJson"] })
+                Assert.Equal("{}", blank!.ToJsonString());
+        }
+        var row = (await Body(batteries))[0]!;
+        Assert.Equal(Guid.Empty, (Guid)row["shareToken"]!);
+        Assert.All(row["forms"]!.AsArray(), slot => Assert.Equal(Guid.Empty, (Guid)slot!["shareToken"]!));
         foreach (var r in new[] { forms, batteries })
         {
             var text = await r.Content.ReadAsStringAsync();
@@ -122,10 +126,24 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         await Seed(new Form { FormTypeId = type.Id });
         var id = (Guid)(await Body(await Anonymous.GetAsync(Forms)))[0]!["id"]!;
 
-        Assert.Equal(404, (int)(await Anonymous.GetAsync($"/api/public/forms/{id}")).StatusCode);
-        Assert.Equal(404, (int)(await Anonymous.PostAsync($"/api/public/forms/{id}/responses", null)).StatusCode);
+        Assert.Equal(404, (int)(await Anonymous.PostAsync($"/api/forms/{id}/responses", null)).StatusCode);
         Assert.Equal(404, (int)(await Anonymous.GetAsync($"/api/forms/by-token/{id}")).StatusCode);
         Assert.Equal(401, (int)(await Anonymous.GetAsync($"/api/forms/{id}")).StatusCode);
+    }
+
+    // The same URLs give a signed-in user only their own rows, with the tokens.
+    [Fact]
+    public async Task An_owner_gets_only_their_own_rows_in_full()
+    {
+        var (battery, first, _) = await SeedBattery(firstDone: Time);
+        var other = await SignedInClient("other@example.com");
+
+        var form = (await Body(await Client.GetAsync(Forms))).AsArray().Single(f => (Guid)f!["id"]! == first.Id)!;
+        Assert.Equal(first.ShareToken, (Guid)form["shareToken"]!);
+        Assert.Equal("secret answer", (string?)form["answers"]!["q1"]);
+        Assert.Equal(battery.ShareToken, (Guid)(await Body(await Client.GetAsync(Batteries)))[0]!["shareToken"]!);
+        Assert.Equal("[]", (await Body(await other.GetAsync(Forms))).ToJsonString());
+        Assert.Equal("[]", (await Body(await other.GetAsync(Batteries))).ToJsonString());
     }
 
     [Fact]

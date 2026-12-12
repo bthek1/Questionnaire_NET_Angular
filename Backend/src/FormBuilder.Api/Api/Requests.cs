@@ -31,6 +31,9 @@ public record UpdateFormRequest(
     JsonElement? Metrics = null,
     bool? IsPublic = null);
 
+// What the holder of a share token may change besides the answers.
+public record RenameRequest([MaxLength(255)] string? Name = null);
+
 public record SubmitFormRequest(JsonElement? Answers = null, JsonElement? Metrics = null);
 
 public record AppendFormEventsRequest(

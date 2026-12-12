@@ -9,6 +9,7 @@ import type {
   FormActivityDto,
   FormEventDto,
   PriorAnswers,
+  PublicResponse,
   SubmitFormRequest,
   UpdateFormRequest,
 } from '@/types'
@@ -22,6 +23,7 @@ export class FormsService {
   private http = inject(HttpClient)
   private url = `${inject(API_BASE_URL)}/forms`
 
+  /** Own forms. Signed out: every form, with blank answers and share token. */
   list(): Observable<Form[]> {
     return this.http.get<Form[]>(this.url)
   }
@@ -44,6 +46,11 @@ export class FormsService {
 
   delete(id: string): Observable<void> {
     return this.http.delete<void>(`${this.url}/${id}`)
+  }
+
+  /** A visitor's own copy of a public form; its share token opens the take page. */
+  start(id: string): Observable<PublicResponse> {
+    return this.http.post<PublicResponse>(`${this.url}/${id}/responses`, null)
   }
 
   priorAnswers(shareToken: string): Observable<Record<string, unknown>> {

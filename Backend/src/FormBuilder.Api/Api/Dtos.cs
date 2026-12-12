@@ -34,31 +34,28 @@ public record FormDto(
         q.Id, q.FormTypeId, FormTypeDto.From(q.FormType), q.Name, q.ShareToken,
         ApiJson.Parse(q.AnswersJson), ApiJson.Parse(q.MetricsJson), q.StartedAt, q.SubmittedAt,
         ApiJson.Parse(q.FormJsonSnapshot), q.IsPublic, q.IsPublicResponse, q.CanBePublic, q.CreatedAt, q.UpdatedAt);
+
+    // For callers who do not own the form: which form it is and how far it is. The share
+    // token reads and writes the answers, so it is blanked with them. The questions stay
+    // only on a public form, which anyone may preview.
+    public static FormDto ForVisitor(Form q)
+    {
+        var dto = From(q);
+        return dto with
+        {
+            ShareToken = Guid.Empty, Answers = Blank, Metrics = Blank, SurveyJsonSnapshot = Blank,
+            FormType = q.IsPublic ? dto.FormType : dto.FormType with { FormJson = Blank },
+        };
+    }
+
+    private static readonly JsonElement Blank = ApiJson.Parse("{}");
 }
 
-// What a visitor without an account may see of a public form. Never add the share
-// token, answers or owner here.
-public record PublicFormSummaryDto(Guid Id, string Title, string Name, DateTime CreatedAt);
+// The key to one visitor's own copy of a public form. The id finds it in GET /api/forms.
+public record PublicResponseDto(Guid Id, Guid ShareToken);
 
-public record PublicFormDto(Guid Id, string Title, string Name, DateTime CreatedAt, JsonElement FormJson)
-{
-    public static PublicFormDto From(Form q) =>
-        new(q.Id, q.FormType.Title, q.Name, q.CreatedAt, ApiJson.Parse(q.FormType.FormJson));
-}
-
-// What a visitor sees of every form and battery, private ones included: which ones exist
-// and how far they are. Never add a share token (a battery's slots have one each too),
-// answers, metrics or the owner here.
-public record PublicFormInstanceDto(
-    Guid Id, string FormTypeTitle, string Name, DateTime? StartedAt, DateTime? SubmittedAt, bool IsPublic, DateTime CreatedAt);
-
-public record PublicBatterySlotDto(string FormTypeTitle, DateTime? StartedAt, DateTime? SubmittedAt);
-
-public record PublicBatteryInstanceDto(
-    Guid Id, string BatteryTypeTitle, string Name, List<PublicBatterySlotDto> Forms, bool IsComplete, DateTime CreatedAt);
-
-// The key to one visitor's own copy of a public form.
-public record PublicResponseDto(Guid ShareToken);
+// What a visitor needs to pick a type: never the questions or the owner.
+public record TypeOptionDto(Guid Id, string Title);
 
 public record BatteryTypeDto(
     Guid Id, string Title, string? Description, List<Guid> FormTypeIds,
@@ -92,6 +89,17 @@ public record BatteryDto(
         var complete = slots.Count > 0 && slots.All(s => s.SubmittedAt is not null);
         return new(b.Id, b.BatteryTypeId, b.BatteryType.Title, b.Name, b.ShareToken, slots, complete,
             b.CreatedAt, b.UpdatedAt);
+    }
+
+    // For callers who do not own the battery. Each slot has a share token too.
+    public static BatteryDto ForVisitor(Battery b)
+    {
+        var dto = From(b);
+        return dto with
+        {
+            ShareToken = Guid.Empty,
+            Forms = [.. dto.Forms.Select(s => s with { ShareToken = Guid.Empty })],
+        };
     }
 }
 

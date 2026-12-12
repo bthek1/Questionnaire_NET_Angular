@@ -18,6 +18,13 @@ public static class FormTypeEndpoints
             .Select(FormTypeDto.From))
             .WithName("ListFormTypes");
 
+        // A separate route, so the owner list still answers 401 when a session ended.
+        g.MapGet("options", async (ClaimsPrincipal user, AppDbContext db) =>
+            await db.FormTypes.UsableBy(user).OrderBy(x => x.Title)
+                .Select(x => new TypeOptionDto(x.Id, x.Title)).ToListAsync())
+            .WithName("ListFormTypeOptions")
+            .AllowAnonymous();
+
         g.MapPost("", async Task<Created<FormTypeDto>> (CreateFormTypeRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
             var type = new FormType { Title = req.Title!.Trim(), FormJson = RequestText.Json(req.FormJson, "{}"), OwnerId = user.UserId() };

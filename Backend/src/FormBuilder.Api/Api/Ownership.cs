@@ -11,11 +11,21 @@ public static class Ownership
     public static Guid UserId(this ClaimsPrincipal user) =>
         Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
+    public static bool IsVisitor(this ClaimsPrincipal user) => user.Identity?.IsAuthenticated is not true;
+
     public static IQueryable<FormType> OwnedBy(this IQueryable<FormType> q, ClaimsPrincipal user)
     {
         var id = user.UserId();
         return q.Where(x => x.OwnerId == id);
     }
+
+    // Types the caller may create a form or battery from: their own, or for a visitor any
+    // owner's. What a visitor creates belongs to the owner of the type.
+    public static IQueryable<FormType> UsableBy(this IQueryable<FormType> q, ClaimsPrincipal user) =>
+        user.IsVisitor() ? q.Where(x => x.OwnerId != null) : q.OwnedBy(user);
+
+    public static IQueryable<BatteryType> UsableBy(this IQueryable<BatteryType> q, ClaimsPrincipal user) =>
+        user.IsVisitor() ? q.Where(x => x.OwnerId != null) : q.OwnedBy(user);
 
     public static IQueryable<BatteryType> OwnedBy(this IQueryable<BatteryType> q, ClaimsPrincipal user)
     {

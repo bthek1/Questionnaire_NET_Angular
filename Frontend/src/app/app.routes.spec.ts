@@ -53,7 +53,9 @@ async function landOn(url: string, signedIn = true) {
 describe('app routes', () => {
   it.each([
     ['/', '/form-types'],
-    ['/browse', '/instances/forms'],
+    ['/browse', '/forms'],
+    ['/instances/forms', '/forms'],
+    ['/instances/batteries', '/batteries'],
     ['/forms/q1', '/forms/q1/results'],
     ['/forms/q1/r9', '/forms/q1/results'],
   ])('redirects %s to %s', async (from, to) => {
@@ -90,14 +92,22 @@ describe('app routes', () => {
     expect(landed.page).toBeInstanceOf(FormInstancesPage)
   })
 
+  it.each([['/browse/q1', BrowsePreviewPage]])(
+    'opens %s signed out and signed in',
+    async (url, page) => {
+      expect((await landOn(url, false)).page).toBeInstanceOf(page)
+      TestBed.resetTestingModule()
+      expect((await landOn(url, true)).page).toBeInstanceOf(page)
+    },
+  )
+
   it.each([
-    ['/browse/q1', BrowsePreviewPage],
-    ['/instances/forms', FormInstancesPage],
-    ['/instances/batteries', BatteryInstancesPage],
-  ])('opens %s signed out and signed in', async (url, page) => {
-    expect((await landOn(url, false)).page).toBeInstanceOf(page)
-    TestBed.resetTestingModule()
-    expect((await landOn(url, true)).page).toBeInstanceOf(page)
+    ['/browse', '/instances/forms', FormInstancesPage],
+    ['/instances/batteries', '/instances/batteries', BatteryInstancesPage],
+  ])('opens %s signed out', async (from, to, page) => {
+    const landed = await landOn(from, false)
+    expect(landed.url).toBe(to)
+    expect(landed.page).toBeInstanceOf(page)
   })
 
   // Every other route must be reachable only with a session.

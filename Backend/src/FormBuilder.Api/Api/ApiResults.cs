@@ -9,6 +9,10 @@ public static class ApiResults
     public static ProblemHttpResult NotFound(string resource) =>
         TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, detail: $"{resource} not found.");
 
+    // The same answer as the fallback policy gives, for a handler that lets visitors in.
+    public static ProblemHttpResult SignInRequired() =>
+        TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized);
+
     public static ProblemHttpResult Conflict(string detail) =>
         TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, detail: detail);
 

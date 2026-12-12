@@ -1,14 +1,14 @@
 import { Component, inject } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { RouterLink } from '@angular/router'
-import { PublicFormsService } from '@/api/public-forms.service'
+import { FormsService } from '@/api/forms.service'
 import { FORM_STATUS_LABEL, formStatus } from '@/lib/form-status'
 import { localDate } from '@/lib/format'
 import { ButtonDirective } from '@/ui/button'
 import { Skeleton } from '@/ui/skeleton'
 import { StatusBadge } from '@/ui/status-badge'
 
-/** Every form of every owner with its status, read-only. Open to visitors without an account. */
+/** Every form of every owner with its status, read-only, for visitors without an account. */
 @Component({
   imports: [RouterLink, ButtonDirective, Skeleton, StatusBadge],
   template: `
@@ -57,10 +57,10 @@ import { StatusBadge } from '@/ui/status-badge'
                       <a
                         [routerLink]="['/browse', form.id]"
                         class="text-[var(--color-primary)] underline underline-offset-2 hover:decoration-2"
-                        >{{ form.formTypeTitle }}</a
+                        >{{ form.formType.title }}</a
                       >
                     } @else {
-                      {{ form.formTypeTitle }}
+                      {{ form.formType.title }}
                     }
                   </td>
                   <td class="px-4 py-3 text-[var(--color-muted-foreground)]">
@@ -84,8 +84,8 @@ import { StatusBadge } from '@/ui/status-badge'
   `,
 })
 export class FormInstancesPage {
-  private api = inject(PublicFormsService)
-  protected readonly forms = rxResource({ stream: () => this.api.formInstances() })
+  private api = inject(FormsService)
+  protected readonly forms = rxResource({ stream: () => this.api.list() })
   protected readonly formStatus = formStatus
   protected readonly statusLabel = FORM_STATUS_LABEL
   protected readonly localDate = localDate

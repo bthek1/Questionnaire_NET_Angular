@@ -76,25 +76,9 @@ public class PublicFormTests(PostgresFixture fx) : ApiTest(fx)
         Assert.False((await db.Forms.SingleAsync()).IsPublic);
     }
 
+    // Visitors and other users get the questions, never the token or the answers.
     [Fact]
-    public async Task Visitors_see_the_public_forms_of_every_owner_newest_first()
-    {
-        var first = await SeedForm(title: "First", name: "Spring");
-        await SeedForm(isPublic: false, title: "Private");
-        var other = await SignedInClient("other@example.com");
-        var type = await Body(await other.PostAsJsonAsync("/api/form-types", new { title = "Second" }));
-        await other.PostAsJsonAsync("/api/forms", new { formTypeId = (Guid)type["id"]!, isPublic = true });
-
-        var list = (await Body(await Anonymous.GetAsync("/api/public/forms"))).AsArray();
-
-        Assert.Equal(["Second", "First"], list.Select(f => (string?)f!["title"]));
-        Assert.Equal(first.Id, (Guid)list[1]!["id"]!);
-        Assert.Equal("Spring", (string?)list[1]!["name"]);
-    }
-
-    // The share token reads and writes the answers, so it must never leave through here.
-    [Fact]
-    public async Task Public_responses_hold_no_token_answers_or_owner()
+    public async Task The_preview_holds_the_questions_but_no_token_answers_or_owner()
     {
         var type = await Seed(NewType());
         var form = await Seed(new Form
@@ -102,38 +86,44 @@ public class PublicFormTests(PostgresFixture fx) : ApiTest(fx)
             FormTypeId = type.Id, IsPublic = true, AnswersJson = """{"q1": "secret answer"}""", MetricsJson = """{"m": 42}""",
         });
 
-        var list = await Anonymous.GetAsync("/api/public/forms");
-        var one = await Anonymous.GetAsync($"/api/public/forms/{form.Id}");
-
-        Assert.Equal(["id", "title", "name", "createdAt"], (await Body(list))[0]!.AsObject().Select(p => p.Key));
-        Assert.Equal(["id", "title", "name", "createdAt", "formJson"], (await Body(one)).AsObject().Select(p => p.Key));
-        foreach (var r in new[] { list, one })
+        foreach (var client in new[] { Anonymous, await SignedInClient("other@example.com") })
         {
+            var r = await client.GetAsync($"/api/forms/{form.Id}");
             var text = await r.Content.ReadAsStringAsync();
+            var body = await Body(r);
+            Assert.True(JsonEquals(body["formType"]!["formJson"], type.FormJson));
+            Assert.Equal(Guid.Empty, (Guid)body["shareToken"]!);
+            Assert.Equal("{}", body["metrics"]!.ToJsonString());
             Assert.DoesNotContain(form.ShareToken.ToString(), text);
             Assert.DoesNotContain("secret answer", text);
             Assert.DoesNotContain(PostgresFixture.OwnerId.ToString(), text);
         }
-        Assert.True(JsonEquals((await Body(one))["formJson"], type.FormJson));
+        var own = await Body(await Client.GetAsync($"/api/forms/{form.Id}"));
+        Assert.Equal(form.ShareToken, (Guid)own["shareToken"]!);
     }
 
+    // 401, not 404: an owner whose session ended is sent to login.
     [Fact]
     public async Task A_private_form_looks_like_a_missing_one()
     {
         var form = await SeedForm(isPublic: false);
+        var other = await SignedInClient("other@example.com");
 
-        await AssertProblem(await Anonymous.GetAsync($"/api/public/forms/{form.Id}"), 404, "Form not found.");
-        await AssertProblem(await Anonymous.GetAsync($"/api/public/forms/{Guid.NewGuid()}"), 404, "Form not found.");
+        foreach (var id in new[] { form.Id, Guid.NewGuid() })
+        {
+            Assert.Equal(401, (int)(await Anonymous.GetAsync($"/api/forms/{id}")).StatusCode);
+            await AssertProblem(await other.GetAsync($"/api/forms/{id}"), 404, "Form not found.");
+        }
     }
 
-    private static string Responses(Guid id) => $"/api/public/forms/{id}/responses";
+    private static string Responses(Guid id) => $"/api/forms/{id}/responses";
 
     private async Task<Guid> Start(Guid id)
     {
         var r = await Anonymous.PostAsync(Responses(id), null);
         Assert.Equal(201, (int)r.StatusCode);
         var body = (await Body(r)).AsObject();
-        Assert.Equal(["shareToken"], body.Select(p => p.Key));
+        Assert.Equal(["id", "shareToken"], body.Select(p => p.Key));
         return (Guid)body["shareToken"]!;
     }
 
@@ -159,9 +149,8 @@ public class PublicFormTests(PostgresFixture fx) : ApiTest(fx)
         var copies = await db.Forms.Where(x => x.IsPublicResponse).ToListAsync();
         Assert.Equal(2, copies.Count);
         Assert.All(copies, c => Assert.Equal((form.FormTypeId, "Spring", false), (c.FormTypeId, c.Name, c.IsPublic)));
-        // The owner reads both; the public list still holds only the original.
+        // The owner reads both.
         Assert.Equal(3, (await Body(await Client.GetAsync("/api/forms"))).AsArray().Count);
-        Assert.Single((await Body(await Anonymous.GetAsync("/api/public/forms"))).AsArray());
     }
 
     [Fact]
@@ -210,7 +199,7 @@ public class PublicFormTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Starts_from_one_address_are_limited_without_blocking_login()
     {
         var form = await SeedForm();
-        await using var host = Fx.Factory.WithWebHostBuilder(b => b.UseSetting(AuthSetup.PublicStartsPerMinute, "2"));
+        await using var host = Fx.Factory.WithWebHostBuilder(b => b.UseSetting(AuthSetup.VisitorWritesPerMinute, "2"));
         var client = host.CreateClient();
         await client.PostAsync(Responses(form.Id), null);
         await client.PostAsync(Responses(form.Id), null);
@@ -219,7 +208,7 @@ public class PublicFormTests(PostgresFixture fx) : ApiTest(fx)
 
         await using var db = Db();
         Assert.Equal(2, await db.Forms.CountAsync(x => x.IsPublicResponse));
-        Assert.Equal(200, (int)(await client.GetAsync($"/api/public/forms/{form.Id}")).StatusCode);
+        Assert.Equal(200, (int)(await client.GetAsync($"/api/forms/{form.Id}")).StatusCode);
         Assert.Equal(200, (int)(await LogIn(client, PostgresFixture.OwnerEmail)).StatusCode);
     }
 
@@ -246,7 +235,6 @@ public class PublicFormTests(PostgresFixture fx) : ApiTest(fx)
             Assert.Equal(404, (int)(await other.GetAsync(url)).StatusCode);
             Assert.Equal(401, (int)(await Anonymous.GetAsync(url)).StatusCode);
         }
-        Assert.Equal(404, (int)(await Anonymous.GetAsync($"/api/public/forms/{copy}")).StatusCode);
     }
 
     [Fact]
@@ -260,7 +248,6 @@ public class PublicFormTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(200, (int)(await Submit(token, "Ada")).StatusCode);
         await using var db = Db();
         Assert.True((await db.Forms.SingleAsync()).IsPublicResponse);
-        Assert.Equal("[]", (await Body(await Anonymous.GetAsync("/api/public/forms"))).ToJsonString());
     }
 
     [Fact]
@@ -270,8 +257,8 @@ public class PublicFormTests(PostgresFixture fx) : ApiTest(fx)
 
         await Patch($"/api/form-types/{form.FormTypeId}", new { title = "New title", formJson = new { pages = new[] { new { name = "v2" } } } });
 
-        var body = await Body(await Anonymous.GetAsync($"/api/public/forms/{form.Id}"));
-        Assert.Equal("New title", (string?)body["title"]);
-        Assert.True(JsonEquals(body["formJson"], """{"pages": [{"name": "v2"}]}"""));
+        var body = await Body(await Anonymous.GetAsync($"/api/forms/{form.Id}"));
+        Assert.Equal("New title", (string?)body["formType"]!["title"]);
+        Assert.True(JsonEquals(body["formType"]!["formJson"], """{"pages": [{"name": "v2"}]}"""));
     }
 }

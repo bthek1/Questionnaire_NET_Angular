@@ -9,6 +9,7 @@ export class BatteriesService {
   private http = inject(HttpClient)
   private url = `${inject(API_BASE_URL)}/batteries`
 
+  /** Own batteries. Signed out: every battery, with blank share tokens. */
   list(): Observable<Battery[]> {
     return this.http.get<Battery[]>(this.url)
   }

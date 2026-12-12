@@ -2,6 +2,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using FormBuilder.Api.Api;
 using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Auth;
@@ -9,15 +10,15 @@ namespace FormBuilder.Api.Auth;
 // Settings (configuration keys):
 //   Auth:AllowRegistration    true lets anyone call /api/auth/register. Off unless set.
 //   Auth:RateLimitPerMinute   requests per IP per minute to login, register and forgotPassword. Default 10.
-//   Auth:PublicStartsPerMinute   public forms one IP may start per minute. Default 10.
+//   Auth:VisitorWritesPerMinute   forms and batteries one IP may create per minute without an account. Default 10.
 // All are read per request, so a test host can change them with UseSetting.
 public static class AuthSetup
 {
     public const string AllowRegistration = "Auth:AllowRegistration";
     public const string RateLimitPerMinute = "Auth:RateLimitPerMinute";
 
-    public const string PublicStartsPerMinute = "Auth:PublicStartsPerMinute";
-    public const string PublicStartPolicy = "public-start";
+    public const string VisitorWritesPerMinute = "Auth:VisitorWritesPerMinute";
+    public const string VisitorWritePolicy = "visitor-write";
 
     private static readonly string[] LimitedPaths =
         ["/api/auth/login", "/api/auth/register", "/api/auth/forgotPassword"];
@@ -70,9 +71,10 @@ public static class AuthSetup
                 IsLimited(ctx.Request.Path)
                     ? PerAddress(ctx, RateLimitPerMinute)
                     : RateLimitPartition.GetNoLimiter(""));
-            // Anonymous callers write a row per start. A separate count, so a visitor
-            // who starts many forms can still sign in.
-            o.AddPolicy(PublicStartPolicy, ctx => PerAddress(ctx, PublicStartsPerMinute));
+            // Anonymous callers write rows. A separate count, so a visitor who creates many
+            // forms can still sign in. Signed-in users are not limited.
+            o.AddPolicy(VisitorWritePolicy, ctx =>
+                ctx.User.IsVisitor() ? PerAddress(ctx, VisitorWritesPerMinute) : RateLimitPartition.GetNoLimiter(""));
             o.OnRejected = (ctx, _) => ctx.HttpContext.RequestServices
                 .GetRequiredService<IProblemDetailsService>()
                 .WriteAsync(new ProblemDetailsContext

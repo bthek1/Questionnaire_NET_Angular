@@ -6,7 +6,6 @@ import { BatteriesService } from './batteries.service'
 import { BatteryTypesService } from './battery-types.service'
 import { FormTypesService } from './form-types.service'
 import { FormsService } from './forms.service'
-import { PublicFormsService } from './public-forms.service'
 import { expectRequest, setupHttp } from './testing'
 
 let http: HttpTestingController
@@ -51,40 +50,16 @@ describe('FormTypesService', () => {
   })
 })
 
-describe('PublicFormsService', () => {
-  const api = () => TestBed.inject(PublicFormsService)
-  const base = '/api/public/forms'
+describe('FormsService', () => {
+  const api = () => TestBed.inject(FormsService)
+  const base = '/api/forms'
 
-  it('gets one', async () => {
-    await expectRequest(http, api().get('a'), 'GET', `${base}/a`, {})
-  })
-
-  it('starts a response', async () => {
+  it('starts a response to a public form', async () => {
     const { result } = await expectRequest(http, api().start('a'), 'POST', `${base}/a/responses`, {
       shareToken: 'tok',
     })
     expect(result).toEqual({ shareToken: 'tok' })
   })
-
-  it('lists every form and battery instance', async () => {
-    const forms = expectRequest(http, api().formInstances(), 'GET', '/api/public/form-instances', [
-      { id: 'a' },
-    ])
-    expect((await forms).result).toEqual([{ id: 'a' }])
-    const batteries = expectRequest(
-      http,
-      api().batteryInstances(),
-      'GET',
-      '/api/public/battery-instances',
-      [{ id: 'b' }],
-    )
-    expect((await batteries).result).toEqual([{ id: 'b' }])
-  })
-})
-
-describe('FormsService', () => {
-  const api = () => TestBed.inject(FormsService)
-  const base = '/api/forms'
 
   it('lists plain arrays', async () => {
     const { result } = await expectRequest(http, api().list(), 'GET', base, [{ id: 'a' }])

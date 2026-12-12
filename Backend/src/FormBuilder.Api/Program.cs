@@ -47,7 +47,6 @@ app.MapAuthEndpoints();
 app.MapFormTypeEndpoints();
 app.MapFormEndpoints();
 app.MapFormEventEndpoints();
-app.MapPublicFormEndpoints();
 app.MapFormActivityEndpoints();
 app.MapBatteryTypeEndpoints();
 app.MapBatteryEndpoints();

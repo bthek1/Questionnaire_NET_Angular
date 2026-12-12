@@ -92,7 +92,7 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
         .UseSetting("ConnectionStrings:Default", connectionString)
         .UseSetting(AuthSetup.AllowRegistration, "true")
         .UseSetting(AuthSetup.RateLimitPerMinute, "100000")
-        .UseSetting(AuthSetup.PublicStartsPerMinute, "100000");
+        .UseSetting(AuthSetup.VisitorWritesPerMinute, "100000");
 }
 
 public sealed class FixedTime(DateTimeOffset now) : TimeProvider

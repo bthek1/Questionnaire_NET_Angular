@@ -1,7 +1,7 @@
 import { inject } from '@angular/core'
 import type { Routes } from '@angular/router'
 import { AuthService } from './api/auth.service'
-import { authGuard, guestGuard } from './lib/auth-guard'
+import { authGuard, guestGuard, visitorGuard } from './lib/auth-guard'
 
 // The e2e suite (Frontend/e2e/) depends on these URLs. Owner pages need a session
 // (authGuard); browse, instances, the take pages and Not Found are public.
@@ -19,10 +19,12 @@ export const routes: Routes = [
   },
   {
     path: 'instances/forms',
+    canActivate: [visitorGuard('/forms')],
     loadComponent: () => import('./pages/instances/forms.page').then((m) => m.FormInstancesPage),
   },
   {
     path: 'instances/batteries',
+    canActivate: [visitorGuard('/batteries')],
     loadComponent: () =>
       import('./pages/instances/batteries.page').then((m) => m.BatteryInstancesPage),
   },

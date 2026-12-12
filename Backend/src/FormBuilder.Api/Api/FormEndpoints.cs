@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 using FormBuilder.Api.Json;
 using FormBuilder.Api.Pdf;
@@ -15,13 +16,23 @@ public static class FormEndpoints
     {
         var g = app.MapGroup("/api/forms").WithTags("Forms");
 
+        // An owner gets their own forms. A visitor without an account gets the forms of every
+        // owner, without answers or share tokens (FormDto.ForVisitor). Rows without an owner
+        // stay hidden until create-user claims them.
         g.MapGet("", async (ClaimsPrincipal user, AppDbContext db) =>
-            (await WithType(db).OwnedBy(user).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(FormDto.From))
-            .WithName("ListForms");
+            user.IsVisitor()
+                ? (await WithType(db).Where(x => x.FormType.OwnerId != null).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(FormDto.ForVisitor)
+                : (await WithType(db).OwnedBy(user).OrderByDescending(x => x.CreatedAt).ToListAsync()).Select(FormDto.From))
+            .WithName("ListForms")
+            .AllowAnonymous();
 
+        // A visitor may create a form of any type. It is marked IsPublicResponse: the caller
+        // gets the share token, so the form must not receive earlier answers of the same type.
         g.MapPost("", async Task<Results<Created<FormDto>, ValidationProblem>> (CreateFormRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
-            if (await MissingType(req.FormTypeId, user, db) is { } problem) return problem;
+            if (await MissingType(req.FormTypeId, db.FormTypes.UsableBy(user)) is { } problem) return problem;
+            if (user.IsVisitor() && req.IsPublic is true)
+                return ApiResults.Invalid("isPublic", "Only the owner can make a form public.");
 
             var q = new Form
             {
@@ -30,26 +41,58 @@ public static class FormEndpoints
                 AnswersJson = RequestText.Json(req.Answers, "{}"),
                 MetricsJson = RequestText.Json(req.Metrics, "{}"),
                 IsPublic = req.IsPublic ?? false,
+                IsPublicResponse = user.IsVisitor(),
             };
             db.Add(q);
             await db.SaveChangesAsync();
             return TypedResults.Created($"/api/forms/{q.Id}", FormDto.From(await WithType(db).SingleAsync(x => x.Id == q.Id)));
         })
             .WithName("CreateForm")
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthSetup.VisitorWritePolicy)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesValidationProblem();
 
+        // The owner gets everything; anyone else gets the preview of a public form. Signed out,
+        // a private form is 401 like a missing one, so an owner whose session ended is sent to login.
         g.MapGet("{id:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db) =>
-            await WithType(db).OwnedBy(user).FirstOrDefaultAsync(x => x.Id == id) is { } q
-                ? TypedResults.Ok(FormDto.From(q))
-                : ApiResults.NotFound(Model))
+        {
+            if (!user.IsVisitor() && await WithType(db).OwnedBy(user).FirstOrDefaultAsync(x => x.Id == id) is { } own)
+                return TypedResults.Ok(FormDto.From(own));
+            if (await WithType(db).FirstOrDefaultAsync(x => x.Id == id && x.IsPublic) is { } open)
+                return TypedResults.Ok(FormDto.ForVisitor(open));
+            return user.IsVisitor() ? ApiResults.SignInRequired() : ApiResults.NotFound(Model);
+        })
             .WithName("GetForm")
+            .AllowAnonymous()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        // Starts one visitor's response to a public form: a new form with its own share token,
+        // which only this caller receives. From there the visitor is an ordinary respondent.
+        // The type and name come from the public form, so a visitor cannot create anything else.
+        g.MapPost("{id:guid}/responses", async Task<Results<Created<PublicResponseDto>, ProblemHttpResult>> (Guid id, AppDbContext db) =>
+        {
+            var open = await db.Forms.Where(x => x.Id == id && x.IsPublic)
+                .Select(x => new { x.FormTypeId, x.Name }).FirstOrDefaultAsync();
+            if (open is null) return ApiResults.NotFound(Model);
+
+            var response = new Form { FormTypeId = open.FormTypeId, Name = open.Name, IsPublicResponse = true };
+            db.Add(response);
+            await db.SaveChangesAsync();
+            return TypedResults.Created($"/api/forms/by-token/{response.ShareToken}", new PublicResponseDto(response.Id, response.ShareToken));
+        })
+            .WithName("StartForm")
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthSetup.VisitorWritePolicy)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         g.MapPatch("{id:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult, ValidationProblem>> (Guid id, UpdateFormRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
             var q = await db.Forms.OwnedBy(user).FirstOrDefaultAsync(x => x.Id == id);
             if (q is null) return ApiResults.NotFound(Model);
-            if (await MissingType(req.FormTypeId, user, db) is { } problem) return problem;
+            if (await MissingType(req.FormTypeId, db.FormTypes.OwnedBy(user)) is { } problem) return problem;
 
             if (req.IsPublic is true && !q.CanBePublic)
                 return ApiResults.Invalid("isPublic", "A battery form or a public response cannot be listed publicly.");
@@ -99,6 +142,24 @@ public static class FormEndpoints
             .WithName("GetFormByToken")
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        // A visitor renames the form they created. The token of an owner's form cannot: its
+        // respondent was asked to answer, not to change the owner's list.
+        g.MapPatch("by-token/{token:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, RenameRequest req, AppDbContext db) =>
+        {
+            var q = await db.Forms.Include(x => x.FormType).FirstOrDefaultAsync(x => x.ShareToken == token && x.IsPublicResponse);
+            if (q is null) return ApiResults.NotFound(Model);
+            if (q.SubmittedAt is not null) return ApiResults.Conflict("This form was already submitted.");
+
+            q.Name = req.Name?.Trim() ?? q.Name;
+            await db.SaveChangesAsync();
+            return TypedResults.Ok(FormDto.From(q));
+        })
+            .WithName("RenameFormByToken")
+            .AllowAnonymous()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         // Latest submitted answers for the same type, used to pre-fill repeat assessments.
         // Public responses come from strangers: they neither receive nor supply them.
@@ -158,8 +219,8 @@ public static class FormEndpoints
 
     // Null passes: [Required] rejects it on POST, and on PATCH it means unchanged.
     // Another owner's type reads as missing.
-    private static async Task<ValidationProblem?> MissingType(Guid? typeId, ClaimsPrincipal user, AppDbContext db) =>
-        typeId is { } id && !await db.FormTypes.OwnedBy(user).AnyAsync(x => x.Id == id)
+    private static async Task<ValidationProblem?> MissingType(Guid? typeId, IQueryable<FormType> allowed) =>
+        typeId is { } id && !await allowed.AnyAsync(x => x.Id == id)
             ? ApiResults.Invalid("formTypeId", $"Form type \"{id}\" does not exist.")
             : null;
 }

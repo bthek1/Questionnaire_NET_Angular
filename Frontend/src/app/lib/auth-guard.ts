@@ -12,6 +12,12 @@ export const authGuard: CanActivateFn = (_route, state) =>
 export const guestGuard: CanActivateFn = () =>
   inject(AuthService).user() ? inject(Router).createUrlTree(['/form-types']) : true
 
+/** Visitor lists: a signed-in user has their own page for the same thing. */
+export const visitorGuard =
+  (ownerPage: string): CanActivateFn =>
+  () =>
+    inject(AuthService).user() ? inject(Router).createUrlTree([ownerPage]) : true
+
 // The backend's rule (NIST SP 800-63B): length only, no character classes.
 export const MIN_PASSWORD = 12
 

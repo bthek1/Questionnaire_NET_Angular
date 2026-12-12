@@ -71,7 +71,7 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 ### Who can call what
 
 - **Secure by default.** A fallback policy requires a signed-in user on every endpoint, including URLs that match no endpoint (401 signed out, 404 signed in). An endpoint is public only with `.AllowAnonymous()`.
-- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the 5 [public form](#public-forms) endpoints, and the 6 share-token endpoints (`forms/by-token/*`, `batteries/by-token/*`). Respondents have no account; the token is their key.
+- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the 4 [visitor](#public-forms) endpoints (`GET /api/forms`, `GET /api/forms/{id}`, `POST /api/forms/{id}/responses`, `GET /api/batteries`), and the 6 share-token endpoints (`forms/by-token/*`, `batteries/by-token/*`). Respondents have no account; the token is their key.
 - `EndpointAuthTests` reads the live route table. A new public endpoint must be added to its list, and every other endpoint must answer 401 signed out.
 
 ### Ownership
@@ -87,15 +87,14 @@ Issue #17 lets visitors without an account browse, preview and complete forms. T
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/public/forms` | `id`, `title`, `name`, `createdAt` of every public form, all owners, newest first |
-| `GET /api/public/forms/{id}` | The same plus `formJson`. A private form is 404, like a missing one |
-| `POST /api/public/forms/{id}/responses` | 201 `{ shareToken }` of a new form with the same type and name, marked `is_public_response` |
-| `GET /api/public/form-instances` | Every form of every owner, private ones, battery slots and public responses too, newest first: `id`, `formTypeTitle`, `name`, `startedAt`, `submittedAt`, `isPublic`, `createdAt` |
-| `GET /api/public/battery-instances` | Every battery of every owner, newest first: `id`, `batteryTypeTitle`, `name`, `forms` (`formTypeTitle`, `startedAt`, `submittedAt`, in slot order), `isComplete`, `createdAt` |
+| `GET /api/forms` | Signed in: own forms. Signed out: the forms of every owner, private ones, battery slots and public responses too, as `FormDto.ForVisitor` |
+| `GET /api/batteries` | The same rule, as `BatteryDto.ForVisitor` |
+| `GET /api/forms/{id}` | The owner gets everything. Anyone else gets `FormDto.ForVisitor` of a public form. A private form looks like a missing one: 401 signed out (an owner whose session ended goes to login), 404 signed in |
+| `POST /api/forms/{id}/responses` | 201 `{ shareToken }` of a new form with the same type and name as the public form, marked `is_public_response`. 404 for a private form |
 
-- A form holds one response, and its share token reads and writes the answers. So the public list never returns the token of the listed form, and each visitor gets a separate copy with a token only they receive. After that they use the ordinary share-token endpoints.
-- The instance lists make the **name and status of every form and battery public**. `is_public` decides only who can open and start a form. The deploy pages tell owners not to enter a person's name. Forms and batteries whose type has no owner are left out.
-- These endpoints have their own DTOs. Do not return `FormDto` from them: it holds the token and the answers.
+- `ForVisitor` keeps the shape of the DTO and blanks what a visitor must not see: every `shareToken` (battery slots too) is the empty GUID, and `answers`, `metrics` and `surveyJsonSnapshot` are `{}`. `formType.formJson` is `{}` unless the form is public. The share token reads and writes the answers, so a new secret field on these DTOs must be blanked there too.
+- The **name and status of every form and battery are public**. `is_public` decides only who can open and start a form. The deploy pages tell owners not to enter a person's name. Forms and batteries whose type has no owner are left out.
+- A form holds one response, so each visitor gets a separate copy with a token only they receive. After that they use the ordinary share-token endpoints.
 - A public response gets no prior answers, and its answers never pre-fill another form.
 - Battery slots and public responses cannot be public (`Form.CanBePublic`, sent as `canBePublic`).
 - Making a form private stops new starts. A response already started can still be submitted.
@@ -151,8 +150,8 @@ How the harness works (`Infrastructure.cs`):
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
 | `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 22 owner endpoints answer 401 signed out, all 6 share-token endpoints reach their handler, 401 is a problem, unknown routes |
 | `OwnershipTests.cs` | `OwnershipTests` | a second user gets 404 on each owner row and endpoint, lists show only own rows, no deploying or linking another owner's types, owner set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
-| `PublicFormTests.cs` | `PublicFormTests` | private by default, the `isPublic` switch and who cannot use it, the public list and preview (no token, answers or owner), separate copies per visitor, private forms are 404, prior answers kept apart, the start limit, visitor events reach only the owner, responses outlive the listed form, the preview follows edits to the type |
-| `PublicInstanceTests.cs` | `PublicInstanceTests` | the lists of every form and battery: all statuses, all owners, slot order, exact fields (no token, answers or owner), a listed private form still cannot be opened, ownerless rows hidden |
+| `PublicFormTests.cs` | `PublicFormTests` | private by default, the `isPublic` switch and who cannot use it, the preview (no token, answers or owner), separate copies per visitor, private forms look missing, prior answers kept apart, the start limit, visitor events reach only the owner, responses outlive the listed form, the preview follows edits to the type |
+| `PublicInstanceTests.cs` | `PublicInstanceTests` | the lists of every form and battery: all statuses, all owners, slot order, blank tokens and answers, the full rows for their owner, a listed private form still cannot be opened, ownerless rows hidden |
 | `FormTypeTests.cs` | `FormTypeTests` | `/api/form-types` CRUD, field order, validation problems, no-op PATCH keeps `updatedAt`, CORS |
 | `FormTests.cs` | `FormTests` | `/api/forms` CRUD, by-token, submit (snapshot, 409 on resubmit, concurrent submits), prior answers, ISO 8601 datetime output |
 | `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, one SQL query per list |
