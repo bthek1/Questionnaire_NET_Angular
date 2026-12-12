@@ -49,6 +49,13 @@ describe('NewFormPage', () => {
     expect(navigate).toHaveBeenCalledWith(['/forms'])
   })
 
+  it('cancels back to the list without saving', async () => {
+    const { button, http, navigate } = await setup({ typeId: 'tA' })
+    button('Cancel')[0].click()
+    expect(navigate).toHaveBeenCalledWith(['/forms'])
+    http.verify()
+  })
+
   it('omits a blank name', async () => {
     const { submit, respond } = await setup({ typeId: 'tA' })
     await submit()
@@ -60,7 +67,8 @@ describe('NewFormPage', () => {
     const { el, submit, respond, settle, text } = await setup({ typeId: 'tA' })
     const box = el.querySelector('#public') as HTMLInputElement
     expect(box.checked).toBe(false)
-    expect(text()).toContain('Anyone can see this form and its name')
+    expect(text()).toContain('Anyone can open and fill in this form')
+    expect(text()).toContain('Anyone can see this name')
     box.click()
     await settle()
     await submit()

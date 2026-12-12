@@ -1,4 +1,3 @@
-import { BrowseListPage } from './list.page'
 import { BrowsePreviewPage } from './preview.page'
 import { renderPage } from '@/testing/page'
 
@@ -8,42 +7,6 @@ const spring = {
   name: 'Spring',
   createdAt: '2026-01-02T00:00:00Z',
 }
-const unnamed = { ...spring, id: 'q2', title: 'Mood Check', name: '' }
-
-describe('BrowseListPage', () => {
-  it('shows a skeleton while loading', async () => {
-    const { fixture, http } = await renderPage(BrowseListPage)
-    expect(fixture.nativeElement.querySelector('app-skeleton')).not.toBeNull()
-    http.match(() => true)
-  })
-
-  it('links every open form to its preview', async () => {
-    const { fixture, respond, text } = await renderPage(BrowseListPage)
-    await respond('GET', '/public/forms', [spring, unnamed])
-    const cards = [
-      ...(fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid=open-form]'),
-    ]
-    expect(cards.map((c) => c.getAttribute('href'))).toEqual(['/browse/q1', '/browse/q2'])
-    expect(cards[0].textContent).toContain('Spring')
-    expect(text()).toContain('You do not need an account.')
-  })
-
-  it('says when there are none', async () => {
-    const { respond, text } = await renderPage(BrowseListPage)
-    await respond('GET', '/public/forms', [])
-    expect(text()).toContain('There are no open forms right now.')
-  })
-
-  it('offers a retry after a failure', async () => {
-    const { respond, text, button, settle } = await renderPage(BrowseListPage)
-    await respond('GET', '/public/forms', 500)
-    expect(text()).toContain('Could not load the forms.')
-    button('Try again')[0].click()
-    await settle()
-    await respond('GET', '/public/forms', [spring])
-    expect(text()).toContain('Visitor Feedback')
-  })
-})
 
 describe('BrowsePreviewPage', () => {
   const formJson = { title: 'Feedback survey', pages: [{ name: 'p1' }, { name: 'p2' }] }
@@ -69,6 +32,16 @@ describe('BrowsePreviewPage', () => {
     expect(navigate).toHaveBeenCalledWith(['/take', 'mine'])
   })
 
+  it('sends one request for a double click, because each start stores a form', async () => {
+    const { respond, button, settle, http } = await renderPage(BrowsePreviewPage, { id: 'q1' })
+    await respond('GET', '/public/forms/q1', { ...spring, formJson })
+    const start = button('Start')[0]
+    start.click()
+    await settle()
+    start.click()
+    expect(http.match({ method: 'POST', url: '/api/public/forms/q1/responses' })).toHaveLength(1)
+  })
+
   it('shows the reason when a start is refused, and allows another try', async () => {
     const { respond, button, settle, fixture, navigate } = await renderPage(BrowsePreviewPage, {
       id: 'q1',
@@ -86,6 +59,6 @@ describe('BrowsePreviewPage', () => {
     const { respond, text, button } = await renderPage(BrowsePreviewPage, { id: 'nope' })
     await respond('GET', '/public/forms/nope', 404)
     expect(text()).toContain('It may have been removed or made private.')
-    expect(button('See the open forms')[0].getAttribute('href')).toBe('/browse')
+    expect(button('See all forms')[0].getAttribute('href')).toBe('/instances/forms')
   })
 })

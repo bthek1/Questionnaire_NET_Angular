@@ -36,9 +36,14 @@ import { FORM_FIELDS } from '@/ui/fields'
           <input
             appInput
             id="name"
-            placeholder="e.g. John Doe – April 2026"
+            aria-describedby="name-hint"
+            placeholder="e.g. Spring survey 2026"
             [formField]="form.name"
           />
+          <p id="name-hint" class="text-xs text-[var(--color-muted-foreground)]">
+            Anyone can see this name, the form type and the status, without an account. Do not enter
+            a person's name.
+          </p>
         </div>
         <div class="flex items-start gap-2">
           <input
@@ -49,9 +54,9 @@ import { FORM_FIELDS } from '@/ui/fields'
             [formField]="form.isPublic"
           />
           <div class="space-y-1">
-            <label appLabel for="public">Show in the public list</label>
+            <label appLabel for="public">Open to everyone</label>
             <p id="public-hint" class="text-xs text-[var(--color-muted-foreground)]">
-              Anyone can see this form and its name, without an account. Each visitor fills in a
+              Anyone can open and fill in this form, without an account. Each visitor fills in a
               separate copy.
             </p>
           </div>

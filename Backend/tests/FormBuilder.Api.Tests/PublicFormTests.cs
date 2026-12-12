@@ -222,4 +222,56 @@ public class PublicFormTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(200, (int)(await client.GetAsync($"/api/public/forms/{form.Id}")).StatusCode);
         Assert.Equal(200, (int)(await LogIn(client, PostgresFixture.OwnerEmail)).StatusCode);
     }
+
+    [Fact]
+    public async Task What_a_visitor_does_reaches_only_the_owner()
+    {
+        var form = await SeedForm(name: "Spring");
+        var token = await Start(form.Id);
+        var events = new[] { new { seq = 0, type = "started", at = "2026-01-01T00:00:00Z", payload = new { } } };
+        Assert.Equal(204, (int)(await Anonymous.PostAsJsonAsync($"/api/forms/by-token/{token}/events", new { events })).StatusCode);
+
+        // The copy is in progress; the listed form stays untouched.
+        var activity = (await Body(await Client.GetAsync("/api/forms/activity"))).AsArray().Single()!;
+        var copy = (Guid)activity["formId"]!;
+        Assert.NotEqual(form.Id, copy);
+        Assert.Equal("Spring", (string?)activity["name"]);
+        Assert.Single((await Body(await Client.GetAsync($"/api/forms/{copy}/events"))).AsArray());
+        await using var db = Db();
+        Assert.Null((await db.Forms.SingleAsync(x => x.Id == form.Id)).StartedAt);
+
+        var other = await SignedInClient("other@example.com");
+        foreach (var url in new[] { $"/api/forms/{copy}", $"/api/forms/{copy}/events", $"/api/forms/{copy}/pdf" })
+        {
+            Assert.Equal(404, (int)(await other.GetAsync(url)).StatusCode);
+            Assert.Equal(401, (int)(await Anonymous.GetAsync(url)).StatusCode);
+        }
+        Assert.Equal(404, (int)(await Anonymous.GetAsync($"/api/public/forms/{copy}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Deleting_the_listed_form_keeps_the_responses()
+    {
+        var form = await SeedForm();
+        var token = await Start(form.Id);
+
+        Assert.Equal(204, (int)(await Client.DeleteAsync($"/api/forms/{form.Id}")).StatusCode);
+
+        Assert.Equal(200, (int)(await Submit(token, "Ada")).StatusCode);
+        await using var db = Db();
+        Assert.True((await db.Forms.SingleAsync()).IsPublicResponse);
+        Assert.Equal("[]", (await Body(await Anonymous.GetAsync("/api/public/forms"))).ToJsonString());
+    }
+
+    [Fact]
+    public async Task The_preview_follows_edits_to_the_form_type()
+    {
+        var form = await SeedForm();
+
+        await Patch($"/api/form-types/{form.FormTypeId}", new { title = "New title", formJson = new { pages = new[] { new { name = "v2" } } } });
+
+        var body = await Body(await Anonymous.GetAsync($"/api/public/forms/{form.Id}"));
+        Assert.Equal("New title", (string?)body["title"]);
+        Assert.True(JsonEquals(body["formJson"], """{"pages": [{"name": "v2"}]}"""));
+    }
 }

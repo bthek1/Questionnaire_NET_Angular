@@ -4,20 +4,27 @@ import { AuthService } from './api/auth.service'
 import { authGuard, guestGuard } from './lib/auth-guard'
 
 // The e2e suite (Frontend/e2e/) depends on these URLs. Owner pages need a session
-// (authGuard); browse, the take pages and Not Found are public.
+// (authGuard); browse, instances, the take pages and Not Found are public.
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'browse'),
+    redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'instances/forms'),
   },
-  {
-    path: 'browse',
-    loadComponent: () => import('./pages/browse/list.page').then((m) => m.BrowseListPage),
-  },
+  // The list of open forms used to be here; old links still work.
+  { path: 'browse', pathMatch: 'full', redirectTo: '/instances/forms' },
   {
     path: 'browse/:id',
     loadComponent: () => import('./pages/browse/preview.page').then((m) => m.BrowsePreviewPage),
+  },
+  {
+    path: 'instances/forms',
+    loadComponent: () => import('./pages/instances/forms.page').then((m) => m.FormInstancesPage),
+  },
+  {
+    path: 'instances/batteries',
+    loadComponent: () =>
+      import('./pages/instances/batteries.page').then((m) => m.BatteryInstancesPage),
   },
   {
     path: 'login',

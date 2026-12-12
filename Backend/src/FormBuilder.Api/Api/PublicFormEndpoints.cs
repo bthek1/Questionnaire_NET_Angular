@@ -7,7 +7,8 @@ namespace FormBuilder.Api.Api;
 
 // Forms their owners listed for visitors without an account. These use their own DTOs:
 // FormDto holds the answers and the share token, and the token reads the answers back.
-// A private form answers 404, exactly like a missing one.
+// A private form answers 404, exactly like a missing one. The instance lists are the
+// exception: they show that every form and battery exists, with its name and status.
 public static class PublicFormEndpoints
 {
     private const string Model = "Form";
@@ -47,5 +48,26 @@ public static class PublicFormEndpoints
             .RequireRateLimiting(AuthSetup.PublicStartPolicy)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        // Projected in SQL, so answers and share tokens are never read from the database.
+        // Rows without an owner stay hidden until create-user claims them.
+        app.MapGet("/api/public/form-instances", async (AppDbContext db) =>
+            await db.Forms.Where(x => x.FormType.OwnerId != null).OrderByDescending(x => x.CreatedAt)
+                .Select(x => new PublicFormInstanceDto(
+                    x.Id, x.FormType.Title, x.Name, x.StartedAt, x.SubmittedAt, x.IsPublic, x.CreatedAt))
+                .ToListAsync())
+            .WithTags("Public forms").AllowAnonymous()
+            .WithName("ListPublicFormInstances");
+
+        app.MapGet("/api/public/battery-instances", async (AppDbContext db) =>
+            await db.Batteries.Where(x => x.BatteryType.OwnerId != null).OrderByDescending(x => x.CreatedAt)
+                .Select(x => new PublicBatteryInstanceDto(
+                    x.Id, x.BatteryType.Title, x.Name,
+                    x.Forms.OrderBy(f => f.BatteryOrder)
+                        .Select(f => new PublicBatterySlotDto(f.FormType.Title, f.StartedAt, f.SubmittedAt)).ToList(),
+                    x.Forms.Any() && x.Forms.All(f => f.SubmittedAt != null), x.CreatedAt))
+                .ToListAsync())
+            .WithTags("Public forms").AllowAnonymous()
+            .WithName("ListPublicBatteryInstances");
     }
 }

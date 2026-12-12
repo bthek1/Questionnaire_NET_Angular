@@ -1,5 +1,5 @@
 ---
-applyTo: 'Backend/src/FormBuilder.Api/Api/**,Backend/src/FormBuilder.Api/Auth/**,Backend/src/FormBuilder.Api/Program.cs,Backend/tests/FormBuilder.Api.Tests/**,Frontend/src/app/app.routes.ts,Frontend/src/app/api/**,Frontend/src/app/lib/auth-guard.ts,Frontend/src/app/pages/auth/**,Frontend/src/app/pages/browse/**,Frontend/e2e/**'
+applyTo: 'Backend/src/FormBuilder.Api/Api/**,Backend/src/FormBuilder.Api/Auth/**,Backend/src/FormBuilder.Api/Program.cs,Backend/tests/FormBuilder.Api.Tests/**,Frontend/src/app/app.routes.ts,Frontend/src/app/api/**,Frontend/src/app/lib/auth-guard.ts,Frontend/src/app/pages/auth/**,Frontend/src/app/pages/browse/**,Frontend/src/app/pages/instances/**,Frontend/e2e/**'
 description: 'Use when adding or changing an endpoint, a query over owner data, a route, or a test that needs a session.'
 ---
 
@@ -12,7 +12,7 @@ Owners sign in with ASP.NET Core Identity and a cookie. Respondents have no acco
 - It needs a signed-in user by default (fallback policy in `Auth/AuthSetup.cs`). Do nothing for an owner endpoint.
 - Make it public only with `.AllowAnonymous()`, and add its `"METHOD /route"` to the list in `EndpointAuthTests.cs`. That test fails for any anonymous endpoint not in the list.
 - If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (22) and add it to `OwnershipTests.Another_user_gets_404_for_every_row_of_the_owner`.
-- Data for visitors without an account goes under `/api/public`, with its own DTO. Never open an owner endpoint or return `FormDto` there: it holds the share token and the answers. An anonymous endpoint that writes needs `.RequireRateLimiting(...)`. See [Public forms](../../Backend/README.md#public-forms).
+- Data for visitors without an account goes under `/api/public`, with its own DTO. Never open an owner endpoint or return `FormDto` there: it holds the share token and the answers. The instance lists show every form and battery, so a new field on `PublicFormInstanceDto` or `PublicBatteryInstanceDto` is public for private forms too. An anonymous endpoint that writes needs `.RequireRateLimiting(...)`. See [Public forms](../../Backend/README.md#public-forms).
 
 ## A query over owner data
 
@@ -28,9 +28,11 @@ Owners sign in with ASP.NET Core Identity and a cookie. Respondents have no acco
 - A second user: `await SignedInClient("other@example.com")`. A derived host (`Fx.Factory.WithWebHostBuilder`): wrap it in `Fx.OwnerClient(host)`.
 - Rows with no owner: add them with `Db()` directly, because `Seed` stamps the owner.
 
+- Break each access rule once in a scratch copy and check that a test fails. The public form rules were checked this way in issue #17.
+
 ## Frontend
 
-- Owner routes get `canActivate: [authGuard]` (`lib/auth-guard.ts`). Public routes (browse, take pages, login, reset) get none and go on the public list in `app.routes.spec.ts`; `login` and `register` get `guestGuard`. Add a case to `app.routes.spec.ts`.
+- Owner routes get `canActivate: [authGuard]` (`lib/auth-guard.ts`). Public routes (browse, instances, take pages, login, reset) get none and go on the public list in `app.routes.spec.ts`; `login` and `register` get `guestGuard`. Add a case to `app.routes.spec.ts`.
 - `AuthService.user()` is the session. Do not read cookies; the session cookie is HttpOnly.
 - Any `returnUrl` goes through `safeReturnUrl`.
 - Specs that render guarded routes load a user first: flush `/api/auth/me` (see `landOn` in `app.routes.spec.ts`).

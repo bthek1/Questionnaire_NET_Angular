@@ -1,6 +1,6 @@
 ---
 description: "Add a typed HttpClient service for a new backend resource, with its types and spec"
-argument-hint: "Resource name (singular) and endpoint, e.g. tag /tags/"
+argument-hint: "Resource name (singular) and endpoint, e.g. tag /tags"
 agent: "agent"
 ---
 
@@ -9,7 +9,7 @@ Add an API service for the resource: **$args**
 ## Steps
 
 1. **Types**: the types come from the backend ([openapi-types.instructions.md](../instructions/openapi-types.instructions.md)).
-   - Add the endpoints, DTO and request records in `Backend/` first.
+   - Add the endpoints, DTO and request records in `Backend/` first. Follow [auth.instructions.md](../instructions/auth.instructions.md): an owner query goes through `OwnedBy(user)`, and data for visitors without an account goes under `/api/public` with its own DTO and its own service ([public-forms.service.ts](../../Frontend/src/app/api/public-forms.service.ts)).
    - Run `just api-types`. It regenerates `Backend/openapi/FormBuilder.Api.json` and `Frontend/src/app/api/schema.d.ts`.
    - Add aliases to [types/index.ts](../../Frontend/src/app/types/index.ts): `export type Tag = Schemas['TagDto']` and `export type CreateTagRequest = Schemas['CreateTagRequest']`. Do not write interfaces by hand.
 
@@ -18,20 +18,20 @@ Add an API service for the resource: **$args**
    @Injectable({ providedIn: 'root' })
    export class TagsService {
      private http = inject(HttpClient)
-     private url = `${inject(API_BASE_URL)}/tags/`
+     private url = `${inject(API_BASE_URL)}/tags`
 
      list(): Observable<Tag[]> {
        return this.http.get<Tag[]>(this.url)
      }
      get(id: string): Observable<Tag> {
-       return this.http.get<Tag>(`${this.url}${id}/`)
+       return this.http.get<Tag>(`${this.url}/${id}`)
      }
    }
    ```
    - Return `Observable`s. Pages turn them into `rxResource` reads and `mutation` writes.
    - Type request bodies with the request aliases, for example `create(payload: CreateTagRequest)`.
-   - URLs end with `/`, like the other services. The backend accepts both forms.
-   - Do not add auth headers or error mapping: `apiInterceptor` in `api/http.ts` does both, and turns problem+json errors into an `Error` with the server's message.
+   - URLs have no trailing slash.
+   - Do not add auth headers: the session is a cookie. Do not map errors: `apiInterceptor` in `api/http.ts` turns problem+json errors into an `Error` with the server's message.
 
 3. **Spec**: add cases to [services.spec.ts](../../Frontend/src/app/api/services.spec.ts) with `setupHttp` and `expectRequest` from `api/testing.ts`. Check the method, URL and body of every call.
 

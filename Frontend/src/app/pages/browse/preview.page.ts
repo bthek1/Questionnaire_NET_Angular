@@ -19,12 +19,12 @@ import { Skeleton } from '@/ui/skeleton'
         <p class="text-sm text-[var(--color-muted-foreground)]">
           It may have been removed or made private.
         </p>
-        <a appButton variant="outline" routerLink="/browse">See the open forms</a>
+        <a appButton variant="outline" routerLink="/instances/forms">See all forms</a>
       </div>
     } @else {
       @let f = form.value();
       <div class="space-y-6">
-        <a appButton size="sm" variant="outline" routerLink="/browse">← Open Forms</a>
+        <a appButton size="sm" variant="outline" routerLink="/instances/forms">← Forms</a>
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="min-w-0 space-y-1">
             <h1 class="break-words text-2xl font-semibold">{{ f.title }}</h1>

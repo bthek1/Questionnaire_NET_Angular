@@ -117,7 +117,7 @@ describe('FormsListPage', () => {
     button('Make public')[0].click()
     await settle()
     expect(text()).toContain('Make this form public?')
-    expect(text()).toContain('Anyone can see the form and its name')
+    expect(text()).toContain('Anyone can open and fill in the form')
     button('Make public').at(-1)!.click()
     await settle()
     expect((await respond('PATCH', '/forms/i1', {})).body).toEqual({ isPublic: true })

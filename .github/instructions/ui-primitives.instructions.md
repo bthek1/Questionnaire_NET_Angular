@@ -32,6 +32,8 @@ export class ButtonDirective {
 
 Use a component only when the primitive owns markup (`copy-button`, `confirm-dialog`, `skeleton`, `status-badge`). Component hosts are inline: give the host `class: 'block'` when it sits in a `space-y-*` parent.
 
+`confirm-dialog` defaults to a delete: "This action cannot be undone.", `Delete`, `Deleting…`, red button. For anything else pass `message`, `confirmLabel`, `pendingLabel` and `variant="default"`, as Make public does in `pages/forms/list.page.html`.
+
 `status-badge` sets only the colour; the caller projects the label. Pass `[status]` (`FormStatus` from `lib/form-status.ts`: yellow pending, blue in progress, green submitted) or the older two-state `[done]`. The pill never wraps, because table columns get narrow.
 
 ## Theming (Tailwind v4)

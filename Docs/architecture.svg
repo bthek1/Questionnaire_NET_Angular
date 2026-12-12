@@ -49,12 +49,12 @@
   <text x="47" y="323" class="mono dim">authGuard on every route; signed out: /login?returnUrl=</text>
   <rect x="35" y="349" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="369" class="bt">Public pages (no account)</text>
-  <text x="47" y="391" class="mono pub">/browse, /browse/:id</text>
-  <text x="225" y="391" class="mono dim">public forms, preview</text>
-  <text x="47" y="408" class="mono pub">/take/:shareToken</text>
-  <text x="47" y="425" class="mono pub">/take-battery/:shareToken</text>
-  <text x="225" y="408" class="mono dim">one form</text>
-  <text x="225" y="425" class="mono dim">one slot at a time</text>
+  <text x="47" y="391" class="mono pub">/browse/:id</text>
+  <text x="225" y="391" class="mono dim">public form preview</text>
+  <text x="47" y="408" class="mono pub">/instances/*</text>
+  <text x="47" y="425" class="mono pub">/take, /take-battery</text>
+  <text x="225" y="408" class="mono dim">all forms, batteries: status</text>
+  <text x="225" y="425" class="mono dim">/:shareToken</text>
   <rect x="35" y="456" width="410" height="109" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="476" class="bt">Auth pages (pages/auth/)</text>
   <text x="47" y="498" class="mono">/login, /register</text>
@@ -129,12 +129,13 @@
   <text x="700" y="493" class="mono pub">/by-token/{token}/submit</text>
   <text x="580" y="510" class="mono">GET POST</text>
   <text x="700" y="510" class="mono pub">/by-token/{token}/events</text>
-  <text x="567" y="527" class="mono grp">/api/public/forms</text>
+  <text x="567" y="527" class="mono grp">/api/public</text>
   <text x="580" y="544" class="mono">GET</text>
-  <text x="700" y="544" class="mono pub">list (is_public), /{id}</text>
+  <text x="700" y="544" class="mono pub">/forms (is_public), /forms/{id}</text>
   <text x="580" y="561" class="mono">POST</text>
-  <text x="700" y="561" class="mono pub">/{id}/responses</text>
-  <text x="700" y="578" class="mono dim">a copy with its own share token</text>
+  <text x="700" y="561" class="mono pub">/forms/{id}/responses</text>
+  <text x="580" y="578" class="mono">GET</text>
+  <text x="700" y="578" class="mono pub">/form-instances, /battery-instances</text>
   <text x="567" y="595" class="mono grp">/api/battery-types</text>
   <text x="580" y="612" class="mono">GET POST</text>
   <text x="700" y="612" class="mono dim">list, create</text>

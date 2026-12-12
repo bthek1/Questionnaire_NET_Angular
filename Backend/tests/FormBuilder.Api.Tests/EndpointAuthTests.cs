@@ -19,12 +19,15 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
         "GET /api/batteries/by-token/{token:guid}",
     ];
 
-    // Forms their owners listed for visitors without an account.
+    // Forms their owners listed for visitors without an account, and the read-only
+    // lists of every form and battery.
     private static readonly string[] PublicForms =
     [
         "GET /api/public/forms",
         "GET /api/public/forms/{id:guid}",
         "POST /api/public/forms/{id:guid}/responses",
+        "GET /api/public/form-instances",
+        "GET /api/public/battery-instances",
     ];
 
     private static readonly string[] SignedOutAuth =

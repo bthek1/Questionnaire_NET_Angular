@@ -119,6 +119,14 @@ describe('AccountPage', () => {
     expect(page.text()).toContain('Confirmation email sent.')
   })
 
+  it('stays usable when the confirmation email cannot be sent', async () => {
+    const page = await setup(false)
+    page.button('Send confirmation email')[0].click()
+    await page.respond('POST', '/auth/resendConfirmationEmail', 500)
+    expect(page.text()).not.toContain('Confirmation email sent.')
+    expect((page.button('Send confirmation email')[0] as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('changes the password and clears the fields', async () => {
     const page = await setup(true)
     await page.type('current', 'correct horse battery')

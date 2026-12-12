@@ -7,8 +7,9 @@ import { firstValueFrom } from 'rxjs'
 import { AuthService } from './api/auth.service'
 import { routes } from './app.routes'
 import { authGuard } from './lib/auth-guard'
-import { BrowseListPage } from './pages/browse/list.page'
 import { BrowsePreviewPage } from './pages/browse/preview.page'
+import { BatteryInstancesPage } from './pages/instances/batteries.page'
+import { FormInstancesPage } from './pages/instances/forms.page'
 import { AccountPage } from './pages/auth/account.page'
 import { ForgotPasswordPage } from './pages/auth/forgot-password.page'
 import { LoginPage } from './pages/auth/login.page'
@@ -52,6 +53,7 @@ async function landOn(url: string, signedIn = true) {
 describe('app routes', () => {
   it.each([
     ['/', '/form-types'],
+    ['/browse', '/instances/forms'],
     ['/forms/q1', '/forms/q1/results'],
     ['/forms/q1/r9', '/forms/q1/results'],
   ])('redirects %s to %s', async (from, to) => {
@@ -82,15 +84,16 @@ describe('app routes', () => {
     },
   )
 
-  it('starts a signed-out visitor at the open forms', async () => {
+  it('starts a signed-out visitor at the form list', async () => {
     const landed = await landOn('/', false)
-    expect(landed.url).toBe('/browse')
-    expect(landed.page).toBeInstanceOf(BrowseListPage)
+    expect(landed.url).toBe('/instances/forms')
+    expect(landed.page).toBeInstanceOf(FormInstancesPage)
   })
 
   it.each([
-    ['/browse', BrowseListPage],
     ['/browse/q1', BrowsePreviewPage],
+    ['/instances/forms', FormInstancesPage],
+    ['/instances/batteries', BatteryInstancesPage],
   ])('opens %s signed out and signed in', async (url, page) => {
     expect((await landOn(url, false)).page).toBeInstanceOf(page)
     TestBed.resetTestingModule()
@@ -101,8 +104,9 @@ describe('app routes', () => {
   it('guards every route that is not on the public list', () => {
     const isPublic = [
       '',
-      'browse',
       'browse/:id',
+      'instances/forms',
+      'instances/batteries',
       'login',
       'register',
       'forgot-password',

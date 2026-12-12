@@ -5,6 +5,10 @@ describe('choices text round trip', () => {
     expect(choicesToText(['A', { value: 'b', text: 'Bee' }, { value: 'c' }])).toBe('A\nb | Bee\nc')
   })
 
+  it('shows a choice it does not know as JSON instead of losing it', () => {
+    expect(choicesToText([3, { label: 'x' }])).toBe('3\n{"label":"x"}')
+  })
+
   it('parses lines, skipping blanks and trimming', () => {
     expect(textToChoices(' A \n\nb | Bee\n')).toEqual(['A', { value: 'b', text: 'Bee' }])
   })

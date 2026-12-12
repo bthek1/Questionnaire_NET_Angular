@@ -107,7 +107,7 @@ test('sign out ends the session', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Sign out' }).click()
 
-  await expect(page).toHaveURL(/\/browse$/)
+  await expect(page).toHaveURL(/\/instances\/forms$/)
   await page.goto('/batteries')
   await expect(page).toHaveURL(/\/login\?returnUrl=%2Fbatteries$/)
 })

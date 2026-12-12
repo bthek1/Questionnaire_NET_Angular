@@ -80,6 +80,20 @@ describe('SurveyRenderer', () => {
     expect(model().showNavigationButtons).toBe(false)
   })
 
+  it('scrolls a named question into view and ignores an unknown one', () => {
+    const { fixture, model } = setup(json)
+    const target = document.createElement('div')
+    target.id = model().getQuestionByName('name').id
+    const scroll = vi.fn()
+    target.scrollIntoView = scroll
+    const find = vi.spyOn(document, 'getElementById')
+    find.mockImplementation((id) => (id === target.id ? target : null))
+    fixture.componentInstance.reveal('name')
+    fixture.componentInstance.reveal('gone')
+    find.mockRestore()
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+  })
+
   describe('change events', () => {
     const paged = {
       pages: [

@@ -71,6 +71,13 @@ describe('NewBatteryTypePage', () => {
     expect(navigate).toHaveBeenCalledWith(['/battery-types', 'new-bt'])
   })
 
+  it('cancels back to the list without saving', async () => {
+    const { button, http, navigate } = await renderPage(NewBatteryTypePage)
+    button('Cancel')[0].click()
+    expect(navigate).toHaveBeenCalledWith(['/battery-types'])
+    http.verify()
+  })
+
   it('shows an error when creation fails', async () => {
     const { fixture, settle, respond, text, navigate } = await renderPage(NewBatteryTypePage)
     const el = fixture.nativeElement as HTMLElement
@@ -140,6 +147,13 @@ describe('BatteryTypeEditPage', () => {
     const req = await respond('PATCH', '/battery-types/bt1', makeBatteryType())
     expect(req.body).toEqual({ title: 'Intake', description: '', formTypeIds: ['c', 'b'] })
     expect(navigate).toHaveBeenCalledWith(['/battery-types'])
+  })
+
+  it('cancels back to the list without saving', async () => {
+    const { button, http, navigate } = await setup()
+    button('Cancel')[0].click()
+    expect(navigate).toHaveBeenCalledWith(['/battery-types'])
+    http.verify()
   })
 
   it('shows an error when saving fails', async () => {

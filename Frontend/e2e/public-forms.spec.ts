@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type Browser } from '@playwright/test'
 import {
+  API,
   BASE_URL,
   Cleanup,
   fill,
@@ -65,7 +66,7 @@ test('the owner deploys a public form, makes it private and public again', async
 
   await page.goto(`/forms/new?typeId=${type.id}`)
   await fill(page.getByLabel('Name (optional)'), 'Spring survey')
-  await page.getByLabel('Show in the public list').check()
+  await page.getByLabel('Open to everyone').check()
   await shoot(page, 'public-deploy')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(page).toHaveURL(/\/forms$/)
@@ -79,7 +80,7 @@ test('the owner deploys a public form, makes it private and public again', async
 
   await row.getByRole('button', { name: 'Make public' }).click()
   const dialog = page.getByRole('dialog', { name: 'Make this form public?' })
-  await expect(dialog).toContainText('Anyone can see the form and its name')
+  await expect(dialog).toContainText('Anyone can open and fill in the form')
   await shoot(page, 'public-confirm')
   await dialog.getByRole('button', { name: 'Make public' }).click()
   await expect(row.getByTestId('public-badge')).toHaveText('Public')
@@ -95,14 +96,9 @@ test('a visitor gets from the root to a preview without an account', async ({
   const { page, errors } = await visitor(browser)
 
   await page.goto('/')
-  await expect(page).toHaveURL(/\/browse$/)
+  await expect(page).toHaveURL(/\/instances\/forms$/)
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
-  const card = page.getByTestId('open-form').filter({ hasText: open.title })
-  await expect(card).toContainText('Spring survey')
-  await expect(page.getByText(hidden.title)).toHaveCount(0)
-  await shoot(page, 'public-browse')
-
-  await card.click()
+  await page.getByRole('link', { name: open.title }).click()
   await expect(page.getByRole('heading', { name: open.title })).toBeVisible()
   await expect(page.getByText('What should we improve?')).toBeVisible()
   await shoot(page, 'public-preview')
@@ -110,6 +106,57 @@ test('a visitor gets from the root to a preview without an account', async ({
 
   await page.goto(`/browse/${hidden.id}`)
   await expect(page.getByText('Form not found.')).toBeVisible()
+  await page.context().close()
+})
+
+test('a visitor sees every form and battery with its status, but cannot open them', async ({
+  browser,
+  request,
+}) => {
+  const hidden = await seed(request, 'E2E Hidden', false)
+  const open = await seed(request, 'E2E Open', true)
+  const batteryType = await post<Entity>(request, '/battery-types', {
+    title: uniqueName('E2E Battery'),
+    formTypeIds: [hidden.formTypeId, open.formTypeId],
+  })
+  cleanup.track('/battery-types', batteryType.id)
+  const battery = await post<Entity & { forms: { shareToken: string }[] }>(request, '/batteries', {
+    batteryTypeId: batteryType.id,
+    name: 'Cohort A',
+  })
+  cleanup.track('/batteries', battery.id)
+  for (const token of [hidden.shareToken, battery.forms[0].shareToken]) {
+    const res = await request.patch(`${API}/forms/by-token/${token}/submit`, {
+      data: { answers: { q1: 'Ada' } },
+    })
+    expect(res.status()).toBe(200)
+  }
+
+  const { page, errors } = await visitor(browser)
+  await page.goto('/instances/batteries')
+  const header = page.getByRole('navigation')
+  await header.getByRole('link', { name: 'Forms', exact: true }).click()
+  await expect(page).toHaveURL(/\/instances\/forms$/)
+  // The deployed private form and its battery slot.
+  const hiddenRows = page.getByRole('row').filter({ hasText: hidden.title })
+  await expect(hiddenRows).toHaveCount(2)
+  await expect(hiddenRows.getByText('Submitted')).toHaveCount(2)
+  await expect(hiddenRows.getByRole('link')).toHaveCount(0)
+  const openRow = page
+    .getByRole('row')
+    .filter({ hasText: open.title })
+    .filter({ hasText: 'Spring' })
+  await expect(openRow).toContainText('Pending')
+  await expect(openRow.getByRole('link')).toHaveAttribute('href', `/browse/${open.id}`)
+  await shoot(page, 'visitor-forms')
+
+  await header.getByRole('link', { name: 'Batteries' }).click()
+  const batteryRow = page.getByRole('row').filter({ hasText: batteryType.title })
+  await expect(batteryRow).toContainText('Cohort A')
+  await expect(batteryRow).toContainText('In progress')
+  await expect(batteryRow).toContainText('1 of 2')
+  await shoot(page, 'visitor-batteries')
+  expect(unexpected(errors)).toEqual([])
   await page.context().close()
 })
 
@@ -132,9 +179,9 @@ test('two visitors complete the same public form and only the owner sees both', 
     await page.getByRole('button', { name: 'Complete' }).click()
     await expect(page.getByRole('heading', { name: 'Thank you!' })).toBeVisible()
     await shoot(page, 'public-thank-you')
-    await page.getByRole('link', { name: 'See more open forms' }).click()
+    await page.getByRole('link', { name: 'See more forms' }).click()
     // Still open for the next visitor.
-    await expect(page.getByTestId('open-form').filter({ hasText: open.title })).toBeVisible()
+    await expect(page.getByRole('link', { name: open.title })).toBeVisible()
     expect(unexpected(errors)).toEqual([])
     await page.context().close()
   }
@@ -151,4 +198,32 @@ test('two visitors complete the same public form and only the owner sees both', 
   await expect(rows.getByText('Public response')).toHaveCount(2)
   await expect(rows.getByText('Submitted')).toHaveCount(2)
   await shoot(ownerPage, 'public-owner-responses')
+})
+
+test('a form made private while a visitor reads the preview cannot be started', async ({
+  browser,
+  request,
+}) => {
+  const open = await seed(request, 'E2E Closing', true)
+  const { page } = await visitor(browser)
+  await page.goto(`/browse/${open.id}`)
+  await expect(page.getByText('Your name')).toBeVisible()
+
+  const res = await request.patch(`${API}/forms/${open.id}`, { data: { isPublic: false } })
+  expect(res.status()).toBe(200)
+  await page.getByRole('button', { name: 'Start' }).click()
+
+  await expect(page.getByRole('alert')).toHaveText('Form not found.')
+  await expect(page).toHaveURL(new RegExp(`/browse/${open.id}$`))
+  await shoot(page, 'public-start-refused')
+  await page.context().close()
+})
+
+test('a signed-in user can start an open form', async ({ page, request }) => {
+  const open = await seed(request, 'E2E Signed in', true)
+  await page.goto('/instances/forms')
+  await page.getByRole('link', { name: open.title }).click()
+  await page.getByRole('button', { name: 'Start' }).click()
+  await expect(page).toHaveURL(/\/take\//)
+  await expect(page.getByTestId('signed-in-email')).toBeVisible()
 })

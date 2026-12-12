@@ -92,6 +92,13 @@ describe('NewBatteryPage', () => {
     expect(navigate).toHaveBeenCalledWith(['/batteries', 'new-b'])
   })
 
+  it('cancels back to the list without saving', async () => {
+    const { button, http, navigate } = await setup({ batteryTypeId: 'bt1' })
+    button('Cancel')[0].click()
+    expect(navigate).toHaveBeenCalledWith(['/batteries'])
+    http.verify()
+  })
+
   it('shows an error when deploying fails', async () => {
     const { submit, respond, text, navigate } = await setup({ batteryTypeId: 'bt1' })
     await submit()

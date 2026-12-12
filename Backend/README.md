@@ -50,7 +50,7 @@ The default database name and credentials stay `questionnaire_db` / `questionnai
 
 ## Authentication
 
-ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) under `/api/auth`, with a cookie session. Plan and later phases: issue #16.
+ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) under `/api/auth`, with a cookie session. History: issue #16.
 
 | Endpoint | Notes |
 |---|---|
@@ -59,7 +59,7 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 | `GET /api/auth/me` | `{ id, email }`, or 401 |
 | `GET /api/auth/config` | `{ allowRegistration }`, public. The login page uses it to offer registration |
 | `POST /api/auth/logout` | 204 |
-| `forgotPassword`, `resetPassword`, `manage/info`, `confirmEmail`, `resendConfirmationEmail`, `refresh`, `manage/2fa` | Identity's own. Not used by the app yet |
+| `forgotPassword`, `resetPassword`, `manage/info`, `confirmEmail`, `resendConfirmationEmail`, `refresh`, `manage/2fa` | Identity's own. The app uses all but `refresh` and `manage/2fa` |
 
 - Passwords: at least 12 characters, no composition rules (NIST SP 800-63B). 5 failed logins lock the account for 15 minutes.
 - Sign-in keys (ASP.NET Core Data Protection) are stored in `data_protection_keys`, so a restart does not sign anyone out.
@@ -71,7 +71,7 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 ### Who can call what
 
 - **Secure by default.** A fallback policy requires a signed-in user on every endpoint, including URLs that match no endpoint (401 signed out, 404 signed in). An endpoint is public only with `.AllowAnonymous()`.
-- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the 3 [public form](#public-forms) endpoints, and the 6 share-token endpoints (`forms/by-token/*`, `batteries/by-token/*`). Respondents have no account; the token is their key.
+- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the 5 [public form](#public-forms) endpoints, and the 6 share-token endpoints (`forms/by-token/*`, `batteries/by-token/*`). Respondents have no account; the token is their key.
 - `EndpointAuthTests` reads the live route table. A new public endpoint must be added to its list, and every other endpoint must answer 401 signed out.
 
 ### Ownership
@@ -90,8 +90,11 @@ Issue #17 lets visitors without an account browse, preview and complete forms. T
 | `GET /api/public/forms` | `id`, `title`, `name`, `createdAt` of every public form, all owners, newest first |
 | `GET /api/public/forms/{id}` | The same plus `formJson`. A private form is 404, like a missing one |
 | `POST /api/public/forms/{id}/responses` | 201 `{ shareToken }` of a new form with the same type and name, marked `is_public_response` |
+| `GET /api/public/form-instances` | Every form of every owner, private ones, battery slots and public responses too, newest first: `id`, `formTypeTitle`, `name`, `startedAt`, `submittedAt`, `isPublic`, `createdAt` |
+| `GET /api/public/battery-instances` | Every battery of every owner, newest first: `id`, `batteryTypeTitle`, `name`, `forms` (`formTypeTitle`, `startedAt`, `submittedAt`, in slot order), `isComplete`, `createdAt` |
 
 - A form holds one response, and its share token reads and writes the answers. So the public list never returns the token of the listed form, and each visitor gets a separate copy with a token only they receive. After that they use the ordinary share-token endpoints.
+- The instance lists make the **name and status of every form and battery public**. `is_public` decides only who can open and start a form. The deploy pages tell owners not to enter a person's name. Forms and batteries whose type has no owner are left out.
 - These endpoints have their own DTOs. Do not return `FormDto` from them: it holds the token and the answers.
 - A public response gets no prior answers, and its answers never pre-fill another form.
 - Battery slots and public responses cannot be public (`Form.CanBePublic`, sent as `canBePublic`).
@@ -148,7 +151,8 @@ How the harness works (`Infrastructure.cs`):
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
 | `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 22 owner endpoints answer 401 signed out, all 6 share-token endpoints reach their handler, 401 is a problem, unknown routes |
 | `OwnershipTests.cs` | `OwnershipTests` | a second user gets 404 on each owner row and endpoint, lists show only own rows, no deploying or linking another owner's types, owner set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
-| `PublicFormTests.cs` | `PublicFormTests` | private by default, the `isPublic` switch and who cannot use it, the public list and preview (no token, answers or owner), separate copies per visitor, private forms are 404, prior answers kept apart, the start limit |
+| `PublicFormTests.cs` | `PublicFormTests` | private by default, the `isPublic` switch and who cannot use it, the public list and preview (no token, answers or owner), separate copies per visitor, private forms are 404, prior answers kept apart, the start limit, visitor events reach only the owner, responses outlive the listed form, the preview follows edits to the type |
+| `PublicInstanceTests.cs` | `PublicInstanceTests` | the lists of every form and battery: all statuses, all owners, slot order, exact fields (no token, answers or owner), a listed private form still cannot be opened, ownerless rows hidden |
 | `FormTypeTests.cs` | `FormTypeTests` | `/api/form-types` CRUD, field order, validation problems, no-op PATCH keeps `updatedAt`, CORS |
 | `FormTests.cs` | `FormTests` | `/api/forms` CRUD, by-token, submit (snapshot, 409 on resubmit, concurrent submits), prior answers, ISO 8601 datetime output |
 | `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, one SQL query per list |
@@ -156,5 +160,5 @@ How the harness works (`Infrastructure.cs`):
 | `FormEventTests.cs` | `FormEventTests` | the three event endpoints (order, 404, 409, idempotent resend, validation problems, limits, cascade delete), `started_at` (set by the first stored event, not by empty or rejected batches) and the submit check (match, mismatch, gaps, no log) |
 | `FormActivityTests.cs` | `FormActivityTests` | `GET /api/forms/activity`: grouping and order, exact fields, the 10-event cap, forms without events, `limit` and its validation message, owner scoping |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer formatting (Yes/No, lists, objects), choice matching, date format, file name, the PDF endpoint |
-| `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), database names match the model, old history columns renamed, idempotent migrate, `form_type_ids` jsonb to `uuid[]` conversion, `TimeProvider` timestamps, constraints |
+| `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), database names match the model, old history columns renamed, idempotent migrate, `form_type_ids` jsonb to `uuid[]` conversion, forms from before `AddPublicForms` stay private, `TimeProvider` timestamps, constraints |
 | `UnitTests.cs` | `RequestTests`, `ApiJsonTests`, `BatteryDtoTests`, `FormEventFoldTests` | `[NotBlank]` and `RequestText`, datetime output, JSON round trip, `GetUtcNowMicros`, `BatteryDto` slot order, `FormEventFold` against the shared fixtures |

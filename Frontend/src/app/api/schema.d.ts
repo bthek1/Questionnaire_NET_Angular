@@ -20,6 +20,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/form-instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListPublicFormInstances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/battery-instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListPublicBatteryInstances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/forms/activity": {
         parameters: {
             query?: never;
@@ -706,6 +738,23 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
+        PublicBatteryInstanceDto: {
+            /** Format: uuid */
+            id: string;
+            batteryTypeTitle: string;
+            name: string;
+            forms: components["schemas"]["PublicBatterySlotDto"][];
+            isComplete: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PublicBatterySlotDto: {
+            formTypeTitle: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            submittedAt: null | string;
+        };
         PublicFormDto: {
             /** Format: uuid */
             id: string;
@@ -714,6 +763,19 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             formJson: components["schemas"]["JsonElement"];
+        };
+        PublicFormInstanceDto: {
+            /** Format: uuid */
+            id: string;
+            formTypeTitle: string;
+            name: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            submittedAt: null | string;
+            isPublic: boolean;
+            /** Format: date-time */
+            createdAt: string;
         };
         PublicFormSummaryDto: {
             /** Format: uuid */
@@ -808,6 +870,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthDto"];
+                };
+            };
+        };
+    };
+    ListPublicFormInstances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicFormInstanceDto"][];
+                };
+            };
+        };
+    };
+    ListPublicBatteryInstances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBatteryInstanceDto"][];
                 };
             };
         };

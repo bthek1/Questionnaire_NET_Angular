@@ -38,9 +38,14 @@ import { FORM_FIELDS } from '@/ui/fields'
           <input
             appInput
             id="name"
+            aria-describedby="name-hint"
             placeholder="e.g. Cohort A – May 2026"
             [formField]="form.name"
           />
+          <p id="name-hint" class="text-xs text-[var(--color-muted-foreground)]">
+            Anyone can see this name, the battery type and the status, without an account. Do not
+            enter a person's name.
+          </p>
         </div>
         @if (typeError(); as error) {
           <p class="text-xs text-red-500">{{ error }}</p>

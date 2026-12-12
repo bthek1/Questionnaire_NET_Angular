@@ -46,6 +46,17 @@ public record PublicFormDto(Guid Id, string Title, string Name, DateTime Created
         new(q.Id, q.FormType.Title, q.Name, q.CreatedAt, ApiJson.Parse(q.FormType.FormJson));
 }
 
+// What a visitor sees of every form and battery, private ones included: which ones exist
+// and how far they are. Never add a share token (a battery's slots have one each too),
+// answers, metrics or the owner here.
+public record PublicFormInstanceDto(
+    Guid Id, string FormTypeTitle, string Name, DateTime? StartedAt, DateTime? SubmittedAt, bool IsPublic, DateTime CreatedAt);
+
+public record PublicBatterySlotDto(string FormTypeTitle, DateTime? StartedAt, DateTime? SubmittedAt);
+
+public record PublicBatteryInstanceDto(
+    Guid Id, string BatteryTypeTitle, string Name, List<PublicBatterySlotDto> Forms, bool IsComplete, DateTime CreatedAt);
+
 // The key to one visitor's own copy of a public form.
 public record PublicResponseDto(Guid ShareToken);
 

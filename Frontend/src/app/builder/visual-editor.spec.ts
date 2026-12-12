@@ -200,3 +200,40 @@ describe('ElementEditor fields', () => {
     expect(t.emitted).toHaveLength(0)
   })
 })
+
+describe('Survey settings', () => {
+  const settings = () => {
+    const t = setup()
+    const selects = t.byTestId('survey-settings').querySelectorAll('select')
+    return { ...t, progress: selects[0], numbers: selects[1] }
+  }
+
+  it('sets the title and drops it when cleared', () => {
+    const t = settings()
+    const title = t.byTestId<HTMLInputElement>('survey-title-input')
+    t.type(title, 'New mood')
+    expect(t.last()['title']).toBe('New mood')
+    t.type(title, '')
+    expect(t.last()).not.toHaveProperty('title')
+    expect(t.last()['pages']).toEqual(paged['pages'])
+  })
+
+  it('stores question numbers as SurveyJS reads them: false, a mode, or no key', () => {
+    const t = settings()
+    t.type(t.numbers, 'off', 'change')
+    expect(t.last()['showQuestionNumbers']).toBe(false)
+    expect(t.numbers.value).toBe('off')
+    t.type(t.numbers, 'onPage', 'change')
+    expect(t.last()['showQuestionNumbers']).toBe('onPage')
+    t.type(t.numbers, '', 'change')
+    expect(t.last()).not.toHaveProperty('showQuestionNumbers')
+  })
+
+  it('sets the progress bar and drops it when off', () => {
+    const t = settings()
+    t.type(t.progress, 'top', 'change')
+    expect(t.last()['showProgressBar']).toBe('top')
+    t.type(t.progress, '', 'change')
+    expect(t.last()).not.toHaveProperty('showProgressBar')
+  })
+})

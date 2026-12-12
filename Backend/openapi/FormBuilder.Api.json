@@ -25,6 +25,52 @@
         }
       }
     },
+    "/api/public/form-instances": {
+      "get": {
+        "tags": [
+          "Public forms"
+        ],
+        "operationId": "ListPublicFormInstances",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicFormInstanceDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/battery-instances": {
+      "get": {
+        "tags": [
+          "Public forms"
+        ],
+        "operationId": "ListPublicBatteryInstances",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicBatteryInstanceDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/forms/activity": {
       "get": {
         "tags": [
@@ -2419,6 +2465,69 @@
           }
         }
       },
+      "PublicBatteryInstanceDto": {
+        "required": [
+          "id",
+          "batteryTypeTitle",
+          "name",
+          "forms",
+          "isComplete",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batteryTypeTitle": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "forms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicBatterySlotDto"
+            }
+          },
+          "isComplete": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PublicBatterySlotDto": {
+        "required": [
+          "formTypeTitle",
+          "startedAt",
+          "submittedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "formTypeTitle": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "submittedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "PublicFormDto": {
         "required": [
           "id",
@@ -2445,6 +2554,51 @@
           },
           "formJson": {
             "$ref": "#/components/schemas/JsonElement"
+          }
+        }
+      },
+      "PublicFormInstanceDto": {
+        "required": [
+          "id",
+          "formTypeTitle",
+          "name",
+          "startedAt",
+          "submittedAt",
+          "isPublic",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "formTypeTitle": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "submittedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "isPublic": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -2720,6 +2874,9 @@
       "name": "FormBuilder.Api"
     },
     {
+      "name": "Public forms"
+    },
+    {
       "name": "Form events"
     },
     {
@@ -2730,9 +2887,6 @@
     },
     {
       "name": "Forms"
-    },
-    {
-      "name": "Public forms"
     },
     {
       "name": "Battery types"

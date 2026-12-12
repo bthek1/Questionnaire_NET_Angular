@@ -114,6 +114,32 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal([[b, a, b], []], ids);
     }
 
+    // Their links were sent to specific people, so the migration must not list them.
+    [Fact]
+    public async Task Forms_from_before_public_forms_stay_private()
+    {
+        var cs = await Fx.CreateDatabaseAsync("schema_public_forms");
+        await using (var db = Fx.NewDb(cs))
+        {
+            await db.GetService<IMigrator>().MigrateAsync("AddOwners");
+            await using var conn = new NpgsqlConnection(cs);
+            await conn.OpenAsync();
+            var type = Guid.NewGuid();
+            await using var insert = new NpgsqlCommand($$"""
+                INSERT INTO form_types (id, title, form_json, created_at, updated_at) VALUES
+                ('{{type}}', 'Old', '{}', now(), now());
+                INSERT INTO forms (id, form_type_id, name, share_token, answers_json, form_json_snapshot, metrics_json, created_at, updated_at) VALUES
+                ('{{Guid.NewGuid()}}', '{{type}}', 'Old form', '{{Guid.NewGuid()}}', '{}', '{}', '{}', now(), now());
+                """, conn);
+            await insert.ExecuteNonQueryAsync();
+            await Database.MigrateAsync(db);
+        }
+
+        await using var check = Fx.NewDb(cs);
+        var form = await check.Forms.SingleAsync();
+        Assert.Equal((false, false), (form.IsPublic, form.IsPublicResponse));
+    }
+
     [Fact]
     public async Task Entities_round_trip_with_nested_json_and_utc_timestamps()
     {

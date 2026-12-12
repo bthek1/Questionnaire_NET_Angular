@@ -11,7 +11,7 @@ import { App } from './app'
 @Component({ template: '' })
 class Blank {}
 
-async function render(signedIn: boolean, url = '/browse', allowRegistration = true) {
+async function render(signedIn: boolean, url = '/instances/forms', allowRegistration = true) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: '**', component: Blank }]),
@@ -49,16 +49,16 @@ describe('App header', () => {
     expect(header()).toContain('Form Types')
     expect(header()).toContain('Activity')
     expect(header()).toContain('Batteries')
-    expect(header()).toContain('Open Forms')
     expect(el.querySelector('[data-testid=signed-in-email]')!.textContent).toBe('ada@example.com')
     expect(header()).toContain('Sign out')
   })
 
-  it('gives a signed-out visitor the open forms, sign in and create account', async () => {
+  it('gives a signed-out visitor the instance lists, sign in and create account', async () => {
     const { el, header } = await render(false)
     const links = [...el.querySelectorAll('header nav a')].slice(1)
     expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-      ['Open Forms', '/browse'],
+      ['Forms', '/instances/forms'],
+      ['Batteries', '/instances/batteries'],
       ['Create account', '/register'],
       ['Sign in', '/login'],
     ])
@@ -67,7 +67,7 @@ describe('App header', () => {
   })
 
   it('hides Create account when registration is off', async () => {
-    const { header } = await render(false, '/browse', false)
+    const { header } = await render(false, '/instances/forms', false)
     expect(header()).toContain('Sign in')
     expect(header()).not.toContain('Create account')
   })
@@ -80,7 +80,7 @@ describe('App header', () => {
     },
   )
 
-  it('signs out and goes to the open forms', async () => {
+  it('signs out and goes to the form list', async () => {
     const { el, http, navigate, fixture, header } = await render(true)
     const signOut = [...el.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === 'Sign out',
@@ -95,7 +95,7 @@ describe('App header', () => {
     http.expectOne('/api/auth/config').flush({ allowRegistration: true })
     await fixture.whenStable()
     fixture.detectChanges()
-    expect(navigate).toHaveBeenCalledWith(['/browse'])
+    expect(navigate).toHaveBeenCalledWith(['/instances/forms'])
     expect(header()).not.toContain('Sign out')
   })
 })

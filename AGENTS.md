@@ -17,7 +17,7 @@ just lint           # ng lint
 just lint-fix       # ng lint --fix
 just format         # Prettier on src/ and e2e/
 just test           # unit tests (Vitest through ng test), under the shared test lock
-just coverage       # unit tests in two batches + merged TypeScript line coverage table (97.6% at last run)
+just coverage       # unit tests in two batches + merged TypeScript line coverage table (99.1% at last run)
 just test-e2e       # Playwright, under the lock; needs an API on :8000
 just fe <script> [args]   # any pnpm script in Frontend/, arguments passed quoted
 ```
@@ -77,9 +77,10 @@ Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/archit
 | Activity | Recent events grouped by form, newest form first (`GET /api/forms/activity?limit=`, last 10 events per form, ordered by server time). Each card is a horizontal timeline, oldest left; `flex-row-reverse` keeps the newest in view with no script. Gaps from `shortDuration`, event text from `describeEvent` (shared with the history panel) | `Frontend/src/app/pages/activity/activity.page.ts`, `Backend/src/FormBuilder.Api/Api/FormActivityEndpoints.cs` |
 | Auth | ASP.NET Core Identity, HttpOnly cookie. `AuthService.user()` is the session, loaded before the first navigation; `authGuard` on owner routes; owner rows scoped by `OwnedBy(user)` ([auth.instructions.md](.github/instructions/auth.instructions.md), [Backend/README.md](Backend/README.md#authentication)) | `Frontend/src/app/api/auth.service.ts`, `Frontend/src/app/lib/auth-guard.ts`, `Backend/src/FormBuilder.Api/Auth/`, `Backend/src/FormBuilder.Api/Api/Ownership.cs` |
 | Public forms | `forms.is_public` lists a form for visitors without an account. Start copies it (`is_public_response`), so each visitor has their own share token. `/api/public/forms` has its own DTOs: never return a share token, answers or owner there ([Backend/README.md](Backend/README.md#public-forms)) | `Frontend/src/app/pages/browse/`, `Backend/src/FormBuilder.Api/Api/PublicFormEndpoints.cs` |
+| Instance lists | Visitors see every form and battery of every owner (type, name, status), private ones too, read-only. `is_public` decides only who can open and start a form. Never add a token, answers or owner to these DTOs | `Frontend/src/app/pages/instances/`, `Backend/src/FormBuilder.Api/Api/PublicFormEndpoints.cs` |
 | Brand assets | SVG logo, wordmark and favicon ([brand guide](Docs/GUIDE_BRAND_DESIGN.md#logo)); the PDF embeds a copy of the mark | `Frontend/public/*.svg`, `Backend/src/FormBuilder.Api/Pdf/logo-mark.svg` |
 
-Services in `Frontend/src/app/api/`: `AuthService` (`/auth`: `me`, `login`, `register`, `logout`, `config`, password reset, `manage/info`), `FormTypesService` (`/form-types`), `FormsService` (`/forms`, plus `by-token/:token`, `prior-answers`, `submit`, the event log at `by-token/:token/events` and `:id/events`, and `activity` for the activity page), `PublicFormsService` (`/public/forms`: list, get, `start`; no session), `BatteryTypesService` (`/battery-types`), `BatteriesService` (`/batteries`, `by-token/:token`; create takes `{ batteryTypeId, name }`).
+Services in `Frontend/src/app/api/`: `AuthService` (`/auth`: `me`, `login`, `register`, `logout`, `config`, password reset, `manage/info`), `FormTypesService` (`/form-types`), `FormsService` (`/forms`, plus `by-token/:token`, `prior-answers`, `submit`, the event log at `by-token/:token/events` and `:id/events`, and `activity` for the activity page), `PublicFormsService` (`/public/forms`: get, `start`; `/public/form-instances`, `/public/battery-instances`; no session), `BatteryTypesService` (`/battery-types`), `BatteriesService` (`/batteries`, `by-token/:token`; create takes `{ batteryTypeId, name }`).
 
 ---
 
@@ -91,7 +92,7 @@ Each owner has an account (email and password) and sees only their own form type
 1. Builder     /form-types/:id/json
                visual or JSON editing of formJson, PATCH on Save or Ctrl+S
 
-   Visitor     /browse -> /browse/:id (preview) -> Start -> /take/:shareToken of a new copy
+   Visitor     /instances/forms -> /browse/:id (preview) -> Start -> /take/:shareToken of a new copy
                no account; only forms the owner made public
 
 2. Respondent  /take/:shareToken, /take-battery/:shareToken   (public: the share token, no account)
@@ -121,12 +122,14 @@ Respondent URLs come from `ShareLinks` (`lib/share-links.ts`): `form(token)` giv
 
 ## Route Structure
 
-Every route except `browse`, `browse/:id`, `login`, `register`, `forgot-password`, `reset-password`, `take/*`, `take-battery/*` and Not Found has `canActivate: [authGuard]`: signed out goes to `/login?returnUrl=...`. `login` and `register` have `guestGuard` (signed in goes to `/form-types`). Signed out, the header shows Open Forms, Create account (when registration is on) and Sign in, but only the logo on take pages. Sign out goes to `/browse`.
+Every route except `browse/:id`, `instances/*`, `login`, `register`, `forgot-password`, `reset-password`, `take/*`, `take-battery/*` and Not Found has `canActivate: [authGuard]`: signed out goes to `/login?returnUrl=...`. `login` and `register` have `guestGuard` (signed in goes to `/form-types`). Signed out, the header shows Forms, Batteries, Create account (when registration is on) and Sign in, but only the logo on take pages. Sign out goes to `/instances/forms`.
 
 ```
-''                              -> redirect to /form-types, or /browse signed out
-browse                 public forms of every owner (no account)
+''                              -> redirect to /form-types, or /instances/forms signed out
+browse                 -> redirect to /instances/forms
 browse/:id             read-only preview; Start creates a copy and opens its take link
+instances/forms        every form with its status, read-only (no account); public ones link to browse/:id
+instances/batteries    every battery with its status and submitted count, read-only (no account)
 login                  sign in (?returnUrl=, only paths inside the app); "Create one" only when registration is on
 register               create an account, then sign in; says so when registration is off
 forgot-password        email a reset code (public)
@@ -137,7 +140,7 @@ form-types/new         create from a template, then open the builder
 form-types/share       share URLs (known bug: built from the type id)
 form-types/:id/json    builder
 forms                  instances by type (Pending/In progress/Submitted, View opens the take link in a new tab until submitted, Copy Link, Results, Make public or Make private; badges Public and Public response)
-forms/new              deploy (?typeId= preselects; "Show in the public list" is off by default)
+forms/new              deploy (?typeId= preselects; "Open to everyone" is off by default)
 forms/:id              -> redirect to results
 forms/:id/results      metric cards + Download PDF
 forms/:id/view         read-only answers (snapshot after submit); the list links here only for submitted forms
@@ -186,7 +189,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 393 frontend unit tests (38 files), 289 backend tests (`just net-test`), 30 Playwright tests plus the `setup` project.
+- **Counts**: 419 frontend unit tests (39 files), 300 backend tests (`just net-test`), 33 Playwright tests plus the `setup` project.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
@@ -196,11 +199,12 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
   - Use only URLs, roles, visible text and `data-testid`s.
   - Fill Signal Forms fields with `fill(locator, value)` from `e2e/helpers.ts`, not `locator.fill`. After an in-app navigation the first update pass can trail the visible page; a fill before it throws NG0950 and is overwritten.
   - `E2E_BASE_URL` targets a running frontend; `E2E_API_URL` targets a backend directly. Helpers are in `e2e/helpers.ts`. To test a backend change while a stale `just dev` holds :8000 and :4200, run your own API (`ASPNETCORE_URLS=http://localhost:8010`) and `ng serve --port 4210 --proxy-config <file pointing /api at :8010>`, then `E2E_BASE_URL=http://localhost:4210 just test-e2e`. When memory is short, a second `ng serve` makes the suite slow enough to time out (5 minutes, 3 false failures); serving the `just build` output with `/api` proxied runs it in 35 s.
+  - `just dev` does not rebuild the API on a change. If a new endpoint answers 401 signed in or fails in e2e, compare `curl localhost:8000/openapi/v1.json` with the committed document: the running API may be older than the code.
   - The `setup` project (`e2e/auth.setup.ts`) registers or reuses `e2e-owner@example.com` and saves its session to `test-results/.auth/owner.json`; every spec starts signed in. With registration off, create that account once with `just net-create-user`. Signed-out specs and accounts: [auth.instructions.md](.github/instructions/auth.instructions.md#e2e).
   - `auth.spec.ts` (signed-out browser): guard redirect and return, wrong password, register validation and taken email, sign out, take link without an account, user B cannot open user A's results, forgot and reset through the dev mailbox, change password on the account page.
   - Specs seed through the API with `uniqueName()` and delete what they create (`Cleanup`), because they run against the dev database.
   - `form-history.spec.ts`: history panel, looking back (one `jumped` in the stored log), Back to latest, the overwritten branch, a long past timeline at full height (with the rewind frames on a paused `page.clock`), resume after reload, owner replay with the `fold(log) == answers` check, battery slot logs.
-  - `backend-flows.spec.ts`: respondent take, battery take, results, list pages, form status (Pending, In progress after the take link opens, Submitted) and where View points. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect. `public-forms.spec.ts`: deploy public, switch private and public, a visitor from `/` to a preview (a private form stays hidden), two signed-out browsers complete the same form and only the owner sees both. `activity.spec.ts`: header link, cards newest form first, timeline steps and gaps, Replay link; a 13-event form at 390 px opens at the newest step, and the oldest end links "3 more in the replay" (direct `page.screenshot`, because `shoot()` resizes and moves the scroll).
+  - `backend-flows.spec.ts`: respondent take, battery take, results, list pages, form status (Pending, In progress after the take link opens, Submitted) and where View points. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect. `public-forms.spec.ts`: deploy public, switch private and public, a visitor from `/` to a preview (a private form stays hidden), a visitor sees every form and battery with its status but cannot open a private one, two signed-out browsers complete the same form and only the owner sees both, Start is refused when the form became private, a signed-in user starts an open form. `activity.spec.ts`: header link, cards newest form first, timeline steps and gaps, Replay link; a 13-event form at 390 px opens at the newest step, and the oldest end links "3 more in the replay" (direct `page.screenshot`, because `shoot()` resizes and moves the scroll).
   - Screenshots at 1280 px and 390 px go to `Frontend/test-results/screenshots/`.
 - **PDF text**: `QuestionResolver.Format` prints answers for people (Yes/No, lists joined with `, `, objects as `key: value`). `Key` matches answers to choice values by text, so `2` matches `"2"`.
 - **Backend tests**: `Backend/tests/FormBuilder.Api.Tests/`. The file map and harness are in [Backend/README.md](Backend/README.md#tests).
@@ -228,18 +232,19 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `lib/mutation.spec.ts` | `mutation()`: pending, success, error, empty 204 response, `reset()` |
 | `survey/edit-history-panel.spec.ts` | `EditHistoryPanel`: text rows for the current timeline, text-free past points and their tooltips, lane positions and line paths, room above the newest row for long branches, separate lanes for overlapping branches, highlight of hidden current events, one ring that moves to the point shown, clicks, read-only, hint |
 | `ui/ui.spec.ts` | `CopyButton` (Clipboard API, `execCommand` fallback, 2 s reset), `ConfirmDialog` |
-| `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson`, change events, `restore`, read-only, SurveyJS event order findings |
+| `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson`, change events, `restore`, `reveal`, read-only, SurveyJS event order findings |
 | `survey/recorded-survey.spec.ts` | `RecordedSurvey`: live panel, looking back logs nothing until an edit or complete (pages, rebuild, Back to latest, nothing sent), jump back, derived recomputes, resume, flush before complete, resend, 3 s timer, beacon, randomized `fold == data` runs, rewind and fast-forward frames |
-| `builder/visual-editor.spec.ts` | `VisualEditor` and `ElementEditor`: add, move and delete questions and pages, flat surveys, every field editor, cleared fields drop their key |
-| `app.routes.spec.ts` | redirects, literal routes win over `:id`, Not Found, guards (signed out to login with `returnUrl`, public take and reset pages, signed in away from login, `/activity` guarded), `/` by session, browse pages open to all, and every route without `authGuard` is on an explicit public list |
+| `builder/visual-editor.spec.ts` | `VisualEditor` and `ElementEditor`: add, move and delete questions and pages, flat surveys, every field editor, cleared fields drop their key; survey settings (title, question numbers, progress bar) |
+| `app.routes.spec.ts` | redirects, literal routes win over `:id`, Not Found, guards (signed out to login with `returnUrl`, public take and reset pages, signed in away from login, `/activity` guarded), `/` by session, browse and instance pages open to all, and every route without `authGuard` is on an explicit public list |
 | `app.spec.ts` | header: owner links, email and Sign out only when signed in; visitor links (Create account only when registration is on), only the logo on take pages; sign out |
 | `pages/auth/auth.spec.ts` | login (return URL, validation, failure message, register link only when on), register (12 characters, server message, off) |
 | `pages/auth/password.spec.ts` | forgot password, reset (email from the link, bad code), account (confirmed or resend, change password, wrong current password, load error) |
-| `pages/form-types/*.spec.ts` | list, new (templates, validation), share, builder (unknown properties survive a visual edit) |
-| `pages/browse/browse.spec.ts` | list (loading, empty, error and retry, links), preview (read-only, single page), Start (opens the new take link, refused start), missing or private form |
+| `pages/form-types/*.spec.ts` | list, new (templates, validation), share, builder (unknown properties survive a visual edit, failed save, broken JSON never sent, preview theme remembered or storage blocked, rename and cancel) |
+| `pages/browse/browse.spec.ts` | preview (read-only, single page), Start (opens the new take link, one request per double click, refused start), missing or private form |
+| `pages/instances/instances.spec.ts` | form and battery instance lists: every status, only public forms link, submitted count, loading, empty, error and retry |
 | `pages/activity/activity.page.spec.ts` | loading, error, empty, cards (status, count, hidden jumps, links), timeline (event types, gaps, link to older events in the replay), Show more, Refresh |
 | `pages/forms/*.spec.ts` | list (filter, Pending/In progress/Submitted badges, View target, public badges and switch, delete), view (live or snapshot, read-only, links), new (deploy, public checkbox), results (snapshot and stored metrics, Replay link), replay (snapshot vs live JSON, form changed warning, step, seek, play speeds) |
-| `pages/take/take.page.spec.ts` | respondent view, `started` and `completed` flushed before submit, submit with metrics, thank-you after refetch, link to the open forms only for a public response |
+| `pages/take/take.page.spec.ts` | respondent view, `started` and `completed` flushed before submit, submit with metrics, thank-you after refetch, link to the form list only for a public response |
 | `pages/battery-types/battery-types.spec.ts` | list, new, edit (add, reorder, remove, save) |
 | `pages/batteries/batteries.spec.ts` | list and detail status badges (Pending, In progress, Complete), new (`batteryTypeId`) |
 | `pages/take-battery/take-battery.page.spec.ts` | progress, slot order, next slot after submit, "All done!" |
