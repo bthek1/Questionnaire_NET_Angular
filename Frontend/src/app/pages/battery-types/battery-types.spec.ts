@@ -103,7 +103,7 @@ describe('BatteryTypeEditPage', () => {
   async function setup() {
     const page = await renderPage(BatteryTypeEditPage, { id: 'bt1' })
     await page.respond('GET', '/battery-types/bt1', makeBatteryType({ formTypeIds: ['a', 'b'] }))
-    await page.respond('GET', '/form-types/options?mine=true', all)
+    await page.respond('GET', '/form-types/options', all)
     const el = page.fixture.nativeElement as HTMLElement
     const rows = () =>
       [...el.querySelectorAll('.flex-1')]

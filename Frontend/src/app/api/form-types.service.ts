@@ -20,14 +20,9 @@ export class FormTypesService {
     return this.http.get<Paged<FormType>>(this.url, { params: query })
   }
 
-  /** Types to create from, by title: own ones and the public ones of other owners. */
+  /** Every own type by title, for a dropdown. */
   options(): Observable<TypeOption[]> {
     return this.http.get<TypeOption[]>(`${this.url}/options`)
-  }
-
-  /** Every own type, for the owner's pickers. An ended session is a 401. */
-  ownOptions(): Observable<TypeOption[]> {
-    return this.http.get<TypeOption[]>(`${this.url}/options`, { params: { mine: true } })
   }
 
   get(id: string): Observable<FormType> {

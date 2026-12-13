@@ -11,7 +11,7 @@ using FormBuilder.Api.Messaging;
 namespace FormBuilder.Api.Auth;
 
 // CanSeeBroker: show the link to the RabbitMQ page.
-public record UserDto(Guid Id, string Email, string TenantName, bool CanSeeBroker);
+public record UserDto(Guid Id, string Email, Guid TenantId, string TenantName, bool CanSeeBroker);
 
 public record AuthConfigDto(bool AllowRegistration);
 
@@ -36,7 +36,7 @@ public static class AuthEndpoints
         // Identity has no "who am I" and no logout endpoint.
         g.MapGet("me", async Task<Results<Ok<UserDto>, UnauthorizedHttpResult>> (ClaimsPrincipal principal, UserManager<AppUser> users, CatalogDbContext db, BrokerInfo broker) =>
             await users.GetUserAsync(principal) is { Email: { } email } user
-                ? TypedResults.Ok(new UserDto(user.Id, email,
+                ? TypedResults.Ok(new UserDto(user.Id, email, user.TenantId,
                     await db.Tenants.Where(x => x.Id == user.TenantId).Select(x => x.Name).SingleAsync(),
                     broker.Configured && broker.Allows(user)))
                 : TypedResults.Unauthorized())

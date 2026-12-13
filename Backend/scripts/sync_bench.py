@@ -22,7 +22,7 @@ from queue import Queue
 from rich.console import Console
 from rich.table import Table
 
-from bench_api import api, database, login, percentile
+from bench_api import api, database, login, percentile, tenant
 
 DB = "sync_bench"
 CHANGES = 100
@@ -57,7 +57,7 @@ def measure(write_to: str, read_from: str) -> list[float]:
     cookie = login(write_to)
     kind = json.loads(call(f"{write_to}/api/form-types", {"title": "Bench", "formJson": {}}, cookie))
     form = json.loads(call(f"{write_to}/api/forms", {"formTypeId": kind["id"], "name": "Bench"}, cookie))
-    path = f"/api/forms/by-token/{form['shareToken']}/events"
+    path = f"/api/tenants/{tenant(write_to, cookie)}/forms/by-token/{form['shareToken']}/events"
 
     loaded: Queue = Queue()
     threading.Thread(target=listen, args=(read_from + path, loaded), daemon=True).start()

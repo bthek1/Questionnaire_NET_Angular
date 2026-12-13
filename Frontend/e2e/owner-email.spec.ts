@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { API, Cleanup, E2E_OWNER, get, post, uniqueName, type Entity } from './helpers'
+import { API, Cleanup, E2E_OWNER, get, post, uniqueName, type Entity, publicPage } from './helpers'
 
 const cleanup = new Cleanup()
 
@@ -24,7 +24,7 @@ test('a visitor submits, and the link in the owner email opens the results', asy
 
   const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } })
   const take = await visitor.newPage()
-  await take.goto(`/take/${form.shareToken}`)
+  await take.goto(publicPage(`/take/${form.shareToken}`))
   await take.getByRole('button', { name: 'Complete' }).click()
   await expect(take.getByRole('heading', { name: 'Thank you!' })).toBeVisible()
 

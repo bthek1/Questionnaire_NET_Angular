@@ -50,8 +50,8 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
         var batteryType = await Seed(new BatteryType { Title = "Intake", FormTypeIds = [type.Id] });
         var battery = await Seed(new Battery { BatteryTypeId = batteryType.Id, Name = "Own" });
         await Seed(new Form { FormTypeId = type.Id, BatteryId = battery.Id, BatteryOrder = 0, CreatedByVisitor = true });
-        var f = $"/api/forms/by-token/{form.ShareToken}";
-        var b = $"/api/batteries/by-token/{battery.ShareToken}";
+        var f = $"{Public}/forms/by-token/{form.ShareToken}";
+        var b = $"{Public}/batteries/by-token/{battery.ShareToken}";
 
         foreach (var (who, client) in await Outsiders())
         {
@@ -83,7 +83,7 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
         var type = await Seed(Private());
         var form = await Seed(new Form { FormTypeId = type.Id });
         var colleague = await ColleagueClient();
-        var url = $"/api/forms/by-token/{form.ShareToken}";
+        var url = $"{Public}/forms/by-token/{form.ShareToken}";
 
         Assert.Equal(200, (int)(await colleague.GetAsync(url)).StatusCode);
         Assert.Equal(200, (int)(await colleague.GetAsync($"{url}/prior-answers")).StatusCode);
@@ -106,25 +106,25 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
 
         foreach (var (who, client) in await Outsiders())
         {
-            var form = await Errors(await client.PostAsJsonAsync("/api/forms", new { formTypeId = closed.Id }));
+            var form = await Errors(await client.PostAsJsonAsync($"{Public}/forms", new { formTypeId = closed.Id }));
             Assert.Equal($"Form type \"{closed.Id}\" does not exist.", (string?)form["formTypeId"]![0]);
-            var battery = await Errors(await client.PostAsJsonAsync("/api/batteries", new { batteryTypeId = mixed.Id }));
+            var battery = await Errors(await client.PostAsJsonAsync($"{Public}/batteries", new { batteryTypeId = mixed.Id }));
             Assert.Equal($"Battery type \"{mixed.Id}\" does not exist.", (string?)battery["batteryTypeId"]![0]);
-            Assert.True(await Options(client, "form-types") is ["Open True"], who);
-            Assert.True(await Options(client, "battery-types") is ["Open battery True"], who);
+            Assert.True(await Options(client, $"{Public}/form-types") is ["Open True"], who);
+            Assert.True(await Options(client, $"{Public}/battery-types") is ["Open battery True"], who);
         }
 
-        Assert.Equal(["Open True", "Private False"], await Options(Client, "form-types"));
-        Assert.Equal(["Mixed False", "Open battery True"], await Options(Client, "battery-types"));
+        Assert.Equal(["Open True", "Private False"], await Options(Client, "/api/form-types"));
+        Assert.Equal(["Mixed False", "Open battery True"], await Options(Client, "/api/battery-types"));
         Assert.Equal(201, (int)(await Client.PostAsJsonAsync("/api/forms", new { formTypeId = closed.Id })).StatusCode);
         Assert.Equal(201, (int)(await Client.PostAsJsonAsync("/api/batteries", new { batteryTypeId = mixed.Id })).StatusCode);
     }
 
-    private static async Task<string[]> Options(HttpClient client, string resource) =>
-        [.. (await Body(await client.GetAsync($"/api/{resource}/options"))).AsArray().Select(t => $"{t!["title"]} {(bool)t["isPublic"]!}")];
+    private static async Task<string[]> Options(HttpClient client, string url) =>
+        [.. (await Body(await client.GetAsync($"{url}/options"))).AsArray().Select(t => $"{t!["title"]} {(bool)t["isPublic"]!}")];
 
     [Fact]
-    public async Task The_lists_for_visitors_leave_out_private_forms_and_the_batteries_that_hold_one()
+    public async Task The_public_page_leaves_out_private_forms_and_the_batteries_that_hold_one()
     {
         var closed = await Seed(Private());
         var open = await Seed(NewType("Open"));
@@ -135,10 +135,10 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
         var plain = await Seed(new Battery { BatteryTypeId = batteryType.Id, Name = "Plain" });
         await Seed(new Form { FormTypeId = open.Id, BatteryId = plain.Id, BatteryOrder = 0 });
 
-        var forms = await Body(await Anonymous.GetAsync("/api/forms?search=form"));
+        var forms = await Body(await Anonymous.GetAsync($"{Public}/forms?search=form"));
         Assert.Equal((1, "Open form"), ((int)forms["total"]!, (string?)forms["items"]![0]!["name"]));
-        Assert.Equal(["Open"], (await Body(await Anonymous.GetAsync("/api/forms/counts"))).AsArray().Select(c => (string?)c!["title"]));
-        Assert.Equal(["Plain"], (await Rows(await Anonymous.GetAsync("/api/batteries"))).Select(b => (string?)b!["name"]));
+        Assert.Equal(["Open"], (await Body(await Anonymous.GetAsync($"{Public}/forms/counts"))).AsArray().Select(c => (string?)c!["title"]));
+        Assert.Equal(["Plain"], (await Rows(await Anonymous.GetAsync($"{Public}/batteries"))).Select(b => (string?)b!["name"]));
 
         Assert.Equal(4, (await Rows(await Client.GetAsync("/api/forms"))).Count);
         Assert.Equal(2, (await Body(await Client.GetAsync("/api/forms/counts"))).AsArray().Count);
@@ -151,7 +151,7 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
     {
         var type = await Seed(NewType());
         var form = await Seed(new Form { FormTypeId = type.Id });
-        var url = $"/api/forms/by-token/{form.ShareToken}";
+        var url = $"{Public}/forms/by-token/{form.ShareToken}";
         Assert.Equal(200, (int)(await Anonymous.GetAsync(url)).StatusCode);
 
         await Patch($"/api/form-types/{type.Id}", new { isPublic = false });
@@ -168,7 +168,7 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
     {
         var type = await Seed(NewType());
         var form = await Seed(new Form { FormTypeId = type.Id });
-        var url = $"/api/forms/by-token/{form.ShareToken}/events";
+        var url = $"{Public}/forms/by-token/{form.ShareToken}/events";
         Assert.Equal(204, (int)(await Anonymous.PostAsJsonAsync(url, Started)).StatusCode);
 
         await Patch($"/api/form-types/{type.Id}", new { isPublic = false });
@@ -187,9 +187,9 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
 
         foreach (var (_, client) in await Outsiders())
         foreach (var path in new[] { "", "/events", "/events/stream" })
-            await AssertProblem(await client.GetAsync($"/api/forms/by-token/{form.ShareToken}{path}"), 404, "Form not found.");
+            await AssertProblem(await client.GetAsync($"{Public}/forms/by-token/{form.ShareToken}{path}"), 404, "Form not found.");
 
-        Assert.Equal("Ada", (string?)(await Body(await Client.GetAsync($"/api/forms/by-token/{form.ShareToken}")))["answers"]!["q1"]);
+        Assert.Equal("Ada", (string?)(await Body(await Client.GetAsync($"{Public}/forms/by-token/{form.ShareToken}")))["answers"]!["q1"]);
     }
 
     [Fact]
@@ -198,7 +198,7 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
         var open = await Seed(NewType("Open"));
         var closed = await Seed(Private());
         var form = await Seed(new Form { FormTypeId = open.Id });
-        var url = $"/api/forms/by-token/{form.ShareToken}";
+        var url = $"{Public}/forms/by-token/{form.ShareToken}";
         Assert.Equal(200, (int)(await Anonymous.GetAsync(url)).StatusCode);
 
         Assert.Equal(200, (int)(await Patch($"/api/forms/{form.Id}", new { formTypeId = closed.Id })).StatusCode);
@@ -226,13 +226,13 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
         var batteryType = await Seed(new BatteryType { Title = "Open battery", FormTypeIds = [type.Id] });
         var other = await SignedInClient("other@example.com");
 
-        var form = await Body(await other.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id, name = "Old" }));
-        var battery = await Body(await other.PostAsJsonAsync("/api/batteries", new { batteryTypeId = batteryType.Id, name = "Old" }));
-        var url = $"/api/forms/by-token/{form["shareToken"]}";
+        var form = await Body(await other.PostAsJsonAsync($"{Public}/forms", new { formTypeId = type.Id, name = "Old" }));
+        var battery = await Body(await other.PostAsJsonAsync($"{Public}/batteries", new { batteryTypeId = batteryType.Id, name = "Old" }));
+        var url = $"{Public}/forms/by-token/{form["shareToken"]}";
 
         Assert.Equal("{}", (await Body(await other.GetAsync($"{url}/prior-answers")))["answers"]!.ToJsonString());
         Assert.Equal(200, (int)(await other.PatchAsJsonAsync(url, new { name = "New" })).StatusCode);
-        Assert.Equal(200, (int)(await other.PatchAsJsonAsync($"/api/batteries/by-token/{battery["shareToken"]}", new { name = "New" })).StatusCode);
+        Assert.Equal(200, (int)(await other.PatchAsJsonAsync($"{Public}/batteries/by-token/{battery["shareToken"]}", new { name = "New" })).StatusCode);
         Assert.Equal(200, (int)(await other.PatchAsJsonAsync($"{url}/submit", new { answers = new { q1 = "Ada" } })).StatusCode);
 
         // The tenant of the type owns the result, and the creator no longer reads the answers.

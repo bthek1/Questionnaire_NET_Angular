@@ -12,6 +12,8 @@ public class FormListTests(PostgresFixture fx) : ApiTest(fx)
 
     private Task<JsonNode> Get(string query, HttpClient? client = null) => GetBody(client ?? Client, Url + query);
 
+    private Task<JsonNode> GetPublic(string query) => GetBody(Anonymous, $"{Public}/forms{query}");
+
     private static async Task<JsonNode> GetBody(HttpClient client, string url)
     {
         var r = await client.GetAsync(url);
@@ -149,18 +151,18 @@ public class FormListTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task A_visitor_filters_every_owners_forms_without_tokens_or_answers()
+    public async Task A_visitor_filters_the_public_page_without_tokens_or_answers()
     {
         var (mood, _) = await SeedForms();
         await Seed(new Form { FormTypeId = mood.Id, Name = "Echo", SubmittedAt = Time, AnswersJson = """{"q1": "secret answer"}""" });
 
-        var page = await Get($"?formTypeId={mood.Id}&status=submitted&sort=name", Anonymous);
+        var page = await GetPublic($"?formTypeId={mood.Id}&status=submitted&sort=name");
 
         Assert.Equal("Charlie,Echo", Names(page));
         Assert.All(page["items"]!.AsArray(), f => Assert.Equal(Guid.Empty, (Guid)f!["shareToken"]!));
         Assert.DoesNotContain("secret answer", page.ToJsonString());
         // Answers are not searchable: a visitor could otherwise guess them word by word.
-        Assert.Equal(0, (int)(await Get("?search=secret", Anonymous))["total"]!);
+        Assert.Equal(0, (int)(await GetPublic("?search=secret"))["total"]!);
     }
 
     [Fact]
@@ -179,7 +181,7 @@ public class FormListTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(2, (int)(await Get("?search=mood"))["total"]!);
         Assert.Equal(1, (int)(await Get("?search=mood", other))["total"]!);
         Assert.Equal(0, (int)(await Get($"?formTypeId={mood.Id}", other))["total"]!);
-        Assert.Equal(3, (int)(await Get("?search=mood", Anonymous))["total"]!);
+        Assert.Equal(2, (int)(await GetPublic("?search=mood"))["total"]!);
     }
 
     [Fact]

@@ -9,10 +9,11 @@ namespace FormBuilder.Api.Api;
 // missing one (404), so ids do not leak. Not a global query filter: the share-token
 // endpoints serve respondents, who have no user.
 //
-// Everyone else reaches only what a public form type allows, with or without an account:
-// - UsableBy: types to create from. Own types, and the public types of every tenant.
-// - ReachableBy: forms and batteries to open with a share token. The same rule.
-// - VisibleTo: rows in a list. Own rows, or for a visitor the public rows of every tenant.
+// The public endpoints work on the tenant in the URL (CurrentTenant):
+// - PublicIn: what its public page lists and offers to create from. The same for everyone,
+//   its own users included.
+// - ReachableIn: forms and batteries to open with a share token. Public ones, and private
+//   ones for the users of that tenant.
 // A battery type or battery is public when all its form types are.
 public static class Ownership
 {
@@ -22,8 +23,7 @@ public static class Ownership
 
     public static bool IsVisitor(this ClaimsPrincipal user) => user.Identity?.IsAuthenticated is not true;
 
-    // The tenant of the caller, or an id that no tenant has.
-    private static Guid TenantOrNone(this ClaimsPrincipal user) => user.IsVisitor() ? Guid.Empty : user.TenantId();
+    public static bool IsIn(this ClaimsPrincipal user, Guid tenantId) => !user.IsVisitor() && user.TenantId() == tenantId;
 
     public static IQueryable<FormType> OwnedBy(this IQueryable<FormType> q, ClaimsPrincipal user)
     {
@@ -31,29 +31,12 @@ public static class Ownership
         return q.Where(x => x.TenantId == id);
     }
 
-    public static bool IsOwnedBy(this FormType type, ClaimsPrincipal user) =>
-        !user.IsVisitor() && type.TenantId == user.TenantId();
+    // What someone creates from a public type belongs to the tenant of the type.
+    public static IQueryable<FormType> PublicIn(this IQueryable<FormType> q, Guid tenantId) =>
+        q.Where(x => x.TenantId == tenantId && x.IsPublic);
 
-    public static bool IsOwnedBy(this BatteryType type, ClaimsPrincipal user) =>
-        !user.IsVisitor() && type.TenantId == user.TenantId();
-
-    // What someone creates from another tenant's type belongs to the tenant of the type.
-    // Types without a tenant stay hidden until create-user claims them.
-    public static IQueryable<FormType> UsableBy(this IQueryable<FormType> q, ClaimsPrincipal user)
-    {
-        var id = user.TenantOrNone();
-        return q.Where(x => x.TenantId != null && (x.IsPublic || x.TenantId == id));
-    }
-
-    public static IQueryable<FormType> VisibleTo(this IQueryable<FormType> q, ClaimsPrincipal user) =>
-        user.IsVisitor() ? q.UsableBy(user) : q.OwnedBy(user);
-
-    public static IQueryable<BatteryType> UsableBy(this IQueryable<BatteryType> q, ClaimsPrincipal user, TenantDbContext db)
-    {
-        var id = user.TenantOrNone();
-        return q.Where(x => x.TenantId != null
-            && (x.TenantId == id || !db.FormTypes.Any(t => !t.IsPublic && x.FormTypeIds.Contains(t.Id))));
-    }
+    public static IQueryable<BatteryType> PublicIn(this IQueryable<BatteryType> q, Guid tenantId, TenantDbContext db) =>
+        q.Where(x => x.TenantId == tenantId && !db.FormTypes.Any(t => !t.IsPublic && x.FormTypeIds.Contains(t.Id)));
 
     public static IQueryable<BatteryType> OwnedBy(this IQueryable<BatteryType> q, ClaimsPrincipal user)
     {
@@ -61,15 +44,12 @@ public static class Ownership
         return q.Where(x => x.TenantId == id);
     }
 
-    public static IQueryable<Form> VisibleTo(this IQueryable<Form> q, ClaimsPrincipal user) =>
-        user.IsVisitor() ? q.Where(x => x.FormType.TenantId != null && x.FormType.IsPublic) : q.OwnedBy(user);
+    public static IQueryable<Form> PublicIn(this IQueryable<Form> q, Guid tenantId) =>
+        q.Where(x => x.FormType.TenantId == tenantId && x.FormType.IsPublic);
 
     // Every endpoint that takes the share token of a form starts here.
-    public static IQueryable<Form> ReachableBy(this IQueryable<Form> q, ClaimsPrincipal user)
-    {
-        var id = user.TenantOrNone();
-        return q.Where(x => x.FormType.IsPublic || x.FormType.TenantId == id);
-    }
+    public static IQueryable<Form> ReachableIn(this IQueryable<Form> q, Guid tenantId, ClaimsPrincipal user) =>
+        user.IsIn(tenantId) ? q.Where(x => x.FormType.TenantId == tenantId) : q.PublicIn(tenantId);
 
     public static IQueryable<Form> OwnedBy(this IQueryable<Form> q, ClaimsPrincipal user)
     {
@@ -77,16 +57,11 @@ public static class Ownership
         return q.Where(x => x.FormType.TenantId == id);
     }
 
-    public static IQueryable<Battery> VisibleTo(this IQueryable<Battery> q, ClaimsPrincipal user) =>
-        user.IsVisitor()
-            ? q.Where(x => x.BatteryType.TenantId != null && x.Forms.All(f => f.FormType.IsPublic))
-            : q.OwnedBy(user);
+    public static IQueryable<Battery> PublicIn(this IQueryable<Battery> q, Guid tenantId) =>
+        q.Where(x => x.BatteryType.TenantId == tenantId && x.Forms.All(f => f.FormType.IsPublic));
 
-    public static IQueryable<Battery> ReachableBy(this IQueryable<Battery> q, ClaimsPrincipal user)
-    {
-        var id = user.TenantOrNone();
-        return q.Where(x => x.BatteryType.TenantId == id || x.Forms.All(f => f.FormType.IsPublic));
-    }
+    public static IQueryable<Battery> ReachableIn(this IQueryable<Battery> q, Guid tenantId, ClaimsPrincipal user) =>
+        user.IsIn(tenantId) ? q.Where(x => x.BatteryType.TenantId == tenantId) : q.PublicIn(tenantId);
 
     public static IQueryable<Battery> OwnedBy(this IQueryable<Battery> q, ClaimsPrincipal user)
     {

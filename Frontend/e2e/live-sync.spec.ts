@@ -8,6 +8,7 @@ import {
   typeAnswer,
   uniqueName,
   type Entity,
+  publicPage,
 } from './helpers'
 
 // Two browsers on one form: how soon a change arrives, and what an idle page costs.
@@ -47,7 +48,7 @@ async function open(browser: Browser, token: string) {
   })
   const page = await context.newPage()
   const errors = trackConsoleErrors(page)
-  await page.goto(`/take/${token}`)
+  await page.goto(publicPage(`/take/${token}`))
   await expect(page.getByRole('textbox', { name: 'City' })).toBeVisible()
   return { context, page, errors }
 }

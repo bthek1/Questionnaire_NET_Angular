@@ -11,13 +11,13 @@ describe('ShareLinksPage', () => {
 
   it('shows the empty state', async () => {
     const { respond, text } = await renderPage(ShareLinksPage)
-    await respond('GET', '/form-types/options?mine=true', [])
+    await respond('GET', '/form-types/options', [])
     expect(text()).toContain('No forms yet.')
   })
 
   it('lists one respondent URL per type', async () => {
-    const { respond, text, fixture } = await renderPage(ShareLinksPage)
-    await respond('GET', '/form-types/options?mine=true', [
+    const { respond, text, fixture } = await renderPage(ShareLinksPage, {}, [], true)
+    await respond('GET', '/form-types/options', [
       makeType({ id: 'a1', title: 'Alpha' }),
       makeType({ id: 'b2', title: 'Beta' }),
     ])
@@ -26,8 +26,8 @@ describe('ShareLinksPage', () => {
     const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('a[target=_blank]')]
     // Pins the current URLs, including the known type-id bug (see share.page.ts).
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
-      `${window.location.origin}/take/a1`,
-      `${window.location.origin}/take/b2`,
+      `${window.location.origin}/o/org/take/a1`,
+      `${window.location.origin}/o/org/take/b2`,
     ])
   })
 })

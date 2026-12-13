@@ -3,8 +3,10 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { form, FormField, FormRoot, maxLength, required } from '@angular/forms/signals'
 import { tap } from 'rxjs'
 import { TenantService } from '@/api/tenant.service'
+import { ShareLinks } from '@/lib/share-links'
 import { mutation } from '@/lib/mutation'
 import { ButtonDirective } from '@/ui/button'
+import { CopyButton } from '@/ui/copy-button'
 import { FORM_FIELDS } from '@/ui/fields'
 
 const MAX_NAME = 256
@@ -13,7 +15,7 @@ const MAX_NAME = 256
 @Component({
   selector: 'app-organisation-section',
   host: { class: 'block' },
-  imports: [FormField, FormRoot, ButtonDirective, FORM_FIELDS],
+  imports: [FormField, FormRoot, ButtonDirective, CopyButton, FORM_FIELDS],
   template: `
     <section
       class="space-y-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] p-6 text-sm shadow-sm"
@@ -42,6 +44,21 @@ const MAX_NAME = 256
           }
         </form>
         <div class="space-y-1.5">
+          <h3 class="font-medium">Public page</h3>
+          <p class="text-[var(--color-muted-foreground)]">
+            Anyone with this link sees your public forms and batteries, and can create new ones.
+          </p>
+          <div class="flex items-center gap-2">
+            <a
+              [href]="links.publicPage()"
+              data-testid="public-page"
+              class="min-w-0 truncate font-mono text-xs text-[var(--color-primary)] underline"
+              >{{ links.publicPage() }}</a
+            >
+            <app-copy-button class="shrink-0" label="Copy Link" [shareUrl]="links.publicPage()" />
+          </div>
+        </div>
+        <div class="space-y-1.5">
           <h3 class="font-medium">Users</h3>
           <ul data-testid="organisation-users" class="space-y-1">
             @for (email of tenant.value().users; track email) {
@@ -59,6 +76,7 @@ const MAX_NAME = 256
 })
 export class OrganisationSection {
   private service = inject(TenantService)
+  protected readonly links = inject(ShareLinks)
   protected readonly tenant = rxResource({
     stream: () => this.service.get().pipe(tap((t) => this.model.set({ name: t.name }))),
   })

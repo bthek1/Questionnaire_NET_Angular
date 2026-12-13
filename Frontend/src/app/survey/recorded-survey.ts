@@ -10,7 +10,7 @@ import {
 } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { firstValueFrom, of } from 'rxjs'
-import { FormsService } from '@/api/forms.service'
+import { PublicService, type ShareLink } from '@/api/public.service'
 import { EventBuffer } from '@/lib/event-buffer'
 import { FormStream } from '@/lib/form-stream'
 import { mergeEvents } from '@/lib/merge-events'
@@ -168,15 +168,15 @@ export class RecordedSurvey {
   readonly surveyJson = input.required<object>()
   readonly priorAnswers = input<Record<string, unknown> | undefined>(undefined)
   /** Stores the log under this form and resumes from it. Without one the log stays local. */
-  readonly shareToken = input<string | undefined>(undefined)
+  readonly link = input<ShareLink | undefined>(undefined)
   /** The answers, after a `completed` event is recorded and the log is sent. */
   readonly complete = output<object>()
   /** Someone else submitted the form while it was open here. */
   readonly submittedElsewhere = output<Form>()
 
-  private readonly api = inject(FormsService)
+  private readonly api = inject(PublicService)
   protected readonly stored = rxResource({
-    params: () => this.shareToken(),
+    params: () => this.link(),
     stream: ({ params }) => (params ? this.api.listEvents(params) : of([])),
   })
   // A failed load leaves the stored seqs unknown; sending new ones could collide with them.
@@ -185,12 +185,12 @@ export class RecordedSurvey {
   private persist = false
   private readonly buffer = new EventBuffer({
     send: async (events) => {
-      await firstValueFrom(this.api.appendEvents(this.shareToken()!, events))
+      await firstValueFrom(this.api.appendEvents(this.link()!, events))
       this.storedThrough = events.at(-1)!.seq
     },
     pull: () => this.pull(),
     beacon: (events) =>
-      void fetch(this.api.eventsUrl(this.shareToken()!), {
+      void fetch(this.api.eventsUrl(this.link()!), {
         method: 'POST',
         keepalive: true,
         headers: { 'Content-Type': 'application/json' },
@@ -286,7 +286,7 @@ export class RecordedSurvey {
   }
 
   private listen() {
-    if (this.persist && !this.finished) this.stream.open(this.api.streamUrl(this.shareToken()!))
+    if (this.persist && !this.finished) this.stream.open(this.api.streamUrl(this.link()!))
   }
 
   private finish() {
@@ -354,7 +354,7 @@ export class RecordedSurvey {
   }
 
   private async checkSubmitted() {
-    const form = await firstValueFrom(this.api.getByToken(this.shareToken()!)).catch(() => null)
+    const form = await firstValueFrom(this.api.getForm(this.link()!)).catch(() => null)
     if (!form?.submittedAt || this.finished) return
     this.finish()
     this.submittedElsewhere.emit(form)
@@ -365,7 +365,7 @@ export class RecordedSurvey {
     if (this.travel()) return false
     const asked = this.latestSeq
     const incoming = await firstValueFrom(
-      this.api.listEvents(this.shareToken()!, this.storedThrough),
+      this.api.listEvents(this.link()!, this.storedThrough),
     ).catch(() => undefined)
     if (!incoming || this.travel()) return false
     // Everything the server had is here, unless it said more in the meantime.
@@ -388,7 +388,7 @@ export class RecordedSurvey {
 
   protected onReady(step: Step) {
     this.stopTravel()
-    this.persist = !!this.shareToken() && this.stored.hasValue()
+    this.persist = !!this.link() && this.stored.hasValue()
     // A reload: continue the stored log instead of starting a new one.
     if (this.events().length === 0 && this.stored.hasValue()) {
       this.events.set(this.stored.value())

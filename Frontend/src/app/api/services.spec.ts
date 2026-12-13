@@ -7,6 +7,7 @@ import { BatteryTypesService } from './battery-types.service'
 import { BrokerService } from './broker.service'
 import { FormTypesService } from './form-types.service'
 import { FormsService } from './forms.service'
+import { PublicService } from './public.service'
 import { TenantService } from './tenant.service'
 import { expectRequest, setupHttp } from './testing'
 
@@ -26,11 +27,6 @@ describe('FormTypesService', () => {
     const url = `${base}?sort=title&search=mood`
     const { result } = await expectRequest(http, api().list(query), 'GET', url, page)
     expect(result).toEqual(page)
-  })
-
-  it('lists every own type for a picker', async () => {
-    const url = `${base}/options?mine=true`
-    await expectRequest(http, api().ownOptions(), 'GET', url, [])
   })
 
   it('gets one', async () => {
@@ -85,9 +81,8 @@ describe('FormsService', () => {
     expect(result).toEqual(counts)
   })
 
-  it('gets one and by token', async () => {
+  it('gets one', async () => {
     await expectRequest(http, api().get('a'), 'GET', `${base}/a`, {})
-    await expectRequest(http, api().getByToken('tok'), 'GET', `${base}/by-token/tok`, {})
   })
 
   it('creates and renames', async () => {
@@ -113,70 +108,6 @@ describe('FormsService', () => {
     await expectRequest(http, api().delete('a'), 'DELETE', `${base}/a`)
   })
 
-  it('reads prior answers', async () => {
-    const { result } = await expectRequest(
-      http,
-      api().priorAnswers('tok'),
-      'GET',
-      `${base}/by-token/tok/prior-answers`,
-      { answers: { q1: 1 } },
-    )
-    expect(result).toEqual({ q1: 1 })
-  })
-
-  it('submits answers and metrics', async () => {
-    const { req } = await expectRequest(
-      http,
-      api().submitAnswers('tok', { q1: 'x' }, { score: 3 }),
-      'PATCH',
-      `${base}/by-token/tok/submit`,
-      {},
-    )
-    expect(req.body).toEqual({ answers: { q1: 'x' }, metrics: { score: 3 } })
-  })
-
-  it('submits empty metrics by default', async () => {
-    const { req } = await expectRequest(
-      http,
-      api().submitAnswers('tok', {}),
-      'PATCH',
-      `${base}/by-token/tok/submit`,
-      {},
-    )
-    expect(req.body).toEqual({ answers: {}, metrics: {} })
-  })
-
-  it('lists and appends the event log by token', async () => {
-    const event = { seq: 0, at: 'now', type: 'completed', payload: {} } as const
-    const listed = await expectRequest(
-      http,
-      api().listEvents('tok'),
-      'GET',
-      `${base}/by-token/tok/events`,
-      [event],
-    )
-    expect(listed.result).toEqual([event])
-
-    const later = await expectRequest(
-      http,
-      api().listEvents('tok', 4),
-      'GET',
-      `${base}/by-token/tok/events?after=4`,
-      [],
-    )
-    expect(later.result).toEqual([])
-
-    const { req } = await expectRequest(
-      http,
-      api().appendEvents('tok', [event]),
-      'POST',
-      `${base}/by-token/tok/events`,
-    )
-    expect(req.body).toEqual({ events: [event] })
-    expect(api().eventsUrl('tok')).toBe(`${base}/by-token/tok/events`)
-    expect(api().streamUrl('tok')).toBe(`${base}/by-token/tok/events/stream`)
-  })
-
   it('lists recent activity with a limit', async () => {
     const { result } = await expectRequest(
       http,
@@ -198,12 +129,6 @@ describe('FormsService', () => {
     )
     expect(result).toEqual([])
   })
-
-  it('renames by share token', async () => {
-    const url = `${base}/by-token/tok`
-    const { req } = await expectRequest(http, api().rename('tok', 'New'), 'PATCH', url, {})
-    expect(req.body).toEqual({ name: 'New' })
-  })
 })
 
 describe('BatteryTypesService', () => {
@@ -213,7 +138,6 @@ describe('BatteryTypesService', () => {
   it('lists and gets', async () => {
     await expectRequest(http, api().list(), 'GET', base, {})
     await expectRequest(http, api().list({ page: 2 }), 'GET', `${base}?page=2`, {})
-    await expectRequest(http, api().ownOptions(), 'GET', `${base}/options?mine=true`, [])
     await expectRequest(http, api().get('b'), 'GET', `${base}/b`, {})
   })
 
@@ -251,7 +175,7 @@ describe('BatteriesService', () => {
   const api = () => TestBed.inject(BatteriesService)
   const base = '/api/batteries'
 
-  it('lists, gets and gets by token', async () => {
+  it('lists and gets', async () => {
     const query = { status: 'submitted', batteryTypeId: 'bt1' }
     await expectRequest(http, api().list(), 'GET', base, {})
     await expectRequest(
@@ -262,7 +186,6 @@ describe('BatteriesService', () => {
       {},
     )
     await expectRequest(http, api().get('c'), 'GET', `${base}/c`, {})
-    await expectRequest(http, api().getByToken('tok'), 'GET', `${base}/by-token/tok`, {})
   })
 
   it('creates with the batteryTypeId field', async () => {
@@ -279,11 +202,112 @@ describe('BatteriesService', () => {
   it('deletes', async () => {
     await expectRequest(http, api().delete('c'), 'DELETE', `${base}/c`)
   })
+})
 
-  it('renames by share token', async () => {
-    const url = `${base}/by-token/tok`
-    const { req } = await expectRequest(http, api().rename('tok', 'New'), 'PATCH', url, {})
-    expect(req.body).toEqual({ name: 'New' })
+describe('PublicService', () => {
+  const api = () => TestBed.inject(PublicService)
+  const base = '/api/tenants/org'
+  const link = { tenant: 'org', token: 'tok' }
+  const form = `${base}/forms/by-token/tok`
+  const battery = `${base}/batteries/by-token/tok`
+
+  it('reads the public page of one organisation', async () => {
+    const page = { items: [], total: 0, page: 1, pageSize: 25 }
+    const query = { page: 2, search: 'a' }
+    await expectRequest(http, api().tenant('org'), 'GET', base, {})
+    await expectRequest(http, api().listForms('org'), 'GET', `${base}/forms`, page)
+    const forms = `${base}/forms?page=2&search=a`
+    await expectRequest(http, api().listForms('org', query), 'GET', forms, page)
+    await expectRequest(http, api().countForms('org'), 'GET', `${base}/forms/counts`, [])
+    const batteries = `${base}/batteries?page=2&search=a`
+    await expectRequest(http, api().listBatteries('org', query), 'GET', batteries, page)
+    await expectRequest(http, api().formTypes('org'), 'GET', `${base}/form-types/options`, [])
+    await expectRequest(http, api().batteryTypes('org'), 'GET', `${base}/battery-types/options`, [])
+  })
+
+  it('creates on the public page', async () => {
+    const a = { formTypeId: 't' }
+    const b = { batteryTypeId: 't' }
+    const one = await expectRequest(http, api().createForm('org', a), 'POST', `${base}/forms`, {})
+    expect(one.req.body).toEqual(a)
+    const url = `${base}/batteries`
+    const two = await expectRequest(http, api().createBattery('org', b), 'POST', url, {})
+    expect(two.req.body).toEqual(b)
+  })
+
+  it('opens and renames with a share link', async () => {
+    await expectRequest(http, api().getForm(link), 'GET', form, {})
+    await expectRequest(http, api().getBattery(link), 'GET', battery, {})
+    const one = await expectRequest(http, api().renameForm(link, 'New'), 'PATCH', form, {})
+    const two = await expectRequest(http, api().renameBattery(link, 'New'), 'PATCH', battery, {})
+    expect([one.req.body, two.req.body]).toEqual([{ name: 'New' }, { name: 'New' }])
+  })
+
+  it('finds the organisation of an old link', async () => {
+    const found = { tenantId: 'org' }
+    const url = '/api/share-links/tok'
+    const { result } = await expectRequest(http, api().findShareLink('tok'), 'GET', url, found)
+    expect(result).toEqual(found)
+  })
+
+  it('reads prior answers', async () => {
+    const { result } = await expectRequest(
+      http,
+      api().priorAnswers(link),
+      'GET',
+      `${form}/prior-answers`,
+      { answers: { q1: 1 } },
+    )
+    expect(result).toEqual({ q1: 1 })
+  })
+
+  it('submits answers and metrics', async () => {
+    const { req } = await expectRequest(
+      http,
+      api().submitAnswers(link, { q1: 'x' }, { score: 3 }),
+      'PATCH',
+      `${form}/submit`,
+      {},
+    )
+    expect(req.body).toEqual({ answers: { q1: 'x' }, metrics: { score: 3 } })
+  })
+
+  it('submits empty metrics by default', async () => {
+    const { req } = await expectRequest(
+      http,
+      api().submitAnswers(link, {}),
+      'PATCH',
+      `${form}/submit`,
+      {},
+    )
+    expect(req.body).toEqual({ answers: {}, metrics: {} })
+  })
+
+  it('lists and appends the event log by token', async () => {
+    const event = { seq: 0, at: 'now', type: 'completed', payload: {} } as const
+    const listed = await expectRequest(http, api().listEvents(link), 'GET', `${form}/events`, [
+      event,
+    ])
+    expect(listed.result).toEqual([event])
+
+    const later = await expectRequest(
+      http,
+      api().listEvents(link, 4),
+      'GET',
+      `${form}/events?after=4`,
+      [],
+    )
+    expect(later.result).toEqual([])
+
+    const { req } = await expectRequest(
+      http,
+      api().appendEvents(link, [event]),
+      'POST',
+      `${form}/events`,
+    )
+    expect(req.body).toEqual({ events: [event] })
+    expect(api().eventsUrl(link)).toBe(`${form}/events`)
+    expect(api().streamUrl(link)).toBe(`${form}/events/stream`)
   })
 })
 

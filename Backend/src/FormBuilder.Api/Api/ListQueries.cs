@@ -4,8 +4,8 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Api;
 
-// The query strings of the list endpoints. Apply Filter and Sort after VisibleTo or
-// OwnedBy, so Total never counts a row the caller may not see.
+// The query strings of the list endpoints. Apply Filter and Sort after OwnedBy or
+// PublicIn, so Total never counts a row the caller may not see.
 //
 // Properties, not record parameters: the OpenAPI generator throws on a validation attribute
 // on a constructor parameter of an [AsParameters] type. Nullable, because binding ignores a

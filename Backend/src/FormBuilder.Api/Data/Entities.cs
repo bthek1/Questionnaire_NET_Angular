@@ -53,8 +53,7 @@ public class Form : ITimestamped
     // Set at submit when the form has an event log (FormEventCheck); null otherwise.
     public bool? EventsMatch { get; set; }
     public int? EventGaps { get; set; }
-    // Made by someone outside the tenant of the type (a visitor or a user of another tenant),
-    // directly or as a slot of a battery. Such a form can be renamed by its share token, and
+    // Made on the tenant's public page, directly or as a slot of a battery. Such a form can be renamed by its share token, and
     // its answers never pre-fill another form.
     public bool CreatedByVisitor { get; set; }
     public DateTime CreatedAt { get; set; }

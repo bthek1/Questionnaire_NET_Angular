@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, type Locator, type Page, type APIRequestContext } from '@playwright/test'
 
 // E2E_BASE_URL picks the frontend, E2E_API_URL can point straight at a backend.
@@ -9,6 +10,12 @@ const SHOTS = 'test-results/screenshots'
 // otherwise create it once with `just net-create-user e2e-owner@example.com`.
 export const E2E_OWNER = { email: 'e2e-owner@example.com', password: 'e2e owner password' }
 export const OWNER_STATE = 'test-results/.auth/owner.json'
+
+// The owner's organisation, saved by auth.setup.ts. The public pages are under its id.
+export const OWNER_TENANT = 'test-results/.auth/tenant.json'
+const tenantId = () => (JSON.parse(readFileSync(OWNER_TENANT, 'utf8')) as { id: string }).id
+export const publicPage = (path: string) => `/o/${tenantId()}${path}`
+export const publicApi = (path: string) => `/tenants/${tenantId()}${path}`
 
 // A second user in the owner's tenant. Registering always makes a new tenant, so create this
 // account once, after the owner: just net-create-user e2e-colleague@example.com e2e-owner@example.com

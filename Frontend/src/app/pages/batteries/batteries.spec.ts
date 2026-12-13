@@ -94,12 +94,10 @@ describe('NewBatteryPage', () => {
     { id: 'bt1', title: 'Intake', isPublic: true },
     { id: 'bt2', title: 'Exit', isPublic: false },
   ]
-  const theirs = { id: 'btX', title: 'Census', isPublic: true }
 
   async function setup(inputs: Record<string, unknown> = {}) {
     const page = await renderPage(NewBatteryPage, inputs)
-    await page.respond('GET', '/battery-types/options?mine=true', types)
-    await page.respond('GET', '/battery-types/options', [...types, theirs])
+    await page.respond('GET', '/battery-types/options', types)
     const el = page.fixture.nativeElement as HTMLElement
     const select = el.querySelector('#battery-type') as HTMLSelectElement
     const submit = () => {
@@ -142,15 +140,6 @@ describe('NewBatteryPage', () => {
     expect(text()).not.toContain('Anyone can')
   })
 
-  it('opens a battery of another organisation, because the own list does not hold it', async () => {
-    const { submit, respond, navigate, text } = await setup({ batteryTypeId: 'btX' })
-    expect(text()).toContain('This type belongs to another organisation')
-    await submit()
-    await respond('POST', '/batteries', makeBattery({ id: 'new-b', shareToken: 'tok' }))
-    expect(navigate).toHaveBeenCalledWith(['/take-battery', 'tok'])
-    localStorage.removeItem('createdInstances')
-  })
-
   it('cancels back to the list without saving', async () => {
     const { button, http, navigate } = await setup({ batteryTypeId: 'bt1' })
     button('Cancel')[0].click()
@@ -176,7 +165,12 @@ describe('BatteryDetailPage', () => {
   })
 
   it('shows the share link and one row per slot, with Results only when submitted', async () => {
-    const { respond, text, button, fixture } = await renderPage(BatteryDetailPage, { id: 'b1' })
+    const { respond, text, button, fixture } = await renderPage(
+      BatteryDetailPage,
+      { id: 'b1' },
+      [],
+      true,
+    )
     await respond(
       'GET',
       '/batteries/b1',
@@ -208,7 +202,7 @@ describe('BatteryDetailPage', () => {
     ])
     expect(text()).toContain('Cohort A')
     expect(text()).toContain('Type: Intake')
-    expect(text()).toContain(`${window.location.origin}/take-battery/battery-token`)
+    expect(text()).toContain(`${window.location.origin}/o/org/take-battery/battery-token`)
     expect(text()).toContain('Alpha')
     expect(text()).toContain('Beta')
     const results = button('Results')

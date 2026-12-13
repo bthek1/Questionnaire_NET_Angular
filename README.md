@@ -52,9 +52,9 @@ Run `just` to list the backend and database recipes.
 Form types are templates. Forms are deployed instances with a share link. Batteries group several types into one ordered sequence.
 
 1. **Builder**: `/form-types/:id/json` edits the SurveyJS JSON in a visual or raw JSON mode, with a live preview.
-2. **Respondent**: `/take/:shareToken` and `/take-battery/:shareToken` are public pages that render the survey and submit answers with computed metrics.
+2. **Respondent**: `/o/:tenant/take/:token` and `/o/:tenant/take-battery/:token` are public pages that render the survey and submit answers with computed metrics.
 3. **Owner**: `/forms/:id/results` shows the metric cards and links the PDF.
-4. **Visitors without an account**: `/forms` and `/batteries` show an owner their own rows; signed out they list every public form and battery with its name and status. A form type is public or private: the forms of a private type are only for signed-in users of its organisation. Anyone can open a public form and change its answers until it is submitted, together with other visitors: each sees the changes of the others in about half a second. Visitors can also create a form or battery of any type, and rename it from the same browser. Only signed-in users create form types and battery types, delete anything or read submitted answers.
+4. **Visitors without an account**: each organisation has a public page, `/o/:tenant/forms` and `/o/:tenant/batteries`, with the name and status of its public forms and batteries. The account page shows the link, and nothing lists the organisations. A form type is public or private: the forms of a private type are only for signed-in users of its organisation. Anyone can open a public form and change its answers until it is submitted, together with other visitors: each sees the changes of the others in about half a second. Visitors can also create a form or battery of any public type there, and rename it from the same browser. Only signed-in users create form types and battery types, delete anything or read submitted answers.
 5. **Activity**: `/activity` lists recent respondent events grouped by form, newest first, each form as a horizontal timeline that links to its replay.
 
 ## Project Structure

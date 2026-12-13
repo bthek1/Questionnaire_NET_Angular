@@ -8,7 +8,7 @@ namespace FormBuilder.Api.Api;
 // Users: their email addresses.
 public record TenantDto(string Name, List<string> Users);
 
-// The tenant of the session. No endpoint takes a tenant id, so nobody can ask for another one.
+// The tenant of the session. No endpoint here takes a tenant id, so nobody can ask for another one.
 public static class TenantEndpoints
 {
     public static void MapTenantEndpoints(this IEndpointRouteBuilder app)

@@ -6,8 +6,8 @@ using FormBuilder.Api.Data;
 namespace FormBuilder.Api.Tests;
 
 // The fixture tenant owns every seeded row. A user of another tenant must not see, change
-// or delete any of them: each attempt looks like a missing row. What they may create from a
-// public form type is in PrivateFormTypeTests.
+// or delete any of them: each attempt looks like a missing row. What they may create on
+// its public page is in PrivateFormTypeTests.
 public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
 {
     private async Task<(FormType Type, Form Form, BatteryType BatteryType, Battery Battery)> SeedOwnerRows()
@@ -108,8 +108,8 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         var tenant = (await catalog.Users.SingleAsync(u => u.Email == "other@example.com")).TenantId;
         var mixed = await Seed(new BatteryType { Title = "Mixed", FormTypeIds = [type.Id], TenantId = tenant });
 
-        foreach (var client in new[] { other, Anonymous })
-            Assert.Equal(400, (int)(await client.PostAsJsonAsync("/api/batteries", new { batteryTypeId = mixed.Id })).StatusCode);
+        foreach (var (client, url) in new[] { (other, "/api"), (Anonymous, $"/api/tenants/{tenant}") })
+            Assert.Equal(400, (int)(await client.PostAsJsonAsync($"{url}/batteries", new { batteryTypeId = mixed.Id })).StatusCode);
 
         Assert.Equal(1, await db.Forms.CountAsync());
     }

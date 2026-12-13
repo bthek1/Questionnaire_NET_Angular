@@ -10,6 +10,7 @@ import {
   trackConsoleErrors,
   uniqueName,
   type Entity,
+  publicPage,
 } from './helpers'
 
 // Signed-out browser. Seeds go through `owner`, a request context with the e2e owner's session.
@@ -117,25 +118,26 @@ test('sign out ends the session', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByTestId('signed-in-email')).toHaveText(OTHER.email)
 
-  // The list has the same URL signed out, so it must change its content in place.
   await page.goto('/forms')
   await expect(page.getByRole('link', { name: 'Form Types' })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out' }).click()
 
-  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
-  await expect(page).toHaveURL(/\/forms$/)
-  // Visitors get the same list page, but not the link to the form types.
+  await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('link', { name: 'Form Types' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /copy link|delete/i })).toHaveCount(0)
-  await page.goto('/form-types')
-  await expect(page).toHaveURL(/\/login\?returnUrl=%2Fform-types$/)
+  for (const path of ['form-types', 'forms', 'batteries']) {
+    await page.goto(`/${path}`)
+    await expect(page).toHaveURL(new RegExp(`/login\\?returnUrl=%2F${path}$`))
+  }
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/login$/)
 })
 
 test('a respondent opens a take link without an account', async ({ page }) => {
   const errors = trackConsoleErrors(page)
   const form = await seedForm()
 
-  await page.goto(`/take/${form.shareToken}`)
+  await page.goto(publicPage(`/take/${form.shareToken}`))
 
   await expect(page.getByText('Your name')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
@@ -143,6 +145,11 @@ test('a respondent opens a take link without an account', async ({ page }) => {
   // Only the logo: a respondent came for one form.
   await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0)
   await shoot(page, 'auth-take-signed-out')
+
+  // A link from before it named the organisation opens the same form.
+  await page.goto(`/take/${form.shareToken}`)
+  await expect(page).toHaveURL(new RegExp(`${publicPage(`/take/${form.shareToken}`)}$`))
+  await expect(page.getByText('Your name')).toBeVisible()
   expect(errors.filter((e) => !e.includes('401'))).toEqual([])
 })
 

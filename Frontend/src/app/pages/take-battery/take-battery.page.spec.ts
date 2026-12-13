@@ -4,7 +4,7 @@ import { makeBattery, makeInstance, makeSlot, makeType } from '@/testing/fixture
 import { RecordedSurvey } from '@/survey/recorded-survey'
 import { renderPage } from '@/testing/page'
 
-const BATTERY = '/batteries/by-token/battery-token'
+const BATTERY = '/tenants/org/batteries/by-token/battery-token'
 const slotA = makeSlot({ order: 0, shareToken: 'tok-a', formTypeName: 'Alpha' })
 const slotB = makeSlot({ order: 1, shareToken: 'tok-b', formTypeName: 'Beta' })
 const done = { submittedAt: '2026-01-03T00:00:00Z' }
@@ -14,15 +14,15 @@ function instanceFor(token: string, title: string) {
 }
 
 async function setup(battery: unknown) {
-  const page = await renderPage(TakeBatteryPage, { shareToken: 'battery-token' }, [
+  const page = await renderPage(TakeBatteryPage, { tenant: 'org', token: 'battery-token' }, [
     SlotSurvey,
     RecordedSurvey,
   ])
   await page.respond('GET', BATTERY, battery)
   /** Loads a slot's form, then its stored log. */
   const loadSlot = async (token: string, title: string) => {
-    await page.respond('GET', `/forms/by-token/${token}`, instanceFor(token, title))
-    await page.respond('GET', `/forms/by-token/${token}/events`, [])
+    await page.respond('GET', `/tenants/org/forms/by-token/${token}`, instanceFor(token, title))
+    await page.respond('GET', `/tenants/org/forms/by-token/${token}/events`, [])
     // The real renderer reports ready before any answer; RecordedSurvey starts the log then.
     page.survey()?.ready.emit({ data: {}, pageNo: 0 })
     await page.settle()
@@ -32,10 +32,11 @@ async function setup(battery: unknown) {
 
 describe('TakeBatteryPage', () => {
   it('shows the loading state', async () => {
-    const { text, http } = await renderPage(TakeBatteryPage, { shareToken: 'battery-token' }, [
-      SlotSurvey,
-      RecordedSurvey,
-    ])
+    const { text, http } = await renderPage(
+      TakeBatteryPage,
+      { tenant: 'org', token: 'battery-token' },
+      [SlotSurvey, RecordedSurvey],
+    )
     expect(text()).toContain('Loading battery…')
     http.match(() => true)
   })
@@ -72,9 +73,9 @@ describe('TakeBatteryPage', () => {
     survey()!.complete.emit({ q: 1 })
     await settle()
     // The slot's log goes first, to its own form.
-    await respond('POST', '/forms/by-token/tok-a/events')
+    await respond('POST', '/tenants/org/forms/by-token/tok-a/events')
     expect(text()).toContain('Submitting…')
-    const req = await respond('PATCH', '/forms/by-token/tok-a/submit', makeInstance())
+    const req = await respond('PATCH', '/tenants/org/forms/by-token/tok-a/submit', makeInstance())
     expect(req.body).toEqual({ answers: { q: 1 }, metrics: {} })
 
     await respond('GET', BATTERY, makeBattery({ forms: [{ ...slotA, ...done }, slotB] }))
@@ -91,8 +92,8 @@ describe('TakeBatteryPage', () => {
     await loadSlot('tok-a', 'Alpha survey')
     survey()!.complete.emit({ q: 1 })
     await settle()
-    await respond('POST', '/forms/by-token/tok-a/events')
-    await respond('PATCH', '/forms/by-token/tok-a/submit', makeInstance())
+    await respond('POST', '/tenants/org/forms/by-token/tok-a/events')
+    await respond('PATCH', '/tenants/org/forms/by-token/tok-a/submit', makeInstance())
     await respond('GET', BATTERY, makeBattery({ forms: [{ ...slotA, ...done }] }))
     expect(text()).toContain('All done!')
     expect(navigate).not.toHaveBeenCalled()
@@ -104,10 +105,10 @@ describe('TakeBatteryPage', () => {
     await loadSlot('tok-a', 'Alpha survey')
     survey()!.complete.emit({ q: 1 })
     await settle()
-    await respond('POST', '/forms/by-token/tok-a/events')
-    await respond('PATCH', '/forms/by-token/tok-a/submit', 500)
+    await respond('POST', '/tenants/org/forms/by-token/tok-a/events')
+    await respond('PATCH', '/tenants/org/forms/by-token/tok-a/submit', 500)
     // The survey comes back and resumes from the stored log.
-    await respond('GET', '/forms/by-token/tok-a/events', [])
+    await respond('GET', '/tenants/org/forms/by-token/tok-a/events', [])
     expect(survey()).toBeDefined()
     http.verify()
   })

@@ -35,6 +35,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
         var body = await Body(me);
         Assert.Equal(Email, (string?)body["email"]);
         Assert.Equal(Email, (string?)body["tenantName"]);
+        Assert.NotEqual(Guid.Empty, (Guid)body["tenantId"]!);
         await using var db = Catalog();
         Assert.Equal((await db.Users.SingleAsync(u => u.Email == Email)).Id, (Guid?)body["id"]);
     }

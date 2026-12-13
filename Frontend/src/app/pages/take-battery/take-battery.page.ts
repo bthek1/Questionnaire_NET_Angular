@@ -1,6 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
-import { BatteriesService } from '@/api/batteries.service'
+import { PublicService } from '@/api/public.service'
 import { NotFoundHint } from '@/ui/not-found-hint'
 import { SlotSurvey } from './slot-survey'
 
@@ -28,7 +28,7 @@ import { SlotSurvey } from './slot-survey'
         </div>
         <!-- A one-item loop tracked by token gives each slot a fresh component. -->
         @for (s of [slot]; track s.shareToken) {
-          <app-slot-survey [slot]="s" (submitted)="battery.reload()" />
+          <app-slot-survey [tenant]="tenant()" [slot]="s" (submitted)="battery.reload()" />
         }
       </div>
     } @else {
@@ -42,14 +42,16 @@ import { SlotSurvey } from './slot-survey'
   `,
 })
 export class TakeBatteryPage {
-  readonly shareToken = input.required<string>()
-  private api = inject(BatteriesService)
+  /** From /o/:tenant/take-battery/:token. */
+  readonly tenant = input.required<string>()
+  readonly token = input.required<string>()
+  private api = inject(PublicService)
 
   // Reloading after every slot, the last one included, moves the respondent to the next
   // slot or to "All done!". They never land on an owner page.
   protected readonly battery = rxResource({
-    params: () => this.shareToken(),
-    stream: ({ params }) => this.api.getByToken(params),
+    params: () => ({ tenant: this.tenant(), token: this.token() }),
+    stream: ({ params }) => this.api.getBattery(params),
   })
   private readonly slots = computed(() =>
     this.battery.hasValue() ? this.battery.value().forms : [],

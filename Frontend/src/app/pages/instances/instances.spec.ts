@@ -3,8 +3,7 @@ import { NewInstancePage } from './new.page'
 import { BatteriesListPage } from '@/pages/batteries/list.page'
 import { FormsListPage } from '@/pages/forms/list.page'
 import { CreatedInstances } from '@/lib/created-instances'
-import { AuthService } from '@/api/auth.service'
-import { makeInstance, paged } from '@/testing/fixtures'
+import { paged } from '@/testing/fixtures'
 import { renderPage } from '@/testing/page'
 
 const at = '2026-01-02T00:00:00Z'
@@ -27,13 +26,13 @@ function type(root: HTMLElement, selector: string, value: string) {
 const counts = [{ formTypeId: 't1', title: 'Mood Check', count: 3 }]
 
 async function visitorForms(queryParams: Record<string, string> = {}) {
-  const page = await renderPage(FormsListPage, {}, [], false, queryParams)
-  await page.respond('GET', '/forms/counts', counts)
+  const page = await renderPage(FormsListPage, { tenant: 'org' }, [], false, queryParams)
+  await page.respond('GET', '/tenants/org/forms/counts', counts)
   return page
 }
 
 describe('FormsListPage for a visitor', () => {
-  const url = '/forms'
+  const url = '/tenants/org/forms'
   const form = {
     id: 'f1',
     formType: { title: 'Mood Check' },
@@ -69,8 +68,8 @@ describe('FormsListPage for a visitor', () => {
     const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody a')]
     // The type title and the Open button.
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
-      '/take/open-token',
-      '/take/open-token',
+      '/o/org/take/open-token',
+      '/o/org/take/open-token',
     ])
   })
 
@@ -82,24 +81,44 @@ describe('FormsListPage for a visitor', () => {
     const headers = [...root.querySelectorAll('th')].map((th) => th.textContent!.trim())
     expect(headers).toEqual(['Type', 'Name', 'Status', 'Created', 'Actions'])
     expect(root.querySelector('tbody button, app-copy-button')).toBeNull()
+    http.expectOne('/api/tenants/org')
     http.verify()
   })
 
-  it('drops the rows of the owner at sign out, then shows the list for visitors', async () => {
-    const { fixture, respond, text, settle, http } = await renderPage(FormsListPage, {}, [], true)
-    await respond('GET', '/forms/counts', [])
-    await respond('GET', url, paged([makeInstance({ id: 'own', name: 'Secret run' })]))
-    expect(text()).toContain('Secret run')
-    TestBed.inject(AuthService).logout().subscribe()
-    await respond('POST', '/auth/logout')
-    expect(text()).not.toContain('Secret run')
-    expect(fixture.nativeElement.querySelector('app-skeleton')).not.toBeNull()
-    await respond('GET', '/forms/counts', counts)
+  it('is the same for a signed-in user, also of that organisation', async () => {
+    const { fixture, respond, button } = await renderPage(
+      FormsListPage,
+      { tenant: 'org' },
+      [],
+      true,
+    )
+    await respond('GET', '/tenants/org/forms/counts', counts)
     await respond('GET', url, paged([form]))
-    expect(text()).toContain('Spring')
-    expect(fixture.nativeElement.querySelector('app-copy-button')).toBeNull()
-    await settle()
-    http.verify()
+    expect(button('Open')).toHaveLength(1)
+    expect(button('+ New Form')[0].getAttribute('href')).toBe('/o/org/forms/new')
+    expect(fixture.nativeElement.querySelector('tbody button, app-copy-button')).toBeNull()
+  })
+
+  it('names the organisation, unless the API leaves the name out', async () => {
+    const { fixture, respond, button } = await visitorForms()
+    const name = () => fixture.nativeElement.querySelector('[data-testid=public-name]').textContent
+    await respond('GET', '/tenants/org', { id: 'org', name: null })
+    expect(name()).toBe('this organisation')
+    expect(button('See the public batteries')[0].getAttribute('href')).toBe('/o/org/batteries')
+    TestBed.resetTestingModule()
+    const named = await visitorForms()
+    await named.respond('GET', '/tenants/org', { id: 'org', name: 'Riverside Clinic' })
+    expect(named.text()).toContain('The public forms of Riverside Clinic.')
+  })
+
+  it('shows only the reason for a link to an unknown organisation', async () => {
+    const { respond, fixture, text } = await visitorForms()
+    await respond('GET', '/tenants/org', 404)
+    await respond('GET', url, 404)
+    expect(fixture.nativeElement.querySelector('app-public-intro').textContent.trim()).toBe('error')
+    expect(text()).not.toContain('+ New Form')
+    expect(fixture.nativeElement.querySelector('app-list-controls')).toBeNull()
+    expect(text()).not.toContain('Could not load the forms.')
   })
 
   it('can leave the type filter of a shared link', async () => {
@@ -131,7 +150,7 @@ describe('FormsListPage for a visitor', () => {
 })
 
 describe('BatteriesListPage for a visitor', () => {
-  const url = '/batteries'
+  const url = '/tenants/org/batteries'
   const todo = { formTypeName: 'Mood Check', startedAt: null, submittedAt: null }
   const done = { ...todo, startedAt: at, submittedAt: at }
   const battery = {
@@ -144,7 +163,7 @@ describe('BatteriesListPage for a visitor', () => {
   }
 
   it('shows complete and incomplete batteries with their progress', async () => {
-    const { fixture, respond } = await renderPage(BatteriesListPage)
+    const { fixture, respond } = await renderPage(BatteriesListPage, { tenant: 'org' })
     expect(fixture.nativeElement.querySelector('app-skeleton')).not.toBeNull()
     await respond(
       'GET',
@@ -163,14 +182,24 @@ describe('BatteriesListPage for a visitor', () => {
     expect(fixture.nativeElement.querySelector('tbody a')).toBeNull()
   })
 
+  it('shows only the reason for a link to an unknown organisation', async () => {
+    const { respond, fixture, text } = await renderPage(BatteriesListPage, { tenant: 'org' })
+    await respond('GET', '/tenants/org', 404)
+    await respond('GET', url, 404)
+    expect(fixture.nativeElement.querySelector('app-public-intro').textContent.trim()).toBe('error')
+    expect(text()).not.toContain('+ New Battery')
+    expect(fixture.nativeElement.querySelector('app-list-controls')).toBeNull()
+    expect(text()).not.toContain('Could not load the batteries.')
+  })
+
   it('says when there are none', async () => {
-    const { respond, text } = await renderPage(BatteriesListPage)
+    const { respond, text } = await renderPage(BatteriesListPage, { tenant: 'org' })
     await respond('GET', url, paged([]))
     expect(text()).toContain('No batteries yet.')
   })
 
   it('offers a retry after a failure', async () => {
-    const { respond, text, button, settle } = await renderPage(BatteriesListPage)
+    const { respond, text, button, settle } = await renderPage(BatteriesListPage, { tenant: 'org' })
     await respond('GET', url, 500)
     expect(text()).toContain('Could not load the batteries.')
     button('Try again')[0].click()
@@ -184,25 +213,27 @@ describe.each([
   {
     kind: 'form' as const,
     page: FormsListPage,
-    url: '/forms',
-    take: '/take/tok',
+    url: '/tenants/org/forms',
+    list: '/o/org/forms',
+    take: '/o/org/take/tok',
     row: { formType: { title: 'Mood' }, shareToken: 'tok', startedAt: at, submittedAt: null },
     done: { submittedAt: at },
   },
   {
     kind: 'battery' as const,
     page: BatteriesListPage,
-    url: '/batteries',
-    take: '/take-battery/tok',
+    url: '/tenants/org/batteries',
+    list: '/o/org/batteries',
+    take: '/o/org/take-battery/tok',
     row: { batteryTypeName: 'Intake', forms: [], isComplete: false },
     done: { isComplete: true },
   },
-])('a $kind created in this browser', ({ kind, page, url, take, row, done }) => {
+])('a $kind created in this browser', ({ kind, page, url, list: listUrl, take, row, done }) => {
   const mine = { ...row, id: 'mine', name: 'Old', createdAt: at }
   const open = async (list: object[]) => {
     localStorage.setItem('createdInstances', JSON.stringify({ mine: 'tok' }))
-    const rendered = await renderPage<unknown>(page)
-    if (kind === 'form') await rendered.respond('GET', '/forms/counts', counts)
+    const rendered = await renderPage<unknown>(page, { tenant: 'org' })
+    if (kind === 'form') await rendered.respond('GET', '/tenants/org/forms/counts', counts)
     await rendered.respond('GET', url, paged(list))
     return rendered
   }
@@ -248,18 +279,17 @@ describe.each([
     button('Cancel')[0].click()
     await settle()
     expect(fixture.nativeElement.querySelector('[role=dialog]')).toBeNull()
+    http.expectOne('/api/tenants/org')
     http.verify()
   })
 
   it('is created on the new page, which keeps its token', async () => {
     const { fixture, respond, button, settle, text, navigate, http } = await renderPage(
       NewInstancePage,
-      { kind },
+      { tenant: 'org', kind },
     )
     const field = kind === 'form' ? 'formTypeId' : 'batteryTypeId'
-    await respond('GET', kind === 'form' ? '/form-types/options' : '/battery-types/options', [
-      { id: 't1', title: 'Mood' },
-    ])
+    await respond('GET', `/tenants/org/${kind}-types/options`, [{ id: 't1', title: 'Mood' }])
     expect(text()).toContain('Each change you make in a form is recorded')
     button('Create')[0].click()
     await settle()
@@ -279,18 +309,21 @@ describe.each([
     const req = await respond('POST', url, { id: 'mine', shareToken: 'tok' })
     expect(req.body).toEqual({ [field]: 't1', name: 'Spring' })
     expect(TestBed.inject(CreatedInstances).token('mine')).toBe('tok')
-    expect(navigate).toHaveBeenCalledWith([url])
+    expect(navigate).toHaveBeenCalledWith([listUrl])
   })
 })
 
 describe('NewInstancePage', () => {
   it('says when there are no types, and offers a retry after a failure', async () => {
-    const { respond, text, button, settle } = await renderPage(NewInstancePage, { kind: 'form' })
-    await respond('GET', '/form-types/options', 500)
+    const { respond, text, button, settle } = await renderPage(NewInstancePage, {
+      tenant: 'org',
+      kind: 'form',
+    })
+    await respond('GET', '/tenants/org/form-types/options', 500)
     expect(text()).toContain('Could not load the types.')
     button('Try again')[0].click()
     await settle()
-    await respond('GET', '/form-types/options', [])
+    await respond('GET', '/tenants/org/form-types/options', [])
     expect(text()).toContain('There are no form types to choose from yet.')
   })
 })

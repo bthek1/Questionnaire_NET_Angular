@@ -23,7 +23,7 @@ export class BatteryTypeEditPage {
     params: () => this.id(),
     stream: ({ params }) => this.api.get(params),
   })
-  private readonly typesResource = rxResource({ stream: () => this.typesApi.ownOptions() })
+  private readonly typesResource = rxResource({ stream: () => this.typesApi.options() })
   private readonly allTypes = computed(() =>
     this.typesResource.hasValue() ? this.typesResource.value() : [],
   )

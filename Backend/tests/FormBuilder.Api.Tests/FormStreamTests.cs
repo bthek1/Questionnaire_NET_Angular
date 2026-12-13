@@ -27,7 +27,7 @@ public sealed class StreamReader(HttpResponseMessage response, IAsyncEnumerator<
         return new StreamReader(r, parser.EnumerateAsync().GetAsyncEnumerator());
     }
 
-    public static string Url(Guid token) => $"/api/forms/by-token/{token}/events/stream";
+    public static string Url(Guid token) => $"{ApiTest.Public}/forms/by-token/{token}/events/stream";
 
     // The next message, or null at the end of the stream.
     public async Task<(string Type, FormSignalDto Data)?> Next() =>
@@ -52,7 +52,7 @@ public class FormStreamTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     private Task<HttpResponseMessage> Append(Guid token, object value, params int[] seqs) =>
-        Anonymous.PostAsJsonAsync($"/api/forms/by-token/{token}/events", new
+        Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{token}/events", new
         {
             events = seqs.Select(seq => new { seq, type = "value_changed", at = "2026-01-01T00:00:00Z", payload = new { name = "q1", value } }),
         });
@@ -134,7 +134,7 @@ public class FormStreamTests(PostgresFixture fx) : ApiTest(fx)
         await using var stream = await StreamReader.Open(Anonymous, form.ShareToken);
         Assert.Equal(Changed(-1), await stream.Next());
 
-        var submit = await Anonymous.PatchAsJsonAsync($"/api/forms/by-token/{form.ShareToken}/submit", new { answers = new { q1 = "secret" } });
+        var submit = await Anonymous.PatchAsJsonAsync($"{Public}/forms/by-token/{form.ShareToken}/submit", new { answers = new { q1 = "secret" } });
         Assert.Equal(200, (int)submit.StatusCode);
 
         Assert.Equal(Changed(null, submitted: true), await stream.Next());
@@ -198,17 +198,17 @@ public class FormStreamTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Signals_that_wait_are_merged_into_one()
     {
         var streams = Fx.Factory.Services.GetRequiredService<FormStreams>();
-        var id = Guid.NewGuid();
-        using var stream = streams.Subscribe(id)!;
+        var (tenant, id) = (Guid.NewGuid(), Guid.NewGuid());
+        using var stream = streams.Subscribe(tenant, id)!;
         Task<FormSignal?> Next() => stream.NextAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
 
-        streams.Publish(new(id, 7));
-        streams.Publish(new(id, 5));
-        Assert.Equal(new FormSignal(id, 7), await Next());
+        streams.Publish(new(tenant, id, 7));
+        streams.Publish(new(tenant, id, 5));
+        Assert.Equal(new FormSignal(tenant, id, 7), await Next());
 
-        streams.Publish(new(id, null, Submitted: true));
-        streams.Publish(new(id, 8));
-        Assert.Equal(new FormSignal(id, null, Submitted: true), await Next());
+        streams.Publish(new(tenant, id, null, Submitted: true));
+        streams.Publish(new(tenant, id, 8));
+        Assert.Equal(new FormSignal(tenant, id, null, Submitted: true), await Next());
         Assert.Null(await stream.NextAsync(TimeSpan.FromMilliseconds(20), CancellationToken.None));
     }
 

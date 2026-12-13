@@ -74,6 +74,13 @@ def login(url: str) -> str:
         return response.headers["Set-Cookie"].split(";")[0]
 
 
+def tenant(url: str, cookie: str) -> str:
+    """The id that the public URLs of the signed-in user start with."""
+    request = urllib.request.Request(f"{url}/api/auth/me", headers={"Cookie": cookie})
+    with urllib.request.urlopen(request) as response:
+        return json.load(response)["tenantId"]
+
+
 def percentile(times: list[float], p: float) -> float:
     ordered = sorted(times)
     return ordered[max(0, int(len(ordered) * p) - 1)]

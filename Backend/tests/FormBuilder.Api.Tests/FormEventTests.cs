@@ -9,7 +9,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
 {
     private const string Changed = "Someone else changed this form. Load the new events and send yours again.";
 
-    private static string Events(Guid t) => $"/api/forms/by-token/{t}/events";
+    private static string Events(Guid t) => $"{Public}/forms/by-token/{t}/events";
 
     private async Task<Form> SeedForm(DateTime? submittedAt = null)
     {
@@ -192,7 +192,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
     {
         var form = await SeedForm();
         await Append(form.ShareToken, Event(0));
-        await Client.PatchAsJsonAsync($"/api/forms/by-token/{form.ShareToken}/submit", new { answers = new { q1 = 0 } });
+        await Client.PatchAsJsonAsync($"{Public}/forms/by-token/{form.ShareToken}/submit", new { answers = new { q1 = 0 } });
         Assert.Single((await Body(await Client.GetAsync(Events(form.ShareToken)))).AsArray());
     }
 
@@ -285,7 +285,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     private Task<HttpResponseMessage> SubmitForm(Guid token, object answers) =>
-        Client.PatchAsJsonAsync($"/api/forms/by-token/{token}/submit", new { answers });
+        Client.PatchAsJsonAsync($"{Public}/forms/by-token/{token}/submit", new { answers });
 
     private async Task<Form> Reload(Guid id)
     {

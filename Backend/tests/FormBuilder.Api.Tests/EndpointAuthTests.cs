@@ -11,28 +11,30 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     // Respondents have no account: the share token is their only key.
     private static readonly string[] ShareToken =
     [
-        "GET /api/forms/by-token/{token:guid}",
-        "GET /api/forms/by-token/{token:guid}/prior-answers",
-        "PATCH /api/forms/by-token/{token:guid}/submit",
-        "GET /api/forms/by-token/{token:guid}/events",
-        "POST /api/forms/by-token/{token:guid}/events",
-        "GET /api/forms/by-token/{token:guid}/events/stream",
-        "PATCH /api/forms/by-token/{token:guid}",
-        "GET /api/batteries/by-token/{token:guid}",
-        "PATCH /api/batteries/by-token/{token:guid}",
+        "GET /api/tenants/{tenant:guid}/forms/by-token/{token:guid}",
+        "GET /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/prior-answers",
+        "PATCH /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/submit",
+        "GET /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/events",
+        "POST /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/events",
+        "GET /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/events/stream",
+        "PATCH /api/tenants/{tenant:guid}/forms/by-token/{token:guid}",
+        "GET /api/tenants/{tenant:guid}/batteries/by-token/{token:guid}",
+        "PATCH /api/tenants/{tenant:guid}/batteries/by-token/{token:guid}",
     ];
 
-    // Visitors without an account: every public form and battery without answers, the titles of the
+    // The public page of a tenant: its forms and batteries without answers, the titles of the
     // types, and creating a form or battery. Never a DELETE, and never a write to a type.
     private static readonly string[] Visitor =
     [
-        "GET /api/forms",
-        "GET /api/forms/counts",
-        "POST /api/forms",
-        "GET /api/form-types/options",
-        "GET /api/batteries",
-        "POST /api/batteries",
-        "GET /api/battery-types/options",
+        "GET /api/tenants/{tenant:guid}",
+        "GET /api/tenants/{tenant:guid}/forms",
+        "GET /api/tenants/{tenant:guid}/forms/counts",
+        "POST /api/tenants/{tenant:guid}/forms",
+        "GET /api/tenants/{tenant:guid}/form-types/options",
+        "GET /api/tenants/{tenant:guid}/batteries",
+        "POST /api/tenants/{tenant:guid}/batteries",
+        "GET /api/tenants/{tenant:guid}/battery-types/options",
+        "GET /api/share-links/{token:guid}",
     ];
 
     private static readonly string[] SignedOutAuth =
@@ -64,7 +66,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var owner = Endpoints().Where(e => !e.Anonymous && !e.Key.Contains("/api/auth/")).ToList();
 
-        Assert.Equal(21, owner.Count);
+        Assert.Equal(28, owner.Count);
         foreach (var e in owner)
         {
             var r = await Send(Anonymous, e.Method, e.Url);
@@ -84,6 +86,16 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
             var r = await Send(Anonymous, e.Method, e.Url);
             Assert.True(404 == (int)r.StatusCode, $"{e.Key} answered {(int)r.StatusCode}");
         }
+    }
+
+    // Only there can the tenant come from the request.
+    [Fact]
+    public void An_endpoint_names_a_tenant_in_its_URL_exactly_when_it_is_public()
+    {
+        var named = Endpoints().Where(e => e.Key.Contains("{tenant")).Select(e => e.Key).Order();
+
+        Assert.Equal(ShareToken.Concat(Visitor).Where(x => !x.Contains("share-links")).Order(), named);
+        Assert.DoesNotContain(Endpoints(), e => !e.Anonymous && e.Key.Contains("tenants"));
     }
 
     [Fact]
@@ -120,6 +132,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
                 Method: method,
                 Url: e.RoutePattern.RawText!
                     .Replace("{id:guid}", Guid.NewGuid().ToString())
+                    .Replace("{tenant:guid}", PostgresFixture.TenantId.ToString())
                     .Replace("{token:guid}", Guid.NewGuid().ToString())
                     .Replace("{documentName}", "v1"),
                 Anonymous: e.Metadata.GetMetadata<IAllowAnonymous>() is not null)))

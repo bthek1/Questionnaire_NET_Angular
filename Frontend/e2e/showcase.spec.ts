@@ -11,6 +11,7 @@ import {
   typeAnswer,
   uniqueName,
   type Entity,
+  publicPage,
 } from './helpers'
 
 // The Feature Showcase template from creation to metric cards, with every page on screen.
@@ -45,7 +46,7 @@ test('the showcase template is created, answered and scored', async ({ page, req
 
   const form = await post<Entity>(request, '/forms', { formTypeId: typeId })
   cleanup.track('/forms', form.id)
-  await page.goto(`/take/${form.shareToken}`)
+  await page.goto(publicPage(`/take/${form.shareToken}`))
   await expect(page.getByText('Text & Number Inputs', { exact: true })).toBeVisible()
   await shoot(page, 'showcase-text-number-inputs')
 

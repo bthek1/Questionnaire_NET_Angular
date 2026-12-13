@@ -11,9 +11,9 @@ public class SharedFormTests(PostgresFixture fx) : ApiTest(fx)
     private static readonly DateTime Time = new(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
 
     private async Task<JsonNode> Listed(Guid id) =>
-        (await Rows(await Anonymous.GetAsync("/api/forms"))).Single(f => (Guid)f!["id"]! == id)!;
+        (await Rows(await Anonymous.GetAsync($"{Public}/forms"))).Single(f => (Guid)f!["id"]! == id)!;
 
-    private static string ByToken(Guid token) => $"/api/forms/by-token/{token}";
+    private static string ByToken(Guid token) => $"{Public}/forms/by-token/{token}";
 
     private static Task<HttpResponseMessage> Submit(HttpClient client, Guid token, string answer) =>
         client.PatchAsJsonAsync($"{ByToken(token)}/submit", new { answers = new { q1 = answer } });

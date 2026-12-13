@@ -4,6 +4,7 @@ import { FormTypesService } from '@/api/form-types.service'
 import { localDate } from '@/lib/format'
 import { mutation } from '@/lib/mutation'
 import { pagedList, TYPE_SORTS } from '@/lib/paged-list'
+import { ShareLinks } from '@/lib/share-links'
 import { ButtonDirective } from '@/ui/button'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
 import { CopyButton } from '@/ui/copy-button'
@@ -30,6 +31,7 @@ export class FormTypesListPage {
   protected readonly remove = mutation((id: string) => this.api.delete(id))
   protected readonly pendingDelete = signal<string | null>(null)
   protected readonly localDate = localDate
+  protected readonly links = inject(ShareLinks)
   protected readonly access = mutation((id: string, isPublic: boolean) =>
     this.api.update(id, { isPublic }),
   )

@@ -1,5 +1,9 @@
 import { provideHttpClient } from '@angular/common/http'
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing'
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  type TestRequest,
+} from '@angular/common/http/testing'
 import { TestBed } from '@angular/core/testing'
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
@@ -13,7 +17,9 @@ import { ForgotPasswordPage } from './pages/auth/forgot-password.page'
 import { LoginPage } from './pages/auth/login.page'
 import { ResetPasswordPage } from './pages/auth/reset-password.page'
 import { RegisterPage } from './pages/auth/register.page'
+import { OldLinkPage } from './pages/take/old-link.page'
 import { TakePage } from './pages/take/take.page'
+import { TakeBatteryPage } from './pages/take-battery/take-battery.page'
 import { BatteriesListPage } from './pages/batteries/list.page'
 import { NewBatteryPage } from './pages/batteries/new.page'
 import { NewBatteryTypePage } from './pages/battery-types/new.page'
@@ -30,7 +36,12 @@ import { ArchitecturePage } from './pages/architecture/architecture.page'
 
 // Pages request data when they load. Those requests stay unanswered, because these tests
 // check only where the router ends up.
-async function landOn(url: string, signedIn = true) {
+async function landOn(
+  url: string,
+  signedIn = true,
+  /** Answers the question which organisation an old share link belongs to. */
+  answerOldLink?: (link: TestRequest) => void,
+) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter(routes, withComponentInputBinding()),
@@ -44,7 +55,13 @@ async function landOn(url: string, signedIn = true) {
   else me.flush(null, { status: 401, statusText: 'Unauthorized' })
   await loaded
   const harness = await RouterTestingHarness.create()
-  await harness.navigateByUrl(url)
+  const landed = harness.navigateByUrl(url)
+  if (answerOldLink) {
+    const token = url.split('/').at(-1)
+    const http = TestBed.inject(HttpTestingController)
+    answerOldLink(await vi.waitFor(() => http.expectOne(`/api/share-links/${token}`)))
+  }
+  await landed
   return {
     url: TestBed.inject(Router).url,
     page: harness.routeDebugElement?.componentInstance as unknown,
@@ -84,6 +101,10 @@ describe('app routes', () => {
 
   it.each([
     '/form-types',
+    '/forms',
+    '/forms/new',
+    '/batteries',
+    '/batteries/new',
     '/forms/q1/results',
     '/battery-types/b1',
     '/batteries/b1',
@@ -96,56 +117,69 @@ describe('app routes', () => {
     expect(landed.page).toBeInstanceOf(LoginPage)
   })
 
-  it('starts a signed-out visitor at the form list', async () => {
-    const landed = await landOn('/', false)
-    expect(landed.url).toBe('/forms')
-    expect(landed.page).toBeInstanceOf(FormsListPage)
+  it('starts a signed-out visitor at login', async () => {
+    expect((await landOn('/', false)).url).toBe('/login')
   })
 
   it.each([
-    ['/forms', FormsListPage],
-    ['/batteries', BatteriesListPage],
+    ['/o/org/forms', FormsListPage],
+    ['/o/org/forms/new', NewInstancePage],
+    ['/o/org/batteries', BatteriesListPage],
+    ['/o/org/batteries/new', NewInstancePage],
+    ['/o/org/take/t1', TakePage],
+    ['/o/org/take-battery/b1', TakeBatteryPage],
   ])('opens %s signed out and signed in', async (url, page) => {
-    expect((await landOn(url, false)).page).toBeInstanceOf(page)
-    TestBed.resetTestingModule()
-    expect((await landOn(url, true)).page).toBeInstanceOf(page)
+    for (const signedIn of [false, true]) {
+      const landed = await landOn(url, signedIn)
+      expect(landed.url).toBe(url)
+      expect(landed.page).toBeInstanceOf(page)
+      TestBed.resetTestingModule()
+    }
+  })
+
+  it('opens the form list at the root of a public page', async () => {
+    expect((await landOn('/o/org', false)).url).toBe('/o/org/forms')
   })
 
   it.each([
-    ['/browse/q1', '/forms', FormsListPage],
-    ['/instances/batteries', '/batteries', BatteriesListPage],
-    ['/forms/new', '/forms/new', NewInstancePage],
-    ['/instances/forms/new', '/forms/new', NewInstancePage],
-    ['/instances/batteries/new', '/batteries/new', NewInstancePage],
-  ])('opens %s signed out', async (from, to, page) => {
-    const landed = await landOn(from, false)
+    ['/take/t1', '/o/org/take/t1', TakePage],
+    ['/take-battery/b1', '/o/org/take-battery/b1', TakeBatteryPage],
+  ])('sends the old link %s to %s', async (from, to, page) => {
+    const landed = await landOn(from, false, (link) => link.flush({ tenantId: 'org' }))
     expect(landed.url).toBe(to)
     expect(landed.page).toBeInstanceOf(page)
+  })
+
+  it.each([
+    ['/take/t1', 'Form not found.'],
+    ['/take-battery/b1', 'Battery not found.'],
+  ])('says so when the old link %s leads nowhere', async (url, message) => {
+    const landed = await landOn(url, false, (link) =>
+      link.flush(null, { status: 404, statusText: 'Not Found' }),
+    )
+    expect(landed.url).toBe(url)
+    expect(landed.page).toBeInstanceOf(OldLinkPage)
+    expect(landed.text).toContain(message)
+    expect(landed.text).toContain('sign in')
   })
 
   // Every other route must be reachable only with a session.
   it('guards every route that is not on the public list', () => {
     const isPublic = [
-      '',
-      'forms',
-      'forms/new',
-      'batteries',
-      'batteries/new',
       'login',
       'register',
       'forgot-password',
       'reset-password',
-      'take/:id',
-      'take-battery/:shareToken',
+      'o/:tenant',
+      'take/:token',
+      'take-battery/:token',
       '**',
     ]
     const open = routes.filter((r) => !r.canActivate?.includes(authGuard) && !r.redirectTo)
     expect(open.map((r) => r.path).filter((p) => !isPublic.includes(p!))).toEqual([])
   })
 
-  it('opens the take page and register signed out', async () => {
-    expect((await landOn('/take/t1', false)).page).toBeInstanceOf(TakePage)
-    TestBed.resetTestingModule()
+  it('opens register signed out', async () => {
     expect((await landOn('/register', false)).page).toBeInstanceOf(RegisterPage)
   })
 

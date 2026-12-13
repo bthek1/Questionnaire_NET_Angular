@@ -2,25 +2,30 @@
   <div class="flex items-start justify-between gap-4">
     <div class="space-y-1">
       <h1 class="text-2xl font-semibold">Batteries</h1>
-      @if (!user()) {
-        <p class="text-sm text-[var(--color-muted-foreground)]">
-          Every public battery and its status. You can rename and open the batteries you created in
-          this browser until they are complete.
-        </p>
+      @if (tenant(); as tenant) {
+        <app-public-intro [tenant]="tenant" kind="batteries">
+          You can rename and open the batteries you created in this browser until they are complete.
+        </app-public-intro>
       }
     </div>
-    <a appButton class="shrink-0" routerLink="/batteries/new">+ New Battery</a>
+    @if (!unknownTenant()) {
+      <a appButton class="shrink-0" [routerLink]="newLink()">+ New Battery</a>
+    }
   </div>
 
-  <app-list-controls
-    [list]="batteries"
-    searchLabel="Search by name or type"
-    [statuses]="statusLabel"
-  />
+  @if (!unknownTenant()) {
+    <app-list-controls
+      [list]="batteries"
+      searchLabel="Search by name or type"
+      [statuses]="statusLabel"
+    />
+  }
 
   @let page = batteries.data();
   @if (batteries.error()) {
-    <app-list-error [list]="batteries" what="batteries" />
+    @if (!unknownTenant()) {
+      <app-list-error [list]="batteries" what="batteries" />
+    }
   } @else if (!page) {
     <app-skeleton />
   } @else if (page.items.length === 0 && batteries.filtered()) {
@@ -30,7 +35,7 @@
       class="rounded-lg border border-dashed p-12 text-center text-[var(--color-muted-foreground)]"
     >
       <p class="mb-4">No batteries yet.</p>
-      <a appButton variant="outline" routerLink="/batteries/new">Create one</a>
+      <a appButton variant="outline" [routerLink]="newLink()">Create one</a>
     </div>
   } @else {
     <div class="overflow-x-auto rounded-lg border" [attr.aria-busy]="batteries.loading()">
@@ -52,7 +57,7 @@
             <tr class="bg-[var(--color-card)] hover:bg-[var(--color-muted)]">
               <td class="px-4 py-3 font-medium">
                 {{ b.name || '—' }}
-                @if (user() && !b.isPublic) {
+                @if (!tenant() && !b.isPublic) {
                   <app-private-badge />
                 }
               </td>
@@ -72,15 +77,11 @@
               </td>
               <td class="px-4 py-3">
                 <div class="flex items-center justify-end gap-2">
-                  @if (user()) {
+                  @if (!tenant()) {
                     <a appButton size="sm" variant="outline" [routerLink]="['/batteries', b.id]"
                       >View</a
                     >
-                    <app-copy-button
-                      [id]="b.shareToken"
-                      label="Copy Link"
-                      [shareUrl]="links.battery(b.shareToken)"
-                    />
+                    <app-copy-button label="Copy Link" [shareUrl]="links.battery(b.shareToken)" />
                     <button
                       appButton
                       size="sm"
@@ -96,11 +97,13 @@
                       size="sm"
                       variant="outline"
                       type="button"
-                      (click)="renaming.set({ name: b.name, token })"
+                      (click)="renaming.set({ name: b.name, tenant: tenant()!, token })"
                     >
                       Rename
                     </button>
-                    <a appButton size="sm" [routerLink]="['/take-battery', token]">Open</a>
+                    <a appButton size="sm" [routerLink]="['/o', tenant(), 'take-battery', token]"
+                      >Open</a
+                    >
                   }
                 </div>
               </td>
@@ -116,7 +119,7 @@
     <app-rename-instance
       kind="battery"
       [name]="r.name"
-      [shareToken]="r.token"
+      [link]="r"
       (renamed)="renaming.set(null); batteries.reload()"
       (cancelled)="renaming.set(null)"
     />

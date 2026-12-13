@@ -23,7 +23,7 @@ public class FormServerEventTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     private Task<HttpResponseMessage> Submit(Guid token) =>
-        Anonymous.PatchAsJsonAsync($"/api/forms/by-token/{token}/submit", new { answers = new { q1 = 1 } });
+        Anonymous.PatchAsJsonAsync($"{Public}/forms/by-token/{token}/submit", new { answers = new { q1 = 1 } });
 
     [Fact]
     public async Task Every_way_to_create_a_form_records_one_created_event()
@@ -31,7 +31,7 @@ public class FormServerEventTests(PostgresFixture fx) : ApiTest(fx)
         var type = await Seed(NewType());
         var batteryType = await Seed(new BatteryType { Title = "Battery", FormTypeIds = [type.Id, type.Id] });
         await Client.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id });
-        await Anonymous.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id });
+        await Anonymous.PostAsJsonAsync($"{Public}/forms", new { formTypeId = type.Id });
         await Client.PostAsJsonAsync("/api/batteries", new { batteryTypeId = batteryType.Id });
 
         await using var db = Db();
@@ -91,10 +91,10 @@ public class FormServerEventTests(PostgresFixture fx) : ApiTest(fx)
         await using (var db = Db()) Assert.Null((await db.Forms.SingleAsync()).StartedAt);
 
         var events = new[] { new { seq = 0, type = "started", at = "2026-01-01T00:00:00Z", payload = new { data = new { q1 = 1 }, pageNo = 0 } } };
-        Assert.Equal(204, (int)(await Anonymous.PostAsJsonAsync($"/api/forms/by-token/{token}/events", new { events })).StatusCode);
+        Assert.Equal(204, (int)(await Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{token}/events", new { events })).StatusCode);
         await Submit(token);
 
-        foreach (var url in new[] { $"/api/forms/by-token/{token}/events", $"/api/forms/{id}/events" })
+        foreach (var url in new[] { $"{Public}/forms/by-token/{token}/events", $"/api/forms/{id}/events" })
             Assert.Equal("started", (string?)(await Body(await Client.GetAsync(url))).AsArray().Single()!["type"]);
         Assert.Equal(1, (int)(await Body(await Client.GetAsync("/api/forms/activity")))[0]!["eventCount"]!);
         await using var after = Db();
@@ -110,7 +110,7 @@ public class FormServerEventTests(PostgresFixture fx) : ApiTest(fx)
         var (id, token) = await CreateForm();
 
         var events = new[] { new { seq = 0, type, at = "2026-01-01T00:00:00Z", payload = new { } } };
-        Assert.Equal(400, (int)(await Anonymous.PostAsJsonAsync($"/api/forms/by-token/{token}/events", new { events })).StatusCode);
+        Assert.Equal(400, (int)(await Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{token}/events", new { events })).StatusCode);
 
         Assert.Single(await ServerEvents(id));
     }

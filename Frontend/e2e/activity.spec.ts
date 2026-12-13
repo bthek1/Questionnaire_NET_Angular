@@ -1,5 +1,14 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
-import { API, Cleanup, post, shoot, trackConsoleErrors, uniqueName, type Entity } from './helpers'
+import {
+  API,
+  Cleanup,
+  post,
+  shoot,
+  trackConsoleErrors,
+  uniqueName,
+  type Entity,
+  publicApi,
+} from './helpers'
 
 // The owner's activity page: recent respondent events, one card per form, newest first.
 
@@ -22,9 +31,12 @@ async function appendEvents(request: APIRequestContext, form: Entity, values: st
       payload: { name: 'mood', title: 'Mood today', value },
     })),
   ]
-  const res = await request.post(`${API}/forms/by-token/${form.shareToken}/events`, {
-    data: { events },
-  })
+  const res = await request.post(
+    `${API}${publicApi(`/forms/by-token/${form.shareToken}/events`)}`,
+    {
+      data: { events },
+    },
+  )
   expect(res.status(), await res.text()).toBe(204)
 }
 

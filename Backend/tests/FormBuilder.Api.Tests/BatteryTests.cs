@@ -80,7 +80,7 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
 {
     private const string List = "/api/batteries";
     private static string Detail(Guid id) => $"/api/batteries/{id}";
-    private static string ByToken(Guid t) => $"/api/batteries/by-token/{t}";
+    private static string ByToken(Guid t) => $"{Public}/batteries/by-token/{t}";
 
     private async Task<(BatteryType Bt, FormType A, FormType B)> SetupTwo()
     {

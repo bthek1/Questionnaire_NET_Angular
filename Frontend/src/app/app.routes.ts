@@ -1,16 +1,17 @@
 import { inject } from '@angular/core'
 import type { Routes } from '@angular/router'
 import { AuthService } from './api/auth.service'
-import { authGuard, guestGuard, signedIn } from './lib/auth-guard'
+import { authGuard, guestGuard } from './lib/auth-guard'
+import { oldShareLink } from './lib/old-share-link'
 
 // The e2e suite (Frontend/e2e/) depends on these URLs. Owner pages need a session
-// (authGuard). The form and battery lists show what the session allows. The take pages and
-// Not Found are public.
+// (authGuard). The public pages are under /o/:tenant, which names the organisation they are
+// about. Nothing lists the organisations.
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'forms'),
+    redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'login'),
   },
   // Old links. Relative, so a redirect keeps the page and the filters.
   { path: 'browse', pathMatch: 'full', redirectTo: 'forms' },
@@ -84,18 +85,13 @@ export const routes: Routes = [
   },
   {
     path: 'forms',
+    canActivate: [authGuard],
     loadComponent: () => import('./pages/forms/list.page').then((m) => m.FormsListPage),
   },
   {
     path: 'forms/new',
-    canMatch: [signedIn],
+    canActivate: [authGuard],
     loadComponent: () => import('./pages/forms/new.page').then((m) => m.NewFormPage),
-  },
-  // The same URL signed out. `kind` is a route input of NewInstancePage.
-  {
-    path: 'forms/new',
-    data: { kind: 'form' },
-    loadComponent: () => import('./pages/instances/new.page').then((m) => m.NewInstancePage),
   },
   { path: 'forms/:id', pathMatch: 'full', redirectTo: '/forms/:id/results' },
   {
@@ -115,10 +111,6 @@ export const routes: Routes = [
   },
   { path: 'forms/:id/:responseId', redirectTo: '/forms/:id/results' },
   {
-    path: 'take/:id',
-    loadComponent: () => import('./pages/take/take.page').then((m) => m.TakePage),
-  },
-  {
     path: 'battery-types',
     canActivate: [authGuard],
     loadComponent: () =>
@@ -137,28 +129,65 @@ export const routes: Routes = [
   },
   {
     path: 'batteries',
+    canActivate: [authGuard],
     loadComponent: () => import('./pages/batteries/list.page').then((m) => m.BatteriesListPage),
   },
   {
     path: 'batteries/new',
-    canMatch: [signedIn],
+    canActivate: [authGuard],
     loadComponent: () => import('./pages/batteries/new.page').then((m) => m.NewBatteryPage),
-  },
-  // The same URL signed out. `kind` is a route input of NewInstancePage.
-  {
-    path: 'batteries/new',
-    data: { kind: 'battery' },
-    loadComponent: () => import('./pages/instances/new.page').then((m) => m.NewInstancePage),
   },
   {
     path: 'batteries/:id',
     canActivate: [authGuard],
     loadComponent: () => import('./pages/batteries/detail.page').then((m) => m.BatteryDetailPage),
   },
+  // `tenant`, `token` and `kind` are inputs of the pages.
   {
-    path: 'take-battery/:shareToken',
-    loadComponent: () =>
-      import('./pages/take-battery/take-battery.page').then((m) => m.TakeBatteryPage),
+    path: 'o/:tenant',
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'forms' },
+      {
+        path: 'forms',
+        loadComponent: () => import('./pages/forms/list.page').then((m) => m.FormsListPage),
+      },
+      {
+        path: 'forms/new',
+        data: { kind: 'form' },
+        loadComponent: () => import('./pages/instances/new.page').then((m) => m.NewInstancePage),
+      },
+      {
+        path: 'batteries',
+        loadComponent: () => import('./pages/batteries/list.page').then((m) => m.BatteriesListPage),
+      },
+      {
+        path: 'batteries/new',
+        data: { kind: 'battery' },
+        loadComponent: () => import('./pages/instances/new.page').then((m) => m.NewInstancePage),
+      },
+      {
+        path: 'take/:token',
+        loadComponent: () => import('./pages/take/take.page').then((m) => m.TakePage),
+      },
+      {
+        path: 'take-battery/:token',
+        loadComponent: () =>
+          import('./pages/take-battery/take-battery.page').then((m) => m.TakeBatteryPage),
+      },
+    ],
+  },
+  // Share links from before they named the organisation.
+  {
+    path: 'take/:token',
+    data: { kind: 'form' },
+    canActivate: [oldShareLink],
+    loadComponent: () => import('./pages/take/old-link.page').then((m) => m.OldLinkPage),
+  },
+  {
+    path: 'take-battery/:token',
+    data: { kind: 'battery' },
+    canActivate: [oldShareLink],
+    loadComponent: () => import('./pages/take/old-link.page').then((m) => m.OldLinkPage),
   },
   {
     path: '**',

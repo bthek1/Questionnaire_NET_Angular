@@ -13,7 +13,7 @@ import urllib.request
 from rich.console import Console
 from rich.table import Table
 
-from bench_api import api, database, login, percentile, psql
+from bench_api import api, database, login, percentile, psql, tenant
 
 DB = "list_bench"
 API = "http://localhost:8020"
@@ -97,13 +97,14 @@ def measure(cookie: str) -> None:
     for column in ("Caller", "Request", "p50 ms", "p95 ms", "kB"):
         table.add_column(column, justify="left" if column in ("Caller", "Request") else "right")
     slow = 0
-    for caller, key in (("owner", cookie), ("visitor", "")):
+    public = f"/tenants/{tenant(API, cookie)}"
+    for caller, key, base in (("owner", cookie, ""), ("visitor", "", public)):
         for path in REQUESTS:
             if not key and not path.startswith(("/forms", "/batteries")) or not key and "counts" in path:
                 continue
             for _ in range(5):
-                get(path, key)
-            runs = [get(path, key) for _ in range(RUNS)]
+                get(base + path, key)
+            runs = [get(base + path, key) for _ in range(RUNS)]
             times = [ms for ms, _ in runs]
             p95 = percentile(times, 0.95)
             slow += p95 > TARGET_MS

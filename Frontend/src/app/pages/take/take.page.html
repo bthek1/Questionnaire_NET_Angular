@@ -18,13 +18,13 @@
         <span class="font-medium">{{ q.formType?.title ?? 'the form' }}</span
         >.
       </p>
-      <a appButton variant="outline" routerLink="/forms">See more forms</a>
+      <a appButton variant="outline" [routerLink]="['/o', tenant(), 'forms']">See more forms</a>
     </div>
   } @else if (q.submittedAt) {
     <div class="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
       <h1 class="text-2xl font-semibold">Already submitted</h1>
       <p class="text-[var(--color-muted-foreground)]">This form has already been completed.</p>
-      <a appButton variant="outline" routerLink="/forms">See more forms</a>
+      <a appButton variant="outline" [routerLink]="['/o', tenant(), 'forms']">See more forms</a>
     </div>
   } @else if (submit.error()) {
     <div class="flex min-h-[50vh] flex-col items-center justify-center gap-4">
@@ -48,7 +48,7 @@
         <app-recorded-survey
           [surveyJson]="json"
           [priorAnswers]="priorAnswers()"
-          [shareToken]="id()"
+          [link]="link()"
           (complete)="onComplete($event)"
           (submittedElsewhere)="instance.set($event)"
         />

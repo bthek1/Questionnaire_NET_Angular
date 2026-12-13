@@ -3,17 +3,14 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { form, FormField, FormRoot, maxLength, required } from '@angular/forms/signals'
 import { Router, RouterLink } from '@angular/router'
 import type { Observable } from 'rxjs'
-import { BatteriesService } from '@/api/batteries.service'
-import { BatteryTypesService } from '@/api/battery-types.service'
-import { FormTypesService } from '@/api/form-types.service'
-import { FormsService } from '@/api/forms.service'
+import { PublicService } from '@/api/public.service'
 import { CreatedInstances } from '@/lib/created-instances'
 import { mutation } from '@/lib/mutation'
 import { ButtonDirective } from '@/ui/button'
 import { FORM_FIELDS } from '@/ui/fields'
 import { RecordingNotice } from '@/ui/recording-notice'
 
-/** A visitor without an account creates a form or battery of a public type. */
+/** Anyone creates a form or battery of a public type, on the public page of its organisation. */
 @Component({
   imports: [FormField, FormRoot, RouterLink, ButtonDirective, RecordingNotice, FORM_FIELDS],
   template: `
@@ -87,20 +84,21 @@ import { RecordingNotice } from '@/ui/recording-notice'
   `,
 })
 export class NewInstancePage {
+  /** From /o/:tenant/... */
+  readonly tenant = input.required<string>()
   /** From the route data. */
   readonly kind = input.required<'form' | 'battery'>()
-  private forms = inject(FormsService)
-  private batteries = inject(BatteriesService)
-  private formTypes = inject(FormTypesService)
-  private batteryTypes = inject(BatteryTypesService)
+  private api = inject(PublicService)
   private router = inject(Router)
   private created = inject(CreatedInstances)
 
-  protected readonly list = computed(() => (this.kind() === 'form' ? '/forms' : '/batteries'))
+  protected readonly list = computed(
+    () => `/o/${this.tenant()}/${this.kind() === 'form' ? 'forms' : 'batteries'}`,
+  )
   protected readonly types = rxResource({
-    params: () => this.kind(),
-    stream: ({ params }) =>
-      params === 'form' ? this.formTypes.options() : this.batteryTypes.options(),
+    params: () => ({ tenant: this.tenant(), kind: this.kind() }),
+    stream: ({ params: { tenant, kind } }) =>
+      kind === 'form' ? this.api.formTypes(tenant) : this.api.batteryTypes(tenant),
   })
   protected readonly model = signal({ typeId: '', name: '' })
   protected readonly form = form(
@@ -117,8 +115,8 @@ export class NewInstancePage {
   protected readonly create = mutation(
     (typeId: string, name?: string): Observable<{ id: string; shareToken: string }> =>
       this.kind() === 'form'
-        ? this.forms.create({ formTypeId: typeId, name })
-        : this.batteries.create({ batteryTypeId: typeId, name }),
+        ? this.api.createForm(this.tenant(), { formTypeId: typeId, name })
+        : this.api.createBattery(this.tenant(), { batteryTypeId: typeId, name }),
   )
 
   private async save() {

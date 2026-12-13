@@ -16,17 +16,20 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
 
     private async Task<FormType> PublicType() => await Seed(NewType());
 
-    private static async Task<(Guid Id, Guid Token)> Create(HttpClient browser, Guid typeId)
+    private static async Task<(Guid Id, Guid Token)> Create(HttpClient browser, Guid typeId, string page = Public)
     {
-        var r = await browser.PostAsJsonAsync("/api/forms", new { formTypeId = typeId });
+        var r = await browser.PostAsJsonAsync($"{page}/forms", new { formTypeId = typeId });
         Assert.Equal(201, (int)r.StatusCode);
         var body = await Body(r);
         return ((Guid)body["id"]!, (Guid)body["shareToken"]!);
     }
 
-    private static async Task<HttpResponseMessage> Append(HttpClient browser, Guid token, params (int Seq, string Type)[] events)
+    private static async Task<HttpResponseMessage> Append(HttpClient browser, Guid token, params (int Seq, string Type)[] events) =>
+        await AppendOn(Public, browser, token, events);
+
+    private static async Task<HttpResponseMessage> AppendOn(string page, HttpClient browser, Guid token, params (int Seq, string Type)[] events)
     {
-        var r = await browser.PostAsJsonAsync($"/api/forms/by-token/{token}/events", new
+        var r = await browser.PostAsJsonAsync($"{page}/forms/by-token/{token}/events", new
         {
             events = events.Select(e => new { seq = e.Seq, type = e.Type, at = "2026-01-01T00:00:00Z", payload = new { } }),
         });
@@ -35,7 +38,7 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     private static Task<HttpResponseMessage> Submit(HttpClient browser, Guid token) =>
-        browser.PatchAsJsonAsync($"/api/forms/by-token/{token}/submit", new { answers = new { } });
+        browser.PatchAsJsonAsync($"{Public}/forms/by-token/{token}/submit", new { answers = new { } });
 
     private async Task<List<FormEvent>> Events(Guid? formId = null)
     {
@@ -68,8 +71,8 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
         var batteryType = await Seed(new BatteryType { Title = "Battery", FormTypeIds = [type.Id, type.Id] });
         await Client.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id });
         var browser = Browser();
-        await browser.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id });
-        await browser.PostAsJsonAsync("/api/batteries", new { batteryTypeId = batteryType.Id });
+        await browser.PostAsJsonAsync($"{Public}/forms", new { formTypeId = type.Id });
+        await browser.PostAsJsonAsync($"{Public}/batteries", new { batteryTypeId = batteryType.Id });
 
         var ids = (await Events()).Select(e => e.VisitorId).ToList();
 
@@ -130,7 +133,7 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
         var type = await PublicType();
         var (_, other) = await Create(Browser(), type.Id);
         var browser = Browser();
-        foreach (var url in new[] { "/api/forms", "/api/form-types/options", $"/api/forms/by-token/{other}", $"/api/forms/by-token/{other}/events" })
+        foreach (var url in new[] { "/api/forms", "/api/form-types/options", $"{Public}/forms/by-token/{other}", $"{Public}/forms/by-token/{other}/events" })
             Assert.Null(VisitorCookie(await browser.GetAsync(url)));
 
         var cookie = VisitorCookie(await Append(browser, other, (0, "started")))!;
@@ -149,7 +152,7 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
         var type = await PublicType();
         using var host = Fx.Factory.WithWebHostBuilder(b => b.UseEnvironment("Production"));
 
-        var r = await host.CreateClient().PostAsJsonAsync("/api/forms", new { formTypeId = type.Id });
+        var r = await host.CreateClient().PostAsJsonAsync($"{Public}/forms", new { formTypeId = type.Id });
 
         Assert.Equal(201, (int)r.StatusCode);
         Assert.Contains("secure", VisitorCookie(r));
@@ -177,7 +180,7 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
     {
         var type = await PublicType();
         var browser = Browser();
-        var created = await browser.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id });
+        var created = await browser.PostAsJsonAsync($"{Public}/forms", new { formTypeId = type.Id });
         var form = await Body(created);
         var (id, token) = ((Guid)form["id"]!, (Guid)form["shareToken"]!);
         await Append(browser, token, (0, "started"));
@@ -185,7 +188,7 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
         var raw = (await Events(id))[0].VisitorId!.Value;
 
         var bodies = new List<string> { form.ToJsonString(), await submitted.Content.ReadAsStringAsync() };
-        foreach (var url in new[] { $"/api/forms/{id}", $"/api/forms/{id}/events", "/api/forms/activity", "/api/forms", $"/api/forms/by-token/{token}", $"/api/forms/by-token/{token}/events" })
+        foreach (var url in new[] { $"/api/forms/{id}", $"/api/forms/{id}/events", "/api/forms/activity", "/api/forms", $"{Public}/forms/by-token/{token}", $"{Public}/forms/by-token/{token}/events" })
         {
             var r = await Client.GetAsync(url);
             Assert.Equal(200, (int)r.StatusCode);
@@ -222,13 +225,13 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Another_owner_gets_a_different_code_for_the_same_browser()
     {
-        var other = await SignedInClient("other@example.com");
+        var (other, theirPage) = await OtherTenant();
         var created = await Body(await other.PostAsJsonAsync("/api/form-types", new { title = "Other", formJson = new { } }));
         var browser = Browser();
         var (mine, myToken) = await Create(browser, (await PublicType()).Id);
-        var (theirs, theirToken) = await Create(browser, (Guid)created["id"]!);
+        var (theirs, theirToken) = await Create(browser, (Guid)created["id"]!, theirPage);
         await Append(browser, myToken, (0, "started"));
-        await Append(browser, theirToken, (0, "started"));
+        await AppendOn(theirPage, browser, theirToken, (0, "started"));
 
         var (myCode, theirCode) = ((await Codes(Client, mine)).Single(), (await Codes(other, theirs)).Single());
 
@@ -238,7 +241,7 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     private static async Task<List<(string? Code, bool Mine)>> Log(HttpClient browser, Guid token) =>
-        [.. (await Body(await browser.GetAsync($"/api/forms/by-token/{token}/events"))).AsArray()
+        [.. (await Body(await browser.GetAsync($"{Public}/forms/by-token/{token}/events"))).AsArray()
             .Select(e => ((string?)e!["visitor"], (bool)e["mine"]!))];
 
     [Fact]

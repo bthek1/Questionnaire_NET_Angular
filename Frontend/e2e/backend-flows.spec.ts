@@ -9,6 +9,8 @@ import {
   typeAnswer,
   uniqueName,
   type Entity,
+  publicApi,
+  publicPage,
 } from './helpers'
 
 // Respondent and owner flows against the real backend behind /api.
@@ -46,7 +48,7 @@ test('respondent completes a form and the owner sees results', async ({ page, re
   const instance = await post<Entity>(request, '/forms', { formTypeId: type.id, name: 'E2E run' })
   cleanup.track('/forms', instance.id)
 
-  await page.goto(`/take/${instance.shareToken}`)
+  await page.goto(publicPage(`/take/${instance.shareToken}`))
   await expect(page.getByText('Your name')).toBeVisible()
   await shoot(page, 'take-form')
   await typeAnswer(page, 'Your name', 'Ada')
@@ -65,7 +67,7 @@ test('respondent completes a form and the owner sees results', async ({ page, re
   expect(saved.answers).toMatchObject({ q1: 'Ada', q2: '1' })
   expect(saved.surveyJsonSnapshot).toEqual(surveyJson)
 
-  await page.goto(`/take/${instance.shareToken}`)
+  await page.goto(publicPage(`/take/${instance.shareToken}`))
   await expect(page.getByRole('heading', { name: 'Already submitted' })).toBeVisible()
 
   await page.goto(`/forms/${instance.id}/results`)
@@ -81,8 +83,11 @@ test('respondent completes a form and the owner sees results', async ({ page, re
 })
 
 test('take page shows not found for an unknown token', async ({ page }) => {
-  await page.goto('/take/does-not-exist')
-  await expect(page.getByText(/not found/i).first()).toBeVisible()
+  const token = '00000000-0000-4000-8000-000000000000'
+  for (const url of [publicPage(`/take/${token}`), `/take/${token}`, `/take-battery/${token}`]) {
+    await page.goto(url)
+    await expect(page.getByText(/(Form|Battery) not found\./)).toBeVisible()
+  }
 })
 
 test('respondent completes a battery and the owner sees it complete', async ({ page, request }) => {
@@ -120,7 +125,7 @@ test('respondent completes a battery and the owner sees it complete', async ({ p
   cleanup.track('/batteries', battery.id)
   expect(battery.forms).toHaveLength(2)
 
-  await page.goto(`/take-battery/${battery.shareToken}`)
+  await page.goto(publicPage(`/take-battery/${battery.shareToken}`))
   await expect(page.getByText('Survey 1 of 2')).toBeVisible()
   await shoot(page, 'take-battery')
   await typeAnswer(page, 'First survey question', 'one')
@@ -195,7 +200,7 @@ test('form status goes Pending, In progress, Submitted and View follows it', asy
   await expect(row.getByText('Pending')).toBeVisible()
   await expect(view).toHaveAttribute(
     'href',
-    `${new URL(page.url()).origin}/take/${instance.shareToken}`,
+    `${new URL(page.url()).origin}${publicPage(`/take/${instance.shareToken}`)}`,
   )
   await expect(view).toHaveAttribute('target', '_blank')
 
@@ -218,9 +223,12 @@ test('form status goes Pending, In progress, Submitted and View follows it', asy
   await expect(view).toHaveAttribute('target', '_blank')
   await shoot(page, 'forms-in-progress')
 
-  const submit = await request.patch(`${API}/forms/by-token/${instance.shareToken}/submit`, {
-    data: { answers: { q1: 'Ada' }, metrics: {} },
-  })
+  const submit = await request.patch(
+    `${API}${publicApi(`/forms/by-token/${instance.shareToken}/submit`)}`,
+    {
+      data: { answers: { q1: 'Ada' }, metrics: {} },
+    },
+  )
   expect(submit.ok(), await submit.text()).toBeTruthy()
 
   await page.reload()

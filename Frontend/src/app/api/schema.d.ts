@@ -20,14 +20,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/forms/by-token/{token}/events/stream": {
+    "/api/share-links/{token}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["StreamFormEventsByToken"];
+        get: operations["GetShareLink"];
         put?: never;
         post?: never;
         delete?: never;
@@ -276,6 +276,22 @@ export interface paths {
         patch: operations["RenameTenant"];
         trace?: never;
     };
+    "/api/tenants/{tenant}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPublicTenant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/form-types": {
         parameters: {
             query?: never;
@@ -322,6 +338,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["UpdateFormType"];
+        trace?: never;
+    };
+    "/api/tenants/{tenant}/form-types/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListPublicFormTypeOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/forms": {
@@ -388,7 +420,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/forms/by-token/{token}": {
+    "/api/tenants/{tenant}/forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListPublicForms"];
+        put?: never;
+        post: operations["CreatePublicForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tenants/{tenant}/forms/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CountPublicForms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tenants/{tenant}/forms/by-token/{token}": {
         parameters: {
             query?: never;
             header?: never;
@@ -404,7 +468,7 @@ export interface paths {
         patch: operations["RenameFormByToken"];
         trace?: never;
     };
-    "/api/forms/by-token/{token}/prior-answers": {
+    "/api/tenants/{tenant}/forms/by-token/{token}/prior-answers": {
         parameters: {
             query?: never;
             header?: never;
@@ -420,7 +484,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/forms/by-token/{token}/submit": {
+    "/api/tenants/{tenant}/forms/by-token/{token}/submit": {
         parameters: {
             query?: never;
             header?: never;
@@ -436,7 +500,23 @@ export interface paths {
         patch: operations["SubmitForm"];
         trace?: never;
     };
-    "/api/forms/by-token/{token}/events": {
+    "/api/forms/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListFormEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tenants/{tenant}/forms/by-token/{token}/events": {
         parameters: {
             query?: never;
             header?: never;
@@ -452,14 +532,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/forms/{id}/events": {
+    "/api/tenants/{tenant}/forms/by-token/{token}/events/stream": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["ListFormEvents"];
+        get: operations["StreamFormEventsByToken"];
         put?: never;
         post?: never;
         delete?: never;
@@ -516,6 +596,22 @@ export interface paths {
         patch: operations["UpdateBatteryType"];
         trace?: never;
     };
+    "/api/tenants/{tenant}/battery-types/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListPublicBatteryTypeOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/batteries": {
         parameters: {
             query?: never;
@@ -548,7 +644,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/batteries/by-token/{token}": {
+    "/api/tenants/{tenant}/batteries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListPublicBatteries"];
+        put?: never;
+        post: operations["CreatePublicBattery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tenants/{tenant}/batteries/by-token/{token}": {
         parameters: {
             query?: never;
             header?: never;
@@ -901,6 +1013,11 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
+        PublicTenantDto: {
+            /** Format: uuid */
+            id: string;
+            name: null | string;
+        };
         RefreshRequest: {
             refreshToken: string;
         };
@@ -921,6 +1038,10 @@ export interface components {
             email: string;
             resetCode: string;
             newPassword: string;
+        };
+        ShareLinkDto: {
+            /** Format: uuid */
+            tenantId: string;
         };
         SseItemOfFormSignalDto: {
             data?: components["schemas"]["FormSignalDto"];
@@ -978,6 +1099,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             email: string;
+            /** Format: uuid */
+            tenantId: string;
             tenantName: string;
             canSeeBroker: boolean;
         };
@@ -1010,7 +1133,7 @@ export interface operations {
             };
         };
     };
-    StreamFormEventsByToken: {
+    GetShareLink: {
         parameters: {
             query?: never;
             header?: never;
@@ -1027,27 +1150,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": components["schemas"]["SseItemOfFormSignalDto"];
+                    "application/json": components["schemas"]["ShareLinkDto"];
                 };
-            };
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Not Found */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1559,6 +1666,37 @@ export interface operations {
             };
         };
     };
+    GetPublicTenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTenantDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     ListFormTypes: {
         parameters: {
             query?: {
@@ -1628,9 +1766,7 @@ export interface operations {
     };
     ListFormTypeOptions: {
         parameters: {
-            query?: {
-                mine?: boolean;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -1644,15 +1780,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TypeOptionDto"][];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -1761,6 +1888,37 @@ export interface operations {
             };
         };
     };
+    ListPublicFormTypeOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TypeOptionDto"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     ListForms: {
         parameters: {
             query?: {
@@ -1826,15 +1984,6 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
-                };
-            };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -1994,11 +2143,143 @@ export interface operations {
             };
         };
     };
+    ListPublicForms: {
+        parameters: {
+            query?: {
+                sort?: string;
+                formTypeId?: string;
+                status?: string;
+                page?: number;
+                pageSize?: number;
+                search?: string;
+            };
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedDtoOfFormDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreatePublicForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFormRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CountPublicForms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormCountDto"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetFormByToken: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                tenant: string;
                 token: string;
             };
             cookie?: never;
@@ -2030,6 +2311,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                tenant: string;
                 token: string;
             };
             cookie?: never;
@@ -2083,6 +2365,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                tenant: string;
                 token: string;
             };
             cookie?: never;
@@ -2114,6 +2397,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                tenant: string;
                 token: string;
             };
             cookie?: never;
@@ -2162,6 +2446,37 @@ export interface operations {
             };
         };
     };
+    ListFormEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormEventDto"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     ListFormEventsByToken: {
         parameters: {
             query?: {
@@ -2169,6 +2484,7 @@ export interface operations {
             };
             header?: never;
             path: {
+                tenant: string;
                 token: string;
             };
             cookie?: never;
@@ -2200,6 +2516,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                tenant: string;
                 token: string;
             };
             cookie?: never;
@@ -2246,12 +2563,13 @@ export interface operations {
             };
         };
     };
-    ListFormEvents: {
+    StreamFormEventsByToken: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                tenant: string;
+                token: string;
             };
             cookie?: never;
         };
@@ -2263,11 +2581,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FormEventDto"][];
+                    "text/event-stream": components["schemas"]["SseItemOfFormSignalDto"];
                 };
+            };
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2346,9 +2680,7 @@ export interface operations {
     };
     ListBatteryTypeOptions: {
         parameters: {
-            query?: {
-                mine?: boolean;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -2362,15 +2694,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TypeOptionDto"][];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -2479,6 +2802,37 @@ export interface operations {
             };
         };
     };
+    ListPublicBatteryTypeOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TypeOptionDto"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     ListBatteries: {
         parameters: {
             query?: {
@@ -2546,15 +2900,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
-            /** @description Too Many Requests */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
         };
     };
     GetBattery: {
@@ -2617,11 +2962,112 @@ export interface operations {
             };
         };
     };
+    ListPublicBatteries: {
+        parameters: {
+            query?: {
+                sort?: string;
+                batteryTypeId?: string;
+                status?: string;
+                page?: number;
+                pageSize?: number;
+                search?: string;
+            };
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedDtoOfBatteryDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreatePublicBattery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBatteryRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatteryDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetBatteryByToken: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                tenant: string;
                 token: string;
             };
             cookie?: never;
@@ -2653,6 +3099,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                tenant: string;
                 token: string;
             };
             cookie?: never;

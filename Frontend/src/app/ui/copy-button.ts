@@ -1,5 +1,4 @@
-import { Component, DOCUMENT, DestroyRef, computed, inject, input, signal } from '@angular/core'
-import { ShareLinks } from '@/lib/share-links'
+import { Component, DOCUMENT, DestroyRef, inject, input, signal } from '@angular/core'
 import { ButtonDirective } from './button'
 
 @Component({
@@ -10,13 +9,10 @@ import { ButtonDirective } from './button'
   </button>`,
 })
 export class CopyButton {
-  readonly id = input.required<string>()
   readonly label = input('Copy link')
-  readonly shareUrl = input<string | undefined>(undefined)
+  readonly shareUrl = input.required<string>()
   protected readonly copied = signal(false)
   private readonly document = inject(DOCUMENT)
-  private readonly links = inject(ShareLinks)
-  private readonly url = computed(() => this.shareUrl() ?? this.links.form(this.id()))
   private timer: ReturnType<typeof setTimeout> | undefined
 
   constructor() {
@@ -31,7 +27,7 @@ export class CopyButton {
     }
     if (navigator.clipboard) {
       navigator.clipboard
-        .writeText(this.url())
+        .writeText(this.shareUrl())
         .then(done)
         .catch(() => this.fallback(done))
     } else {
@@ -42,7 +38,7 @@ export class CopyButton {
   // Clipboard API is missing on plain-http LAN origins; execCommand still works there.
   private fallback(done: () => void) {
     const ta = this.document.createElement('textarea')
-    ta.value = this.url()
+    ta.value = this.shareUrl()
     ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0'
     this.document.body.appendChild(ta)
     ta.focus()

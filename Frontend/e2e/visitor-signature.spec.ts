@@ -16,6 +16,7 @@ import {
   typeAnswer,
   uniqueName,
   type Entity,
+  publicPage,
 } from './helpers'
 
 // The anonymous signature: a random cookie per browser that the API stores with each event.
@@ -71,11 +72,11 @@ test('a visitor is told about the recording and keeps one signature until the su
   const form = await seedForm(request)
   const { context, page, errors } = await visitor(browser)
 
-  await page.goto('/forms')
+  await page.goto(publicPage('/forms'))
   await expect(page.getByRole('heading', { name: 'Forms' })).toBeVisible()
   expect(await signature(context)).toEqual([])
 
-  await page.goto(`/take/${form.shareToken}`)
+  await page.goto(publicPage(`/take/${form.shareToken}`))
   await expect(page.getByText('Each change you make in a form is recorded')).toBeVisible()
 
   const stored = answerStored(page, 'Ada')
@@ -106,7 +107,7 @@ test('two people fill in the same form at the same time and see who changed what
   const box = (p: typeof page, name: string) => p.getByRole('textbox', { name })
   const users = (p: typeof page) => p.getByTestId('history-user')
   // Both start from an empty form, so their first events want the same numbers.
-  await Promise.all([ada, bob].map((v) => v.page.goto(`/take/${form.shareToken}`)))
+  await Promise.all([ada, bob].map((v) => v.page.goto(publicPage(`/take/${form.shareToken}`))))
   await Promise.all([
     typeAnswer(ada.page, 'Your name', 'Ada'),
     typeAnswer(bob.page, 'City', 'Perth'),
@@ -164,7 +165,7 @@ test('the owner sees which browser sent each event of a shared link', async ({
     ['City', 'Perth'],
   ]) {
     const { context, page: visitorPage } = await visitor(browser)
-    await visitorPage.goto(`/take/${form.shareToken}`)
+    await visitorPage.goto(publicPage(`/take/${form.shareToken}`))
     const stored = answerStored(visitorPage, value)
     await typeAnswer(visitorPage, label, value)
     await stored

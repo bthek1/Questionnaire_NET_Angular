@@ -24,6 +24,15 @@ async function render() {
 const ada = { name: 'ada@example.com', users: ['ada@example.com'] }
 
 describe('OrganisationSection', () => {
+  it('links to the public page', async () => {
+    const page = await renderPage(OrganisationSection, {}, [], true)
+    await page.respond('GET', '/tenant', ada)
+    const url = `${location.origin}/o/org/forms`
+    const link = page.fixture.nativeElement.querySelector('[data-testid=public-page]')
+    expect([link.getAttribute('href'), link.textContent]).toEqual([url, url])
+    expect(page.button('Copy Link')).toHaveLength(1)
+  })
+
   it('shows the name and every user', async () => {
     const page = await render()
     expect(page.el.querySelector('.animate-pulse')).not.toBeNull()

@@ -20,13 +20,13 @@ public sealed class FormStreams(IConfiguration config) : IFormSignals
     }
 
     // Null when the form has too many streams. Dispose the subscription to end it.
-    public Subscription? Subscribe(Guid formId)
+    public Subscription? Subscribe(Guid tenantId, Guid formId)
     {
         lock (_gate)
         {
             if (!_open.TryGetValue(formId, out var streams)) _open[formId] = streams = [];
             if (streams.Count >= _perForm) return null;
-            var subscription = new Subscription(this, formId);
+            var subscription = new Subscription(this, tenantId, formId);
             streams.Add(subscription);
             return subscription;
         }
@@ -42,7 +42,7 @@ public sealed class FormStreams(IConfiguration config) : IFormSignals
     public void PublishToAll()
     {
         lock (_gate)
-            foreach (var stream in _open.Values.SelectMany(x => x)) stream.Push(new FormSignal(stream.FormId, null));
+            foreach (var stream in _open.Values.SelectMany(x => x)) stream.Push(new FormSignal(stream.TenantId, stream.FormId, null));
     }
 
     private void Remove(Subscription subscription)
@@ -53,12 +53,13 @@ public sealed class FormStreams(IConfiguration config) : IFormSignals
     }
 
     // Holds one merged signal, not a queue: a slow browser needs only the latest state.
-    public sealed class Subscription(FormStreams owner, Guid formId) : IDisposable
+    public sealed class Subscription(FormStreams owner, Guid tenantId, Guid formId) : IDisposable
     {
         private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(
             new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
         private FormSignal? _pending;
 
+        public Guid TenantId { get; } = tenantId;
         public Guid FormId { get; } = formId;
 
         internal void Push(FormSignal signal)

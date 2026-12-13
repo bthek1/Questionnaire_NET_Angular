@@ -13,6 +13,7 @@ import {
   typeAnswer,
   uniqueName,
   type Entity,
+  publicPage,
 } from './helpers'
 
 // A form type is public or private. The forms of a private type are only for the users of the
@@ -97,7 +98,7 @@ test('a form of a private type opens only for the organisation, until the type i
   await expect(page.getByRole('row').filter({ hasText: title })).toContainText('Private')
   await shoot(page, 'private-form-list')
   const forms = await get<{ items: Entity[] }>(page.request, `/forms?formTypeId=${typeId}`)
-  const take = `/take/${forms.items[0].shareToken}`
+  const take = publicPage(`/take/${forms.items[0].shareToken}`)
 
   const visitor = await (await signedOut(browser)).newPage()
   const other = await (await otherOrganisation(browser)).newPage()
@@ -111,9 +112,9 @@ test('a form of a private type opens only for the organisation, until the type i
     `/login?returnUrl=${encodeURIComponent(take)}`,
   )
   await shoot(visitor, 'private-not-found')
-  await visitor.goto(`/forms?search=${encodeURIComponent(title)}`)
+  await visitor.goto(publicPage(`/forms?search=${encodeURIComponent(title)}`))
   await expect(visitor.getByText('Nothing matches these filters.')).toBeVisible()
-  await visitor.goto('/forms/new')
+  await visitor.goto(publicPage('/forms/new'))
   await expect(visitor.getByLabel('Form Type')).toBeVisible()
   await expect(visitor.getByRole('option', { name: title })).toHaveCount(0)
 
@@ -141,12 +142,18 @@ test('a user of another organisation creates and completes a form of a public ty
   const page = await (await otherOrganisation(browser)).newPage()
   const errors = trackConsoleErrors(page)
 
+  // Not among the own types, only on the public page of the organisation that owns it.
   await page.goto('/forms/new')
+  await expect(page.getByLabel('Form Type')).toBeVisible()
+  await expect(page.getByRole('option', { name: title })).toHaveCount(0)
+  await page.goto(publicPage('/forms/new'))
   await page.getByLabel('Form Type').selectOption({ label: title })
-  await expect(page.getByText('This type belongs to another organisation')).toBeVisible()
-  await shoot(page, 'public-other-organisation')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
-  await expect(page).toHaveURL(/\/take\//)
+  await expect(page).toHaveURL(new RegExp(`${publicPage('/forms')}$`))
+  const row = page.getByRole('row').filter({ hasText: title })
+  await expect(row.getByRole('button', { name: 'Rename' })).toBeVisible()
+  await shoot(page, 'public-other-organisation')
+  await row.getByRole('link', { name: 'Open', exact: true }).click()
   await typeAnswer(page, 'Your name', 'Grace')
   await page.getByRole('button', { name: 'Complete' }).click()
   await expect(page.getByRole('heading', { name: 'Thank you!' })).toBeVisible()
@@ -165,7 +172,7 @@ test('a visitor who has the form open cannot submit after the type becomes priva
   cleanup.track('/form-types', type.id)
   const form = await post<Entity>(request, '/forms', { formTypeId: type.id })
   const page = await (await signedOut(browser)).newPage()
-  await page.goto(`/take/${form.shareToken}`)
+  await page.goto(publicPage(`/take/${form.shareToken}`))
   const stored = answerStored(page, 'Ada')
   await typeAnswer(page, 'Your name', 'Ada')
   await stored
@@ -210,9 +217,9 @@ test('a private form type makes its battery private', async ({ browser, page, re
   await shoot(page, 'private-battery')
 
   const visitor = await (await signedOut(browser)).newPage()
-  await visitor.goto(`/take-battery/${battery.shareToken}`)
+  await visitor.goto(publicPage(`/take-battery/${battery.shareToken}`))
   await expect(visitor.getByText('Battery not found.')).toBeVisible()
-  await page.goto(`/take-battery/${battery.shareToken}`)
+  await page.goto(publicPage(`/take-battery/${battery.shareToken}`))
   await expect(page.getByText('Survey 1 of 2')).toBeVisible()
   expect(errors).toEqual([])
 })

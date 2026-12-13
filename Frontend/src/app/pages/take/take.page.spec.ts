@@ -6,7 +6,7 @@ import { RecordedSurvey } from '@/survey/recorded-survey'
 import type { Form } from '@/types'
 
 const TOKEN = 'token-abc'
-const BY_TOKEN = `/forms/by-token/${TOKEN}`
+const BY_TOKEN = `/tenants/org/forms/by-token/${TOKEN}`
 const PRIOR = `${BY_TOKEN}/prior-answers`
 const EVENTS = `${BY_TOKEN}/events`
 
@@ -26,7 +26,7 @@ function instance(overrides: Partial<Form> = {}): Form {
 }
 
 async function setup(q: Form | number = instance()) {
-  const page = await renderPage(TakePage, { id: TOKEN }, [RecordedSurvey])
+  const page = await renderPage(TakePage, { tenant: 'org', token: TOKEN }, [RecordedSurvey])
   await page.respond('GET', PRIOR, { answers: {} })
   await page.respond('GET', BY_TOKEN, q)
   // RecordedSurvey loads the stored log only when it renders the survey.
@@ -40,7 +40,9 @@ async function setup(q: Form | number = instance()) {
 
 describe('TakePage', () => {
   it('shows the loading state while fetching', async () => {
-    const { text, http } = await renderPage(TakePage, { id: TOKEN }, [RecordedSurvey])
+    const { text, http } = await renderPage(TakePage, { tenant: 'org', token: TOKEN }, [
+      RecordedSurvey,
+    ])
     expect(text()).toContain('Loading form')
     http.match(() => true)
   })
@@ -61,7 +63,7 @@ describe('TakePage', () => {
 
   it('links back to the form list', async () => {
     const { button } = await setup(instance({ submittedAt: '2026-01-01T00:00:00Z' }))
-    expect(button('See more forms')[0].getAttribute('href')).toBe('/forms')
+    expect(button('See more forms')[0].getAttribute('href')).toBe('/o/org/forms')
   })
 
   it('shows a message when the type has no survey content', async () => {
@@ -72,7 +74,7 @@ describe('TakePage', () => {
   })
 
   it('waits for prior answers before rendering the survey', async () => {
-    const page = await renderPage(TakePage, { id: TOKEN }, [RecordedSurvey])
+    const page = await renderPage(TakePage, { tenant: 'org', token: TOKEN }, [RecordedSurvey])
     await page.respond('GET', BY_TOKEN, instance())
     expect(page.text()).toContain('Mood Check')
     expect(page.survey()).toBeUndefined()

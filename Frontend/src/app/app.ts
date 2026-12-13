@@ -22,10 +22,6 @@ export class App {
     { path: '/activity', label: 'Activity' },
     { path: '/architecture', label: 'Architecture' },
   ]
-  private readonly visitorLinks = [
-    { path: '/forms', label: 'Forms' },
-    { path: '/batteries', label: 'Batteries' },
-  ]
 
   private readonly url = toSignal(
     this.router.events.pipe(
@@ -37,7 +33,7 @@ export class App {
   // the first navigation ends too, so the links do not flash there.
   protected readonly visitorNav = computed(() => {
     const url = this.url()
-    return !this.auth.user() && !!url && !/^\/take(-battery)?\//.test(url)
+    return !this.auth.user() && !!url && !/^(\/o\/[^/]+)?\/take(-battery)?\//.test(url)
   })
   protected readonly allowRegistration = rxResource({
     params: () => this.visitorNav() || undefined,
@@ -53,8 +49,15 @@ export class App {
     }
     if (!this.visitorNav()) return []
     const canRegister = this.allowRegistration.hasValue() && this.allowRegistration.value()
+    // Only the public pages of one organisation: nothing lists the others.
+    const base = /^\/o\/[^/]+/.exec(this.url()!)?.[0]
     return [
-      ...this.visitorLinks,
+      ...(base
+        ? [
+            { path: `${base}/forms`, label: 'Forms' },
+            { path: `${base}/batteries`, label: 'Batteries' },
+          ]
+        : []),
       ...(canRegister ? [{ path: '/register', label: 'Create account' }] : []),
       { path: '/login', label: 'Sign in' },
     ]
@@ -72,6 +75,6 @@ export class App {
 
   protected async signOut() {
     await firstValueFrom(this.auth.logout())
-    await this.router.navigate(['/forms'])
+    await this.router.navigate(['/login'])
   }
 }

@@ -9,9 +9,9 @@ public class FormTests(PostgresFixture fx) : ApiTest(fx)
 {
     private const string List = "/api/forms";
     private static string Detail(Guid id) => $"/api/forms/{id}";
-    private static string ByToken(Guid t) => $"/api/forms/by-token/{t}";
-    private static string Submit(Guid t) => $"/api/forms/by-token/{t}/submit";
-    private static string Prior(Guid t) => $"/api/forms/by-token/{t}/prior-answers";
+    private static string ByToken(Guid t) => $"{Public}/forms/by-token/{t}";
+    private static string Submit(Guid t) => $"{Public}/forms/by-token/{t}/submit";
+    private static string Prior(Guid t) => $"{Public}/forms/by-token/{t}/prior-answers";
 
     private async Task<(FormType Type, Form Q)> SeedPair(string answers = """{"q1": "Answer text"}""")
     {
@@ -122,8 +122,8 @@ public class FormTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Theory]
-    [InlineData("/api/forms/by-token/6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10")]
-    [InlineData("/api/forms/by-token/not-a-token")]
+    [InlineData($"{Public}/forms/by-token/6b0f5e8e-3c1a-4a52-9d55-1c2f1e7b9a10")]
+    [InlineData($"{Public}/forms/by-token/not-a-token")]
     public async Task By_token_unknown_returns_404(string url) =>
         Assert.Equal(404, (int)(await Client.GetAsync(url)).StatusCode);
 

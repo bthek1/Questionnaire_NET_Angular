@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
 import { defer, of, throwError } from 'rxjs'
 import type { Model } from 'survey-core'
-import { FormsService } from '@/api/forms.service'
+import { PublicService, type ShareLink } from '@/api/public.service'
 import { canonicalJson, fold, type FormEvent } from '@/lib/form-events'
 import { FakeEventSource } from '@/testing/event-source'
 import { RecordedSurvey } from './recorded-survey'
@@ -46,7 +46,7 @@ class SharedForm {
   submittedAt: string | null = null
   offline = false
 
-  listEvents = (token: string, after = -1) =>
+  listEvents = ({ token }: ShareLink, after = -1) =>
     defer(() =>
       of(
         structuredClone(
@@ -58,7 +58,7 @@ class SharedForm {
         })),
       ),
     )
-  appendEvents = (token: string, events: FormEvent[]) =>
+  appendEvents = ({ token }: ShareLink, events: FormEvent[]) =>
     defer(() => {
       const key = (e: FormEvent) => canonicalJson([e.type, e.at, e.payload])
       const clash = events.some((e) => {
@@ -71,7 +71,7 @@ class SharedForm {
       for (const s of FakeEventSource.open) s.changed({ seq: this.log.length - 1 })
       return of(undefined)
     })
-  getByToken = () => defer(() => of({ submittedAt: this.submittedAt }))
+  getForm = () => defer(() => of({ submittedAt: this.submittedAt }))
   eventsUrl = () => '/events'
   streamUrl = () => '/events/stream'
   data = () => fold(this.log).at(-1)?.data
@@ -86,11 +86,11 @@ async function settle() {
 
 function setup() {
   const server = new SharedForm()
-  TestBed.configureTestingModule({ providers: [{ provide: FormsService, useValue: server }] })
+  TestBed.configureTestingModule({ providers: [{ provide: PublicService, useValue: server }] })
   const open = async (token: string) => {
     const fixture = TestBed.createComponent(RecordedSurvey)
     fixture.componentRef.setInput('surveyJson', json)
-    fixture.componentRef.setInput('shareToken', token)
+    fixture.componentRef.setInput('link', { tenant: 'org', token })
     fixture.detectChanges()
     await settle()
     const component = fixture.componentInstance

@@ -85,10 +85,10 @@ describe('FormsListPage', () => {
     const { button } = await setup()
     const view = button('View')
     expect(view.map((a) => a.getAttribute('href'))).toEqual([
-      `${location.origin}/take/token-abc`,
+      `${location.origin}/o/org/take/token-abc`,
       '/forms/i2/view',
       '/forms/i3/view',
-      `${location.origin}/take/token-half`,
+      `${location.origin}/o/org/take/token-half`,
     ])
     expect(view[0].getAttribute('target')).toBe('_blank')
     expect(view[3].getAttribute('target')).toBe('_blank')

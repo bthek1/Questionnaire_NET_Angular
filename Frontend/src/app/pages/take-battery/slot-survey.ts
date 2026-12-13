@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, output } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
-import { FormsService } from '@/api/forms.service'
+import { PublicService } from '@/api/public.service'
 import { evaluateMetrics } from '@/lib/metrics'
 import { mutation } from '@/lib/mutation'
 import { RecordedSurvey } from '@/survey/recorded-survey'
@@ -25,7 +25,7 @@ import type { BatterySlot } from '@/types'
       <!-- One log per slot: each slot is its own form with its own share token. -->
       <app-recorded-survey
         [surveyJson]="json"
-        [shareToken]="slot().shareToken"
+        [link]="link()"
         (complete)="onComplete($event)"
         (submittedElsewhere)="submitted.emit()"
       />
@@ -35,20 +35,23 @@ import type { BatterySlot } from '@/types'
   `,
 })
 export class SlotSurvey {
+  readonly tenant = input.required<string>()
   readonly slot = input.required<BatterySlot>()
   readonly submitted = output()
-  private api = inject(FormsService)
+  private api = inject(PublicService)
 
+  private readonly token = computed(() => this.slot().shareToken)
+  protected readonly link = computed(() => ({ tenant: this.tenant(), token: this.token() }))
   protected readonly instance = rxResource({
-    params: () => this.slot().shareToken,
-    stream: ({ params }) => this.api.getByToken(params),
+    params: () => this.link(),
+    stream: ({ params }) => this.api.getForm(params),
   })
   protected readonly json = computed(() =>
     this.instance.hasValue() ? this.instance.value().formType?.formJson : undefined,
   )
   protected readonly submit = mutation(
     (answers: Record<string, unknown>, metrics: Record<string, unknown>) =>
-      this.api.submitAnswers(this.slot().shareToken, answers, metrics),
+      this.api.submitAnswers(this.link(), answers, metrics),
   )
 
   protected async onComplete(data: object) {

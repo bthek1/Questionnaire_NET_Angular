@@ -1,0 +1,148 @@
+import { HttpClient } from '@angular/common/http'
+import { Injectable, inject } from '@angular/core'
+import { map, type Observable } from 'rxjs'
+import type { FormEvent } from '@/lib/form-events'
+import type {
+  AppendFormEventsRequest,
+  Battery,
+  BatteryListQuery,
+  CreateBatteryRequest,
+  CreateFormRequest,
+  Form,
+  FormCount,
+  FormEventDto,
+  FormListQuery,
+  Paged,
+  PriorAnswers,
+  PublicTenant,
+  RenameRequest,
+  ShareLinkTenant,
+  SubmitFormRequest,
+  TypeOption,
+} from '@/types'
+import { API_BASE_URL } from './http'
+
+/** What opens a form or battery without an account: the organisation it belongs to and its share token. */
+export interface ShareLink {
+  tenant: string
+  token: string
+}
+
+/** Everything that works without an account. Each URL names the organisation (tenant) it is about. */
+@Injectable({ providedIn: 'root' })
+export class PublicService {
+  private http = inject(HttpClient)
+  private base = inject(API_BASE_URL)
+
+  private url(tenant: string, path = '') {
+    return `${this.base}/tenants/${tenant}${path}`
+  }
+
+  private form({ tenant, token }: ShareLink, path = '') {
+    return this.url(tenant, `/forms/by-token/${token}${path}`)
+  }
+
+  private battery({ tenant, token }: ShareLink) {
+    return this.url(tenant, `/batteries/by-token/${token}`)
+  }
+
+  tenant(tenant: string): Observable<PublicTenant> {
+    return this.http.get<PublicTenant>(this.url(tenant))
+  }
+
+  /** The organisation of a link from before links named it. */
+  findShareLink(token: string): Observable<ShareLinkTenant> {
+    return this.http.get<ShareLinkTenant>(`${this.base}/share-links/${token}`)
+  }
+
+  /** One page of the public forms, with the share token of each until it is submitted. */
+  listForms(tenant: string, query: FormListQuery = {}): Observable<Paged<Form>> {
+    return this.http.get<Paged<Form>>(this.url(tenant, '/forms'), { params: query })
+  }
+
+  /** The number of forms of each public type, including types without forms. */
+  countForms(tenant: string): Observable<FormCount[]> {
+    return this.http.get<FormCount[]>(this.url(tenant, '/forms/counts'))
+  }
+
+  /** One page of the public batteries, with blank share tokens. */
+  listBatteries(tenant: string, query: BatteryListQuery = {}): Observable<Paged<Battery>> {
+    return this.http.get<Paged<Battery>>(this.url(tenant, '/batteries'), { params: query })
+  }
+
+  formTypes(tenant: string): Observable<TypeOption[]> {
+    return this.http.get<TypeOption[]>(this.url(tenant, '/form-types/options'))
+  }
+
+  batteryTypes(tenant: string): Observable<TypeOption[]> {
+    return this.http.get<TypeOption[]>(this.url(tenant, '/battery-types/options'))
+  }
+
+  createForm(tenant: string, payload: CreateFormRequest): Observable<Form> {
+    return this.http.post<Form>(this.url(tenant, '/forms'), payload)
+  }
+
+  createBattery(tenant: string, payload: CreateBatteryRequest): Observable<Battery> {
+    return this.http.post<Battery>(this.url(tenant, '/batteries'), payload)
+  }
+
+  getForm(link: ShareLink): Observable<Form> {
+    return this.http.get<Form>(this.form(link))
+  }
+
+  getBattery(link: ShareLink): Observable<Battery> {
+    return this.http.get<Battery>(this.battery(link))
+  }
+
+  /** Only for a form created on the public page, until it is submitted. */
+  renameForm(link: ShareLink, name: string): Observable<Form> {
+    const body: RenameRequest = { name }
+    return this.http.patch<Form>(this.form(link), body)
+  }
+
+  /** Only for a battery created on the public page, until it is complete. */
+  renameBattery(link: ShareLink, name: string): Observable<Battery> {
+    const body: RenameRequest = { name }
+    return this.http.patch<Battery>(this.battery(link), body)
+  }
+
+  priorAnswers(link: ShareLink): Observable<Record<string, unknown>> {
+    return this.http
+      .get<PriorAnswers>(this.form(link, '/prior-answers'))
+      .pipe(map((data) => data.answers))
+  }
+
+  submitAnswers(
+    link: ShareLink,
+    answers: Record<string, unknown>,
+    metrics: Record<string, unknown> = {},
+  ): Observable<Form> {
+    const body: SubmitFormRequest = { answers, metrics }
+    return this.http.patch<Form>(this.form(link, '/submit'), body)
+  }
+
+  /** The interaction log of everyone who filled in the form, in seq order, after seq `after`. */
+  listEvents(link: ShareLink, after?: number): Observable<FormEvent[]> {
+    // The API keeps payloads as plain JSON; form-events.ts gives each type its shape.
+    return this.http
+      .get<FormEventDto[]>(this.eventsUrl(link), {
+        params: after === undefined ? {} : { after },
+      })
+      .pipe(map((events) => events as FormEvent[]))
+  }
+
+  appendEvents(link: ShareLink, events: FormEvent[]): Observable<void> {
+    const body: AppendFormEventsRequest = { events }
+    return this.http.post<void>(this.eventsUrl(link), body)
+  }
+
+  /** For a keepalive fetch, which cannot go through HttpClient. */
+  eventsUrl(link: ShareLink): string {
+    return this.form(link, '/events')
+  }
+
+  /** For EventSource: says when the log has new events (lib/form-stream.ts). */
+  streamUrl(link: ShareLink): string {
+    return this.form(link, '/events/stream')
+  }
+}

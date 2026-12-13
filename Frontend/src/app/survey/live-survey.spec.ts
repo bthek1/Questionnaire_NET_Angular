@@ -10,7 +10,7 @@ import { SurveyRenderer } from './survey-renderer'
 
 // When an open form sends and loads: on changes, on signals from the stream, and on its timers.
 
-const URL = '/api/forms/by-token/tok/events'
+const URL = '/api/tenants/org/forms/by-token/tok/events'
 const json = {
   elements: [
     { type: 'text', name: 'a' },
@@ -65,7 +65,7 @@ async function setup() {
   const http = TestBed.inject(HttpTestingController)
   const fixture = TestBed.createComponent(RecordedSurvey)
   fixture.componentRef.setInput('surveyJson', json)
-  fixture.componentRef.setInput('shareToken', 'tok')
+  fixture.componentRef.setInput('link', { tenant: 'org', token: 'tok' })
   const elsewhere: unknown[] = []
   fixture.componentInstance.submittedElsewhere.subscribe((f) => elsewhere.push(f))
   const wait = async (ms = 0) => {
@@ -136,7 +136,7 @@ describe('sending', () => {
     await wait(300)
     expect(await sent(500)).toEqual([1])
     await load([], 0)
-    http.expectOne('/api/forms/by-token/tok').flush({ submittedAt: null })
+    http.expectOne('/api/tenants/org/forms/by-token/tok').flush({ submittedAt: null })
     await wait(2999)
     expect(sends()).toHaveLength(0)
     await wait(1)
@@ -212,10 +212,12 @@ describe('a signal', () => {
     await wait()
     http.expectOne((r) => r.url === URL).flush([])
     await wait()
-    http.expectOne('/api/forms/by-token/tok').flush(null, { status: 500, statusText: 'x' })
+    http
+      .expectOne('/api/tenants/org/forms/by-token/tok')
+      .flush(null, { status: 500, statusText: 'x' })
     await wait(3000)
     const form = { submittedAt: '2026-01-01T00:00:00Z' }
-    http.expectOne('/api/forms/by-token/tok').flush(form)
+    http.expectOne('/api/tenants/org/forms/by-token/tok').flush(form)
     await wait()
     expect(elsewhere).toEqual([form])
     expect(source.readyState).toBe(FakeEventSource.CLOSED)

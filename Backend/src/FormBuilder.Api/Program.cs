@@ -14,6 +14,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<VisitorIdentity>();
+builder.Services.AddScoped<CurrentTenant>();
 builder.Services.AddLiveSignals(builder.Configuration);
 builder.Services.AddDbContext<CatalogDbContext>(UseDatabase);
 builder.Services.AddDbContext<TenantDbContext>(UseDatabase);
@@ -23,7 +24,8 @@ builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ApiJson.Came
 builder.Services.AddValidation();
 builder.Services.AddOpenApi(o => o
     .AddSchemaTransformer(ApiJson.DescribeJsonElement)
-    .AddOperationTransformer(ApiJson.CamelCaseQueryNames));
+    .AddOperationTransformer(ApiJson.CamelCaseQueryNames)
+    .AddOperationTransformer(PublicTenantEndpoints.DescribeTenant));
 builder.Services.ConfigureHttpJsonOptions(o => ApiJson.Configure(o.SerializerOptions));
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins((builder.Configuration["CORS_ALLOWED_ORIGINS"] ?? "http://localhost:4200").Split(','))
@@ -49,10 +51,12 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.UseCurrentTenant();
 if (app.Environment.IsDevelopment()) app.MapOpenApi().AllowAnonymous();
 app.MapGet("/api/health", () => new HealthDto("ok")).WithName("Health").AllowAnonymous();
 app.MapAuthEndpoints();
 app.MapTenantEndpoints();
+app.MapPublicTenantEndpoints();
 app.MapFormTypeEndpoints();
 app.MapFormEndpoints();
 app.MapFormEventEndpoints();

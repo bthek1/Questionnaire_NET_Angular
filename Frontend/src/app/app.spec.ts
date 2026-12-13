@@ -82,17 +82,23 @@ describe('App header and sidebar', () => {
     expect((await render(true, '/forms', true, true)).sidebar()).toContain('RabbitMQ')
   })
 
-  it('gives a signed-out visitor the form and battery lists, sign in and create account', async () => {
-    const { el, header } = await render(false)
+  it('gives a visitor of a public page its lists, sign in and create account', async () => {
+    const { el, header } = await render(false, '/o/org/forms?page=2')
     const links = [...el.querySelectorAll('#sidebar a')]
     expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-      ['Forms', '/forms'],
-      ['Batteries', '/batteries'],
+      ['Forms', '/o/org/forms'],
+      ['Batteries', '/o/org/batteries'],
       ['Create account', '/register'],
       ['Sign in', '/login'],
     ])
     expect(el.querySelectorAll('header a')).toHaveLength(1)
     expect(header()).not.toContain('Sign out')
+  })
+
+  it('links to no lists signed out elsewhere, because nothing names an organisation', async () => {
+    const { el } = await render(false, '/login')
+    const links = [...el.querySelectorAll('#sidebar a')].map((a) => a.textContent?.trim())
+    expect(links).toEqual(['Create account', 'Sign in'])
   })
 
   it('hides Create account when registration is off', async () => {
@@ -101,7 +107,7 @@ describe('App header and sidebar', () => {
     expect(sidebar()).not.toContain('Create account')
   })
 
-  it.each(['/take/t1', '/take-battery/b1'])(
+  it.each(['/take/t1', '/o/org/take/t1', '/o/org/take-battery/b1'])(
     'shows only the logo to a respondent on %s',
     async (url) => {
       const { el } = await render(false, url)
@@ -134,7 +140,7 @@ describe('App header and sidebar', () => {
     el.remove()
   })
 
-  it('signs out and goes to the form list', async () => {
+  it('signs out and goes to the login page', async () => {
     const { el, http, navigate, fixture, header } = await render(true)
     const signOut = [...el.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === 'Sign out',
@@ -149,7 +155,7 @@ describe('App header and sidebar', () => {
     http.expectOne('/api/auth/config').flush({ allowRegistration: true })
     await fixture.whenStable()
     fixture.detectChanges()
-    expect(navigate).toHaveBeenCalledWith(['/forms'])
+    expect(navigate).toHaveBeenCalledWith(['/login'])
     expect(header()).not.toContain('Sign out')
   })
 })

@@ -18,17 +18,16 @@ public static class FormTypeEndpoints
             .WithName("ListFormTypes")
             .ProducesValidationProblem();
 
-        // Every type the caller may create from, for a dropdown, so it has no pages. "mine" is
-        // for the owner pages: own types only, and a 401 that sends an owner whose session
-        // ended to login. Without it, the public types of other tenants are included.
-        g.MapGet("options", async Task<Results<Ok<List<TypeOptionDto>>, ProblemHttpResult>> (ClaimsPrincipal user, TenantDbContext db, bool mine = false) =>
-            mine && user.IsVisitor()
-                ? ApiResults.SignInRequired()
-                : TypedResults.Ok(await (mine ? db.FormTypes.OwnedBy(user) : db.FormTypes.UsableBy(user)).OrderBy(x => x.Title)
-                    .Select(x => new TypeOptionDto(x.Id, x.Title, x.IsPublic)).ToListAsync()))
-            .WithName("ListFormTypeOptions")
+        // Every type to create from, for a dropdown, so it has no pages.
+        g.MapGet("options", async (ClaimsPrincipal user, TenantDbContext db) =>
+            await Options(db.FormTypes.OwnedBy(user)).ToListAsync())
+            .WithName("ListFormTypeOptions");
+
+        app.MapTenantGroup("/form-types").WithTags("Form types").MapGet("options", async (CurrentTenant tenant, TenantDbContext db) =>
+            await Options(db.FormTypes.PublicIn(tenant.Id)).ToListAsync())
+            .WithName("ListPublicFormTypeOptions")
             .AllowAnonymous()
-            .ProducesProblem(StatusCodes.Status401Unauthorized);
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         g.MapPost("", async Task<Created<FormTypeDto>> (CreateFormTypeRequest req, ClaimsPrincipal user, TenantDbContext db) =>
         {
@@ -75,4 +74,7 @@ public static class FormTypeEndpoints
             .WithName("DeleteFormType")
             .ProducesProblem(StatusCodes.Status404NotFound);
     }
+
+    private static IQueryable<TypeOptionDto> Options(IQueryable<FormType> types) =>
+        types.OrderBy(x => x.Title).Select(x => new TypeOptionDto(x.Id, x.Title, x.IsPublic));
 }

@@ -38,7 +38,7 @@ const json = {
 }
 
 const TOKEN = 'tok'
-const EVENTS_URL = `/api/forms/by-token/${TOKEN}/events`
+const EVENTS_URL = `/api/tenants/org/forms/by-token/${TOKEN}/events`
 
 interface Options {
   /** With a token the log is stored: answer its GET with these events or an error status. */
@@ -52,7 +52,7 @@ async function setup(surveyJson: object = json, { stored }: Options = {}) {
   const http = TestBed.inject(HttpTestingController)
   const fixture = TestBed.createComponent(RecordedSurvey)
   fixture.componentRef.setInput('surveyJson', surveyJson)
-  if (stored !== undefined) fixture.componentRef.setInput('shareToken', TOKEN)
+  if (stored !== undefined) fixture.componentRef.setInput('link', { tenant: 'org', token: TOKEN })
   const settle = async () => {
     for (let i = 0; i < 3; i++) {
       await new Promise((resolve) => setTimeout(resolve))

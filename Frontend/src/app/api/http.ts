@@ -22,7 +22,11 @@ export function problemMessage(body: unknown): string | undefined {
   return Object.values(problem.errors ?? {}).find((messages) => messages?.length)?.[0]
 }
 
-// Every failure surfaces as a plain Error with the backend's message.
+export function isNotFound(error: Error | undefined) {
+  return error?.cause instanceof HttpErrorResponse && error.cause.status === 404
+}
+
+// Every failure surfaces as a plain Error with the backend's message and the response as cause.
 // A 401 while signed in means the session ended (expired, or signed out in
 // another tab): forget it and go to the login page, which brings the user back.
 export const apiInterceptor: HttpInterceptorFn = (req, next) => {
@@ -45,7 +49,7 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
           : error instanceof Error
             ? error.message
             : 'An error occurred'
-      return throwError(() => new Error(message || 'An error occurred'))
+      return throwError(() => new Error(message || 'An error occurred', { cause: error }))
     }),
   )
 }

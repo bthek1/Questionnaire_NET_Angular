@@ -7,8 +7,8 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Tests;
 
-// Visitors without an account create forms and batteries of any public type, then rename and
-// fill in what they created. The share token from the create call is their only key.
+// Visitors create forms and batteries on the public page of a tenant, then rename and fill in
+// what they created. The share token from the create call is their only key.
 public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
 {
     private static readonly DateTime Time = new(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
@@ -21,7 +21,7 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     private Task<HttpResponseMessage> Rename(string resource, JsonNode row, string? name) =>
-        Anonymous.PatchAsJsonAsync($"/api/{resource}/by-token/{(Guid)row["shareToken"]!}", new { name });
+        Anonymous.PatchAsJsonAsync($"{Public}/{resource}/by-token/{(Guid)row["shareToken"]!}", new { name });
 
     private async Task<BatteryType> SeedBatteryType()
     {
@@ -35,9 +35,9 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
     {
         var type = await Seed(NewType("Mood"));
 
-        var form = await Create("/api/forms", new { formTypeId = type.Id, name = " Spring " });
+        var form = await Create($"{Public}/forms", new { formTypeId = type.Id, name = " Spring " });
         var submit = await Anonymous.PatchAsJsonAsync(
-            $"/api/forms/by-token/{(Guid)form["shareToken"]!}/submit", new { answers = new { q1 = "Ada" } });
+            $"{Public}/forms/by-token/{(Guid)form["shareToken"]!}/submit", new { answers = new { q1 = "Ada" } });
 
         Assert.Equal(200, (int)submit.StatusCode);
         Assert.Equal("Spring", (string?)form["name"]);
@@ -52,7 +52,7 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
     {
         var type = await SeedBatteryType();
 
-        var battery = await Create("/api/batteries", new { batteryTypeId = type.Id, name = "Cohort" });
+        var battery = await Create($"{Public}/batteries", new { batteryTypeId = type.Id, name = "Cohort" });
 
         Assert.Equal(["Slot B", "Slot A"], battery["forms"]!.AsArray().Select(s => (string?)s!["formTypeName"]));
         Assert.Single((await Rows(await Client.GetAsync("/api/batteries"))));
@@ -68,12 +68,12 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
         foreach (var id in type.FormTypeIds)
             await Seed(new Form { FormTypeId = id, AnswersJson = """{"q1": "Patient"}""", SubmittedAt = Time });
 
-        var form = await Create("/api/forms", new { formTypeId = type.FormTypeIds[0] });
-        var battery = await Create("/api/batteries", new { batteryTypeId = type.Id });
+        var form = await Create($"{Public}/forms", new { formTypeId = type.FormTypeIds[0] });
+        var battery = await Create($"{Public}/batteries", new { batteryTypeId = type.Id });
 
         foreach (var row in battery["forms"]!.AsArray().Append(form))
         {
-            var prior = await Body(await Anonymous.GetAsync($"/api/forms/by-token/{(Guid)row!["shareToken"]!}/prior-answers"));
+            var prior = await Body(await Anonymous.GetAsync($"{Public}/forms/by-token/{(Guid)row!["shareToken"]!}/prior-answers"));
             Assert.Equal("{}", prior["answers"]!.ToJsonString());
         }
     }
@@ -92,14 +92,13 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
         async Task<string?> Error(string url, object body, string field) =>
             (string?)(await Errors(await Anonymous.PostAsJsonAsync(url, body)))[field]![0];
 
-        Assert.Equal($"Form type \"{type.Id}\" does not exist.", await Error("/api/forms", new { formTypeId = type.Id }, "formTypeId"));
-        Assert.Equal($"Battery type \"{batteryType.Id}\" does not exist.", await Error("/api/batteries", new { batteryTypeId = batteryType.Id }, "batteryTypeId"));
-        Assert.Equal("This battery type has no forms yet.", await Error("/api/batteries", new { batteryTypeId = empty.Id }, "batteryTypeId"));
-        foreach (var url in new[] { "/api/form-types/options", "/api/battery-types/options" })
+        Assert.Equal($"Form type \"{type.Id}\" does not exist.", await Error($"{Public}/forms", new { formTypeId = type.Id }, "formTypeId"));
+        Assert.Equal($"Battery type \"{batteryType.Id}\" does not exist.", await Error($"{Public}/batteries", new { batteryTypeId = batteryType.Id }, "batteryTypeId"));
+        Assert.Equal("This battery type has no forms yet.", await Error($"{Public}/batteries", new { batteryTypeId = empty.Id }, "batteryTypeId"));
+        foreach (var url in new[] { $"{Public}/form-types/options", $"{Public}/battery-types/options" })
             Assert.Equal("[]", (await Body(await Anonymous.GetAsync(url))).AsArray().ToJsonString());
     }
 
-    // The owner pages ask for "mine": as a visitor they would show every owner's types.
     [Fact]
     public async Task Own_options_need_a_session_and_include_an_empty_battery_type()
     {
@@ -107,8 +106,8 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
         await Seed(new BatteryType { Title = "Empty" });
 
         foreach (var url in new[] { "/api/form-types/options", "/api/battery-types/options" })
-            Assert.Equal(401, (int)(await Anonymous.GetAsync($"{url}?mine=true")).StatusCode);
-        var own = (await Body(await Client.GetAsync("/api/battery-types/options?mine=true"))).AsArray();
+            Assert.Equal(401, (int)(await Anonymous.GetAsync(url)).StatusCode);
+        var own = (await Body(await Client.GetAsync("/api/battery-types/options"))).AsArray();
         Assert.Equal(["Empty", "Intake"], own.Select(t => (string?)t!["title"]));
     }
 
@@ -118,7 +117,7 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
     {
         for (var i = 0; i < 101; i++) await Seed(NewType($"Type {i}"));
 
-        Assert.Equal(101, (await Body(await Client.GetAsync("/api/form-types/options?mine=true"))).AsArray().Count);
+        Assert.Equal(101, (await Body(await Client.GetAsync("/api/form-types/options"))).AsArray().Count);
     }
 
     [Fact]
@@ -127,28 +126,45 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
         await SeedBatteryType();
         var other = await SignedInClient("other@example.com");
 
-        foreach (var (url, titles) in new[]
+        foreach (var (path, titles) in new[]
         {
-            ("/api/form-types/options", new[] { "Slot A", "Slot B" }),
-            ("/api/battery-types/options", ["Intake"]),
+            ("form-types/options", new[] { "Slot A", "Slot B" }),
+            ("battery-types/options", ["Intake"]),
         })
         {
-            var list = (await Body(await Anonymous.GetAsync(url))).AsArray();
-            Assert.Equal(titles, list.Select(t => (string?)t!["title"]));
-            Assert.All(list, t => Assert.Equal(["id", "title", "isPublic"], t!.AsObject().Select(p => p.Key)));
-            Assert.Equal(titles.Length, (await Body(await Client.GetAsync(url))).AsArray().Count);
-            // Public types of other tenants, but none of their own.
-            Assert.Equal(titles.Length, (await Body(await other.GetAsync(url))).AsArray().Count);
-            Assert.Equal("[]", (await Body(await other.GetAsync($"{url}?mine=true"))).AsArray().ToJsonString());
+            foreach (var r in new[] { await Anonymous.GetAsync($"{Public}/{path}"), await Client.GetAsync($"/api/{path}") })
+            {
+                var list = (await Body(r)).AsArray();
+                Assert.Equal(titles, list.Select(t => (string?)t!["title"]));
+                Assert.All(list, t => Assert.Equal(["id", "title", "isPublic"], t!.AsObject().Select(p => p.Key)));
+            }
+            Assert.Equal("[]", (await Body(await other.GetAsync($"/api/{path}"))).ToJsonString());
         }
+    }
+
+    // The URL names the tenant, so its types are the only ones to create from.
+    [Fact]
+    public async Task A_type_of_one_tenant_cannot_be_used_on_the_page_or_in_the_app_of_another()
+    {
+        var type = await SeedBatteryType();
+        var (other, theirPage) = await OtherTenant();
+
+        foreach (var (client, url) in new[] { (Anonymous, theirPage), (Client, theirPage), (other, theirPage), (other, "/api") })
+        {
+            Assert.NotNull((await Errors(await client.PostAsJsonAsync($"{url}/forms", new { formTypeId = type.FormTypeIds[0] })))["formTypeId"]);
+            Assert.NotNull((await Errors(await client.PostAsJsonAsync($"{url}/batteries", new { batteryTypeId = type.Id })))["batteryTypeId"]);
+        }
+
+        await using var db = Db();
+        Assert.Equal(0, await db.Forms.CountAsync());
     }
 
     [Fact]
     public async Task A_visitor_renames_what_they_created_until_it_is_submitted()
     {
         var type = await SeedBatteryType();
-        var form = await Create("/api/forms", new { formTypeId = type.FormTypeIds[0], name = "Old" });
-        var battery = await Create("/api/batteries", new { batteryTypeId = type.Id, name = "Old" });
+        var form = await Create($"{Public}/forms", new { formTypeId = type.FormTypeIds[0], name = "Old" });
+        var battery = await Create($"{Public}/batteries", new { batteryTypeId = type.Id, name = "Old" });
 
         foreach (var (resource, row) in new[] { ("forms", form), ("batteries", battery) })
         {
@@ -179,8 +195,8 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
     public async Task A_visitor_cannot_delete_update_by_id_or_write_types()
     {
         var type = await SeedBatteryType();
-        var form = await Create("/api/forms", new { formTypeId = type.FormTypeIds[0] });
-        var battery = await Create("/api/batteries", new { batteryTypeId = type.Id });
+        var form = await Create($"{Public}/forms", new { formTypeId = type.FormTypeIds[0] });
+        var battery = await Create($"{Public}/batteries", new { batteryTypeId = type.Id });
 
         HttpResponseMessage[] refused =
         [
@@ -206,9 +222,9 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
         var visitor = host.CreateClient();
         var body = new { formTypeId = type.FormTypeIds[0] };
 
-        Assert.Equal(201, (int)(await visitor.PostAsJsonAsync("/api/forms", body)).StatusCode);
-        Assert.Equal(201, (int)(await visitor.PostAsJsonAsync("/api/batteries", new { batteryTypeId = type.Id })).StatusCode);
-        await AssertProblem(await visitor.PostAsJsonAsync("/api/forms", body), 429, "Too many attempts. Try again in a minute.");
+        Assert.Equal(201, (int)(await visitor.PostAsJsonAsync($"{Public}/forms", body)).StatusCode);
+        Assert.Equal(201, (int)(await visitor.PostAsJsonAsync($"{Public}/batteries", new { batteryTypeId = type.Id })).StatusCode);
+        await AssertProblem(await visitor.PostAsJsonAsync($"{Public}/forms", body), 429, "Too many attempts. Try again in a minute.");
         // A separate count from login.
         Assert.Equal(200, (int)(await LogIn(visitor, PostgresFixture.OwnerEmail)).StatusCode);
 

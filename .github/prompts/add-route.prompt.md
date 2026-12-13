@@ -28,9 +28,9 @@ Conventions are in [angular.instructions.md](../instructions/angular.instruction
    },
    ```
 
-   - Every page needs `authGuard` unless visitors without an account may open it. For a public page, leave the guard out and add the path to the public list in [app.routes.spec.ts](../../Frontend/src/app/app.routes.spec.ts); that spec fails for an unguarded route that is not listed. A public page may call only public endpoints ([auth.instructions.md](../instructions/auth.instructions.md)).
+   - Every page needs `authGuard` unless visitors without an account may open it. For a public page, put it under `o/:tenant`, leave the guard out and add the path to the public list in [app.routes.spec.ts](../../Frontend/src/app/app.routes.spec.ts); that spec fails for an unguarded route that is not listed. A public page may call only public endpoints ([auth.instructions.md](../instructions/auth.instructions.md)).
 
-3. **Add a nav link** only if the page is top level: an owner page in `navLinks` in `app.ts`, a visitor page in the `visitorNav()` block of `app.html`.
+3. **Add a nav link** only if the page is top level: an owner page in `ownerLinks` in `app.ts`, a public page in `links` there.
 
 4. **Write the spec** next to the page (`<name>.page.spec.ts`) with `renderPage` from `src/app/testing/page.ts`. Follow [batteries.spec.ts](../../Frontend/src/app/pages/batteries/batteries.spec.ts). Cover:
    - the loading state (`http.match(() => true)` to drop open requests)

@@ -30,15 +30,15 @@ describe('CopyButton', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
   }
 
-  it('copies the take URL built from the id and shows Copied!', async () => {
+  it('copies the URL and shows Copied!', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     stubClipboard(writeText)
-    const { button, el } = render(CopyButton, { id: 'tok-1' })
+    const { button, el } = render(CopyButton, { shareUrl: '/o/org/take/tok-1' })
 
     button('Copy link')!.click()
     await flush()
 
-    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/take/tok-1`)
+    expect(writeText).toHaveBeenCalledWith('/o/org/take/tok-1')
     expect(el.textContent?.trim()).toBe('Copied!')
   })
 
@@ -46,7 +46,6 @@ describe('CopyButton', () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     stubClipboard(writeText)
     const { button } = render(CopyButton, {
-      id: 'b1',
       label: 'Copy battery link',
       shareUrl: 'http://example.test/take-battery/b1',
     })
@@ -60,7 +59,7 @@ describe('CopyButton', () => {
   it('goes back to the label after 2 seconds', async () => {
     vi.useFakeTimers()
     stubClipboard(vi.fn().mockResolvedValue(undefined))
-    const { button, el } = render(CopyButton, { id: 'tok-1' })
+    const { button, el } = render(CopyButton, { shareUrl: '/o/org/take/tok-1' })
 
     button('Copy link')!.click()
     await vi.advanceTimersByTimeAsync(0)
@@ -78,14 +77,14 @@ describe('CopyButton', () => {
     Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true })
 
     Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
-    const first = render(CopyButton, { id: 'a' })
+    const first = render(CopyButton, { shareUrl: '/a' })
     first.button('Copy link')!.click()
     await flush()
     expect(execCommand).toHaveBeenCalledWith('copy')
     expect(first.el.textContent?.trim()).toBe('Copied!')
 
     stubClipboard(vi.fn().mockRejectedValue(new Error('denied')))
-    const second = render(CopyButton, { id: 'b' })
+    const second = render(CopyButton, { shareUrl: '/b' })
     second.button('Copy link')!.click()
     await flush()
     expect(execCommand).toHaveBeenCalledTimes(2)

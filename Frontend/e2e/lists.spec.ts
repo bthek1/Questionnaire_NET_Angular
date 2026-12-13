@@ -8,6 +8,8 @@ import {
   trackConsoleErrors,
   uniqueName,
   type Entity,
+  publicApi,
+  publicPage,
 } from './helpers'
 
 const cleanup = new Cleanup()
@@ -41,7 +43,10 @@ test('the owner searches, orders, pages and filters the forms', async ({ page, r
     const name = `Run ${String(i).padStart(2, '0')}`
     const form = await post<Entity>(request, '/forms', { formTypeId: type.id, name })
     cleanup.track('/forms', form.id)
-    if (i <= 2) await request.patch(`${API}/forms/by-token/${form.shareToken}/submit`, { data: {} })
+    if (i <= 2)
+      await request.patch(`${API}${publicApi(`/forms/by-token/${form.shareToken}/submit`)}`, {
+        data: {},
+      })
   }
 
   await page.goto('/forms')
@@ -115,7 +120,7 @@ test('a visitor searches and pages the forms', async ({ browser, request }) => {
   })
   const page = await context.newPage()
 
-  await page.goto('/forms')
+  await page.goto(publicPage('/forms'))
   await search(page, title)
   await expect(range(page)).toHaveText('1 to 25 of 26')
   await shoot(page, 'visitor-forms-paged')
@@ -147,7 +152,9 @@ test('batteries are filtered by status and paged, for the owner and a visitor', 
     for (const slot of battery.forms) {
       cleanup.track('/forms', slot.formId)
       if (i === 1) {
-        await request.patch(`${API}/forms/by-token/${slot.shareToken}/submit`, { data: {} })
+        await request.patch(`${API}${publicApi(`/forms/by-token/${slot.shareToken}/submit`)}`, {
+          data: {},
+        })
       }
     }
   }
@@ -168,7 +175,7 @@ test('batteries are filtered by status and paged, for the owner and a visitor', 
     storageState: { cookies: [], origins: [] },
   })
   const visitor = await context.newPage()
-  await visitor.goto('/batteries')
+  await visitor.goto(publicPage('/batteries'))
   await search(visitor, title)
   await expect(range(visitor)).toHaveText('1 to 25 of 26')
   await visitor.getByLabel('Order').selectOption({ label: 'Name, A to Z' })

@@ -45,8 +45,8 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     [InlineData("/api/forms/not-a-guid")]
     [InlineData("/api/battery-types/not-a-guid")]
     [InlineData("/api/batteries/not-a-guid")]
-    [InlineData("/api/batteries/by-token/not-a-guid")]
-    [InlineData("/api/forms/by-token/not-a-guid/prior-answers")]
+    [InlineData($"{Public}/batteries/by-token/not-a-guid")]
+    [InlineData($"{Public}/forms/by-token/not-a-guid/prior-answers")]
     public async Task Non_guid_ids_return_404(string url) =>
         Assert.Equal(404, (int)(await Client.GetAsync(url)).StatusCode);
 
@@ -99,7 +99,7 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         var type = await Seed(NewType());
         var q = await Seed(new Form { FormTypeId = type.Id, AnswersJson = """{"old": 1}""" });
 
-        var r = await PatchJson($"/api/forms/by-token/{q.ShareToken}/submit", payload);
+        var r = await PatchJson($"{Public}/forms/by-token/{q.ShareToken}/submit", payload);
 
         Assert.Equal(200, (int)r.StatusCode);
         var body = await Body(r);
@@ -114,7 +114,7 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     {
         var type = await Seed(NewType(json: """{"pages": [{"name": "v1"}]}"""));
         var q = await Seed(new Form { FormTypeId = type.Id });
-        await Patch($"/api/forms/by-token/{q.ShareToken}/submit", new { answers = new { q1 = "a" } });
+        await Patch($"{Public}/forms/by-token/{q.ShareToken}/submit", new { answers = new { q1 = "a" } });
 
         await Patch($"/api/form-types/{type.Id}", new { formJson = new { pages = new[] { new { name = "v2" } } } });
 
@@ -134,13 +134,13 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         });
         var current = await Seed(new Form { FormTypeId = mine.Id });
 
-        var body = await Body(await Client.GetAsync($"/api/forms/by-token/{current.ShareToken}/prior-answers"));
+        var body = await Body(await Client.GetAsync($"{Public}/forms/by-token/{current.ShareToken}/prior-answers"));
         Assert.True(JsonEquals(body, """{"answers": {}}"""));
     }
 
     [Fact]
     public async Task Prior_answers_unknown_token_returns_404() =>
-        Assert.Equal(404, (int)(await Client.GetAsync($"/api/forms/by-token/{Unknown}/prior-answers")).StatusCode);
+        Assert.Equal(404, (int)(await Client.GetAsync($"{Public}/forms/by-token/{Unknown}/prior-answers")).StatusCode);
 
     [Fact]
     public async Task Lists_are_newest_first()

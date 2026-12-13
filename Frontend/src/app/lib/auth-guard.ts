@@ -1,5 +1,5 @@
 import { inject } from '@angular/core'
-import { Router, type CanActivateFn, type CanMatchFn } from '@angular/router'
+import { Router, type CanActivateFn } from '@angular/router'
 import { AuthService } from '@/api/auth.service'
 
 /** Owner pages: signed out goes to /login, which brings the user back here. */
@@ -11,9 +11,6 @@ export const authGuard: CanActivateFn = (_route, state) =>
 /** Login and register: a signed-in user has nothing to do there. */
 export const guestGuard: CanActivateFn = () =>
   inject(AuthService).user() ? inject(Router).createUrlTree(['/form-types']) : true
-
-/** Picks the owner's page on a URL that has another page for visitors. */
-export const signedIn: CanMatchFn = () => !!inject(AuthService).user()
 
 // The backend's rule (NIST SP 800-63B): length only, no character classes.
 export const MIN_PASSWORD = 12

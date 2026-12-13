@@ -9,9 +9,11 @@ public class BatteryListTests(PostgresFixture fx) : ApiTest(fx)
     private const string Url = "/api/batteries";
     private static readonly DateTime Time = new(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
 
-    private async Task<JsonNode> Get(string query, HttpClient? client = null)
+    private Task<JsonNode> Get(string query, HttpClient? client = null) => GetBody(client ?? Client, Url + query);
+
+    private static async Task<JsonNode> GetBody(HttpClient client, string url)
     {
-        var r = await (client ?? Client).GetAsync(Url + query);
+        var r = await client.GetAsync(url);
         Assert.Equal(200, (int)r.StatusCode);
         return await Body(r);
     }
@@ -102,7 +104,7 @@ public class BatteryListTests(PostgresFixture fx) : ApiTest(fx)
         await SeedBatteries();
         var other = await SignedInClient("other@example.com");
 
-        var visitor = await Get("?status=submitted", Anonymous);
+        var visitor = await GetBody(Anonymous, $"{Public}/batteries?status=submitted");
 
         Assert.Equal("Done", Names(visitor));
         Assert.Equal(Guid.Empty, (Guid)visitor["items"]![0]!["shareToken"]!);

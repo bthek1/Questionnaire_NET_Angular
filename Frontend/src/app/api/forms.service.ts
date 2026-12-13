@@ -3,7 +3,6 @@ import { Injectable, inject } from '@angular/core'
 import { map, type Observable } from 'rxjs'
 import type { FormEvent } from '@/lib/form-events'
 import type {
-  AppendFormEventsRequest,
   CreateFormRequest,
   Form,
   FormActivityDto,
@@ -11,9 +10,6 @@ import type {
   FormEventDto,
   FormListQuery,
   Paged,
-  PriorAnswers,
-  RenameRequest,
-  SubmitFormRequest,
   UpdateFormRequest,
 } from '@/types'
 import { API_BASE_URL } from './http'
@@ -21,12 +17,13 @@ import { API_BASE_URL } from './http'
 /** An activity group with its events typed by `type`, like `listEvents`. */
 export type FormActivity = Omit<FormActivityDto, 'events'> & { events: FormEvent[] }
 
+/** The signed-in user's forms. Filling one in with its share link is in PublicService. */
 @Injectable({ providedIn: 'root' })
 export class FormsService {
   private http = inject(HttpClient)
   private url = `${inject(API_BASE_URL)}/forms`
 
-  /** One page of own forms. Signed out: of every form, with the share token until it is submitted. */
+  /** One page of own forms. */
   list(query: FormListQuery = {}): Observable<Paged<Form>> {
     return this.http.get<Paged<Form>>(this.url, { params: query })
   }
@@ -40,18 +37,8 @@ export class FormsService {
     return this.http.get<Form>(`${this.url}/${id}`)
   }
 
-  getByToken(shareToken: string): Observable<Form> {
-    return this.http.get<Form>(`${this.url}/by-token/${shareToken}`)
-  }
-
   create(payload: CreateFormRequest): Observable<Form> {
     return this.http.post<Form>(this.url, payload)
-  }
-
-  /** For a visitor: renames the form they created, until it is submitted. */
-  rename(shareToken: string, name: string): Observable<Form> {
-    const body: RenameRequest = { name }
-    return this.http.patch<Form>(`${this.url}/by-token/${shareToken}`, body)
   }
 
   update(id: string, payload: UpdateFormRequest): Observable<Form> {
@@ -62,36 +49,14 @@ export class FormsService {
     return this.http.delete<void>(`${this.url}/${id}`)
   }
 
-  priorAnswers(shareToken: string): Observable<Record<string, unknown>> {
-    return this.http
-      .get<PriorAnswers>(`${this.url}/by-token/${shareToken}/prior-answers`)
-      .pipe(map((data) => data.answers))
-  }
-
-  submitAnswers(
-    shareToken: string,
-    answers: Record<string, unknown>,
-    metrics: Record<string, unknown> = {},
-  ): Observable<Form> {
-    const body: SubmitFormRequest = { answers, metrics }
-    return this.http.patch<Form>(`${this.url}/by-token/${shareToken}/submit`, body)
-  }
-
-  /** The interaction log of everyone who filled in the form, in seq order, after seq `after`. */
-  listEvents(shareToken: string, after?: number): Observable<FormEvent[]> {
-    // The API keeps payloads as plain JSON; form-events.ts gives each type its shape.
-    return this.http
-      .get<FormEventDto[]>(this.eventsUrl(shareToken), {
-        params: after === undefined ? {} : { after },
-      })
-      .pipe(map((events) => events as FormEvent[]))
-  }
-
-  /** The same log by form id, for the owner's replay. */
+  /** The interaction log of everyone who filled in the form, for the replay. */
   listEventsForForm(id: string): Observable<FormEvent[]> {
-    return this.http
-      .get<FormEventDto[]>(`${this.url}/${id}/events`)
-      .pipe(map((events) => events as FormEvent[]))
+    return (
+      this.http
+        // The API keeps payloads as plain JSON; form-events.ts gives each type its shape.
+        .get<FormEventDto[]>(`${this.url}/${id}/events`)
+        .pipe(map((events) => events as FormEvent[]))
+    )
   }
 
   /** Recent respondent activity, one group per form, newest first. */
@@ -99,20 +64,5 @@ export class FormsService {
     return this.http
       .get<FormActivityDto[]>(`${this.url}/activity`, { params: { limit } })
       .pipe(map((groups) => groups as FormActivity[]))
-  }
-
-  appendEvents(shareToken: string, events: FormEvent[]): Observable<void> {
-    const body: AppendFormEventsRequest = { events }
-    return this.http.post<void>(this.eventsUrl(shareToken), body)
-  }
-
-  /** For a keepalive fetch, which cannot go through HttpClient. */
-  eventsUrl(shareToken: string): string {
-    return `${this.url}/by-token/${shareToken}/events`
-  }
-
-  /** For EventSource: says when the log has new events (lib/form-stream.ts). */
-  streamUrl(shareToken: string): string {
-    return `${this.eventsUrl(shareToken)}/stream`
   }
 }

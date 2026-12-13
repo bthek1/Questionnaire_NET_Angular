@@ -35,7 +35,7 @@
   <text x="47" y="198" class="mono">/form-types/:id/json</text>
   <text x="225" y="198" class="mono">builder</text>
   <text x="47" y="214" class="mono">/forms</text>
-  <text x="225" y="214" class="mono">:id/view (list is public)</text>
+  <text x="225" y="214" class="mono">list, new, :id/view</text>
   <text x="47" y="230" class="mono">/forms/:id/results</text>
   <text x="225" y="230" class="mono">metric cards, PDF link</text>
   <text x="47" y="246" class="mono">/forms/:id/replay</text>
@@ -43,7 +43,7 @@
   <text x="47" y="262" class="mono">/battery-types</text>
   <text x="225" y="262" class="mono">list, new, :id</text>
   <text x="47" y="278" class="mono">/batteries</text>
-  <text x="225" y="278" class="mono">:id (list is public)</text>
+  <text x="225" y="278" class="mono">list, new, :id</text>
   <text x="47" y="294" class="mono">/activity, /broker</text>
   <text x="225" y="294" class="mono">recent events; RabbitMQ state</text>
   <text x="47" y="310" class="mono">/architecture</text>
@@ -51,10 +51,10 @@
   <text x="47" y="326" class="mono dim">authGuard on these; signed out: /login?returnUrl=</text>
   <rect x="35" y="349" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="369" class="bt">Public pages (no account)</text>
-  <text x="47" y="391" class="mono pub">/forms, /batteries</text>
-  <text x="47" y="408" class="mono pub">/take, /take-battery</text>
-  <text x="225" y="391" class="mono dim">list, new; by session</text>
-  <text x="225" y="408" class="mono dim">/:shareToken</text>
+  <text x="47" y="391" class="mono pub">/o/:tenant/...</text>
+  <text x="47" y="408" class="mono pub">/take/:token (old link)</text>
+  <text x="225" y="391" class="mono dim">forms, batteries (+ /new),</text>
+  <text x="225" y="408" class="mono dim">take/:token, take-battery/:token</text>
   <text x="47" y="425" class="mono dim">unsubmitted forms of public types</text>
   <rect x="35" y="456" width="410" height="109" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="476" class="bt">Auth pages (pages/auth/)</text>
@@ -68,7 +68,7 @@
   <text x="225" y="549" class="mono dim">authGuard; organisation</text>
   <rect x="35" y="580" width="410" height="160" rx="6" class="box" stroke="#e8435f" stroke-width="2"/>
   <text x="47" y="600" class="bt">API services (api/)</text>
-  <text x="47" y="622" class="mono">FormTypesService, FormsService</text>
+  <text x="47" y="622" class="mono">FormTypesService, FormsService, PublicService</text>
   <text x="47" y="639" class="mono">BatteryTypesService, BatteriesService, BrokerService</text>
   <text x="47" y="656" class="mono">AuthService: user signal, load() at startup</text>
   <text x="47" y="673" class="mono dim">  (provideAppInitializer); TenantService</text>
@@ -119,43 +119,44 @@
   <text x="953" y="323" class="small" text-anchor="end" style="fill: #3fb950">green = public (no account needed)</text>
   <text x="567" y="323" class="mono grp">/api/form-types</text>
   <text x="580" y="340" class="mono">GET POST</text>
-  <text x="700" y="340" class="mono dim">list, create; <tspan class="pub">GET /options</tspan></text>
+  <text x="700" y="340" class="mono">list, create, /options</text>
   <text x="580" y="357" class="mono">GET PATCH DELETE</text>
   <text x="700" y="357" class="mono">/{id}</text>
   <text x="567" y="374" class="mono grp">/api/forms</text>
   <text x="580" y="391" class="mono">GET POST</text>
-  <text x="700" y="391" class="mono pub">list, create (public types)</text>
+  <text x="700" y="391" class="mono">list, create</text>
   <text x="580" y="408" class="mono">GET PATCH DELETE</text>
   <text x="700" y="408" class="mono">/{id}</text>
   <text x="580" y="425" class="mono">GET</text>
-  <text x="700" y="425" class="mono">/{id}/pdf</text>
+  <text x="700" y="425" class="mono">/{id}/pdf, /{id}/events</text>
   <text x="580" y="442" class="mono">GET</text>
-  <text x="700" y="442" class="mono">/{id}/events, /activity, <tspan class="pub">/counts</tspan></text>
-  <text x="580" y="459" class="mono">GET PATCH</text>
-  <text x="700" y="459" class="mono pub">/by-token/{token} (PATCH: rename)</text>
-  <text x="580" y="476" class="mono">GET</text>
-  <text x="700" y="476" class="mono pub">/by-token/{token}/prior-answers</text>
-  <text x="580" y="493" class="mono">PATCH</text>
-  <text x="700" y="493" class="mono pub">/by-token/{token}/submit</text>
-  <text x="580" y="510" class="mono">GET POST</text>
-  <text x="700" y="510" class="mono pub">/by-token/{token}/events</text>
+  <text x="700" y="442" class="mono">/activity, /counts</text>
+  <text x="567" y="459" class="mono grp">/api/battery-types, /api/batteries</text>
+  <text x="580" y="476" class="mono">GET POST</text>
+  <text x="700" y="476" class="mono">list, create; types: /options</text>
+  <text x="580" y="493" class="mono">GET PATCH DELETE</text>
+  <text x="700" y="493" class="mono">/{id} (PATCH: types only)</text>
+  <text x="567" y="510" class="mono grp">/api/tenants/{tenant}: one public page</text>
   <text x="580" y="527" class="mono">GET</text>
-  <text x="700" y="527" class="mono pub">/by-token/{token}/events/stream (SSE)</text>
-  <text x="580" y="544" class="mono dim">signed out, the lists answer with ForVisitor:</text>
-  <text x="580" y="561" class="mono dim">no answers, share token of unsubmitted forms</text>
-  <text x="580" y="578" class="mono dim">only; submitted answers are for the owner</text>
-  <text x="567" y="595" class="mono grp">/api/battery-types</text>
+  <text x="700" y="527" class="mono pub">name of the organisation</text>
+  <text x="580" y="544" class="mono">GET POST</text>
+  <text x="700" y="544" class="mono pub">/forms, /batteries</text>
+  <text x="580" y="561" class="mono">GET</text>
+  <text x="700" y="561" class="mono pub">/forms/counts, /*-types/options</text>
+  <text x="580" y="578" class="mono">GET PATCH</text>
+  <text x="700" y="578" class="mono pub">/{forms,batteries}/by-token/{token}</text>
+  <text x="580" y="595" class="mono">PATCH</text>
+  <text x="700" y="595" class="mono pub">/forms/by-token/{token}/submit</text>
   <text x="580" y="612" class="mono">GET POST</text>
-  <text x="700" y="612" class="mono dim">list, create; <tspan class="pub">GET /options</tspan></text>
-  <text x="580" y="629" class="mono">GET PATCH DELETE</text>
-  <text x="700" y="629" class="mono">/{id}</text>
-  <text x="567" y="646" class="mono grp">/api/batteries</text>
-  <text x="580" y="663" class="mono">GET POST</text>
-  <text x="700" y="663" class="mono pub">list, create (public types)</text>
-  <text x="580" y="680" class="mono">GET DELETE</text>
-  <text x="700" y="680" class="mono">/{id}</text>
-  <text x="580" y="697" class="mono">GET PATCH</text>
-  <text x="700" y="697" class="mono pub">/by-token/{token} (PATCH: rename)</text>
+  <text x="700" y="612" class="mono pub">/forms/by-token/{token}/events</text>
+  <text x="580" y="629" class="mono">GET</text>
+  <text x="700" y="629" class="mono pub">/forms/by-token/{token}/events/stream</text>
+  <text x="580" y="646" class="mono">GET</text>
+  <text x="700" y="646" class="mono pub">/forms/by-token/{token}/prior-answers</text>
+  <text x="567" y="663" class="mono grp">/api/share-links/{token}</text>
+  <text x="580" y="680" class="mono">GET</text>
+  <text x="700" y="680" class="mono pub">tenant of an old link</text>
+  <text x="580" y="697" class="mono dim">public lists: no answers, no tokens of submitted forms</text>
   <text x="567" y="714" class="mono grp">/api/health, /api/broker, /api/tenant</text>
   <text x="580" y="731" class="mono">GET</text>
   <text x="700" y="731" class="mono"><tspan class="pub">liveness</tspan>; RabbitMQ; tenant (+ PATCH)</text>
@@ -191,7 +192,7 @@
   <text x="567" y="1133" class="bt">EF Core 10 + Npgsql (Data/)</text>
   <text x="567" y="1155" class="mono">CatalogDbContext (users), TenantDbContext (forms)</text>
   <text x="567" y="1172" class="mono">FormEventFold: fold, submit check</text>
-  <text x="567" y="1189" class="mono">VisitorIdentity: random id per browser (cookie)</text>
+  <text x="567" y="1189" class="mono">VisitorIdentity (cookie), CurrentTenant (URL)</text>
   <text x="567" y="1206" class="mono dim">SurveyJS JSON stored as raw jsonb</text>
   <rect x="555" y="1237" width="410" height="109" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
   <text x="567" y="1257" class="bt">Live updates and messaging (Live/, Messaging/)</text>
@@ -444,7 +445,7 @@
   <text x="782" y="1496" class="mono dim">keeps a failed batch; beacon on hide</text>
   <path d="M1040,1474 H1067" class="link" marker-end="url(#arrow)"/>
   <rect x="1070" y="1437" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
-  <text x="1082" y="1457" class="bt">POST /by-token/{token}/events</text>
+  <text x="1082" y="1457" class="bt">POST .../by-token/{token}/events</text>
   <text x="1082" y="1479" class="mono">409: someone else took the seq</text>
   <text x="1082" y="1496" class="mono dim">ON CONFLICT (form_id, seq) DO NOTHING</text>
   <path d="M1340,1474 H1367" class="link" marker-end="url(#arrow)"/>
@@ -455,7 +456,7 @@
   <text x="40" y="1561" class="bt">Check</text>
   <text x="40" y="1579" class="small">at submit</text>
   <rect x="170" y="1529" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
-  <text x="182" y="1549" class="bt">PATCH /by-token/{token}/submit</text>
+  <text x="182" y="1549" class="bt">PATCH .../by-token/{token}/submit</text>
   <text x="182" y="1571" class="mono">answers, metrics, snapshot</text>
   <text x="182" y="1588" class="mono dim">then FormEventCheck.RecordAsync</text>
   <path d="M440,1566 H467" class="link" marker-end="url(#arrow)"/>

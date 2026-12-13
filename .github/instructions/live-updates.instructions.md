@@ -10,12 +10,12 @@ Design, messages and failure cases: [Backend/README.md](../../Backend/README.md#
 ## Rules
 
 - **Commit, then signal.** Call `IFormSignals.Publish` after the commit. A browser that loads earlier finds nothing, and is not told again.
-- **A signal never holds answers, names or visitor ids.** It says "form X has seq N". The browser loads the rest from `GET .../events?after=`, the one place that decides who may see what.
+- **A signal never holds answers, names or visitor ids.** It says "form X of tenant T has seq N". The browser loads the rest from `GET .../events?after=`, the one place that decides who may see what.
 - **A signal may be lost, repeated or out of order.** Compare with the highest seq (`isBehind` in `recorded-survey.ts`), and do not count signals. Something that must not be lost needs the outbox ([messaging.instructions.md](messaging.instructions.md)).
 - **A request never waits for the broker.** `RabbitMqFormSignals` publishes from one background loop. Do not publish from a handler: a RabbitMQ channel does not allow concurrent publishing.
 - **The app must work without `RABBITMQ_URL`.** Register broker code only in `LiveSetup.AddLiveSignals`.
 - **A new write to the respondent log must publish.** Otherwise other pages see it only after their 30 s load.
-- **A stream checks access only when it opens.** Making a form type private does not close its open streams. This is safe only while a signal holds no answers, and while `GET .../events` starts from `ReachableBy(user)`.
+- **A stream checks access only when it opens.** Making a form type private does not close its open streams. This is safe only while a signal holds no answers, and while `GET .../events` starts from `ReachableIn(tenant.Id, user)`.
 - Do not hold a `DbContext` query or connection open in a stream.
 
 To add a message type, a queue or a consumer, follow [messaging.instructions.md](messaging.instructions.md).

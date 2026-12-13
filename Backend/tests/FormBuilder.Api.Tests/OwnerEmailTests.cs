@@ -64,7 +64,7 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
 
     private static async Task Submit(HttpClient client, Form form, int status = 200) =>
         Assert.Equal(status, (int)(await client.PatchAsJsonAsync(
-            $"/api/forms/by-token/{form.ShareToken}/submit", new { answers = new { q1 = "secret" } })).StatusCode);
+            $"{Public}/forms/by-token/{form.ShareToken}/submit", new { answers = new { q1 = "secret" } })).StatusCode);
 
     private async Task<List<OutboxMessage>> Outbox()
     {
@@ -117,7 +117,7 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         // One row: the refused submit wrote none.
         var row = Assert.Single(await Outbox());
         Assert.Equal("form.submitted", row.Type);
-        Assert.True(JsonEquals(row.PayloadJson, $$"""{"formId": "{{form.Id}}", "seq": null, "submitted": true}"""));
+        Assert.True(JsonEquals(row.PayloadJson, $$"""{"tenantId": "{{PostgresFixture.TenantId}}", "formId": "{{form.Id}}", "seq": null, "submitted": true}"""));
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
 
         var deleted = Guid.NewGuid();
         await PublishRaw($$"""{"formId": "{{Guid.NewGuid()}}"}""", deleted.ToString());
-        await Submit(client, ownerless);
+        await PublishRaw($$"""{"formId": "{{ownerless.Id}}"}""", Guid.NewGuid().ToString());
         await Submit(client, last);
 
         await Until(() => !mailer.Sent.IsEmpty);

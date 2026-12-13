@@ -116,6 +116,9 @@ public sealed class DbCollection : ICollectionFixture<PostgresFixture>;
 public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
 {
     protected PostgresFixture Fx { get; } = fx;
+    // Where everyone without a session in the fixture tenant finds its public forms.
+    public const string Public = "/api/tenants/0b0e0000-0000-7000-8000-000000000002";
+
     // Signed in as PostgresFixture.OwnerId.
     protected HttpClient Client { get; } = fx.OwnerClient();
     // No session.
@@ -180,6 +183,13 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
         if (register) Assert.Equal(200, (int)(await Register(client, email)).StatusCode);
         Assert.Equal(200, (int)(await LogIn(client, email)).StatusCode);
         return client;
+    }
+
+    // A user of another tenant, and the public URL of that tenant.
+    protected async Task<(HttpClient Client, string Public)> OtherTenant(string email = "other@example.com")
+    {
+        var client = await SignedInClient(email);
+        return (client, $"/api/tenants/{(await Body(await client.GetAsync("/api/auth/me")))["tenantId"]}");
     }
 
     public const string ColleagueEmail = "colleague@example.com";

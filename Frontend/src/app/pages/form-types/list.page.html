@@ -74,7 +74,7 @@
                     [routerLink]="['/form-types', q.id, 'json']"
                     >Edit</a
                   >
-                  <app-copy-button [id]="q.id" label="Share" />
+                  <app-copy-button label="Share" [shareUrl]="links.form(q.id)" />
                   <button
                     appButton
                     size="sm"

@@ -18,19 +18,17 @@ public static class BatteryEndpoints
             .WithName("ListBatteryTypes")
             .ProducesValidationProblem();
 
-        // Every type the caller may create from, for a dropdown, so it has no pages. "mine" is
-        // for the owner pages: own types only, and a 401 that sends an owner whose session
-        // ended to login. Without it, the public types of other tenants are included.
+        // Every type to create from, for a dropdown, so it has no pages.
+        g.MapGet("options", async (ClaimsPrincipal user, TenantDbContext db) =>
+            await Options(db.BatteryTypes.OwnedBy(user), db).ToListAsync())
+            .WithName("ListBatteryTypeOptions");
+
         // A battery type without forms is only offered to its owner.
-        g.MapGet("options", async Task<Results<Ok<List<TypeOptionDto>>, ProblemHttpResult>> (ClaimsPrincipal user, TenantDbContext db, bool mine = false) =>
-            mine && user.IsVisitor()
-                ? ApiResults.SignInRequired()
-                : TypedResults.Ok(await (mine ? db.BatteryTypes.OwnedBy(user) : db.BatteryTypes.UsableBy(user, db))
-                    .Where(x => mine || x.FormTypeIds.Count > 0).OrderBy(x => x.Title)
-                    .Select(x => new TypeOptionDto(x.Id, x.Title, !db.FormTypes.Any(t => !t.IsPublic && x.FormTypeIds.Contains(t.Id)))).ToListAsync()))
-            .WithName("ListBatteryTypeOptions")
+        app.MapTenantGroup("/battery-types").WithTags("Battery types").MapGet("options", async (CurrentTenant tenant, TenantDbContext db) =>
+            await Options(db.BatteryTypes.PublicIn(tenant.Id, db).Where(x => x.FormTypeIds.Count > 0), db).ToListAsync())
+            .WithName("ListPublicBatteryTypeOptions")
             .AllowAnonymous()
-            .ProducesProblem(StatusCodes.Status401Unauthorized);
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         g.MapPost("", async Task<Results<Created<BatteryTypeDto>, ValidationProblem>> (CreateBatteryTypeRequest req, ClaimsPrincipal user, TenantDbContext db) =>
         {
@@ -85,45 +83,33 @@ public static class BatteryEndpoints
         const string model = "Battery";
         var g = app.MapGroup("/api/batteries").WithTags("Batteries");
 
-        // Like GET /api/forms: a visitor gets every owner's batteries that hold no private form,
-        // without share tokens.
+        var open = app.MapTenantGroup("/batteries").WithTags("Batteries");
+
         g.MapGet("", async ([AsParameters] BatteryListQuery query, ClaimsPrincipal user, TenantDbContext db) =>
-            await Full(db).VisibleTo(user).Filter(query).Sort(query)
-                .ToPageAsync(query, user.IsVisitor() ? BatteryDto.ForVisitor : (Func<Battery, BatteryDto>)BatteryDto.From))
+            await Full(db).OwnedBy(user).Filter(query).Sort(query).ToPageAsync(query, BatteryDto.From))
             .WithName("ListBatteries")
-            .AllowAnonymous()
             .ProducesValidationProblem();
 
-        // Creates the battery plus one form per type id, in order, all or nothing. Anyone
-        // may use a battery type whose form types are all public.
-        g.MapPost("", async Task<Results<Created<BatteryDto>, ValidationProblem>> (CreateBatteryRequest req, ClaimsPrincipal user, TenantDbContext db) =>
-        {
-            var batteryType = await db.BatteryTypes.AsNoTracking().UsableBy(user, db).FirstOrDefaultAsync(x => x.Id == req.BatteryTypeId);
-            if (batteryType is null)
-                return ApiResults.Invalid("batteryTypeId", $"Battery type \"{req.BatteryTypeId}\" does not exist.");
+        // Like the public list of forms, without any share tokens.
+        open.MapGet("", async ([AsParameters] BatteryListQuery query, CurrentTenant tenant, TenantDbContext db) =>
+            await Full(db).PublicIn(tenant.Id).Filter(query).Sort(query).ToPageAsync(query, BatteryDto.ForVisitor))
+            .WithName("ListPublicBatteries")
+            .AllowAnonymous()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
-            var slotTypeIds = batteryType.FormTypeIds;
-            var byOwner = batteryType.IsOwnedBy(user);
-            if (!byOwner && slotTypeIds.Count == 0)
-                return ApiResults.Invalid("batteryTypeId", "This battery type has no forms yet.");
-            var errors = await MissingFormTypes(slotTypeIds, db.FormTypes.Where(x => x.TenantId == batteryType.TenantId));
-            if (errors.Count > 0) return ApiResults.Invalid("formTypeIds", [.. errors]);
-
-            await using var tx = await db.Database.BeginTransactionAsync();
-            var battery = new Battery { BatteryTypeId = batteryType.Id, Name = req.Name?.Trim() ?? "" };
-            db.Add(battery);
-            for (var i = 0; i < slotTypeIds.Count; i++)
-            {
-                db.Add(new Form { FormTypeId = slotTypeIds[i], Battery = battery, BatteryOrder = i, CreatedByVisitor = !byOwner });
-            }
-            await db.SaveChangesAsync();
-            await tx.CommitAsync();
-
-            return TypedResults.Created($"/api/batteries/{battery.Id}", BatteryDto.From(await Full(db).SingleAsync(x => x.Id == battery.Id)));
-        })
+        g.MapPost("", (CreateBatteryRequest req, ClaimsPrincipal user, TenantDbContext db) =>
+            CreateAsync(req, db.BatteryTypes.OwnedBy(user), byVisitor: false, db))
             .WithName("CreateBattery")
+            .ProducesValidationProblem();
+
+        // Anyone may use a battery type whose form types are all public.
+        open.MapPost("", (CreateBatteryRequest req, CurrentTenant tenant, TenantDbContext db) =>
+            CreateAsync(req, db.BatteryTypes.PublicIn(tenant.Id, db), byVisitor: true, db))
+            .WithName("CreatePublicBattery")
             .AllowAnonymous()
             .RequireRateLimiting(AuthSetup.VisitorWritePolicy)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesValidationProblem();
 
@@ -141,18 +127,18 @@ public static class BatteryEndpoints
             .WithName("DeleteBattery")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapGet("by-token/{token:guid}", async Task<Results<Ok<BatteryDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, TenantDbContext db) =>
-            await Full(db).ReachableBy(user).FirstOrDefaultAsync(x => x.ShareToken == token) is { } b
+        open.MapGet("by-token/{token:guid}", async Task<Results<Ok<BatteryDto>, ProblemHttpResult>> (Guid token, CurrentTenant tenant, ClaimsPrincipal user, TenantDbContext db) =>
+            await Full(db).ReachableIn(tenant.Id, user).FirstOrDefaultAsync(x => x.ShareToken == token) is { } b
                 ? TypedResults.Ok(BatteryDto.From(b))
                 : ApiResults.NotFound(model))
             .WithName("GetBatteryByToken")
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        // As RenameFormByToken: only a battery that someone outside the tenant created.
-        g.MapPatch("by-token/{token:guid}", async Task<Results<Ok<BatteryDto>, ProblemHttpResult>> (Guid token, RenameRequest req, ClaimsPrincipal user, TenantDbContext db) =>
+        // As RenameFormByToken: only a battery that a visitor created.
+        open.MapPatch("by-token/{token:guid}", async Task<Results<Ok<BatteryDto>, ProblemHttpResult>> (Guid token, RenameRequest req, CurrentTenant tenant, ClaimsPrincipal user, TenantDbContext db) =>
         {
-            var b = await db.Batteries.Include(x => x.BatteryType).Include(x => x.Forms).ThenInclude(x => x.FormType).ReachableBy(user)
+            var b = await db.Batteries.Include(x => x.BatteryType).Include(x => x.Forms).ThenInclude(x => x.FormType).ReachableIn(tenant.Id, user)
                 .FirstOrDefaultAsync(x => x.ShareToken == token && x.Forms.Any(f => f.CreatedByVisitor));
             if (b is null) return ApiResults.NotFound(model);
             if (b.Forms.All(f => f.SubmittedAt is not null)) return ApiResults.Conflict("This battery is already complete.");
@@ -166,6 +152,37 @@ public static class BatteryEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+    }
+
+    private static IQueryable<TypeOptionDto> Options(IQueryable<BatteryType> types, TenantDbContext db) =>
+        types.OrderBy(x => x.Title)
+            .Select(x => new TypeOptionDto(x.Id, x.Title, !db.FormTypes.Any(t => !t.IsPublic && x.FormTypeIds.Contains(t.Id))));
+
+    // Creates the battery plus one form per type id, in order, all or nothing.
+    private static async Task<Results<Created<BatteryDto>, ValidationProblem>> CreateAsync(
+        CreateBatteryRequest req, IQueryable<BatteryType> allowed, bool byVisitor, TenantDbContext db)
+    {
+        var batteryType = await allowed.AsNoTracking().FirstOrDefaultAsync(x => x.Id == req.BatteryTypeId);
+        if (batteryType is null)
+            return ApiResults.Invalid("batteryTypeId", $"Battery type \"{req.BatteryTypeId}\" does not exist.");
+
+        var slotTypeIds = batteryType.FormTypeIds;
+        if (byVisitor && slotTypeIds.Count == 0)
+            return ApiResults.Invalid("batteryTypeId", "This battery type has no forms yet.");
+        var errors = await MissingFormTypes(slotTypeIds, db.FormTypes.Where(x => x.TenantId == batteryType.TenantId));
+        if (errors.Count > 0) return ApiResults.Invalid("formTypeIds", [.. errors]);
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var battery = new Battery { BatteryTypeId = batteryType.Id, Name = req.Name?.Trim() ?? "" };
+        db.Add(battery);
+        for (var i = 0; i < slotTypeIds.Count; i++)
+        {
+            db.Add(new Form { FormTypeId = slotTypeIds[i], Battery = battery, BatteryOrder = i, CreatedByVisitor = byVisitor });
+        }
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        return TypedResults.Created($"/api/batteries/{battery.Id}", BatteryDto.From(await Full(db).SingleAsync(x => x.Id == battery.Id)));
     }
 
     // One SQL query: battery, its type, its slots and each slot's type.

@@ -18,20 +18,20 @@ public static class FormEventEndpoints
     public static void MapFormEventEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/forms").WithTags("Form events");
+        var open = app.MapTenantGroup("/forms").WithTags("Form events");
 
         // `after` returns only later events: an open form loads what other people changed
         // with it, after a signal from the stream (FormStreamEndpoints).
         // After the submit the answers are the owner's. Anyone else gets only the `completed`
         // event, which holds none, so a page that is still open learns that the form is closed.
-        g.MapGet("by-token/{token:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid token, int? after, ClaimsPrincipal user, TenantDbContext db, VisitorIdentity visitor) =>
+        open.MapGet("by-token/{token:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid token, int? after, CurrentTenant tenant, ClaimsPrincipal user, TenantDbContext db, VisitorIdentity visitor) =>
         {
-            var form = await db.Forms.ReachableBy(user).Where(x => x.ShareToken == token)
+            var form = await db.Forms.ReachableIn(tenant.Id, user).Where(x => x.ShareToken == token)
                 .Select(x => new { x.Id, x.SubmittedAt }).FirstOrDefaultAsync();
             if (form is null) return ApiResults.NotFound(Model);
 
             var events = await List(db, form.Id, after ?? -1);
-            if (form.SubmittedAt is not null
-                && (user.IsVisitor() || !await db.Forms.OwnedBy(user).AnyAsync(x => x.Id == form.Id)))
+            if (form.SubmittedAt is not null && !user.IsIn(tenant.Id))
                 events.RemoveAll(e => e.Type != "completed");
             return TypedResults.Ok(events.ConvertAll(e => FormEventDto.ForRespondent(e, visitor.Current)));
         })
@@ -46,7 +46,7 @@ public static class FormEventEndpoints
             .WithName("ListFormEvents")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPost("by-token/{token:guid}/events", async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> (Guid token, AppendFormEventsRequest req, ClaimsPrincipal user, TenantDbContext db, TimeProvider time, VisitorIdentity visitor, IFormSignals signals) =>
+        open.MapPost("by-token/{token:guid}/events", async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> (Guid token, AppendFormEventsRequest req, CurrentTenant tenant, ClaimsPrincipal user, TenantDbContext db, TimeProvider time, VisitorIdentity visitor, IFormSignals signals) =>
         {
             var events = req.Events!;
 
@@ -54,7 +54,7 @@ public static class FormEventEndpoints
             // one step, and a submit waits for it (it updates the same row).
             await using var transaction = await db.Database.BeginTransactionAsync();
             var form = await db.Forms.FromSql($"SELECT * FROM forms WHERE share_token = {token} FOR UPDATE")
-                .ReachableBy(user)
+                .ReachableIn(tenant.Id, user)
                 .Select(x => new { x.Id, x.SubmittedAt }).FirstOrDefaultAsync();
             if (form is null) return ApiResults.NotFound(Model);
             if (form.SubmittedAt is not null) return ApiResults.Conflict("This form was already submitted.");
@@ -91,7 +91,7 @@ public static class FormEventEndpoints
                 WHERE id = {form.Id} AND started_at IS NULL AND EXISTS (SELECT 1 FROM inserted)
                 """);
             await transaction.CommitAsync();
-            if (seqs.Length > taken.Count) signals.Publish(new FormSignal(form.Id, seqs.Max()));
+            if (seqs.Length > taken.Count) signals.Publish(new FormSignal(tenant.Id, form.Id, seqs.Max()));
             return TypedResults.NoContent();
         })
             .WithName("AppendFormEvents")

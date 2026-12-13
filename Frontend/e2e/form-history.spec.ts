@@ -8,6 +8,8 @@ import {
   typeAnswer,
   uniqueName,
   type Entity,
+  publicApi,
+  publicPage,
 } from './helpers'
 import { fold, type FormEvent } from '../src/app/lib/form-events'
 
@@ -59,7 +61,7 @@ test('the history panel lists edits and a click moves the survey back', async ({
   const errors = trackConsoleErrors(page)
   const form = await seedForm(request)
 
-  await page.goto(`/take/${form.shareToken}`)
+  await page.goto(publicPage(`/take/${form.shareToken}`))
   await expect(page.getByText('Your name')).toBeVisible()
   await expect(rows(page)).toHaveCount(1)
   await shoot(page, 'history-empty')
@@ -127,7 +129,7 @@ test('going back a long way keeps the past timeline at full height', async ({ pa
   // A fake clock, to stop the rewind on a frame.
   await page.clock.install()
 
-  await page.goto(`/take/${form.shareToken}`)
+  await page.goto(publicPage(`/take/${form.shareToken}`))
   await typeAnswer(page, 'Your name', 'Ada')
   for (const mood of ['Good', 'Bad', 'Good', 'Bad']) {
     await page.getByText(mood, { exact: true }).click()
@@ -175,7 +177,7 @@ test('a reload restores answers, page and history from the stored log', async ({
   const errors = trackConsoleErrors(page)
   const form = await seedForm(request)
 
-  await page.goto(`/take/${form.shareToken}`)
+  await page.goto(publicPage(`/take/${form.shareToken}`))
   await typeAnswer(page, 'Your name', 'Ada')
   await page.getByText('Good', { exact: true }).click()
   await page.getByRole('button', { name: 'Next' }).click()
@@ -201,7 +203,7 @@ test('a reload restores answers, page and history from the stored log', async ({
 
   const log = await get<{ seq: number; type: string }[]>(
     request,
-    `/forms/by-token/${form.shareToken}/events`,
+    publicApi(`/forms/by-token/${form.shareToken}/events`),
   )
   expect(log.map((e) => e.seq)).toEqual(log.map((_, i) => i))
   expect(log[0].type).toBe('started')
@@ -226,7 +228,7 @@ test('the owner replays a response, and the replay ends in the submitted answers
   const errors = trackConsoleErrors(page)
   const form = await seedForm(request)
 
-  await page.goto(`/take/${form.shareToken}`)
+  await page.goto(publicPage(`/take/${form.shareToken}`))
   await typeAnswer(page, 'Your name', 'Ada')
   await page.getByText('Bad', { exact: true }).click()
   await page.getByText('Good', { exact: true }).click()
@@ -320,7 +322,7 @@ test('each battery slot keeps its own log, resumes after a reload and replays', 
   cleanup.track('/batteries', battery.id)
   const first = battery.forms.find((f) => f.order === 0)!
 
-  await page.goto(`/take-battery/${battery.shareToken}`)
+  await page.goto(publicPage(`/take-battery/${battery.shareToken}`))
   await expect(page.getByText('Survey 1 of 2')).toBeVisible()
   await typeAnswer(page, 'First slot question', 'draft')
   await expect(rows(page)).toHaveCount(2)

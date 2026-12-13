@@ -16,14 +16,14 @@ public static class FormStreamEndpoints
     public const string Ping = "ping";
 
     public static void MapFormStreamEndpoints(this IEndpointRouteBuilder app) =>
-        app.MapGet("/api/forms/by-token/{token:guid}/events/stream",
+        app.MapTenantGroup("/forms").MapGet("by-token/{token:guid}/events/stream",
             async Task<Results<ServerSentEventsResult<FormSignalDto>, NoContent, ProblemHttpResult>> (
-                Guid token, HttpContext http, ClaimsPrincipal user, TenantDbContext db, FormStreams streams, IHostApplicationLifetime lifetime) =>
+                Guid token, HttpContext http, CurrentTenant tenant, ClaimsPrincipal user, TenantDbContext db, FormStreams streams, IHostApplicationLifetime lifetime) =>
         {
-            var formId = await db.Forms.ReachableBy(user).Where(x => x.ShareToken == token).Select(x => (Guid?)x.Id).FirstOrDefaultAsync();
+            var formId = await db.Forms.ReachableIn(tenant.Id, user).Where(x => x.ShareToken == token).Select(x => (Guid?)x.Id).FirstOrDefaultAsync();
             if (formId is not { } id) return ApiResults.NotFound("Form");
 
-            if (streams.Subscribe(id) is not { } stream)
+            if (streams.Subscribe(tenant.Id, id) is not { } stream)
                 return TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
                     detail: "Too many people have this form open for live updates.");
             // Not a using block in Stream(): that never runs when the browser is already gone.

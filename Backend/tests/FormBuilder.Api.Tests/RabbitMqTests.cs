@@ -54,7 +54,7 @@ public class RabbitMqTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx)
 
     private static async Task Append(HttpClient client, Guid token, int seq)
     {
-        var r = await client.PostAsJsonAsync($"/api/forms/by-token/{token}/events", new
+        var r = await client.PostAsJsonAsync($"{Public}/forms/by-token/{token}/events", new
         {
             events = new[] { new { seq, type = "value_changed", at = "2026-01-01T00:00:00Z", payload = new { name = "q1", value = seq } } },
         });
@@ -62,7 +62,7 @@ public class RabbitMqTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx)
     }
 
     private static Task<HttpResponseMessage> Submit(HttpClient client, Guid token) =>
-        client.PatchAsJsonAsync($"/api/forms/by-token/{token}/submit", new { answers = new { q1 = 1 } });
+        client.PatchAsJsonAsync($"{Public}/forms/by-token/{token}/submit", new { answers = new { q1 = 1 } });
 
     // Skips what may come twice or unasked: pings, and the "look again" after a reconnect.
     private static async Task<FormSignalDto?> NextKnown(StreamReader stream)
@@ -159,7 +159,7 @@ public class RabbitMqTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx)
         using var streams = new RabbitMqFormSignals("amqp://localhost:1",
             Fx.Factory.Services.GetRequiredService<FormStreams>(), new Outbox(enabled: true), log);
 
-        for (var seq = 0; seq < 1003; seq++) streams.Publish(new(Guid.NewGuid(), seq));
+        for (var seq = 0; seq < 1003; seq++) streams.Publish(new(Guid.NewGuid(), Guid.NewGuid(), seq));
 
         Assert.Equal(3, log.Warnings.Count(x => x.StartsWith("Dropped a live signal")));
     }

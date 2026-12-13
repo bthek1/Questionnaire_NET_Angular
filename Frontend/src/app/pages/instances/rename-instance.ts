@@ -1,8 +1,7 @@
 import { Component, inject, input, linkedSignal, output } from '@angular/core'
 import { form, FormField, FormRoot, maxLength } from '@angular/forms/signals'
 import type { Observable } from 'rxjs'
-import { BatteriesService } from '@/api/batteries.service'
-import { FormsService } from '@/api/forms.service'
+import { PublicService, type ShareLink } from '@/api/public.service'
 import { mutation } from '@/lib/mutation'
 import { ButtonDirective } from '@/ui/button'
 import { FORM_FIELDS } from '@/ui/fields'
@@ -46,11 +45,10 @@ import { FORM_FIELDS } from '@/ui/fields'
 export class RenameInstance {
   readonly kind = input.required<'form' | 'battery'>()
   readonly name = input.required<string>()
-  readonly shareToken = input.required<string>()
+  readonly link = input.required<ShareLink>()
   readonly renamed = output()
   readonly cancelled = output()
-  private forms = inject(FormsService)
-  private batteries = inject(BatteriesService)
+  private api = inject(PublicService)
 
   protected readonly model = linkedSignal(() => ({ name: this.name() }))
   protected readonly form = form(this.model, (p) => maxLength(p.name, 255), {
@@ -59,8 +57,8 @@ export class RenameInstance {
   protected readonly rename = mutation(
     (name: string): Observable<unknown> =>
       this.kind() === 'form'
-        ? this.forms.rename(this.shareToken(), name)
-        : this.batteries.rename(this.shareToken(), name),
+        ? this.api.renameForm(this.link(), name)
+        : this.api.renameBattery(this.link(), name),
   )
 
   private async save() {
