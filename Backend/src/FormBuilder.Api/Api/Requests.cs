@@ -11,13 +11,16 @@ namespace FormBuilder.Api.Api;
 
 public record RenameTenantRequest([Required, MaxLength(256)] string? Name);
 
+// Public when IsPublic is not sent.
 public record CreateFormTypeRequest(
     [Required, MaxLength(255)] string? Title,
-    JsonElement? FormJson = null);
+    JsonElement? FormJson = null,
+    bool? IsPublic = null);
 
 public record UpdateFormTypeRequest(
     [NotBlank, MaxLength(255)] string? Title = null,
-    JsonElement? FormJson = null);
+    JsonElement? FormJson = null,
+    bool? IsPublic = null);
 
 public record CreateFormRequest(
     [Required] Guid? FormTypeId,

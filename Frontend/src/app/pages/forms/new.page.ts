@@ -4,12 +4,15 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { Router } from '@angular/router'
 import { FormTypesService } from '@/api/form-types.service'
 import { FormsService } from '@/api/forms.service'
+import { CreatedInstances } from '@/lib/created-instances'
 import { mutation } from '@/lib/mutation'
+import { typeChoices } from '@/lib/type-choices'
 import { ButtonDirective } from '@/ui/button'
 import { FORM_FIELDS } from '@/ui/fields'
+import { RecordingNotice } from '@/ui/recording-notice'
 
 @Component({
-  imports: [FormField, FormRoot, ButtonDirective, FORM_FIELDS],
+  imports: [FormField, FormRoot, ButtonDirective, RecordingNotice, FORM_FIELDS],
   template: `
     <div class="mx-auto max-w-md space-y-6">
       <h1 class="text-2xl font-semibold">New Deployment</h1>
@@ -25,8 +28,19 @@ import { FORM_FIELDS } from '@/ui/fields'
               [formField]="form.typeId"
             >
               <option value="">Select a type…</option>
-              @for (t of types.hasValue() ? types.value() : []; track t.id) {
-                <option [value]="t.id" [selected]="t.id === model().typeId">{{ t.title }}</option>
+              @for (t of choices().own; track t.id) {
+                <option [value]="t.id" [selected]="t.id === model().typeId">
+                  {{ t.title }}{{ t.isPublic ? '' : ' (private)' }}
+                </option>
+              }
+              @if (choices().others.length) {
+                <optgroup label="Public types of other organisations">
+                  @for (t of choices().others; track t.id) {
+                    <option [value]="t.id" [selected]="t.id === model().typeId">
+                      {{ t.title }}
+                    </option>
+                  }
+                </optgroup>
               }
             </select>
           }
@@ -41,14 +55,30 @@ import { FORM_FIELDS } from '@/ui/fields'
             [formField]="form.name"
           />
           <p id="name-hint" class="text-xs text-[var(--color-muted-foreground)]">
-            Anyone can see this name, the form type and the status, without an account. Do not enter
-            a person's name.
+            @if (!isPrivate()) {
+              Anyone can see this name, the form type and the status, without an account.
+            }
+            Do not enter a person's name.
           </p>
         </div>
-        <p class="text-xs text-[var(--color-muted-foreground)]">
-          Anyone can open this form and change its answers, without an account, until it is
-          submitted. After that, only your organisation can read the answers.
-        </p>
+        @if (other()) {
+          <p class="text-xs text-[var(--color-muted-foreground)]">
+            This type belongs to another organisation, and so will the form. Anyone can open it and
+            change the answers until it is submitted. After that, only that organisation can read
+            them. It is not in your list, so keep its link.
+          </p>
+          <app-recording-notice />
+        } @else if (isPrivate()) {
+          <p class="text-xs text-[var(--color-muted-foreground)]">
+            This form type is private. Only signed-in users of your organisation can open the form.
+            The share link does not work for anyone else.
+          </p>
+        } @else {
+          <p class="text-xs text-[var(--color-muted-foreground)]">
+            Anyone can open this form and change its answers, without an account, until it is
+            submitted. After that, only your organisation can read the answers.
+          </p>
+        }
         @if (typeError(); as error) {
           <p class="text-xs text-red-500">{{ error }}</p>
         }
@@ -70,8 +100,12 @@ export class NewFormPage {
   readonly typeId = input<string | undefined>(undefined)
   private api = inject(FormsService)
   private router = inject(Router)
+  private createdInstances = inject(CreatedInstances)
   private typesApi = inject(FormTypesService)
-  protected readonly types = rxResource({ stream: () => this.typesApi.ownOptions() })
+  protected readonly types = rxResource({ stream: () => typeChoices(this.typesApi) })
+  protected readonly choices = computed(() =>
+    this.types.hasValue() ? this.types.value() : { own: [], others: [] },
+  )
   protected readonly model = linkedSignal(() => ({
     typeId: this.typeId() ?? '',
     name: '',
@@ -84,15 +118,25 @@ export class NewFormPage {
   protected readonly typeError = computed(() =>
     this.form.typeId().touched() ? (this.form.typeId().errors()[0]?.message ?? '') : '',
   )
+  protected readonly other = computed(() =>
+    this.choices().others.some((t) => t.id === this.model().typeId),
+  )
+  protected readonly isPrivate = computed(() =>
+    this.choices().own.some((t) => t.id === this.model().typeId && !t.isPublic),
+  )
   protected readonly create = mutation(this.api.create.bind(this.api))
 
   private async save() {
     const { typeId, name } = this.model()
-    const ok = await this.create
+    const other = this.other()
+    const created = await this.create
       .run({ formTypeId: typeId, name: name.trim() || undefined })
-      .then(() => true)
-      .catch(() => false)
-    if (ok) await this.router.navigate(['/forms'])
+      .catch(() => null)
+    if (created && other) {
+      // The form is in the other organisation's list, so the share link is the only way to it.
+      this.createdInstances.add(created)
+      await this.router.navigate(['/take', created.shareToken])
+    } else if (created) await this.router.navigate(['/forms'])
     return undefined
   }
 

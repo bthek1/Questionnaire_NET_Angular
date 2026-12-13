@@ -122,7 +122,7 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Options_hold_only_id_and_title_and_an_owner_gets_their_own()
+    public async Task Options_never_hold_the_questions_or_the_owner()
     {
         await SeedBatteryType();
         var other = await SignedInClient("other@example.com");
@@ -135,9 +135,11 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
         {
             var list = (await Body(await Anonymous.GetAsync(url))).AsArray();
             Assert.Equal(titles, list.Select(t => (string?)t!["title"]));
-            Assert.All(list, t => Assert.Equal(["id", "title"], t!.AsObject().Select(p => p.Key)));
+            Assert.All(list, t => Assert.Equal(["id", "title", "isPublic"], t!.AsObject().Select(p => p.Key)));
             Assert.Equal(titles.Length, (await Body(await Client.GetAsync(url))).AsArray().Count);
-            Assert.Equal("[]", (await Body(await other.GetAsync(url))).AsArray().ToJsonString());
+            // Public types of other tenants, but none of their own.
+            Assert.Equal(titles.Length, (await Body(await other.GetAsync(url))).AsArray().Count);
+            Assert.Equal("[]", (await Body(await other.GetAsync($"{url}?mine=true"))).AsArray().ToJsonString());
         }
     }
 

@@ -38,7 +38,12 @@
         <tbody class="divide-y">
           @for (q of page.items; track q.id) {
             <tr class="bg-[var(--color-card)] hover:bg-[var(--color-muted)]">
-              <td class="px-4 py-3 font-medium">{{ q.title }}</td>
+              <td class="px-4 py-3 font-medium">
+                {{ q.title }}
+                @if (!q.isPublic) {
+                  <app-private-badge />
+                }
+              </td>
               <td class="px-4 py-3 text-[var(--color-muted-foreground)]">
                 {{ localDate(q.createdAt) }}
               </td>

@@ -46,8 +46,11 @@ describe('TakePage', () => {
   })
 
   it('shows not found when the token is unknown', async () => {
-    const { text } = await setup(404)
+    const { text, button } = await setup(404)
     expect(text()).toContain('Form not found.')
+    // A private form answers 404 too, so a signed-out colleague needs the way in.
+    expect(text()).toContain('is private')
+    expect(button('sign in')[0].getAttribute('href')).toContain('/login?returnUrl=')
   })
 
   it('shows already submitted when submittedAt is set', async () => {

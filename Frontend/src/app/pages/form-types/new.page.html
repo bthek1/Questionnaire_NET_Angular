@@ -45,6 +45,39 @@
           </p>
         </div>
       </div>
+      <fieldset class="space-y-2">
+        <legend class="mb-1.5 text-sm font-medium leading-none">Who can fill it in</legend>
+        <label class="flex items-start gap-2 text-sm">
+          <input
+            type="radio"
+            name="access"
+            class="mt-0.5"
+            [checked]="isPublic()"
+            (change)="isPublic.set(true)"
+          />
+          <span>
+            <span class="font-medium">Public</span>
+            <span class="block text-xs text-[var(--color-muted-foreground)]">
+              Anyone can create forms of this type and fill them in, without an account.
+            </span>
+          </span>
+        </label>
+        <label class="flex items-start gap-2 text-sm">
+          <input
+            type="radio"
+            name="access"
+            class="mt-0.5"
+            [checked]="!isPublic()"
+            (change)="isPublic.set(false)"
+          />
+          <span>
+            <span class="font-medium">Private</span>
+            <span class="block text-xs text-[var(--color-muted-foreground)]">
+              Only signed-in users of your organisation. Share links do not work for anyone else.
+            </span>
+          </span>
+        </label>
+      </fieldset>
     </div>
 
     <div class="space-y-4 rounded-xl border bg-[var(--color-card)] p-6 shadow-sm">

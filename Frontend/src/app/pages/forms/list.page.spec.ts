@@ -44,6 +44,13 @@ async function setup(instances: Form[] = [pending, submitted, scored, started]) 
 }
 
 describe('FormsListPage', () => {
+  it('marks only the forms of private types', async () => {
+    const hidden = makeInstance({ id: 'i5', formType: makeType({ isPublic: false }) })
+    const { fixture } = await setup([pending, hidden])
+    const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr')]
+    expect(rows.map((r) => !!r.querySelector('app-private-badge'))).toEqual([false, true])
+  })
+
   it('shows a skeleton while loading', async () => {
     const { fixture, http } = await renderPage(FormsListPage, {}, [], true)
     expect((fixture.nativeElement as HTMLElement).querySelector('app-skeleton')).not.toBeNull()

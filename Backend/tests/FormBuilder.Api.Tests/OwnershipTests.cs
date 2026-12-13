@@ -5,8 +5,9 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Tests;
 
-// The fixture tenant owns every seeded row. A user of another tenant must not see,
-// change, delete or build on any of them: each attempt looks like a missing row.
+// The fixture tenant owns every seeded row. A user of another tenant must not see, change
+// or delete any of them: each attempt looks like a missing row. What they may create from a
+// public form type is in PrivateFormTypeTests.
 public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
 {
     private async Task<(FormType Type, Form Form, BatteryType BatteryType, Battery Battery)> SeedOwnerRows()
@@ -69,17 +70,6 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task A_user_of_another_tenant_cannot_deploy_the_owners_form_type()
-    {
-        var (type, _, _, _) = await SeedOwnerRows();
-        var other = await SignedInClient("other@example.com");
-
-        var errors = await Errors(await other.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id }));
-
-        Assert.Equal($"Form type \"{type.Id}\" does not exist.", (string?)errors["formTypeId"]![0]);
-    }
-
-    [Fact]
     public async Task A_user_of_another_tenant_cannot_move_their_form_to_the_owners_type()
     {
         var (type, _, _, _) = await SeedOwnerRows();
@@ -105,17 +95,6 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         var mine = await Body(await other.PostAsJsonAsync("/api/battery-types", new { title = "Mine" }));
         var patched = await other.PatchAsJsonAsync($"/api/battery-types/{mine["id"]}", new { formTypeIds = new[] { type.Id } });
         Assert.Equal(message, (string?)(await Errors(patched))["formTypeIds"]![0]);
-    }
-
-    [Fact]
-    public async Task A_user_of_another_tenant_cannot_deploy_the_owners_battery_type()
-    {
-        var (_, _, batteryType, _) = await SeedOwnerRows();
-        var other = await SignedInClient("other@example.com");
-
-        var errors = await Errors(await other.PostAsJsonAsync("/api/batteries", new { batteryTypeId = batteryType.Id }));
-
-        Assert.Equal($"Battery type \"{batteryType.Id}\" does not exist.", (string?)errors["batteryTypeId"]![0]);
     }
 
     // The endpoints refuse such a battery type, so it is written directly.

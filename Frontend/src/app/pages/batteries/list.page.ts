@@ -10,6 +10,7 @@ import { ButtonDirective } from '@/ui/button'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
 import { CopyButton } from '@/ui/copy-button'
 import { LIST_CONTROLS } from '@/ui/list-controls'
+import { PrivateBadge } from '@/ui/private-badge'
 import { Skeleton } from '@/ui/skeleton'
 import { ShareLinks } from '@/lib/share-links'
 import { BATTERY_STATUS_LABEL, batteryStatus } from '@/lib/form-status'
@@ -25,6 +26,7 @@ import type { Battery } from '@/types'
     ConfirmDialog,
     CopyButton,
     LIST_CONTROLS,
+    PrivateBadge,
     RenameInstance,
     Skeleton,
     StatusBadge,

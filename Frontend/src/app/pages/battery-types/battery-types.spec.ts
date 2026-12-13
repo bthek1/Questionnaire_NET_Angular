@@ -97,7 +97,7 @@ describe('BatteryTypeEditPage', () => {
   const all = [
     makeType({ id: 'a', title: 'Alpha' }),
     makeType({ id: 'b', title: 'Beta' }),
-    makeType({ id: 'c', title: 'Gamma' }),
+    makeType({ id: 'c', title: 'Gamma', isPublic: false }),
   ]
 
   async function setup() {
@@ -133,6 +133,9 @@ describe('BatteryTypeEditPage', () => {
     select.dispatchEvent(new Event('change'))
     await settle()
     expect(rows()).toEqual(['Alpha', 'Beta', 'Gamma'])
+    // One private form type makes the battery private.
+    expect(el.querySelectorAll('app-private-badge')).toHaveLength(1)
+    expect(el.textContent).toContain('A battery with a private form type is private')
 
     button('↑')[2].click()
     await settle()

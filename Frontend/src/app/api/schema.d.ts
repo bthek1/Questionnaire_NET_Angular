@@ -592,6 +592,7 @@ export interface components {
             shareToken: string;
             forms: components["schemas"]["BatterySlotDto"][];
             isComplete: boolean;
+            isPublic: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -739,6 +740,7 @@ export interface components {
         CreateFormTypeRequest: {
             title: null | string;
             formJson?: null | Record<string, unknown>;
+            isPublic?: null | boolean;
         };
         ForgotPasswordRequest: {
             email: string;
@@ -816,6 +818,7 @@ export interface components {
             id: string;
             title: string;
             formJson: components["schemas"]["JsonElement"];
+            isPublic: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -952,6 +955,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             title: string;
+            isPublic: boolean;
         };
         UpdateBatteryTypeRequest: {
             title?: null | string;
@@ -968,6 +972,7 @@ export interface components {
         UpdateFormTypeRequest: {
             title?: null | string;
             formJson?: null | Record<string, unknown>;
+            isPublic?: null | boolean;
         };
         UserDto: {
             /** Format: uuid */

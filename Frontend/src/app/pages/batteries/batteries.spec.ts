@@ -1,7 +1,7 @@
 import { BatteryDetailPage } from './detail.page'
 import { BatteriesListPage } from './list.page'
 import { NewBatteryPage } from './new.page'
-import { makeBattery, makeBatteryType, makeSlot, paged } from '@/testing/fixtures'
+import { makeBattery, makeSlot, paged } from '@/testing/fixtures'
 import { renderPage } from '@/testing/page'
 
 describe('BatteriesListPage', () => {
@@ -79,15 +79,27 @@ describe('BatteriesListPage', () => {
   })
 })
 
+describe('BatteriesListPage access', () => {
+  it('marks only the private batteries of the owner', async () => {
+    const { fixture, respond } = await renderPage(BatteriesListPage, {}, [], true)
+    const list = [makeBattery(), makeBattery({ id: 'b2', isPublic: false })]
+    await respond('GET', '/batteries', paged(list))
+    const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr')]
+    expect(rows.map((r) => !!r.querySelector('app-private-badge'))).toEqual([false, true])
+  })
+})
+
 describe('NewBatteryPage', () => {
   const types = [
-    makeBatteryType({ id: 'bt1', title: 'Intake' }),
-    makeBatteryType({ id: 'bt2', title: 'Exit' }),
+    { id: 'bt1', title: 'Intake', isPublic: true },
+    { id: 'bt2', title: 'Exit', isPublic: false },
   ]
+  const theirs = { id: 'btX', title: 'Census', isPublic: true }
 
   async function setup(inputs: Record<string, unknown> = {}) {
     const page = await renderPage(NewBatteryPage, inputs)
     await page.respond('GET', '/battery-types/options?mine=true', types)
+    await page.respond('GET', '/battery-types/options', [...types, theirs])
     const el = page.fixture.nativeElement as HTMLElement
     const select = el.querySelector('#battery-type') as HTMLSelectElement
     const submit = () => {
@@ -122,6 +134,21 @@ describe('NewBatteryPage', () => {
     const req = await respond('POST', '/batteries', makeBattery({ id: 'new-b' }))
     expect(req.body).toEqual({ batteryTypeId: 'bt1', name: 'Cohort A' })
     expect(navigate).toHaveBeenCalledWith(['/batteries', 'new-b'])
+  })
+
+  it('says who can open a private battery', async () => {
+    const { text } = await setup({ batteryTypeId: 'bt2' })
+    expect(text()).toContain('Only signed-in users of your organisation can open it')
+    expect(text()).not.toContain('Anyone can')
+  })
+
+  it('opens a battery of another organisation, because the own list does not hold it', async () => {
+    const { submit, respond, navigate, text } = await setup({ batteryTypeId: 'btX' })
+    expect(text()).toContain('This type belongs to another organisation')
+    await submit()
+    await respond('POST', '/batteries', makeBattery({ id: 'new-b', shareToken: 'tok' }))
+    expect(navigate).toHaveBeenCalledWith(['/take-battery', 'tok'])
+    localStorage.removeItem('createdInstances')
   })
 
   it('cancels back to the list without saving', async () => {
@@ -187,6 +214,12 @@ describe('BatteryDetailPage', () => {
     const results = button('Results')
     expect(results).toHaveLength(1)
     expect(results[0].getAttribute('href')).toBe('/forms/q1/results')
+  })
+
+  it('says that the link of a private battery works only for the organisation', async () => {
+    const { respond, text } = await renderPage(BatteryDetailPage, { id: 'b1' })
+    await respond('GET', '/batteries/b1', makeBattery({ isPublic: false }))
+    expect(text()).toContain('this link works only for')
   })
 
   it('falls back to the type name when the battery has no name', async () => {

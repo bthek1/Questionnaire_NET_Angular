@@ -357,6 +357,10 @@ namespace FormBuilder.Api.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("form_json");
 
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_public");
+
                     b.Property<Guid?>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");

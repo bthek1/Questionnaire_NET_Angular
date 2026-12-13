@@ -33,7 +33,7 @@ public class FormTypeTests(PostgresFixture fx) : ApiTest(fx)
         var r = await Client.PostAsJsonAsync(List, new { title = "New Survey", formJson = new { pages = Array.Empty<object>() } });
         Assert.Equal(201, (int)r.StatusCode);
         var body = (await Body(r)).AsObject();
-        Assert.Equal(["id", "title", "formJson", "createdAt", "updatedAt"], body.Select(p => p.Key));
+        Assert.Equal(["id", "title", "formJson", "isPublic", "createdAt", "updatedAt"], body.Select(p => p.Key));
         Assert.Equal("New Survey", (string?)body["title"]);
         Assert.Matches(new Regex(@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$"), (string)body["createdAt"]!);
         await using var db = Db();

@@ -55,7 +55,7 @@
   <text x="47" y="408" class="mono pub">/take, /take-battery</text>
   <text x="225" y="391" class="mono dim">list, new; by session</text>
   <text x="225" y="408" class="mono dim">/:shareToken</text>
-  <text x="47" y="425" class="mono dim">anyone can open any unsubmitted form</text>
+  <text x="47" y="425" class="mono dim">unsubmitted forms of public types</text>
   <rect x="35" y="456" width="410" height="109" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="476" class="bt">Auth pages (pages/auth/)</text>
   <text x="47" y="498" class="mono">/login, /register</text>
@@ -204,7 +204,7 @@
   <rect x="1060" y="80" width="600" height="1080" rx="10" fill="#111d2c" stroke="#4a86c5" stroke-width="1.5"/>
   <text x="1075" y="107" class="col" fill="#79b8ff">Database: PostgreSQL 16</text>
   <text x="1075" y="124" class="colsub">questionnaire_db, Backend/docker-compose.yml</text>
-  <rect x="1080" y="140" width="290" height="119" rx="5" class="box" stroke="#4a86c5"/>
+  <rect x="1080" y="140" width="290" height="136" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,164 V145 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V164 z" fill="#2f5f8f"/>
   <text x="1090" y="157" class="tname">form_types</text>
   <text x="1090" y="180" class="mono">id</text>
@@ -215,8 +215,10 @@
   <text x="1230" y="214" class="mono dim">varchar(255)</text>
   <text x="1090" y="231" class="mono">form_json</text>
   <text x="1230" y="231" class="mono dim">jsonb</text>
-  <text x="1090" y="248" class="mono">created/updated_at</text>
-  <text x="1230" y="248" class="mono dim">timestamptz</text>
+  <text x="1090" y="248" class="mono">is_public</text>
+  <text x="1230" y="248" class="mono dim">bool</text>
+  <text x="1090" y="265" class="mono">created/updated_at</text>
+  <text x="1230" y="265" class="mono dim">timestamptz</text>
   <rect x="1080" y="297" width="290" height="289" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,321 V302 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V321 z" fill="#2f5f8f"/>
   <text x="1090" y="314" class="tname">forms</text>
@@ -328,7 +330,7 @@
   <text x="1550" y="408" class="mono dim">uuid, unique</text>
   <text x="1425" y="425" class="mono">created/updated_at</text>
   <text x="1550" y="425" class="mono dim">timestamptz</text>
-  <path d="M1225,295 V262" class="link" marker-end="url(#arrow)"/>
+  <path d="M1225,295 V279" class="link" marker-end="url(#arrow)"/>
   <text x="1233" y="282" class="lbl">cascade</text>
   <path d="M1225,634 V589" class="link" marker-end="url(#arrow)"/>
   <text x="1233" y="616" class="lbl">cascade</text>

@@ -19,20 +19,26 @@ public static class FormTypeEndpoints
             .ProducesValidationProblem();
 
         // Every type the caller may create from, for a dropdown, so it has no pages. "mine" is
-        // for the owner pages: without it, an owner whose session ended would be a visitor here
-        // and get every owner's types instead of the 401 that sends them to login.
+        // for the owner pages: own types only, and a 401 that sends an owner whose session
+        // ended to login. Without it, the public types of other tenants are included.
         g.MapGet("options", async Task<Results<Ok<List<TypeOptionDto>>, ProblemHttpResult>> (ClaimsPrincipal user, AppDbContext db, bool mine = false) =>
             mine && user.IsVisitor()
                 ? ApiResults.SignInRequired()
-                : TypedResults.Ok(await db.FormTypes.UsableBy(user).OrderBy(x => x.Title)
-                    .Select(x => new TypeOptionDto(x.Id, x.Title)).ToListAsync()))
+                : TypedResults.Ok(await (mine ? db.FormTypes.OwnedBy(user) : db.FormTypes.UsableBy(user)).OrderBy(x => x.Title)
+                    .Select(x => new TypeOptionDto(x.Id, x.Title, x.IsPublic)).ToListAsync()))
             .WithName("ListFormTypeOptions")
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         g.MapPost("", async Task<Created<FormTypeDto>> (CreateFormTypeRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
-            var type = new FormType { Title = req.Title!.Trim(), FormJson = RequestText.Json(req.FormJson, "{}"), TenantId = user.TenantId() };
+            var type = new FormType
+            {
+                Title = req.Title!.Trim(),
+                FormJson = RequestText.Json(req.FormJson, "{}"),
+                IsPublic = req.IsPublic ?? true,
+                TenantId = user.TenantId(),
+            };
             db.Add(type);
             await db.SaveChangesAsync();
             return TypedResults.Created($"/api/form-types/{type.Id}", FormTypeDto.From(type));
@@ -54,6 +60,7 @@ public static class FormTypeEndpoints
 
             if (req.Title is not null) type.Title = req.Title.Trim();
             type.FormJson = RequestText.Json(req.FormJson, type.FormJson);
+            type.IsPublic = req.IsPublic ?? type.IsPublic;
             await db.SaveChangesAsync();
             return TypedResults.Ok(FormTypeDto.From(type));
         })

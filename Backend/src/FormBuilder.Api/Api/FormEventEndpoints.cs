@@ -25,7 +25,7 @@ public static class FormEventEndpoints
         // event, which holds none, so a page that is still open learns that the form is closed.
         g.MapGet("by-token/{token:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid token, int? after, ClaimsPrincipal user, AppDbContext db, VisitorIdentity visitor) =>
         {
-            var form = await db.Forms.Where(x => x.ShareToken == token)
+            var form = await db.Forms.ReachableBy(user).Where(x => x.ShareToken == token)
                 .Select(x => new { x.Id, x.SubmittedAt }).FirstOrDefaultAsync();
             if (form is null) return ApiResults.NotFound(Model);
 
@@ -46,7 +46,7 @@ public static class FormEventEndpoints
             .WithName("ListFormEvents")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPost("by-token/{token:guid}/events", async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> (Guid token, AppendFormEventsRequest req, AppDbContext db, TimeProvider time, VisitorIdentity visitor, IFormSignals signals) =>
+        g.MapPost("by-token/{token:guid}/events", async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> (Guid token, AppendFormEventsRequest req, ClaimsPrincipal user, AppDbContext db, TimeProvider time, VisitorIdentity visitor, IFormSignals signals) =>
         {
             var events = req.Events!;
 
@@ -54,6 +54,7 @@ public static class FormEventEndpoints
             // one step, and a submit waits for it (it updates the same row).
             await using var transaction = await db.Database.BeginTransactionAsync();
             var form = await db.Forms.FromSql($"SELECT * FROM forms WHERE share_token = {token} FOR UPDATE")
+                .ReachableBy(user)
                 .Select(x => new { x.Id, x.SubmittedAt }).FirstOrDefaultAsync();
             if (form is null) return ApiResults.NotFound(Model);
             if (form.SubmittedAt is not null) return ApiResults.Conflict("This form was already submitted.");

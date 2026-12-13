@@ -16,6 +16,12 @@
       }}</app-status-badge>
     </div>
 
+    @if (!b.isPublic) {
+      <p class="text-sm text-[var(--color-muted-foreground)]">
+        <app-private-badge /> This battery holds a private form, so this link works only for
+        signed-in users of your organisation.
+      </p>
+    }
     <div class="flex items-center gap-2 rounded-lg border p-4">
       <span class="flex-1 truncate font-mono text-sm text-[var(--color-muted-foreground)]">
         {{ shareUrl }}

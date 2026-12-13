@@ -19,7 +19,7 @@ public static class FormEndpoints
         var g = app.MapGroup("/api/forms").WithTags("Forms");
 
         // An owner gets their own forms. A visitor without an account gets the forms of every
-        // owner: the share token until the form is submitted, never the answers (FormDto.ForVisitor).
+        // public type: the share token until the form is submitted, never the answers (FormDto.ForVisitor).
         g.MapGet("", async ([AsParameters] FormListQuery query, ClaimsPrincipal user, AppDbContext db) =>
             await WithType(db).VisibleTo(user).Filter(query).Sort(query)
                 .ToPageAsync(query, user.IsVisitor() ? FormDto.ForVisitor : (Func<Form, FormDto>)FormDto.From))
@@ -28,15 +28,15 @@ public static class FormEndpoints
             .ProducesValidationProblem();
 
         // Per type, including the types without forms: a page of forms cannot be counted by the client.
-        // Covers the same forms as the list above, so a visitor gets the types of every owner.
+        // Covers the same forms as the list above, so a visitor gets the public types of every owner.
         g.MapGet("counts", async (ClaimsPrincipal user, AppDbContext db) =>
-            await db.FormTypes.UsableBy(user).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            await db.FormTypes.VisibleTo(user).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
                 .Select(x => new FormCountDto(x.Id, x.Title, db.Forms.Count(f => f.FormTypeId == x.Id)))
                 .ToListAsync())
             .WithName("CountForms")
             .AllowAnonymous();
 
-        // A visitor may create a form of any type. It belongs to the owner of the type.
+        // Anyone may create a form of a public type. It belongs to the owner of the type.
         g.MapPost("", async Task<Results<Created<FormDto>, ValidationProblem>> (CreateFormRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
             if (await MissingType(req.FormTypeId, db.FormTypes.UsableBy(user)) is { } problem) return problem;
@@ -47,7 +47,7 @@ public static class FormEndpoints
                 Name = req.Name?.Trim() ?? "",
                 AnswersJson = RequestText.Json(req.Answers, "{}"),
                 MetricsJson = RequestText.Json(req.Metrics, "{}"),
-                CreatedByVisitor = user.IsVisitor(),
+                CreatedByVisitor = user.IsVisitor() || !await db.FormTypes.OwnedBy(user).AnyAsync(x => x.Id == req.FormTypeId),
             };
             db.Add(q);
             await db.SaveChangesAsync();
@@ -109,21 +109,22 @@ public static class FormEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status400BadRequest);
 
-        // Everyone could read the token while the form was open, so after the submit it no
+        // The share token of a form of a private type works only for its owner (ReachableBy).
+        // Everyone could read the other tokens while the form was open, so after the submit it no
         // longer opens the answers for anyone but the owner.
         g.MapGet("by-token/{token:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, AppDbContext db) =>
-            await WithType(db).FirstOrDefaultAsync(x => x.ShareToken == token) is { } q
+            await WithType(db).ReachableBy(user).FirstOrDefaultAsync(x => x.ShareToken == token) is { } q
                 ? TypedResults.Ok(q.SubmittedAt is null || q.FormType.IsOwnedBy(user) ? FormDto.From(q) : FormDto.ForVisitor(q))
                 : ApiResults.NotFound(Model))
             .WithName("GetFormByToken")
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        // A visitor renames the form they created. The token of an owner's form cannot: its
+        // Someone outside the tenant renames the form they created. The token of an owner's form cannot: its
         // respondent was asked to answer, not to change the owner's list.
-        g.MapPatch("by-token/{token:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, RenameRequest req, AppDbContext db) =>
+        g.MapPatch("by-token/{token:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, RenameRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
-            var q = await db.Forms.Include(x => x.FormType).FirstOrDefaultAsync(x => x.ShareToken == token && x.CreatedByVisitor);
+            var q = await db.Forms.Include(x => x.FormType).ReachableBy(user).FirstOrDefaultAsync(x => x.ShareToken == token && x.CreatedByVisitor);
             if (q is null) return ApiResults.NotFound(Model);
             if (q.SubmittedAt is not null) return ApiResults.Conflict("This form was already submitted.");
 
@@ -142,7 +143,7 @@ public static class FormEndpoints
         // open form. Forms created by visitors never supply them.
         g.MapGet("by-token/{token:guid}/prior-answers", async Task<Results<Ok<PriorAnswersDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, AppDbContext db) =>
         {
-            var current = await WithType(db).FirstOrDefaultAsync(x => x.ShareToken == token);
+            var current = await WithType(db).ReachableBy(user).FirstOrDefaultAsync(x => x.ShareToken == token);
             if (current is null) return ApiResults.NotFound(Model);
             if (!current.FormType.IsOwnedBy(user)) return TypedResults.Ok(new PriorAnswersDto(ApiJson.Parse("{}")));
 
@@ -157,9 +158,9 @@ public static class FormEndpoints
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, AppDbContext db, TimeProvider time, VisitorIdentity visitor, Outbox outbox, IFormSignals signals, ILoggerFactory logs) =>
+        g.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, ClaimsPrincipal user, AppDbContext db, TimeProvider time, VisitorIdentity visitor, Outbox outbox, IFormSignals signals, ILoggerFactory logs) =>
         {
-            if (!await db.Forms.AnyAsync(x => x.ShareToken == token)) return ApiResults.NotFound(Model);
+            if (!await db.Forms.ReachableBy(user).AnyAsync(x => x.ShareToken == token)) return ApiResults.NotFound(Model);
 
             var answers = RequestText.Json(req?.Answers, "{}");
             var metrics = RequestText.Json(req?.Metrics, "{}");

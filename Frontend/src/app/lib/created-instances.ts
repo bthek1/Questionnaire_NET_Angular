@@ -3,7 +3,8 @@ import { Injectable } from '@angular/core'
 const STORAGE_KEY = 'createdInstances'
 
 /**
- * The share tokens of the forms and batteries created in this browser without an account.
+ * The share tokens of the forms and batteries created in this browser from the types of others:
+ * without an account, or signed in to another organisation.
  * They mark the rows a visitor may rename. For a battery this is also the only way back: the
  * server lists batteries without their token, so clearing the browser data loses it for good.
  */

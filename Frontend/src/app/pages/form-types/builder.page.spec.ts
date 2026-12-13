@@ -155,6 +155,35 @@ describe('BuilderPage', () => {
     expect(el.querySelector('h1')!.textContent).toBe('Mood Check')
   })
 
+  it('switches the access at once, without the JSON or losing an edit', async () => {
+    const { byTestId, settle, el, input, respond, text } = await setup()
+    byTestId('element-expand-btn-0').click()
+    await settle()
+    await input(byTestId<HTMLInputElement>('element-title-input-0'), 'Unsaved')
+    const access = el.querySelector('#access') as HTMLSelectElement
+    expect(access.value).toBe('public')
+    access.value = 'private'
+    access.dispatchEvent(new Event('change'))
+    await settle()
+    const req = await respond('PATCH', URL, makeType({ isPublic: false }))
+    expect(req.body).toEqual({ isPublic: false })
+    await respond('GET', URL, makeType({ id: 't1', isPublic: false, formJson: json }))
+    expect(access.value).toBe('private')
+    expect(text()).toContain('Only signed-in users of your organisation')
+    expect(byTestId<HTMLInputElement>('element-title-input-0').value).toBe('Unsaved')
+  })
+
+  it('shows the old access again when the change fails', async () => {
+    const { settle, el, respond, text } = await setup()
+    const access = el.querySelector('#access') as HTMLSelectElement
+    access.value = 'private'
+    access.dispatchEvent(new Event('change'))
+    await settle()
+    await respond('PATCH', URL, 500)
+    expect(access.value).toBe('public')
+    expect(text()).toContain('Failed to change the access.')
+  })
+
   it('renames the type', async () => {
     const { button, settle, el, input, respond, text } = await setup()
     button('Rename')[0].click()

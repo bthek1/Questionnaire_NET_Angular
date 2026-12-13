@@ -7,9 +7,10 @@ import { FormTypesService } from '@/api/form-types.service'
 import { mutation } from '@/lib/mutation'
 import { ButtonDirective } from '@/ui/button'
 import { FORM_FIELDS } from '@/ui/fields'
+import { PrivateBadge } from '@/ui/private-badge'
 
 @Component({
-  imports: [FormField, FormRoot, ButtonDirective, FORM_FIELDS],
+  imports: [FormField, FormRoot, ButtonDirective, PrivateBadge, FORM_FIELDS],
   templateUrl: './edit.page.html',
 })
 export class BatteryTypeEditPage {
@@ -57,6 +58,13 @@ export class BatteryTypeEditPage {
   protected titleOf(id: string) {
     return this.allTypes().find((t) => t.id === id)?.title ?? id
   }
+
+  protected isPrivate(id: string) {
+    return this.allTypes().some((t) => t.id === id && !t.isPublic)
+  }
+  protected readonly anyPrivate = computed(() =>
+    this.selectedIds().some((id) => this.isPrivate(id)),
+  )
 
   protected add(id: string) {
     if (id && !this.selectedIds().includes(id)) this.selectedIds.update((ids) => [...ids, id])

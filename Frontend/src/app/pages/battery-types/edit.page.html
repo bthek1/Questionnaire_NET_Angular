@@ -26,6 +26,9 @@
                 class="flex items-center gap-2 rounded border bg-[var(--color-card)] px-3 py-2 text-sm"
               >
                 <span class="flex-1">{{ titleOf(qtId) }}</span>
+                @if (isPrivate(qtId)) {
+                  <app-private-badge />
+                }
                 <button appButton type="button" size="sm" variant="outline" (click)="move(i, -1)">
                   ↑
                 </button>
@@ -44,6 +47,12 @@
               </div>
             }
           </div>
+          @if (anyPrivate()) {
+            <p class="text-xs text-[var(--color-muted-foreground)]">
+              A battery with a private form type is private: only your organisation can create and
+              open it.
+            </p>
+          }
         }
 
         @if (availableToAdd().length > 0) {

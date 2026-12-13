@@ -1,5 +1,6 @@
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using FormBuilder.Api.Data;
@@ -17,9 +18,9 @@ public static class FormStreamEndpoints
     public static void MapFormStreamEndpoints(this IEndpointRouteBuilder app) =>
         app.MapGet("/api/forms/by-token/{token:guid}/events/stream",
             async Task<Results<ServerSentEventsResult<FormSignalDto>, NoContent, ProblemHttpResult>> (
-                Guid token, HttpContext http, AppDbContext db, FormStreams streams, IHostApplicationLifetime lifetime) =>
+                Guid token, HttpContext http, ClaimsPrincipal user, AppDbContext db, FormStreams streams, IHostApplicationLifetime lifetime) =>
         {
-            var formId = await db.Forms.Where(x => x.ShareToken == token).Select(x => (Guid?)x.Id).FirstOrDefaultAsync();
+            var formId = await db.Forms.ReachableBy(user).Where(x => x.ShareToken == token).Select(x => (Guid?)x.Id).FirstOrDefaultAsync();
             if (formId is not { } id) return ApiResults.NotFound("Form");
 
             if (streams.Subscribe(id) is not { } stream)

@@ -5,10 +5,10 @@ using FormBuilder.Api.Json;
 namespace FormBuilder.Api.Api;
 
 public record FormTypeDto(
-    Guid Id, string Title, JsonElement FormJson, DateTime CreatedAt, DateTime UpdatedAt)
+    Guid Id, string Title, JsonElement FormJson, bool IsPublic, DateTime CreatedAt, DateTime UpdatedAt)
 {
     public static FormTypeDto From(FormType t) =>
-        new(t.Id, t.Title, ApiJson.Parse(t.FormJson), t.CreatedAt, t.UpdatedAt);
+        new(t.Id, t.Title, ApiJson.Parse(t.FormJson), t.IsPublic, t.CreatedAt, t.UpdatedAt);
 }
 
 // The API name surveyJsonSnapshot differs from the form_json_snapshot column;
@@ -33,7 +33,7 @@ public record FormDto(
         ApiJson.Parse(q.FormJsonSnapshot), q.CreatedAt, q.UpdatedAt);
 
     // For callers who do not own the form: which form it is and how far it is. Anyone may
-    // fill in an open form, so its share token stays until it is submitted. The answers are
+    // fill in an open form of a public type, so its share token stays until it is submitted. The answers are
     // blank in both cases: an open form is read through its token.
     public static FormDto ForVisitor(Form q)
     {
@@ -50,8 +50,9 @@ public record FormDto(
 
 public record FormCountDto(Guid FormTypeId, string Title, int Count);
 
-// What a visitor needs to pick a type: never the questions or the owner.
-public record TypeOptionDto(Guid Id, string Title);
+// What anyone needs to pick a type: never the questions or the owner. A battery type is
+// public when all its form types are.
+public record TypeOptionDto(Guid Id, string Title, bool IsPublic);
 
 public record BatteryTypeDto(
     Guid Id, string Title, string? Description, List<Guid> FormTypeIds,
@@ -72,6 +73,7 @@ public record BatteryDto(
     Guid ShareToken,
     List<BatterySlotDto> Forms,
     bool IsComplete,
+    bool IsPublic,
     DateTime CreatedAt,
     DateTime UpdatedAt)
 {
@@ -83,7 +85,7 @@ public record BatteryDto(
             .Select(q => new BatterySlotDto(q.BatteryOrder, q.Id, q.ShareToken, q.FormType.Title, q.StartedAt, q.SubmittedAt))
             .ToList();
         var complete = slots.Count > 0 && slots.All(s => s.SubmittedAt is not null);
-        return new(b.Id, b.BatteryTypeId, b.BatteryType.Title, b.Name, b.ShareToken, slots, complete,
+        return new(b.Id, b.BatteryTypeId, b.BatteryType.Title, b.Name, b.ShareToken, slots, complete, b.Forms.All(q => q.FormType.IsPublic),
             b.CreatedAt, b.UpdatedAt);
     }
 

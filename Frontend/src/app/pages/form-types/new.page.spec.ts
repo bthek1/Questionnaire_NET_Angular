@@ -52,8 +52,20 @@ describe('NewFormTypePage', () => {
     await settle()
     await submit()
     const req = await respond('POST', '/form-types', { id: 'new-id' })
-    expect(req.body).toEqual({ title: 'Team Quiz', formJson: quiz.formJson })
+    expect(req.body).toEqual({ title: 'Team Quiz', formJson: quiz.formJson, isPublic: true })
     expect(navigate).toHaveBeenCalledWith(['/form-types', 'new-id', 'json'])
+  })
+
+  it('creates a private type', async () => {
+    const { type, submit, respond, settle, el } = await setup()
+    await type('Secret')
+    const radios = [...el.querySelectorAll<HTMLInputElement>('input[name=access]')]
+    expect(radios.map((r) => r.checked)).toEqual([true, false])
+    radios[1].click()
+    await settle()
+    await submit()
+    const req = await respond('POST', '/form-types', { id: 'new-id' })
+    expect(req.body).toMatchObject({ title: 'Secret', isPublic: false })
   })
 
   it('shows an error when creation fails', async () => {

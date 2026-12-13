@@ -109,7 +109,7 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(201, (int)r.StatusCode);
         var body = (await Body(r)).AsObject();
         Assert.Equal(
-            ["id", "batteryTypeId", "batteryTypeName", "name", "shareToken", "forms", "isComplete", "createdAt", "updatedAt"],
+            ["id", "batteryTypeId", "batteryTypeName", "name", "shareToken", "forms", "isComplete", "isPublic", "createdAt", "updatedAt"],
             body.Select(p => p.Key));
         Assert.Equal("Run 1", (string?)body["name"]);
         Assert.Equal("Two Survey Battery", (string?)body["batteryTypeName"]);

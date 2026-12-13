@@ -43,6 +43,13 @@ describe('FormTypesListPage', () => {
     ])
   })
 
+  it('marks the private types', async () => {
+    const { fixture, respond } = await renderPage(FormTypesListPage)
+    await respond('GET', '/form-types', paged([alpha, { ...beta, isPublic: false }]))
+    const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr')]
+    expect(rows.map((r) => !!r.querySelector('app-private-badge'))).toEqual([false, true])
+  })
+
   it('cancels a delete without a request', async () => {
     const { respond, button, settle, text, http } = await renderPage(FormTypesListPage)
     await respond('GET', '/form-types', paged([alpha]))

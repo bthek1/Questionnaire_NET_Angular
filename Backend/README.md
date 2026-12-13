@@ -34,7 +34,7 @@ GET /api/forms?page=2&sort=-submittedAt&search=intake&status=submitted
 | `formTypeId` | forms | |
 | `batteryTypeId` | batteries | |
 
-A bad value is a 400 validation problem. `GET /api/forms/counts` gives the number of forms per type: the owner's types, or for a visitor every owner's. The `/options` routes are not paged: a dropdown needs every type.
+A bad value is a 400 validation problem. `GET /api/forms/counts` gives the number of forms per type: the owner's types, or for a visitor every owner's public types. The `/options` routes are not paged: a dropdown needs every type.
 
 To add a list: a query class in `Api/ListQueries.cs` (properties, not record parameters: the OpenAPI generator throws on those), `Filter` and `Sort` next to it, then `VisibleTo` or `OwnedBy` first, `.Filter(query).Sort(query).ToPageAsync(query, Dto.From)`. Every `Sort` ends with `CreatedAt` and `Id`, or rows with equal keys repeat across pages.
 
@@ -108,7 +108,7 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 ### Who can call what
 
 - **Secure by default.** A fallback policy requires a signed-in user on every endpoint, including URLs that match no endpoint (401 signed out, 404 signed in). An endpoint is public only with `.AllowAnonymous()`.
-- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the visitor endpoints ([read](#visitor-access): `GET /api/forms`, `GET /api/forms/counts`, `GET /api/batteries`; [create](#visitor-writes): `POST /api/forms`, `POST /api/batteries`, `GET /api/form-types/options`, `GET /api/battery-types/options`), and the 8 share-token endpoints (`forms/by-token/*`, `batteries/by-token/*`). Respondents have no account; the token is their key.
+- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the visitor endpoints ([read](#visitor-access): `GET /api/forms`, `GET /api/forms/counts`, `GET /api/batteries`; [create](#visitor-writes): `POST /api/forms`, `POST /api/batteries`, `GET /api/form-types/options`, `GET /api/battery-types/options`), and the 9 share-token endpoints (`forms/by-token/*`, `batteries/by-token/*`). Respondents have no account; the token is their key.
 - `EndpointAuthTests` reads the live route table. A new public endpoint must be added to its list, and every other endpoint must answer 401 signed out.
 
 ### Tenants
@@ -126,36 +126,48 @@ A tenant is an organisation (issue #21). The UI says "organisation". In the rest
 
 - `form_types.tenant_id` and `battery_types.tenant_id` reference `tenants`. Deleting a user keeps the types, and a tenant with users or types cannot be deleted. A form belongs to the tenant of its type, a battery to the tenant of its battery type.
 - Every owner query goes through `OwnedBy(user)` in `Api/Ownership.cs`. Another tenant's row answers 404, exactly like a missing one. It is not a global query filter, because the share-token endpoints serve respondents.
-- Create sets the tenant from the session. Deploying a form, moving a form to another type, listing form types in a battery type, and deploying a battery accept only types of the caller's tenant; another tenant's type reads as "does not exist".
+- Create sets the tenant from the session. Moving a form to another type and listing form types in a battery type accept only types of the caller's tenant; another tenant's type reads as "does not exist". Creating a form or battery also accepts [public types](#visitor-access) of other tenants, and the new row belongs to the tenant of the type.
 - `tenant_id` is nullable on types only for rows made before accounts existed. Nobody sees them until `just net-create-user` claims them, and `just net-migrate` reports how many there are. It stays nullable so that migrating an old database never fails.
 
 ## Visitor access
 
-There are no public or private forms. Anyone, without an account, can open any form whose type has an owner, and read and change its answers until it is submitted. Several visitors fill in the same form together. The submitted answers are only for the owner. Issue #17 first had a switch per form (`is_public`) and a separate copy for each visitor; the migration `RemovePublicForms` removed both.
+A form type is public or private (`form_types.is_public`). This table says who may create forms of a type, and open, rename and submit them:
+
+| Form type | Users of its tenant | Visitors, and users of other tenants |
+|---|---|---|
+| Public (default) | Yes | Yes |
+| Private | Yes | No. The type and its forms look missing, also with a share token |
+
+- The switch is on the type, not on a form, and is read at each request: it applies at once to the forms that exist already. `POST` and `PATCH /api/form-types` take `isPublic`. The migration `AddFormTypeIsPublic` made every existing type public, because they were open to everyone before.
+- A battery type or a battery is private as soon as one of its form types is. `isPublic` on batteries and on the type options is computed from this, not stored.
+- A respondent without an account cannot fill in a private form. To collect answers through a link, the type must be public.
+- Every rule is in `Api/Ownership.cs`: `UsableBy` for types to create from, `ReachableBy` for every endpoint that takes a share token, `VisibleTo` for lists. `PrivateFormTypeTests` checks them for a visitor and for another tenant.
+
+The rest of this section is about public types. Anyone, without an account, can open any form whose type has an owner, and read and change its answers until it is submitted. Several visitors fill in the same form together. The submitted answers are only for the owner. Issue #17 first had a switch per form (`is_public`) and a separate copy for each visitor; the migration `RemovePublicForms` removed both. The switch on the type came later.
 
 | Endpoint | Owner | Anyone else |
 |---|---|---|
-| `GET /api/forms` | Own forms | Signed out: the forms of every owner, battery slots too, as `FormDto.ForVisitor`. Signed in: own forms |
-| `GET /api/batteries` | Own batteries | The same rule, as `BatteryDto.ForVisitor` |
+| `GET /api/forms` | Own forms | Signed out: the forms of every public type, battery slots too, as `FormDto.ForVisitor`. Signed in: own forms |
+| `GET /api/batteries` | Own batteries | The same rule, without batteries that hold a private form, as `BatteryDto.ForVisitor` |
 | `GET /api/forms/{id}` | Everything | 401 signed out, 404 signed in |
-| `GET /api/forms/by-token/{token}` | Everything | Everything until the submit, then `FormDto.ForVisitor` |
+| `GET /api/forms/by-token/{token}` | Everything | 404 for a private type. Everything until the submit, then `FormDto.ForVisitor` |
 | `GET /api/forms/by-token/{token}/prior-answers` | The latest submitted answers of the same type | `{}` |
 
 - `FormDto.ForVisitor` keeps the shape of the DTO and blanks what a visitor must not see. `answers`, `metrics`, `surveyJsonSnapshot` and `formType.formJson` are `{}`. `shareToken` is the real token until the submit, then the empty GUID. A new secret field on these DTOs must be blanked there too.
 - **The share token of an open form is not a secret.** Everyone can read it in the list, and keep it. So an endpoint that takes a token must return no answers of a submitted form, or of another form, to anyone but the owner.
 - `prior-answers` fills `prior_*` variables in the survey. If a survey uses one as a default and the owner opens the form before the submit, that old answer becomes part of the open form, and everyone can read it.
 - `BatteryDto.ForVisitor` blanks every token. The slots of a battery are open through the list of forms.
-- The **name and status of every form and battery are visible to everyone**. The deploy pages tell owners this, and not to enter a person's name. Rows whose type has no owner are left out.
+- The **name and status of every public form and battery are visible to everyone**. The deploy pages tell owners this, and not to enter a person's name. Rows whose type has no owner are left out.
 
 ## Visitor writes
 
-A visitor without an account creates forms and batteries of any type, and renames and fills in the ones they created. They cannot delete anything, and they cannot create, change or delete a form type or battery type.
+A visitor without an account, or a user of another tenant, creates forms and batteries of any public type, and renames and fills in the ones they created. They cannot delete anything, and they cannot create, change or delete a form type or battery type.
 
 | Endpoint | Signed out |
 |---|---|
-| `GET /api/form-types/options`, `GET /api/battery-types/options` | `{ id, title }` of every type that has an owner, by title. Battery types without forms are left out. Signed in: own types. `?mine=true` is for the owner pages: 401 signed out, and battery types without forms are included |
+| `GET /api/form-types/options`, `GET /api/battery-types/options` | `{ id, title, isPublic }` of every public type that has an owner, by title. Battery types without forms are left out. Signed in: own types too, private ones included. `?mine=true` returns only own types. It is for the owner pages: 401 signed out, and battery types without forms are included |
 | `POST /api/forms`, `POST /api/batteries` | 201 with the share token. Any type from the options; the row belongs to the owner of the type |
-| `PATCH /api/forms/by-token/{token}`, `PATCH /api/batteries/by-token/{token}` | Renames it. 404 unless a visitor created it, 409 once it is submitted or complete |
+| `PATCH /api/forms/by-token/{token}`, `PATCH /api/batteries/by-token/{token}` | Renames it. 404 unless someone outside the tenant created it, 409 once it is submitted or complete |
 
 - The frontend keeps the share tokens from the 201 in `localStorage`. They mark the rows it offers to rename. For a battery this token is also the only way back, because the list of batteries blanks it.
 - Forms and battery slots made this way are marked `created_by_visitor`. The flag allows the rename by token, and it keeps their answers out of `prior-answers`.
@@ -314,7 +326,7 @@ Payload shapes are in [survey-json.instructions.md](../.github/instructions/surv
 
 ## Migrations
 
-The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, `RenameQuestionnaireToForm` moved every name to `forms_*`, and `RenameTablesToDotNetNames` moved them to the snake case convention names. Every existing database has these applied, so they stay. `FormTypeIdsToUuidArray` changed `battery_types.form_type_ids` from a Django-style `jsonb` list to `uuid[]` (`List<Guid>` in the model) and dropped any non-UUID items. The code that adopted a Django-built database was removed in issue #12. `AddFormEvents` and `AddFormEventChecks` (issue #15) add the `form_events` table and the `events_match` and `event_gaps` columns on `forms`. `AddPublicForms` (issue #17) adds `is_public` and `is_public_response`, both false for existing rows. `RemovePublicForms` drops `is_public` and renames `is_public_response` to `created_by_visitor`; its undo makes every form private. `AddFormEventVisitor` (issue #19) adds `form_events.visitor_id`, null for existing rows. `AddOutbox` (issue #20) adds `outbox_messages` and `processed_messages`. `Database.MigrateAsync` renames the history table columns (`MigrationId` to `migration_id`) once on databases migrated before the naming convention, because the convention applies to that table too.
+The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, `RenameQuestionnaireToForm` moved every name to `forms_*`, and `RenameTablesToDotNetNames` moved them to the snake case convention names. Every existing database has these applied, so they stay. `FormTypeIdsToUuidArray` changed `battery_types.form_type_ids` from a Django-style `jsonb` list to `uuid[]` (`List<Guid>` in the model) and dropped any non-UUID items. The code that adopted a Django-built database was removed in issue #12. `AddFormEvents` and `AddFormEventChecks` (issue #15) add the `form_events` table and the `events_match` and `event_gaps` columns on `forms`. `AddPublicForms` (issue #17) adds `is_public` and `is_public_response`, both false for existing rows. `RemovePublicForms` drops `is_public` and renames `is_public_response` to `created_by_visitor`; its undo makes every form private. `AddFormEventVisitor` (issue #19) adds `form_events.visitor_id`, null for existing rows. `AddOutbox` (issue #20) adds `outbox_messages` and `processed_messages`. `AddFormTypeIsPublic` adds `form_types.is_public`, true for existing rows. `Database.MigrateAsync` renames the history table columns (`MigrationId` to `migration_id`) once on databases migrated before the naming convention, because the convention applies to that table too.
 
 Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EFCore.NamingConventions`), set in `AppDbContext.OnConfiguring`: tables `form_types`, `forms`, `battery_types`, `batteries`, `form_events`, and names such as `pk_forms`, `ak_forms_share_token`, `fk_forms_form_types_form_type_id`, `ix_forms_form_type_id`. Rename migrations use raw SQL so no key is dropped and rebuilt; `SchemaTests.Migrated_constraint_and_index_names_match_the_model` checks that the database names still match the model.
 
@@ -331,8 +343,8 @@ How the harness works (`Infrastructure.cs`):
 | File | Classes | Covers |
 |---|---|---|
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
-| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 21 owner endpoints answer 401 signed out, all 8 share-token endpoints reach their handler, 401 is a problem, unknown routes |
-| `OwnershipTests.cs` | `OwnershipTests` | a user of another tenant gets 404 on each owner row and endpoint, lists show only own rows, no deploying or linking another tenant's types, tenant set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
+| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 21 owner endpoints answer 401 signed out, all 9 share-token endpoints reach their handler, 401 is a problem, unknown routes |
+| `OwnershipTests.cs` | `OwnershipTests` | a user of another tenant gets 404 on each owner row and endpoint, lists show only own rows, no linking another tenant's types, tenant set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
 | `FormStreamTests.cs` | `FormStreamTests` | live stream: first seq, signals per form after an append and a submit, many writers at once, none for a resend or a 409, 204, 404, 503, pings, API shutdown, merged signals |
 | `RabbitMqTests.cs` | `RabbitMqTests` | two API instances on one broker: signals cross, the broker stops and comes back, no broker at start, full buffer, unreadable message |
 | `OwnerEmailTests.cs` | `OwnerEmailTests` | the email about a submit: outbox row only for a successful submit and only with a broker, repeated message, retry, 5 failures and unreadable messages to the dead-letter queue, a worker that stops before its ack, two workers, 100 submits through a crash, cleanup after 7 days, dev mailbox |
@@ -340,6 +352,7 @@ How the harness works (`Infrastructure.cs`):
 | `TenantTests.cs` | `TenantTests` | two users of one tenant: edit and delete each other's types, same answers everywhere, `create-user` with a colleague, tenant name and users, rename and its messages |
 | `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email to several users, one refused address, mail server down |
 | `SharedFormTests.cs` | `SharedFormTests` | a visitor opens and submits any form from the list, the token leaves the list at the submit, a known token shows submitted answers only to the owner, only the owner opens a form by id, only the owner receives prior answers |
+| `PrivateFormTypeTests.cs` | `PrivateFormTypeTests` | public and private types, for a visitor and a user of another tenant: the 9 share-token endpoints, creating, options, lists, batteries with a private form, switching a type with existing forms, the migration; colleagues fill in private forms |
 | `VisitorWriteTests.cs` | `VisitorWriteTests` | visitors create, rename and complete forms and batteries; owner of the result, no prior answers, type options, no delete, no type writes, owner rows cannot be renamed by token, the shared limit that does not block login |
 | `PublicInstanceTests.cs` | `PublicInstanceTests` | the lists of every form and battery: all statuses, all owners, slot order, blank answers, only the tokens of open forms, the full rows for their owner, ownerless rows hidden |
 | `FormTypeTests.cs` | `FormTypeTests` | `/api/form-types` CRUD, field order, validation problems, no-op PATCH keeps `updatedAt`, CORS |

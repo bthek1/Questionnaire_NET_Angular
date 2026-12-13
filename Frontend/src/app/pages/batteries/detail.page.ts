@@ -5,12 +5,13 @@ import { BatteriesService } from '@/api/batteries.service'
 import { localDateTime } from '@/lib/format'
 import { ButtonDirective } from '@/ui/button'
 import { CopyButton } from '@/ui/copy-button'
+import { PrivateBadge } from '@/ui/private-badge'
 import { ShareLinks } from '@/lib/share-links'
 import { FORM_STATUS_LABEL, batteryStatus, formStatus } from '@/lib/form-status'
 import { StatusBadge } from '@/ui/status-badge'
 
 @Component({
-  imports: [RouterLink, ButtonDirective, CopyButton, StatusBadge],
+  imports: [RouterLink, ButtonDirective, CopyButton, PrivateBadge, StatusBadge],
   templateUrl: './detail.page.html',
 })
 export class BatteryDetailPage {

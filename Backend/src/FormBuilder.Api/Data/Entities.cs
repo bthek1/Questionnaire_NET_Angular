@@ -27,6 +27,9 @@ public class FormType : ITimestamped
     // Null only for rows made before accounts existed. Nobody sees them until
     // `create-user` claims them. Forms inherit the tenant of their type.
     public Guid? TenantId { get; set; }
+    // Private: only the tenant's users reach the forms of this type, even with a share token.
+    // Read at each request, so a change also applies to the forms that exist already.
+    public bool IsPublic { get; set; } = true;
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
@@ -50,8 +53,9 @@ public class Form : ITimestamped
     // Set at submit when the form has an event log (FormEventCheck); null otherwise.
     public bool? EventsMatch { get; set; }
     public int? EventGaps { get; set; }
-    // Made without an account, directly or as a slot of a battery. Such a form can be renamed
-    // by its share token, and its answers never pre-fill another form.
+    // Made by someone outside the tenant of the type (a visitor or a user of another tenant),
+    // directly or as a slot of a battery. Such a form can be renamed by its share token, and
+    // its answers never pre-fill another form.
     public bool CreatedByVisitor { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

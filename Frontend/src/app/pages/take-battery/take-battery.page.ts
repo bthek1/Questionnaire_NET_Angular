@@ -1,10 +1,11 @@
 import { Component, computed, inject, input } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { BatteriesService } from '@/api/batteries.service'
+import { NotFoundHint } from '@/ui/not-found-hint'
 import { SlotSurvey } from './slot-survey'
 
 @Component({
-  imports: [SlotSurvey],
+  imports: [NotFoundHint, SlotSurvey],
   template: `
     @if (battery.isLoading() && !battery.hasValue()) {
       <div class="flex min-h-[50vh] items-center justify-center">
@@ -13,9 +14,7 @@ import { SlotSurvey } from './slot-survey'
     } @else if (!battery.hasValue()) {
       <div class="flex min-h-[50vh] flex-col items-center justify-center gap-4">
         <p class="font-medium text-red-600">Battery not found.</p>
-        <p class="text-sm text-[var(--color-muted-foreground)]">
-          The link may be invalid or the battery has been removed.
-        </p>
+        <app-not-found-hint kind="battery" />
       </div>
     } @else if (current(); as slot) {
       <div class="space-y-4">

@@ -8,10 +8,19 @@ import { ButtonDirective } from '@/ui/button'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
 import { CopyButton } from '@/ui/copy-button'
 import { LIST_CONTROLS } from '@/ui/list-controls'
+import { PrivateBadge } from '@/ui/private-badge'
 import { Skeleton } from '@/ui/skeleton'
 
 @Component({
-  imports: [RouterLink, ButtonDirective, CopyButton, ConfirmDialog, LIST_CONTROLS, Skeleton],
+  imports: [
+    RouterLink,
+    ButtonDirective,
+    CopyButton,
+    ConfirmDialog,
+    LIST_CONTROLS,
+    PrivateBadge,
+    Skeleton,
+  ],
   templateUrl: './list.page.html',
 })
 export class FormTypesListPage {

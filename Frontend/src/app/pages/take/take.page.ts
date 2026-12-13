@@ -7,9 +7,10 @@ import { evaluateMetrics } from '@/lib/metrics'
 import { mutation } from '@/lib/mutation'
 import { RecordedSurvey } from '@/survey/recorded-survey'
 import { ButtonDirective } from '@/ui/button'
+import { NotFoundHint } from '@/ui/not-found-hint'
 
 @Component({
-  imports: [RouterLink, ButtonDirective, RecordedSurvey],
+  imports: [RouterLink, ButtonDirective, NotFoundHint, RecordedSurvey],
   templateUrl: './take.page.html',
 })
 export class TakePage {

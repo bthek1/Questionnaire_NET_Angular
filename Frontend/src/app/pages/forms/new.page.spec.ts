@@ -1,12 +1,20 @@
+import { TestBed } from '@angular/core/testing'
+import { CreatedInstances } from '@/lib/created-instances'
 import { NewFormPage } from './new.page'
 import { makeType } from '@/testing/fixtures'
 import { renderPage } from '@/testing/page'
 
-const types = [makeType({ id: 'tA', title: 'Alpha' }), makeType({ id: 'tB', title: 'Beta' })]
+const types = [
+  makeType({ id: 'tA', title: 'Alpha' }),
+  makeType({ id: 'tB', title: 'Beta' }),
+  makeType({ id: 'tP', title: 'Intern', isPublic: false }),
+]
+const theirs = makeType({ id: 'tX', title: 'Census' })
 
 async function setup(inputs: Record<string, unknown> = {}) {
   const page = await renderPage(NewFormPage, inputs)
   await page.respond('GET', '/form-types/options?mine=true', types)
+  await page.respond('GET', '/form-types/options', [...types, theirs])
   const el = page.fixture.nativeElement as HTMLElement
   const select = el.querySelector('select') as HTMLSelectElement
   const submit = () => {
@@ -20,7 +28,16 @@ describe('NewFormPage', () => {
   it('lists the types to deploy from', async () => {
     const { text, select } = await setup()
     expect(text()).toContain('New Deployment')
-    expect([...select.options].map((o) => o.text)).toEqual(['Select a type…', 'Alpha', 'Beta'])
+    expect([...select.options].map((o) => o.text)).toEqual([
+      'Select a type…',
+      'Alpha',
+      'Beta',
+      'Intern (private)',
+      'Census',
+    ])
+    const group = select.querySelector('optgroup')!
+    expect(group.label).toBe('Public types of other organisations')
+    expect(group.textContent!.trim()).toBe('Census')
   })
 
   it('requires a type and sends no request without one', async () => {
@@ -67,6 +84,24 @@ describe('NewFormPage', () => {
     const { text } = await setup()
     expect(text()).toContain('Anyone can see this name')
     expect(text()).toContain('Anyone can open this form and change its answers')
+  })
+
+  it('says that only the organisation can open a form of a private type', async () => {
+    const { text } = await setup({ typeId: 'tP' })
+    expect(text()).toContain('Only signed-in users of your organisation can open the form')
+    expect(text()).not.toContain('Anyone can')
+  })
+
+  it('opens a form of another organisation, because the own list does not hold it', async () => {
+    localStorage.removeItem('createdInstances')
+    const { submit, respond, navigate, text } = await setup({ typeId: 'tX' })
+    expect(text()).toContain('This type belongs to another organisation')
+    expect(text()).toContain('Each change you make in a form is recorded')
+    await submit()
+    await respond('POST', '/forms', { id: 'new', shareToken: 'tok' })
+    expect(navigate).toHaveBeenCalledWith(['/take', 'tok'])
+    expect(TestBed.inject(CreatedInstances).token('new')).toBe('tok')
+    localStorage.removeItem('createdInstances')
   })
 
   it('shows Creating while pending and an error when creation fails', async () => {

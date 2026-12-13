@@ -41,7 +41,7 @@ See [Docs/SurveyJS/README.md](../../Docs/SurveyJS/README.md) for the packages. T
 
 ## Respondent pages
 
-- `/take/:shareToken` and `/take-battery/:shareToken` are public. They need no session; the share token in the URL is the key.
+- `/take/:shareToken` and `/take-battery/:shareToken` are public. For a public form type they need no session; the share token in the URL is the key. A private type answers 404 to anyone outside its organisation.
 - In `TakePage`, check the local `submitted` flag before `submittedAt`. A reload after submit returns `submittedAt`, and the thank-you message must stay.
 - In `TakeBatteryPage`, each slot is its own `SlotSurvey` (`pages/take-battery/slot-survey.ts`), rendered inside `@for (s of [slot]; track s.shareToken)` so the next slot gets a fresh component. After every slot, the last included, reload the battery. Never navigate to an owner page.
 

@@ -51,6 +51,12 @@ export class TypeEditor {
     this.api.update(this.id(), payload),
   )
 
+  // Saved at once, like a rename, so it does not wait for the Save button of the JSON.
+  protected readonly isPublic = linkedSignal(() => this.form()?.isPublic ?? true)
+  protected readonly access = mutation((isPublic: boolean) =>
+    this.api.update(this.id(), { isPublic }),
+  )
+
   // Seeded once per type id: a refetch after save or rename must not reset edits.
   private readonly initialJson = computed(() => {
     this.id()
@@ -123,6 +129,17 @@ export class TypeEditor {
       this.saved.set(true)
       this.updated.emit()
     }
+  }
+
+  protected async setPublic(isPublic: boolean) {
+    const before = this.isPublic()
+    this.isPublic.set(isPublic)
+    const ok = await this.access
+      .run(isPublic)
+      .then(() => true)
+      .catch(() => false)
+    if (ok) this.updated.emit()
+    else this.isPublic.set(before)
   }
 
   protected startRename() {

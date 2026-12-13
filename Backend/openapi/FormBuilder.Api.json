@@ -2300,6 +2300,7 @@
           "shareToken",
           "forms",
           "isComplete",
+          "isPublic",
           "createdAt",
           "updatedAt"
         ],
@@ -2330,6 +2331,9 @@
             }
           },
           "isComplete": {
+            "type": "boolean"
+          },
+          "isPublic": {
             "type": "boolean"
           },
           "createdAt": {
@@ -2877,6 +2881,12 @@
               "null",
               "object"
             ]
+          },
+          "isPublic": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -3132,6 +3142,7 @@
           "id",
           "title",
           "formJson",
+          "isPublic",
           "createdAt",
           "updatedAt"
         ],
@@ -3146,6 +3157,9 @@
           },
           "formJson": {
             "$ref": "#/components/schemas/JsonElement"
+          },
+          "isPublic": {
+            "type": "boolean"
           },
           "createdAt": {
             "type": "string",
@@ -3649,7 +3663,8 @@
       "TypeOptionDto": {
         "required": [
           "id",
-          "title"
+          "title",
+          "isPublic"
         ],
         "type": "object",
         "properties": {
@@ -3659,6 +3674,9 @@
           },
           "title": {
             "type": "string"
+          },
+          "isPublic": {
+            "type": "boolean"
           }
         }
       },
@@ -3732,6 +3750,12 @@
             "type": [
               "null",
               "object"
+            ]
+          },
+          "isPublic": {
+            "type": [
+              "null",
+              "boolean"
             ]
           }
         }

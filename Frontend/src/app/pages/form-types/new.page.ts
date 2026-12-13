@@ -39,6 +39,7 @@ export class NewFormTypePage {
   protected readonly templates = TEMPLATES
   protected readonly titleMax = TITLE_MAX
   protected readonly model = signal({ title: '' })
+  protected readonly isPublic = signal(true)
   protected readonly selectedTemplate = signal('blank')
   protected readonly create = mutation(this.api.create.bind(this.api))
 
@@ -63,7 +64,11 @@ export class NewFormTypePage {
   private async save() {
     const template = TEMPLATES.find((t) => t.id === this.selectedTemplate())
     const created = await this.create
-      .run({ title: this.model().title.trim(), formJson: template?.formJson })
+      .run({
+        title: this.model().title.trim(),
+        formJson: template?.formJson,
+        isPublic: this.isPublic(),
+      })
       .catch(() => null)
     if (created) await this.router.navigate(['/form-types', created.id, 'json'])
     return undefined

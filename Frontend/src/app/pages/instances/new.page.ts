@@ -13,7 +13,7 @@ import { ButtonDirective } from '@/ui/button'
 import { FORM_FIELDS } from '@/ui/fields'
 import { RecordingNotice } from '@/ui/recording-notice'
 
-/** A visitor without an account creates a form or battery of any type. */
+/** A visitor without an account creates a form or battery of a public type. */
 @Component({
   imports: [FormField, FormRoot, RouterLink, ButtonDirective, RecordingNotice, FORM_FIELDS],
   template: `

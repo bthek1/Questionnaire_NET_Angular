@@ -12,6 +12,7 @@ import { ButtonDirective } from '@/ui/button'
 import { ConfirmDialog } from '@/ui/confirm-dialog'
 import { CopyButton } from '@/ui/copy-button'
 import { LIST_CONTROLS } from '@/ui/list-controls'
+import { PrivateBadge } from '@/ui/private-badge'
 import { Skeleton } from '@/ui/skeleton'
 import { StatusBadge } from '@/ui/status-badge'
 import { ShareLinks } from '@/lib/share-links'
@@ -21,7 +22,7 @@ import { RenameInstance } from '@/pages/instances/rename-instance'
 /**
  * The forms the session may see. Owners and visitors get the same page; only the rows and
  * their actions differ. An owner gets their own forms, with every action. A visitor gets
- * every owner's, and can open each one until it is submitted and rename the ones created in
+ * the forms of every owner's public types, and can open each one until it is submitted and rename the ones created in
  * this browser.
  */
 @Component({
@@ -31,6 +32,7 @@ import { RenameInstance } from '@/pages/instances/rename-instance'
     ConfirmDialog,
     CopyButton,
     LIST_CONTROLS,
+    PrivateBadge,
     RenameInstance,
     Skeleton,
     StatusBadge,

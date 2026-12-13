@@ -41,6 +41,32 @@
     </button>
   </div>
 
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <label appLabel for="access">Access</label>
+    <select
+      id="access"
+      aria-describedby="access-hint"
+      class="rounded border border-[var(--color-border)] bg-[var(--color-background)] px-2 py-1 text-sm"
+      [disabled]="!form() || access.pending()"
+      #accessField
+      (change)="setPublic(accessField.value === 'public')"
+    >
+      <option value="public" [selected]="isPublic()">Public</option>
+      <option value="private" [selected]="!isPublic()">Private</option>
+    </select>
+    <p id="access-hint" class="text-xs text-[var(--color-muted-foreground)]">
+      @if (isPublic()) {
+        Anyone can create forms of this type and fill them in, without an account.
+      } @else {
+        Only signed-in users of your organisation can create or open its forms. Share links do not
+        work for anyone else.
+      }
+    </p>
+    @if (access.error()) {
+      <p role="alert" class="text-xs text-red-600">Failed to change the access.</p>
+    }
+  </div>
+
   <div
     data-testid="editor-mode-toggle"
     class="inline-flex rounded-full border border-[var(--color-border)] p-0.5"
