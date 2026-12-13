@@ -153,11 +153,12 @@ net-test:
 net-test-single:
     TEST_SPLIT_DATABASES=false {{test_lock}} dotnet test {{net_dir}} --nologo -v q
 
-# Run .NET tests with line coverage and print a per-file table
+# Run .NET tests in both database modes with line coverage, and print one per-file table
 [group('dotnet')]
 net-coverage:
     rm -rf {{net_dir}}/TestResults/coverage
     {{test_lock}} dotnet test {{net_dir}} --nologo -v q --collect:"XPlat Code Coverage" --results-directory {{net_dir}}/TestResults/coverage
+    TEST_SPLIT_DATABASES=false {{test_lock}} dotnet test {{net_dir}} --no-build --nologo -v q --collect:"XPlat Code Coverage" --results-directory {{net_dir}}/TestResults/coverage
     uv run --no-project --with rich {{net_dir}}/scripts/coverage.py {{net_dir}}/TestResults/coverage
 
 # Regenerate the OpenAPI document and the frontend API types. Run after any DTO or request change.

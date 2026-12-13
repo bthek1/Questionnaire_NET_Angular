@@ -26,3 +26,7 @@ jobs:
       - run: dotnet build --no-restore -c Release
       # Testcontainers starts postgres:16-alpine, rabbitmq:4.4-management-alpine and axllent/mailpit on the runner's Docker.
       - run: dotnet test --no-build -c Release --logger "console;verbosity=normal"
+      # One database for every tenant, which is the default until issue #22 is done.
+      - run: dotnet test --no-build -c Release --logger "console;verbosity=normal"
+        env:
+          TEST_SPLIT_DATABASES: "false"

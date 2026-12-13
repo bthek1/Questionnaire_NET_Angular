@@ -273,22 +273,24 @@
   <text x="1090" y="795" class="mono">visitor_id</text>
   <text x="1230" y="795" class="mono dim">uuid null: browser</text>
   <text x="1090" y="824" class="small">unique (form_id, seq): a resent batch is skipped</text>
-  <rect x="1080" y="856" width="290" height="85" rx="5" class="box" stroke="#4a86c5"/>
+  <rect x="1080" y="856" width="290" height="102" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,880 V861 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V880 z" fill="#2f5f8f"/>
   <text x="1090" y="873" class="tname">tenants</text>
   <text x="1090" y="896" class="mono">id</text>
   <text x="1230" y="896" class="mono dim">uuid PK</text>
   <text x="1090" y="913" class="mono">name</text>
   <text x="1230" y="913" class="mono dim">varchar(256)</text>
-  <text x="1090" y="930" class="mono">created/updated_at</text>
-  <text x="1230" y="930" class="mono dim">timestamptz</text>
+  <text x="1090" y="930" class="mono">provisioned_at</text>
+  <text x="1230" y="930" class="mono dim">timestamptz null</text>
+  <text x="1090" y="947" class="mono">created/updated_at</text>
+  <text x="1230" y="947" class="mono dim">timestamptz</text>
   <rect x="1080" y="966" width="290" height="187" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,990 V971 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V990 z" fill="#2f5f8f"/>
   <text x="1090" y="983" class="tname">asp_net_users</text>
   <text x="1090" y="1006" class="mono">id</text>
   <text x="1230" y="1006" class="mono dim">uuid PK</text>
   <text x="1090" y="1023" class="mono">tenant_id</text>
-  <text x="1230" y="1023" class="mono dim">uuid FK</text>
+  <text x="1230" y="1023" class="mono dim">uuid FK, restrict</text>
   <text x="1090" y="1040" class="mono">email</text>
   <text x="1230" y="1040" class="mono dim">varchar(256)</text>
   <text x="1090" y="1057" class="mono">normalized_email</text>
@@ -342,8 +344,7 @@
   <text x="1392" y="385" class="small" text-anchor="middle">set null</text>
   <path d="M1080,193 H1068 V892 H1077" class="link" marker-end="url(#arrow)"/>
   <text x="1090" y="843" class="lbl">restrict (tenant_id)</text>
-  <path d="M1225,964 V944" class="link" marker-end="url(#arrow)"/>
-  <text x="1233" y="958" class="lbl">restrict</text>
+  <path d="M1225,966 V959" class="link" marker-end="url(#arrow)"/>
   <path d="M1645,193 H1653 V892 H1373" class="link" marker-end="url(#arrow)"/>
   <text x="1440" y="886" class="lbl">restrict (tenant_id)</text>
   <rect x="1415" y="466" width="230" height="109" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>

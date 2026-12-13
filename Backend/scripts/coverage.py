@@ -1,4 +1,6 @@
-"""Print line coverage per file from the newest coverlet Cobertura report.
+"""Print line coverage per file from the coverlet Cobertura reports, merged.
+
+`just net-coverage` empties the folder first, and writes one report per database mode.
 
 Usage: uv run --no-project --with rich Backend/scripts/coverage.py [results_dir]
 """
@@ -11,13 +13,13 @@ from rich.console import Console
 from rich.table import Table
 
 results = Path(sys.argv[1] if len(sys.argv) > 1 else "Backend/TestResults/coverage")
-reports = sorted(results.rglob("coverage.cobertura.xml"), key=lambda p: p.stat().st_mtime)
+reports = list(results.rglob("coverage.cobertura.xml"))
 if not reports:
     sys.exit(f"no coverage.cobertura.xml under {results}")
 
 # A class can appear more than once per file (partials, lambdas), so merge by line.
 files: dict[str, dict[int, int]] = {}
-for cls in ET.parse(reports[-1]).getroot().iter("class"):
+for cls in (c for report in reports for c in ET.parse(report).getroot().iter("class")):
     name = cls.get("filename", "")
     if "Migrations/" in name or name.startswith("obj/") or "/obj/" in name:
         continue

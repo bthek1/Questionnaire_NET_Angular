@@ -33,12 +33,14 @@ just net-dev        # API only, on :8000, without RabbitMQ
 just net-dev-second # second API on :8001 next to `just dev`, to see signals cross RabbitMQ
 just mq-up          # RabbitMQ; management page on :15672. just mq-down stops it
 just mq-report      # queue depths, dead letters and unpublished outbox rows (target: 0 dead, 0 unpublished)
-just net-migrate    # EF migrations
-just net-migration Name   # add an EF migration (AppDbContext holds the whole schema; the app uses CatalogDbContext and TenantDbContext)
+just net-migrate    # EF migrations (with Tenancy__SplitDatabases: the catalog, then every tenant)
+just net-migration tenant Name   # add an EF migration; contexts: catalog, tenant, app. Until issue #22 is done, a change needs one for app too
 just net-create-user email [colleague]  # create a user (asks for the password), in the tenant of the colleague if given; needed when registration is off
 just net-secret SMTP_URL smtp://host:1025   # setting of this machine in .NET user secrets, never in a tracked file; here: send emails to Mailpit
-just net-test       # xUnit + Testcontainers Postgres and RabbitMQ, under the shared test lock
-just net-coverage   # same tests plus a per-file line coverage table (99.3% at last run)
+just net-test       # xUnit + Testcontainers Postgres and RabbitMQ, under the shared test lock; a database per tenant
+just net-test-single   # the same tests on one database for all tenants, which is still the default of the app
+just register-bench # p50 and p95 from a registration to the first form type, with a database per tenant (throwaway databases)
+just net-coverage   # the tests in both database modes plus one per-file line coverage table (99.4% at last run)
 just api-types      # regenerate Backend/openapi/FormBuilder.Api.json and Frontend/src/app/api/schema.d.ts
 just api-types-check  # fail if schema.d.ts differs from the committed document (also the api-types workflow)
 just sync-bench     # p50 and p95 of a change until another client has loaded it, on one API and across two (throwaway database)
@@ -88,6 +90,7 @@ Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/archit
 | Auth | ASP.NET Core Identity, HttpOnly cookie. `AuthService.user()` is the session, loaded before the first navigation; `authGuard` on owner routes; owner rows scoped by `OwnedBy(user)` ([auth.instructions.md](.github/instructions/auth.instructions.md), [Backend/README.md](Backend/README.md#authentication)) | `Frontend/src/app/api/auth.service.ts`, `Frontend/src/app/lib/auth-guard.ts`, `Backend/src/FormBuilder.Api/Auth/`, `Backend/src/FormBuilder.Api/Api/Ownership.cs` |
 | Public pages | Each tenant has one, under `/o/:tenant/` (API: `/api/tenants/{tenant}/`). The tenant in the URL says where to look and gives no rights. `CurrentTenant` holds the tenant of the request, set once by the middleware from the URL or else the session. Owner endpoints never have a tenant in the URL. Nothing lists the tenants, and a name that is an email address is never shown ([Backend/README.md](Backend/README.md#public-pages)) | `Backend/src/FormBuilder.Api/Data/CurrentTenant.cs`, `Backend/src/FormBuilder.Api/Api/PublicTenantEndpoints.cs`, `Frontend/src/app/api/public.service.ts` |
 | Tenants | A tenant (an "organisation" in the UI) has many users and owns the form types and battery types. Its users all have the same rights. "Owner" in code and docs means the tenant. The tenant id is a claim in the cookie (`user.TenantId()`); nothing belongs to one user. Name and users are on `/account` ([Backend/README.md](Backend/README.md#tenants)) | `Backend/src/FormBuilder.Api/Api/Ownership.cs`, `Backend/src/FormBuilder.Api/Auth/TenantClaims.cs`, `Frontend/src/app/pages/auth/organisation-section.ts` |
+| A database per tenant | Issue #22, behind `Tenancy:SplitDatabases` (off by default until Phase 5). `CatalogDbContext` holds users and tenants, `TenantDbContext` connects to `tenant_<id>` of `CurrentTenant`. Outside a request, use `scopes.CreateTenantScope(id)`. `TenantProvisioner` creates the database of a new tenant; until then, handlers that take a `TenantDbContext` answer 503 and `apiInterceptor` sends the request again. Never call `MigrateAsync` in a request ([Backend/README.md](Backend/README.md#a-database-per-tenant)) | `Backend/src/FormBuilder.Api/Data/TenantProvisioner.cs`, `Backend/src/FormBuilder.Api/Data/Database.cs`, `OrganisationSetup` in `Frontend/src/app/api/http.ts` |
 | Visitor access | `form_types.is_public` (default true; chosen on `/form-types/new`, switched in the builder or with the toggle in the form type list). Private: only the users of the tenant create or open its forms, also with a share token; everyone else gets 404. A battery is private when one of its form types is. Start every share-token endpoint from `ReachableIn(tenant.Id, user)`: a token works only under the URL of its own tenant. Public: anyone can open every form and change its answers until it is submitted; several visitors share one form. The public list returns the share token of each unsubmitted form, so a token is not a secret: an endpoint that takes one must not return submitted answers to anyone but the owner ([Backend/README.md](Backend/README.md#visitor-access)) | `Backend/src/FormBuilder.Api/Api/FormEndpoints.cs`, `FormDto.ForVisitor` in `Backend/src/FormBuilder.Api/Api/Dtos.cs` |
 | Form and battery lists | One page component each, for the owner (`/forms`, `/batteries`, needs a session) and for the public page (`/o/:tenant/forms`, `/o/:tenant/batteries`). Both get the same layout (type list with counts, columns, controls); the `tenant` input decides the rows and the row actions. Give a new column or control to both. The public lists return `ForVisitor` rows to everyone, also to the tenant's own users: it blanks answers, metrics, questions and the share tokens of submitted forms and of batteries. Never return the full DTO there | `Frontend/src/app/pages/forms/list.page.ts`, `Frontend/src/app/pages/batteries/list.page.ts`, `Backend/src/FormBuilder.Api/Api/Dtos.cs` |
 | Brand assets | SVG logo, wordmark and favicon ([brand guide](Docs/GUIDE_BRAND_DESIGN.md#logo)); the PDF embeds a copy of the mark | `Frontend/public/*.svg`, `Backend/src/FormBuilder.Api/Pdf/logo-mark.svg` |
@@ -216,7 +219,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 587 frontend unit tests (52 files), 473 backend tests (`just net-test`), 54 Playwright tests plus the `setup` project.
+- **Counts**: 591 frontend unit tests (52 files), 482 backend tests (`just net-test` skips 4 of them, `just net-test-single` runs all), 54 Playwright tests plus the `setup` project.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
@@ -251,7 +254,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 | File | Covers |
 |------|--------|
-| `api/http.spec.ts` | interceptor: problem `detail` and validation `errors` mapping, `isNotFound`, 401 while signed in goes to login |
+| `api/http.spec.ts` | interceptor: problem `detail` and validation `errors` mapping, `isNotFound`, 401 while signed in goes to login; sends again while an organisation is set up (30 s at most), and no other 503 |
 | `api/services.spec.ts` | every service call: method, URL, body (`FormsService.activity` sends `?limit=`); `AuthService` session, login messages, reset, account |
 | `lib/survey-patch.spec.ts` | `patchSurveyJson`, `spliceJsonArray`, `getNestedValue` |
 | `lib/metrics.spec.ts` | `evaluateMetrics`, `metricsFromStored`, `formatLabel` on the real Model |
@@ -281,7 +284,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `survey/recorded-survey.spec.ts` | `RecordedSurvey`: recording notice, live panel, looking back logs nothing until an edit or complete (pages, rebuild, Back to latest, nothing sent), jump back, derived recomputes, resume (also after the owner changed an expression), flush before complete, resend, beacon, randomized `fold == data` runs, rewind and fast-forward frames |
 | `builder/visual-editor.spec.ts` | `VisualEditor` and `ElementEditor`: add, move and delete questions and pages, flat surveys, every field editor, cleared fields drop their key; survey settings (title, question numbers, progress bar) |
 | `app.routes.spec.ts` | redirects, literal routes win over `:id`, the builder and the battery type and battery pages open, Not Found, guards (signed out to login with `returnUrl`, public pages and reset pages, signed in away from login, `/activity` guarded), `/` by session, old `browse/*`, `instances/*` and `take/*` links, and every route without `authGuard` is on an explicit public list |
-| `app.spec.ts` | sidebar: owner links, visitor links (the lists only on a public page, Create account only when registration is on), none on take pages, drawer open and close; header: email and Sign out only when signed in; organisation name once it differs from the email; sign out; RabbitMQ link only with `canSeeBroker` |
+| `app.spec.ts` | sidebar: owner links, visitor links (the lists only on a public page, Create account only when registration is on), none on take pages, drawer open and close; header: email and Sign out only when signed in; organisation name once it differs from the email; sign out; RabbitMQ link only with `canSeeBroker`; the message while an organisation is set up |
 | `pages/auth/auth.spec.ts` | login (return URL, validation, failure message, register link only when on), register (12 characters, server message, off) |
 | `pages/auth/password.spec.ts` | forgot password, reset (email from the link, bad code), account (confirmed or resend, change password, wrong current password, load error) |
 | `pages/auth/organisation-section.spec.ts` | name and users, link to the public page, rename (also in the session), validation, failed rename, load error |
