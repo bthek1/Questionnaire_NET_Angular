@@ -23,11 +23,11 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         public Func<string, bool> Fail { get; set; } = _ => false;
         public int Attempts;
 
-        public Task SendFormSubmittedAsync(AppUser owner, string resultsLink, CancellationToken ct)
+        public Task SendFormSubmittedAsync(IReadOnlyCollection<AppUser> users, string resultsLink, CancellationToken ct)
         {
             Interlocked.Increment(ref Attempts);
             if (Fail(resultsLink)) throw new InvalidOperationException("The mail server is down.");
-            Sent.Enqueue((owner.Email!, resultsLink));
+            foreach (var user in users) Sent.Enqueue((user.Email!, resultsLink));
             return Task.CompletedTask;
         }
     }
@@ -118,6 +118,28 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         var row = Assert.Single(await Outbox());
         Assert.Equal("form.submitted", row.Type);
         Assert.True(JsonEquals(row.PayloadJson, $$"""{"formId": "{{form.Id}}", "seq": null, "submitted": true}"""));
+    }
+
+    [Fact]
+    public async Task A_submit_emails_every_user_of_the_tenant_once_and_nobody_else()
+    {
+        await ColleagueClient();
+        await SignedInClient("other@example.com");
+        var mailer = new FakeMailer();
+        await using var api = Instance(mailer);
+        var (form, last) = (await SeedForm(), await SeedForm());
+        var client = api.CreateClient();
+
+        await Submit(client, form);
+        await Until(async () => (await Outbox()) is [{ PublishedAt: not null } row] && await Processed(row.Id));
+        // The broker delivers the same message again, then another form's.
+        var sent = Assert.Single(await Outbox());
+        await PublishRaw(sent.PayloadJson, sent.Id.ToString());
+        await Submit(client, last);
+
+        await Until(() => mailer.Sent.Count(x => x.Link == Link(last)) == 2);
+        Assert.Equal([ColleagueEmail, PostgresFixture.OwnerEmail], mailer.Sent.Where(x => x.Link == Link(form)).Select(x => x.To).Order());
+        Assert.DoesNotContain(mailer.Sent, x => x.To == "other@example.com");
     }
 
     [Fact]
@@ -239,7 +261,7 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
 
     private sealed class HangingMailer(TaskCompletionSource started) : IOwnerMailer
     {
-        public Task SendFormSubmittedAsync(AppUser owner, string resultsLink, CancellationToken ct)
+        public Task SendFormSubmittedAsync(IReadOnlyCollection<AppUser> users, string resultsLink, CancellationToken ct)
         {
             started.TrySetResult();
             return Task.Delay(Timeout.Infinite, ct);

@@ -34,6 +34,7 @@ export type AppendFormEventsRequest = Schemas['AppendFormEventsRequest']
 
 export type Broker = Schemas['BrokerDto']
 
+export type Tenant = Schemas['TenantDto']
 export type User = Schemas['UserDto']
 export type AuthConfig = Schemas['AuthConfigDto']
 // Register and login take the same body; login's two-factor fields stay unused.

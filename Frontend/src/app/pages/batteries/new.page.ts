@@ -49,7 +49,7 @@ import { FORM_FIELDS } from '@/ui/fields'
         </div>
         <p class="text-xs text-[var(--color-muted-foreground)]">
           Anyone can open the forms in this battery and change their answers, without an account,
-          until they are submitted. After that, only you can read the answers.
+          until they are submitted. After that, only your organisation can read the answers.
         </p>
         @if (typeError(); as error) {
           <p class="text-xs text-red-500">{{ error }}</p>

@@ -591,6 +591,64 @@
         }
       }
     },
+    "/api/tenant": {
+      "get": {
+        "tags": [
+          "Tenant"
+        ],
+        "operationId": "GetTenant",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Tenant"
+        ],
+        "operationId": "RenameTenant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameTenantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/form-types": {
       "get": {
         "tags": [
@@ -3423,6 +3481,20 @@
           }
         }
       },
+      "RenameTenantRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ResendConfirmationEmailRequest": {
         "required": [
           "email"
@@ -3494,6 +3566,24 @@
               "null",
               "object"
             ]
+          }
+        }
+      },
+      "TenantDto": {
+        "required": [
+          "name",
+          "users"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -3650,6 +3740,7 @@
         "required": [
           "id",
           "email",
+          "tenantName",
           "canSeeBroker"
         ],
         "type": "object",
@@ -3659,6 +3750,9 @@
             "format": "uuid"
           },
           "email": {
+            "type": "string"
+          },
+          "tenantName": {
             "type": "string"
           },
           "canSeeBroker": {
@@ -3680,6 +3774,9 @@
     },
     {
       "name": "Auth"
+    },
+    {
+      "name": "Tenant"
     },
     {
       "name": "Form types"

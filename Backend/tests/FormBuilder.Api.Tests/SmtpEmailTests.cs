@@ -14,6 +14,8 @@ public sealed class MailpitFixture : IAsyncLifetime
 {
     private readonly IContainer _container = new ContainerBuilder("axllent/mailpit:v1.30")
         .WithPortBinding(1025, true).WithPortBinding(8025, true)
+        // Refuses every address that starts with an x, as a real server does for an unknown user.
+        .WithEnvironment("MP_SMTP_ALLOWED_RECIPIENTS", "^[^x]")
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8025).ForPath("/readyz")))
         .Build();
 
@@ -64,13 +66,14 @@ public class SmtpEmailTests(PostgresFixture fx, MailpitFixture mailpit) : ApiTes
         await sender.SendPasswordResetCodeAsync(new AppUser(), "code@example.com", "abc123");
         await sender.SendPasswordResetLinkAsync(new AppUser(), "link@example.com", "https://x/?a=1&amp;b=2");
         await scope.ServiceProvider.GetRequiredService<IOwnerMailer>()
-            .SendFormSubmittedAsync(new AppUser { Email = "owner-mail@example.com" }, "https://x/forms/1/results", default);
+            .SendFormSubmittedAsync([new AppUser { Email = "owner-mail@example.com" }, new AppUser { Email = "colleague-mail@example.com" }], "https://x/forms/1/results", default);
 
         Assert.EndsWith("\n\nabc123", (await MailTo("code@example.com")).Text);
         Assert.EndsWith("\n\nhttps://x/?a=1&b=2", (await MailTo("link@example.com")).Text);
         var owner = await MailTo("owner-mail@example.com");
         Assert.Equal("A form was submitted", owner.Subject);
         Assert.EndsWith("\n\nhttps://x/forms/1/results", owner.Text);
+        Assert.Equal(owner.Text, (await MailTo("colleague-mail@example.com")).Text);
     }
 
     [Fact]
@@ -82,6 +85,25 @@ public class SmtpEmailTests(PostgresFixture fx, MailpitFixture mailpit) : ApiTes
 
         using var scope = api.Services.CreateScope();
         await Assert.ThrowsAsync<System.Net.Mail.SmtpException>(() => scope.ServiceProvider.GetRequiredService<IOwnerMailer>()
-            .SendFormSubmittedAsync(new AppUser { Email = "down@example.com" }, "https://x", default));
+            .SendFormSubmittedAsync([new AppUser { Email = "down@example.com" }], "https://x", default));
+    }
+
+    // Throwing would make the worker send the email again to those who have it.
+    [Fact]
+    public async Task One_refused_address_does_not_fail_the_email_of_the_others()
+    {
+        await using var api = Instance(mailpit.SmtpUrl);
+        using var scope = api.Services.CreateScope();
+        var mailer = scope.ServiceProvider.GetRequiredService<IOwnerMailer>();
+        AppUser[] gone = [new() { Email = "x-gone@example.com" }, new() { Email = "x-left@example.com" }];
+
+        await mailer.SendFormSubmittedAsync([gone[0], new AppUser { Email = "stays1@example.com" }], "https://x", default);
+        await mailer.SendFormSubmittedAsync([.. gone, new AppUser { Email = "stays2@example.com" }], "https://x", default);
+
+        await MailTo("stays1@example.com");
+        await MailTo("stays2@example.com");
+        // Nobody got it: the worker must see the failure.
+        await Assert.ThrowsAnyAsync<System.Net.Mail.SmtpException>(() => mailer.SendFormSubmittedAsync(gone, "https://x", default));
+        await Assert.ThrowsAnyAsync<System.Net.Mail.SmtpException>(() => mailer.SendFormSubmittedAsync([gone[0]], "https://x", default));
     }
 }

@@ -20,6 +20,7 @@ export class App {
     { path: '/battery-types', label: 'Battery Types' },
     { path: '/batteries', label: 'Batteries' },
     { path: '/activity', label: 'Activity' },
+    { path: '/architecture', label: 'Architecture' },
   ]
   private readonly visitorLinks = [
     { path: '/forms', label: 'Forms' },

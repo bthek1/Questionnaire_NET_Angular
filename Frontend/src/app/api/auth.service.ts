@@ -53,6 +53,11 @@ export class AuthService {
     this.current.set(null)
   }
 
+  /** Shows the new name in the header without loading the session again. */
+  tenantRenamed(tenantName: string) {
+    this.current.update((user) => user && { ...user, tenantName })
+  }
+
   /** Always succeeds: the API does not say whether the address has an account. */
   forgotPassword(email: string): Observable<void> {
     return this.http.post<void>(`${this.url}/forgotPassword`, { email })

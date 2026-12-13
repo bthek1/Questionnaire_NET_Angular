@@ -37,6 +37,15 @@
     >
     @if (auth.user(); as user) {
       <div class="ml-auto flex min-w-0 items-center gap-3">
+        <!-- A new organisation is named after the email, which is already here. -->
+        @if (user.tenantName !== user.email) {
+          <span
+            data-testid="tenant-name"
+            class="hidden max-w-64 truncate text-sm font-medium text-[#333333] sm:block"
+            [title]="user.tenantName"
+            >{{ user.tenantName }}</span
+          >
+        }
         <a
           routerLink="/account"
           data-testid="signed-in-email"

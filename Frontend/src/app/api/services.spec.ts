@@ -7,6 +7,7 @@ import { BatteryTypesService } from './battery-types.service'
 import { BrokerService } from './broker.service'
 import { FormTypesService } from './form-types.service'
 import { FormsService } from './forms.service'
+import { TenantService } from './tenant.service'
 import { expectRequest, setupHttp } from './testing'
 
 let http: HttpTestingController
@@ -292,6 +293,20 @@ describe('BrokerService', () => {
     const call = TestBed.inject(BrokerService).get()
     const { result } = await expectRequest(http, call, 'GET', '/api/broker', state)
     expect(result).toEqual(state)
+  })
+})
+
+describe('TenantService', () => {
+  const api = () => TestBed.inject(TenantService)
+
+  it('reads and renames the tenant of the session', async () => {
+    const tenant = { name: 'Acme', users: ['a@example.com'] }
+    const { result } = await expectRequest(http, api().get(), 'GET', '/api/tenant', tenant)
+    expect(result).toEqual(tenant)
+    const { req } = await expectRequest(http, api().rename('Acme'), 'PATCH', '/api/tenant', tenant)
+    expect(req.body).toEqual({ name: 'Acme' })
+    // Signed out meanwhile: a late answer must not bring the session back.
+    expect(TestBed.inject(AuthService).user()).toBeNull()
   })
 })
 

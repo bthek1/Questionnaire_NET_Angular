@@ -6,9 +6,10 @@ import { MIN_PASSWORD } from '@/lib/auth-guard'
 import { mutation } from '@/lib/mutation'
 import { ButtonDirective } from '@/ui/button'
 import { FORM_FIELDS } from '@/ui/fields'
+import { OrganisationSection } from './organisation-section'
 
 @Component({
-  imports: [FormField, FormRoot, ButtonDirective, FORM_FIELDS],
+  imports: [FormField, FormRoot, ButtonDirective, FORM_FIELDS, OrganisationSection],
   template: `
     <div class="mx-auto max-w-md space-y-6">
       <h1 class="text-2xl font-semibold">Account</h1>
@@ -46,6 +47,8 @@ import { FORM_FIELDS } from '@/ui/fields'
       } @else {
         <p class="text-sm text-red-600">Could not load your account.</p>
       }
+
+      <app-organisation-section />
 
       <form
         class="space-y-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] p-6 shadow-sm"

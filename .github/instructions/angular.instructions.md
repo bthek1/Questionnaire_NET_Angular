@@ -14,6 +14,7 @@ Angular 22, standalone components, zoneless change detection, signals. It talks 
 - Run some specs with `just fe test '--include=src/app/pages/**/*.spec.ts'`.
 - `VisualEditor` binds its JSON through `surveyJson = model.required<Json>()`. Each edit sets the model, so edits build on each other without a round trip through the parent. In a spec, set the initial value with `setInput`, then record edits with `componentInstance.surveyJson.subscribe(...)`.
 - A cleared builder field sets its key to `undefined`, and `JSON.stringify` drops it on save. Assert on `JSON.parse(JSON.stringify(json))`, not on the raw object.
+- To show a file from `Docs/`, import it: `import url from '.../Docs/x.svg' with { loader: 'file' }` (types in `src/svg.d.ts`). Angular rejects an `assets` folder outside `Frontend/`, and a copy in `public/` goes out of date.
 - Scope DOM queries to a `data-testid` container. The survey settings panel also holds `select` elements, so a bare `querySelector('select')` finds the wrong one.
 - `survey/survey-renderer.spec.ts` is the only spec that renders the real `survey-angular-ui`. jsdom has no `ResizeObserver`, so that spec stubs it.
 - `src/app/testing/` and `src/app/api/testing.ts` are excluded from `tsconfig.app.json`, because they use Vitest globals.

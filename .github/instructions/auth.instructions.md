@@ -5,13 +5,13 @@ description: 'Use when adding or changing an endpoint, a query over owner data, 
 
 # Auth and ownership
 
-Owners sign in with ASP.NET Core Identity and a cookie. Respondents have no account; the share token is their key. Visitors without a token see only the blanked `ForVisitor` DTOs. Background: [Backend/README.md](../../Backend/README.md#authentication). History: issue #16.
+Owners sign in with ASP.NET Core Identity and a cookie. The owner of a row is a tenant (an organisation), and every user of the tenant has the same rights ([Tenants](../../Backend/README.md#tenants), issue #21). Respondents have no account; the share token is their key. Visitors without a token see only the blanked `ForVisitor` DTOs. Background: [Backend/README.md](../../Backend/README.md#authentication). History: issue #16.
 
 ## A new endpoint
 
 - It needs a signed-in user by default (fallback policy in `Auth/AuthSetup.cs`). Do nothing for an owner endpoint.
 - Make it public only with `.AllowAnonymous()`, and add its `"METHOD /route"` to the list in `EndpointAuthTests.cs`. That test fails for any anonymous endpoint not in the list.
-- If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (19) and add it to `OwnershipTests.Another_user_gets_404_for_every_row_of_the_owner`.
+- If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (21) and add it to `OwnershipTests.A_user_of_another_tenant_gets_404_for_every_row_of_the_owner`.
 - There is no separate public API. An endpoint that serves owners and visitors checks `user.IsVisitor()` and returns `FormDto.ForVisitor` or `BatteryDto.ForVisitor` to anyone who is not the owner. Never return `From` there: it holds the answers. The share token of an unsubmitted form is in the visitor list, so it is not a secret: an endpoint that takes a token returns no submitted answers to anyone but the owner (`FormType.IsOwnedBy(user)`). A new secret field must be blanked in `ForVisitor`. An anonymous endpoint that writes needs `.RequireRateLimiting(...)`. See [Visitor access](../../Backend/README.md#visitor-access).
 - A visitor changes answers only through a share token, never by id. A rename by token works only on rows a visitor created (`CreatedByVisitor`).
 - The `visitor` cookie is not a session. It only marks which browser caused a form event ([Visitor signature](../../Backend/README.md#visitor-signature)). Never use it to allow or refuse a request, and never return its value.
@@ -20,16 +20,17 @@ Owners sign in with ASP.NET Core Identity and a cookie. Respondents have no acco
 
 - A list that visitors may read filters with `.VisibleTo(user)`. Apply it before the query's `Filter`, so `total` never counts a hidden row.
 - Take `ClaimsPrincipal user` as a handler parameter and filter with `.OwnedBy(user)` (`Api/Ownership.cs`). Forms go through their type, batteries through their battery type.
-- Another owner's row must answer exactly like a missing one: `ApiResults.NotFound(...)` or "does not exist" validation. Never 403.
-- A request that names another row (a type id, a battery type id) must check that row with `OwnedBy` too. Creating a form or battery uses `UsableBy`, which lets a visitor pick any owner's type ([Visitor writes](../../Backend/README.md#visitor-writes)).
-- Set `OwnerId = user.UserId()` on create. Never read an owner from the body.
+- Another tenant's row must answer exactly like a missing one: `ApiResults.NotFound(...)` or "does not exist" validation. Never 403.
+- A request that names another row (a type id, a battery type id) must check that row with `OwnedBy` too. Creating a form or battery uses `UsableBy`, which lets a visitor pick any tenant's type ([Visitor writes](../../Backend/README.md#visitor-writes)).
+- Set `TenantId = user.TenantId()` on create. Never read a tenant from the body, the route or the query.
+- Nothing belongs to one user. Do not filter by user id.
 - Do not add a global query filter: the share-token endpoints serve respondents, who have no user.
 
 ## Backend tests
 
-- `ApiTest.Client` is signed in as `PostgresFixture.OwnerId`; `Anonymous` has no session. `Seed(...)` gives form types and battery types the fixture owner.
-- A second user: `await SignedInClient("other@example.com")`. A derived host (`Fx.Factory.WithWebHostBuilder`): wrap it in `Fx.OwnerClient(host)`.
-- Rows with no owner: add them with `Db()` directly, because `Seed` stamps the owner.
+- `ApiTest.Client` is signed in as `PostgresFixture.OwnerId`, a user of `PostgresFixture.TenantId`; `Anonymous` has no session. `Seed(...)` gives form types and battery types the fixture tenant.
+- A user of another tenant: `await SignedInClient("other@example.com")`. A second user of the fixture tenant: `await ColleagueClient()`. A derived host (`Fx.Factory.WithWebHostBuilder`): wrap it in `Fx.OwnerClient(host)`.
+- Rows with no owner: add them with `Db()` directly, because `Seed` stamps the tenant.
 
 - Break each access rule once in a scratch copy and check that a test fails. The visitor rules were checked this way in issue #17.
 
@@ -44,5 +45,6 @@ Owners sign in with ASP.NET Core Identity and a cookie. Respondents have no acco
 
 - The `setup` project (`e2e/auth.setup.ts`) signs in `E2E_OWNER` and saves `test-results/.auth/owner.json`. Every spec starts signed in, in the browser and in `request`.
 - A signed-out spec: `test.use({ storageState: { cookies: [], origins: [] } })`, and seed through `playwright.request.newContext({ storageState: OWNER_STATE })`.
-- Use the fixed accounts (`e2e-owner`, `e2e-other`, `e2e-reset`), not new ones per run: there is no delete-user endpoint, and the suite runs against the dev database.
+- `tenant.spec.ts` needs a second user in the tenant of `e2e-owner`, and registering cannot join a tenant. Create it once per database, after the first run made `e2e-owner`: `just net-create-user e2e-colleague@example.com e2e-owner@example.com`, with the password from `e2e/helpers.ts`.
+- Use the fixed accounts (`e2e-owner`, `e2e-colleague`, `e2e-other`, `e2e-reset`), not new ones per run: there is no delete-user endpoint, and the suite runs against the dev database.
 - Reset and confirmation codes come from `GET /api/dev/mailbox/{email}` (Development with `Auth:DevMailbox`).

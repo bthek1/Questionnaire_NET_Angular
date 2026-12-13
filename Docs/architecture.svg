@@ -32,21 +32,23 @@
   <text x="47" y="160" class="bt">Owner pages (lazy routes, pages/)</text>
   <text x="47" y="182" class="mono">/form-types</text>
   <text x="225" y="182" class="mono">list, new, share</text>
-  <text x="47" y="199" class="mono">/form-types/:id/json</text>
-  <text x="225" y="199" class="mono">builder</text>
-  <text x="47" y="216" class="mono">/forms</text>
-  <text x="225" y="216" class="mono">:id/view (list is public)</text>
-  <text x="47" y="233" class="mono">/forms/:id/results</text>
-  <text x="225" y="233" class="mono">metric cards, PDF link</text>
-  <text x="47" y="250" class="mono">/forms/:id/replay</text>
-  <text x="225" y="250" class="mono">event log playback</text>
-  <text x="47" y="267" class="mono">/battery-types</text>
-  <text x="225" y="267" class="mono">list, new, :id</text>
-  <text x="47" y="284" class="mono">/batteries</text>
-  <text x="225" y="284" class="mono">:id (list is public)</text>
-  <text x="47" y="301" class="mono">/activity, /broker</text>
-  <text x="225" y="301" class="mono">recent events; RabbitMQ state</text>
-  <text x="47" y="323" class="mono dim">authGuard on these; signed out: /login?returnUrl=</text>
+  <text x="47" y="198" class="mono">/form-types/:id/json</text>
+  <text x="225" y="198" class="mono">builder</text>
+  <text x="47" y="214" class="mono">/forms</text>
+  <text x="225" y="214" class="mono">:id/view (list is public)</text>
+  <text x="47" y="230" class="mono">/forms/:id/results</text>
+  <text x="225" y="230" class="mono">metric cards, PDF link</text>
+  <text x="47" y="246" class="mono">/forms/:id/replay</text>
+  <text x="225" y="246" class="mono">event log playback</text>
+  <text x="47" y="262" class="mono">/battery-types</text>
+  <text x="225" y="262" class="mono">list, new, :id</text>
+  <text x="47" y="278" class="mono">/batteries</text>
+  <text x="225" y="278" class="mono">:id (list is public)</text>
+  <text x="47" y="294" class="mono">/activity, /broker</text>
+  <text x="225" y="294" class="mono">recent events; RabbitMQ state</text>
+  <text x="47" y="310" class="mono">/architecture</text>
+  <text x="225" y="310" class="mono">this diagram</text>
+  <text x="47" y="326" class="mono dim">authGuard on these; signed out: /login?returnUrl=</text>
   <rect x="35" y="349" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="369" class="bt">Public pages (no account)</text>
   <text x="47" y="391" class="mono pub">/forms, /batteries</text>
@@ -63,13 +65,13 @@
   <text x="47" y="532" class="mono pub">/reset-password</text>
   <text x="225" y="532" class="mono dim">public</text>
   <text x="47" y="549" class="mono">/account</text>
-  <text x="225" y="549" class="mono dim">authGuard</text>
+  <text x="225" y="549" class="mono dim">authGuard; organisation</text>
   <rect x="35" y="580" width="410" height="160" rx="6" class="box" stroke="#e8435f" stroke-width="2"/>
   <text x="47" y="600" class="bt">API services (api/)</text>
   <text x="47" y="622" class="mono">FormTypesService, FormsService</text>
   <text x="47" y="639" class="mono">BatteryTypesService, BatteriesService, BrokerService</text>
   <text x="47" y="656" class="mono">AuthService: user signal, load() at startup</text>
-  <text x="47" y="673" class="mono dim">  (provideAppInitializer)</text>
+  <text x="47" y="673" class="mono dim">  (provideAppInitializer); TenantService</text>
   <text x="47" y="690" class="mono">HttpClient + apiInterceptor (problem+json)</text>
   <text x="47" y="707" class="mono">  a 401 while signed in goes to /login</text>
   <text x="47" y="724" class="mono dim">rxResource reads, mutation() writes</text>
@@ -154,9 +156,9 @@
   <text x="700" y="680" class="mono">/{id}</text>
   <text x="580" y="697" class="mono">GET PATCH</text>
   <text x="700" y="697" class="mono pub">/by-token/{token} (PATCH: rename)</text>
-  <text x="567" y="714" class="mono grp">/api/health, /api/broker</text>
+  <text x="567" y="714" class="mono grp">/api/health, /api/broker, /api/tenant</text>
   <text x="580" y="731" class="mono">GET</text>
-  <text x="700" y="731" class="mono"><tspan class="pub">liveness</tspan>; RabbitMQ state (admins)</text>
+  <text x="700" y="731" class="mono"><tspan class="pub">liveness</tspan>; RabbitMQ; tenant (+ PATCH)</text>
   <text x="567" y="748" class="mono grp">/api/auth</text>
   <text x="580" y="765" class="mono">POST</text>
   <text x="700" y="765" class="mono pub">register, login (?useCookies=true)</text>
@@ -171,7 +173,7 @@
   <text x="580" y="850" class="mono">GET POST</text>
   <text x="700" y="850" class="mono">manage/info, manage/2fa (POST)</text>
   <text x="567" y="871" class="mono dim">owner endpoints are scoped with OwnedBy(user):</text>
-  <text x="567" y="888" class="mono dim">another owner's row is 404</text>
+  <text x="567" y="888" class="mono dim">another tenant's row is 404</text>
   <rect x="555" y="918" width="200" height="75" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
   <text x="567" y="938" class="bt">OpenAPI document</text>
   <text x="567" y="960" class="mono">/openapi/v1.json</text>
@@ -207,7 +209,7 @@
   <text x="1090" y="157" class="tname">form_types</text>
   <text x="1090" y="180" class="mono">id</text>
   <text x="1230" y="180" class="mono dim">uuid PK</text>
-  <text x="1090" y="197" class="mono">owner_id</text>
+  <text x="1090" y="197" class="mono">tenant_id</text>
   <text x="1230" y="197" class="mono dim">uuid FK, null</text>
   <text x="1090" y="214" class="mono">title</text>
   <text x="1230" y="214" class="mono dim">varchar(255)</text>
@@ -268,31 +270,42 @@
   <text x="1090" y="795" class="mono">visitor_id</text>
   <text x="1230" y="795" class="mono dim">uuid null: browser</text>
   <text x="1090" y="824" class="small">unique (form_id, seq): a resent batch is skipped</text>
-  <rect x="1080" y="856" width="290" height="170" rx="5" class="box" stroke="#4a86c5"/>
+  <rect x="1080" y="856" width="290" height="85" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,880 V861 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V880 z" fill="#2f5f8f"/>
-  <text x="1090" y="873" class="tname">asp_net_users</text>
+  <text x="1090" y="873" class="tname">tenants</text>
   <text x="1090" y="896" class="mono">id</text>
   <text x="1230" y="896" class="mono dim">uuid PK</text>
-  <text x="1090" y="913" class="mono">email</text>
+  <text x="1090" y="913" class="mono">name</text>
   <text x="1230" y="913" class="mono dim">varchar(256)</text>
-  <text x="1090" y="930" class="mono">normalized_email</text>
-  <text x="1230" y="930" class="mono dim">varchar(256)</text>
-  <text x="1090" y="947" class="mono">password_hash</text>
-  <text x="1230" y="947" class="mono dim">text null</text>
-  <text x="1090" y="964" class="mono">security_stamp</text>
-  <text x="1230" y="964" class="mono dim">text null</text>
-  <text x="1090" y="981" class="mono">lockout_end</text>
-  <text x="1230" y="981" class="mono dim">timestamptz null</text>
-  <text x="1090" y="998" class="mono">access_failed_count</text>
-  <text x="1230" y="998" class="mono dim">int</text>
-  <text x="1090" y="1015" class="mono">email_confirmed</text>
-  <text x="1230" y="1015" class="mono dim">bool</text>
+  <text x="1090" y="930" class="mono">created/updated_at</text>
+  <text x="1230" y="930" class="mono dim">timestamptz</text>
+  <rect x="1080" y="966" width="290" height="187" rx="5" class="box" stroke="#4a86c5"/>
+  <path d="M1080,990 V971 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V990 z" fill="#2f5f8f"/>
+  <text x="1090" y="983" class="tname">asp_net_users</text>
+  <text x="1090" y="1006" class="mono">id</text>
+  <text x="1230" y="1006" class="mono dim">uuid PK</text>
+  <text x="1090" y="1023" class="mono">tenant_id</text>
+  <text x="1230" y="1023" class="mono dim">uuid FK</text>
+  <text x="1090" y="1040" class="mono">email</text>
+  <text x="1230" y="1040" class="mono dim">varchar(256)</text>
+  <text x="1090" y="1057" class="mono">normalized_email</text>
+  <text x="1230" y="1057" class="mono dim">varchar(256)</text>
+  <text x="1090" y="1074" class="mono">password_hash</text>
+  <text x="1230" y="1074" class="mono dim">text null</text>
+  <text x="1090" y="1091" class="mono">security_stamp</text>
+  <text x="1230" y="1091" class="mono dim">text null</text>
+  <text x="1090" y="1108" class="mono">lockout_end</text>
+  <text x="1230" y="1108" class="mono dim">timestamptz null</text>
+  <text x="1090" y="1125" class="mono">access_failed_count</text>
+  <text x="1230" y="1125" class="mono dim">int</text>
+  <text x="1090" y="1142" class="mono">email_confirmed</text>
+  <text x="1230" y="1142" class="mono dim">bool</text>
   <rect x="1415" y="140" width="230" height="136" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1415,164 V145 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V164 z" fill="#2f5f8f"/>
   <text x="1425" y="157" class="tname">battery_types</text>
   <text x="1425" y="180" class="mono">id</text>
   <text x="1550" y="180" class="mono dim">uuid PK</text>
-  <text x="1425" y="197" class="mono">owner_id</text>
+  <text x="1425" y="197" class="mono">tenant_id</text>
   <text x="1550" y="197" class="mono dim">uuid FK, null</text>
   <text x="1425" y="214" class="mono">title</text>
   <text x="1550" y="214" class="mono dim">varchar(255)</text>
@@ -325,9 +338,11 @@
   <path d="M1370,367 H1392 V353 H1412" class="link" marker-end="url(#arrow)"/>
   <text x="1392" y="385" class="small" text-anchor="middle">set null</text>
   <path d="M1080,193 H1068 V892 H1077" class="link" marker-end="url(#arrow)"/>
-  <text x="1090" y="843" class="lbl">cascade (owner_id)</text>
+  <text x="1090" y="843" class="lbl">restrict (tenant_id)</text>
+  <path d="M1225,964 V944" class="link" marker-end="url(#arrow)"/>
+  <text x="1233" y="958" class="lbl">restrict</text>
   <path d="M1645,193 H1653 V892 H1373" class="link" marker-end="url(#arrow)"/>
-  <text x="1440" y="886" class="lbl">cascade (owner_id)</text>
+  <text x="1440" y="886" class="lbl">restrict (tenant_id)</text>
   <rect x="1415" y="466" width="230" height="109" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
   <text x="1427" y="486" class="bt">Keys and checks</text>
   <text x="1427" y="508" class="mono">ck_forms_battery_order</text>

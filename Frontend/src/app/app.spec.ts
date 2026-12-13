@@ -16,6 +16,7 @@ async function render(
   url = '/forms',
   allowRegistration = true,
   canSeeBroker = false,
+  tenantName = 'ada@example.com',
 ) {
   TestBed.configureTestingModule({
     providers: [
@@ -27,7 +28,7 @@ async function render(
   const http = TestBed.inject(HttpTestingController)
   const loaded = firstValueFrom(TestBed.inject(AuthService).load())
   const me = http.expectOne('/api/auth/me')
-  if (signedIn) me.flush({ id: 'u1', email: 'ada@example.com', canSeeBroker })
+  if (signedIn) me.flush({ id: 'u1', email: 'ada@example.com', tenantName, canSeeBroker })
   else me.flush(null, { status: 401, statusText: 'Unauthorized' })
   await loaded
   const fixture = TestBed.createComponent(App)
@@ -53,12 +54,26 @@ describe('App header and sidebar', () => {
   it('shows the owner links in the sidebar, and only the email and Sign out in the header', async () => {
     const { el, header, sidebar } = await render(true)
     const links = [...el.querySelectorAll('#sidebar a')].map((a) => a.textContent?.trim())
-    expect(links).toEqual(['Form Types', 'Forms', 'Battery Types', 'Batteries', 'Activity'])
+    expect(links).toEqual([
+      'Form Types',
+      'Forms',
+      'Battery Types',
+      'Batteries',
+      'Activity',
+      'Architecture',
+    ])
     expect(el.querySelector('#sidebar [aria-current=page]')!.textContent).toBe('Forms')
     expect(header()).not.toContain('Forms')
     expect(sidebar()).not.toContain('Sign out')
     expect(el.querySelector('[data-testid=signed-in-email]')!.textContent).toBe('ada@example.com')
     expect(header()).toContain('Sign out')
+  })
+
+  it('shows the organisation once it has a name of its own', async () => {
+    const name = (el: HTMLElement) => el.querySelector('[data-testid=tenant-name]')?.textContent
+    expect(name((await render(true)).el)).toBeUndefined()
+    TestBed.resetTestingModule()
+    expect(name((await render(true, '/forms', true, false, 'Acme')).el)).toBe('Acme')
   })
 
   it('links to the RabbitMQ page only for an account that may see it', async () => {

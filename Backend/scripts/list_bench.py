@@ -24,18 +24,18 @@ console = Console()
 # 20 types with about 8 kB of questions, 1,000 batteries with 5 slots each, and 5,000 other
 # forms. A third is pending, a third in progress and a third submitted with a snapshot.
 SEED = """
-INSERT INTO form_types (id, title, form_json, owner_id, created_at, updated_at)
+INSERT INTO form_types (id, title, form_json, tenant_id, created_at, updated_at)
 SELECT gen_random_uuid(), 'Survey ' || t,
        jsonb_build_object('pages', jsonb_build_array(jsonb_build_object('elements',
            (SELECT jsonb_agg(jsonb_build_object('type', 'text', 'name', 'q' || q,
                                                 'title', 'Question ' || q || ' ' || md5(q::text || t::text)))
             FROM generate_series(1, 80) q)))),
-       (SELECT id FROM asp_net_users), now() - t * interval '1 hour', now()
+       (SELECT id FROM tenants), now() - t * interval '1 hour', now()
 FROM generate_series(1, 20) t;
 
-INSERT INTO battery_types (id, title, form_type_ids, owner_id, created_at, updated_at)
+INSERT INTO battery_types (id, title, form_type_ids, tenant_id, created_at, updated_at)
 SELECT gen_random_uuid(), 'Battery ' || t, ARRAY(SELECT id FROM form_types LIMIT 5),
-       (SELECT id FROM asp_net_users), now(), now()
+       (SELECT id FROM tenants), now(), now()
 FROM generate_series(1, 5) t;
 
 INSERT INTO batteries (id, battery_type_id, name, share_token, created_at, updated_at)

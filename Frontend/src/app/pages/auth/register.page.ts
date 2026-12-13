@@ -16,7 +16,9 @@ import { FORM_FIELDS } from '@/ui/fields'
     <div class="mx-auto max-w-sm space-y-6 pt-4 sm:pt-10">
       <div class="space-y-1 text-center">
         <h1 class="text-2xl font-semibold">Create an account</h1>
-        <p class="text-sm text-[var(--color-muted-foreground)]">Your forms stay private to you.</p>
+        <p class="text-sm text-[var(--color-muted-foreground)]">
+          Your forms stay private to your organisation.
+        </p>
       </div>
       @if (allowRegistration.isLoading()) {
         <div class="h-64 animate-pulse rounded-lg bg-[var(--color-muted)]"></div>

@@ -119,13 +119,13 @@ net-build:
 net-migrate:
     dotnet run --project {{net_api}} -- migrate
 
-# Create a user with a confirmed email. Asks for the password without echoing it.
+# Create a user with a confirmed email, in the tenant of a colleague if given. Asks for the password without echoing it.
 [group('dotnet')]
-net-create-user email:
+net-create-user email colleague="":
     #!/usr/bin/env bash
     set -euo pipefail
     read -rsp "Password: " pw; echo
-    printf '%s\n' "$pw" | dotnet run --project {{net_api}} -- create-user {{quote(email)}}
+    printf '%s\n' "$pw" | dotnet run --project {{net_api}} -- create-user {{quote(email)}} {{ if colleague == "" { "" } else { quote(colleague) } }}
 
 # Keep a setting of this machine outside the repo: just net-secret SMTP_URL smtp://localhost:1025
 [group('dotnet')]

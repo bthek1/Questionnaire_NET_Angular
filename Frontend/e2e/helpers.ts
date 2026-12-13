@@ -10,6 +10,13 @@ const SHOTS = 'test-results/screenshots'
 export const E2E_OWNER = { email: 'e2e-owner@example.com', password: 'e2e owner password' }
 export const OWNER_STATE = 'test-results/.auth/owner.json'
 
+// A second user in the owner's tenant. Registering always makes a new tenant, so create this
+// account once, after the owner: just net-create-user e2e-colleague@example.com e2e-owner@example.com
+export const E2E_COLLEAGUE = {
+  email: 'e2e-colleague@example.com',
+  password: 'e2e colleague password',
+}
+
 export type Entity = { id: string; shareToken: string; title?: string }
 
 export function uniqueName(label: string): string {

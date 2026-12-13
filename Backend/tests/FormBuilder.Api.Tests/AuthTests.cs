@@ -34,6 +34,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(200, (int)me.StatusCode);
         var body = await Body(me);
         Assert.Equal(Email, (string?)body["email"]);
+        Assert.Equal(Email, (string?)body["tenantName"]);
         await using var db = Db();
         Assert.Equal((await db.Users.SingleAsync(u => u.Email == Email)).Id, (Guid?)body["id"]);
     }
@@ -262,7 +263,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var output = new StringWriter();
 
-        var code = await UserCli.CreateUserAsync(Fx.Factory.Services, Email, new StringReader(Password + "\n"), output);
+        var code = await UserCli.CreateUserAsync(Fx.Factory.Services, Email, null, new StringReader(Password + "\n"), output);
 
         Assert.Equal(0, code);
         Assert.Equal($"Created {Email}.", output.ToString().Trim());
@@ -279,7 +280,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var output = new StringWriter();
 
-        var code = await UserCli.CreateUserAsync(Fx.Factory.Services, email, new StringReader(password), output);
+        var code = await UserCli.CreateUserAsync(Fx.Factory.Services, email, null, new StringReader(password), output);
 
         Assert.Equal(1, code);
         Assert.Equal(message, output.ToString().Split(Environment.NewLine)[0]);

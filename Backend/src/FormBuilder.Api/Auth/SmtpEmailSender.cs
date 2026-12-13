@@ -25,8 +25,24 @@ public sealed class SmtpEmailSender(IConfiguration config, IHostEnvironment env,
         TrySendAsync(user, email, "Password reset code", "Your password reset code", "Enter this code on the reset page to choose a new password:", resetCode);
 
     // Throws when it fails: the worker then tries again.
-    public Task SendFormSubmittedAsync(AppUser owner, string resultsLink, CancellationToken ct) =>
-        SendAsync(owner, owner.Email!, "Form submitted", "A form was submitted", "Someone submitted one of your forms. Open the results:", resultsLink, ct);
+    public async Task SendFormSubmittedAsync(IReadOnlyCollection<AppUser> users, string resultsLink, CancellationToken ct)
+    {
+        var to = users.Select(x => x.Email!).ToList();
+        try
+        {
+            await SendAsync(string.Join(", ", users.Select(x => x.Id)), to, "Form submitted", "A form was submitted",
+                "Someone submitted one of your forms. Open the results:", resultsLink, ct);
+        }
+        // The server refused some addresses, and the others have the email. A retry would send
+        // it to those again.
+        catch (SmtpFailedRecipientException e) when (Refused(e) < to.Count)
+        {
+            log.LogError("Form submitted: the mail server refused {Refused} of {Total} addresses.", Refused(e), to.Count);
+        }
+    }
+
+    private static int Refused(SmtpFailedRecipientException e) =>
+        e is SmtpFailedRecipientsException many ? many.InnerExceptions.Length : 1;
 
     // Logged, not thrown: the account already exists, and an error from forgotPassword would
     // tell a stranger that an address has an account. The user can ask for the email again.
@@ -34,7 +50,7 @@ public sealed class SmtpEmailSender(IConfiguration config, IHostEnvironment env,
     {
         try
         {
-            await SendAsync(user, to, kind, subject, intro, secret, CancellationToken.None);
+            await SendAsync(user.Id.ToString(), [to], kind, subject, intro, secret, CancellationToken.None);
         }
         catch (Exception e) when (e is SmtpException or OperationCanceledException)
         {
@@ -42,18 +58,19 @@ public sealed class SmtpEmailSender(IConfiguration config, IHostEnvironment env,
         }
     }
 
-    private async Task SendAsync(AppUser user, string to, string kind, string subject, string intro, string secret, CancellationToken ct)
+    private async Task SendAsync(string userIds, IReadOnlyCollection<string> to, string kind, string subject, string intro, string secret, CancellationToken ct)
     {
-        if (env.IsDevelopment()) mailbox.Put(to, kind, secret);
+        if (env.IsDevelopment())
+            foreach (var address in to) mailbox.Put(address, kind, secret);
 
         var server = new Uri(config["SMTP_URL"]!);
         using var client = new SmtpClient(server.Host, server.IsDefaultPort ? 25 : server.Port);
         // Identity HTML-encodes links, and this body is plain text.
-        using var message = new MailMessage(config["EMAIL_FROM"] ?? "form-builder@localhost", to, subject, $"{intro}\n\n{WebUtility.HtmlDecode(secret)}\n");
+        using var message = new MailMessage(config["EMAIL_FROM"] ?? "form-builder@localhost", string.Join(",", to), subject, $"{intro}\n\n{WebUtility.HtmlDecode(secret)}\n");
         // SmtpClient.Timeout does not apply to the async call.
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(Timeout);
         await client.SendMailAsync(message, timeout.Token);
-        log.LogInformation("{Kind} for user {UserId} sent.", kind, user.Id);
+        log.LogInformation("{Kind} for user {UserId} sent.", kind, userIds);
     }
 }

@@ -50,6 +50,7 @@ app.UseRateLimiter();
 if (app.Environment.IsDevelopment()) app.MapOpenApi().AllowAnonymous();
 app.MapGet("/api/health", () => new HealthDto("ok")).WithName("Health").AllowAnonymous();
 app.MapAuthEndpoints();
+app.MapTenantEndpoints();
 app.MapFormTypeEndpoints();
 app.MapFormEndpoints();
 app.MapFormEventEndpoints();

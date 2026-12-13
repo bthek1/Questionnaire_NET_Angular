@@ -70,6 +70,12 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./pages/activity/activity.page').then((m) => m.ActivityPage),
   },
+  {
+    path: 'architecture',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./pages/architecture/architecture.page').then((m) => m.ArchitecturePage),
+  },
   // The API decides who may see it (Broker:Admins); anyone else reads its reason here.
   {
     path: 'broker',

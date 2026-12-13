@@ -260,6 +260,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tenant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTenant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["RenameTenant"];
+        trace?: never;
+    };
     "/api/form-types": {
         parameters: {
             query?: never;
@@ -892,6 +908,9 @@ export interface components {
         RenameRequest: {
             name?: null | string;
         };
+        RenameTenantRequest: {
+            name: null | string;
+        };
         ResendConfirmationEmailRequest: {
             email: string;
         };
@@ -909,6 +928,10 @@ export interface components {
         SubmitFormRequest: {
             answers?: null | Record<string, unknown>;
             metrics?: null | Record<string, unknown>;
+        };
+        TenantDto: {
+            name: string;
+            users: string[];
         };
         TwoFactorRequest: {
             enable?: null | boolean;
@@ -950,6 +973,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             email: string;
+            tenantName: string;
             canSeeBroker: boolean;
         };
     };
@@ -1474,6 +1498,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetTenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantDto"];
+                };
+            };
+        };
+    };
+    RenameTenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameTenantRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
             };
         };
     };

@@ -5,14 +5,15 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Auth;
 
-// `dotnet run -- create-user <email>` (just net-create-user). Makes accounts when
+// `dotnet run -- create-user <email> [colleague]` (just net-create-user). With the email of a
+// colleague, the new user joins their tenant; without, they get their own. Makes accounts when
 // Auth:AllowRegistration is off, and gives the new user every form type and battery
-// type that has no owner (rows made before accounts existed). The password is the first line of stdin, never an
-// argument, so it stays out of shell history and the process list. The just recipe
+// type that has no owner (rows made before accounts existed). The password is the first
+// line of stdin, never an argument, so it stays out of shell history and the process list. The just recipe
 // reads it with `read -s`, so it is not echoed.
 public static class UserCli
 {
-    public static async Task<int> CreateUserAsync(IServiceProvider services, string email, TextReader input, TextWriter output)
+    public static async Task<int> CreateUserAsync(IServiceProvider services, string email, string? colleague, TextReader input, TextWriter output)
     {
         if (!new EmailAddressAttribute().IsValid(email))
         {
@@ -22,9 +23,20 @@ public static class UserCli
 
         using var scope = services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var tenant = Guid.Empty;
+        if (colleague is not null)
+        {
+            if (await users.FindByEmailAsync(colleague) is not { } existing)
+            {
+                output.WriteLine($"No user has the email {colleague}, so {email} has no tenant to join.");
+                return 1;
+            }
+            tenant = existing.TenantId;
+        }
+
         // The admin running the command vouches for the address. Identity sends
         // password reset codes only to confirmed addresses.
-        var user = new AppUser { UserName = email, Email = email, EmailConfirmed = true };
+        var user = new AppUser { UserName = email, Email = email, EmailConfirmed = true, TenantId = tenant };
         var result = await users.CreateAsync(user, await input.ReadLineAsync() ?? "");
         if (!result.Succeeded)
         {
@@ -36,7 +48,7 @@ public static class UserCli
         var types = await db.FormTypes.Where(x => x.TenantId == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.TenantId, user.TenantId));
         var batteryTypes = await db.BatteryTypes.Where(x => x.TenantId == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.TenantId, user.TenantId));
 
-        output.WriteLine($"Created {email}.");
+        output.WriteLine(colleague is null ? $"Created {email}." : $"Created {email} in the tenant of {colleague}.");
         if (types + batteryTypes > 0) output.WriteLine($"Claimed {types} form types and {batteryTypes} battery types that had no owner.");
         return 0;
     }

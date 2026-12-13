@@ -73,6 +73,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         await db.Database.ExecuteSqlRawAsync("TRUNCATE outbox_messages, processed_messages, form_events, forms, batteries, battery_types, form_types CASCADE");
         await db.Database.ExecuteSqlAsync($"DELETE FROM asp_net_users WHERE id <> {OwnerId}");
         await db.Database.ExecuteSqlAsync($"DELETE FROM tenants WHERE id <> {TenantId}");
+        await db.Database.ExecuteSqlAsync($"UPDATE tenants SET name = 'Fixture tenant'");
     }
 
     public async Task<string> CreateDatabaseAsync(string name)
@@ -174,6 +175,17 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
         if (register) Assert.Equal(200, (int)(await Register(client, email)).StatusCode);
         Assert.Equal(200, (int)(await LogIn(client, email)).StatusCode);
         return client;
+    }
+
+    public const string ColleagueEmail = "colleague@example.com";
+
+    // A second user in the fixture tenant, made the way an admin makes one.
+    protected async Task<HttpClient> ColleagueClient()
+    {
+        var output = new StringWriter();
+        var code = await Cli.RunAsync(["create-user", ColleagueEmail, PostgresFixture.OwnerEmail], Fx.Factory.Services, new StringReader(Password), output);
+        Assert.True(code == 0, output.ToString());
+        return await SignedInClient(ColleagueEmail, register: false);
     }
 
     protected Task<HttpResponseMessage> PostJson(string url, string json) =>

@@ -118,6 +118,22 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal($"Battery type \"{batteryType.Id}\" does not exist.", (string?)errors["batteryTypeId"]![0]);
     }
 
+    // The endpoints refuse such a battery type, so it is written directly.
+    [Fact]
+    public async Task A_battery_type_with_a_form_type_of_another_tenant_cannot_be_deployed()
+    {
+        var (type, _, _, _) = await SeedOwnerRows();
+        var other = await SignedInClient("other@example.com");
+        await using var db = Db();
+        var tenant = (await db.Users.SingleAsync(u => u.Email == "other@example.com")).TenantId;
+        var mixed = await Seed(new BatteryType { Title = "Mixed", FormTypeIds = [type.Id], TenantId = tenant });
+
+        foreach (var client in new[] { other, Anonymous })
+            Assert.Equal(400, (int)(await client.PostAsJsonAsync("/api/batteries", new { batteryTypeId = mixed.Id })).StatusCode);
+
+        Assert.Equal(1, await db.Forms.CountAsync());
+    }
+
     [Fact]
     public async Task Create_sets_the_tenant_from_the_session()
     {
@@ -157,7 +173,7 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         await Seed(NewType("Owner type"));
         var output = new StringWriter();
 
-        await UserCli.CreateUserAsync(Fx.Factory.Services, "admin@example.com", new StringReader(Password), output);
+        await UserCli.CreateUserAsync(Fx.Factory.Services, "admin@example.com", null, new StringReader(Password), output);
 
         Assert.Equal(
             "Created admin@example.com.\nClaimed 1 form types and 1 battery types that had no owner.",

@@ -87,13 +87,13 @@ public sealed class OwnerEmailWorker(
             """, ct);
         if (isNew == 0) return;
 
-        // Nobody to tell when the form was deleted or its type has no owner.
-        var owner = await db.Forms.Where(x => x.Id == formId)
+        // Nobody to tell when the form was deleted or its type has no tenant.
+        var users = await db.Forms.Where(x => x.Id == formId)
             .Join(db.Users, f => f.FormType.TenantId, u => u.TenantId, (_, u) => u)
-            .FirstOrDefaultAsync(ct);
-        if (owner is not null)
+            .ToListAsync(ct);
+        if (users.Count > 0)
             await scope.ServiceProvider.GetRequiredService<IOwnerMailer>()
-                .SendFormSubmittedAsync(owner, $"{_frontend}/forms/{formId}/results", ct);
+                .SendFormSubmittedAsync(users, $"{_frontend}/forms/{formId}/results", ct);
         await tx.CommitAsync(CancellationToken.None);
     }
 }

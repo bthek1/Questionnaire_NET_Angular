@@ -26,6 +26,7 @@ import { FormViewPage } from './pages/forms/view.page'
 import { ReplayPage } from './pages/forms/replay.page'
 import { ActivityPage } from './pages/activity/activity.page'
 import { BrokerPage } from './pages/broker/broker.page'
+import { ArchitecturePage } from './pages/architecture/architecture.page'
 
 // Pages request data when they load. Those requests stay unanswered, because these tests
 // check only where the router ends up.
@@ -88,6 +89,7 @@ describe('app routes', () => {
     '/batteries/b1',
     '/activity',
     '/broker',
+    '/architecture',
   ])('sends a signed-out visitor from %s to login, keeping the page', async (url) => {
     const landed = await landOn(url, false)
     expect(landed.url).toBe(`/login?returnUrl=${encodeURIComponent(url)}`)
@@ -164,6 +166,10 @@ describe('app routes', () => {
 
   it('opens the RabbitMQ page signed in', async () => {
     expect((await landOn('/broker')).page).toBeInstanceOf(BrokerPage)
+  })
+
+  it('opens the architecture page signed in', async () => {
+    expect((await landOn('/architecture')).page).toBeInstanceOf(ArchitecturePage)
   })
 
   it('keeps the account page for signed-in users', async () => {

@@ -1,0 +1,37 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
+using FormBuilder.Api.Data;
+
+namespace FormBuilder.Api.Api;
+
+// Users: their email addresses.
+public record TenantDto(string Name, List<string> Users);
+
+// The tenant of the session. No endpoint takes a tenant id, so nobody can ask for another one.
+public static class TenantEndpoints
+{
+    public static void MapTenantEndpoints(this IEndpointRouteBuilder app)
+    {
+        var g = app.MapGroup("/api/tenant").WithTags("Tenant");
+
+        g.MapGet("", async Task<Ok<TenantDto>> (ClaimsPrincipal user, AppDbContext db) =>
+            TypedResults.Ok(await Load(db, user.TenantId())))
+            .WithName("GetTenant");
+
+        g.MapPatch("", async Task<Results<Ok<TenantDto>, ValidationProblem>> (RenameTenantRequest req, ClaimsPrincipal user, AppDbContext db) =>
+        {
+            var id = user.TenantId();
+            var tenant = await db.Tenants.SingleAsync(x => x.Id == id);
+            tenant.Name = req.Name!.Trim();
+            await db.SaveChangesAsync();
+            return TypedResults.Ok(await Load(db, id));
+        })
+            .WithName("RenameTenant");
+    }
+
+    private static Task<TenantDto> Load(AppDbContext db, Guid id) =>
+        db.Tenants.Where(x => x.Id == id)
+            .Select(x => new TenantDto(x.Name, db.Users.Where(u => u.TenantId == x.Id).OrderBy(u => u.Email).Select(u => u.Email!).ToList()))
+            .SingleAsync();
+}

@@ -3,10 +3,11 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Auth;
 
-// Holds a link, never answers: an email is not behind the owner's sign-in.
+// Holds a link, never answers: an email is not behind a sign-in.
 public interface IOwnerMailer
 {
-    Task SendFormSubmittedAsync(AppUser owner, string resultsLink, CancellationToken ct);
+    // One message to every user of the tenant, so a retry never reaches only some of them.
+    Task SendFormSubmittedAsync(IReadOnlyCollection<AppUser> users, string resultsLink, CancellationToken ct);
 }
 
 // Used while SMTP_URL is unset. Development logs the link or code so a developer
@@ -25,8 +26,8 @@ public sealed class LoggingEmailSender(ILogger<LoggingEmailSender> log, IHostEnv
     public Task SendPasswordResetCodeAsync(AppUser user, string email, string resetCode) =>
         Send(user, "Password reset code", resetCode);
 
-    public Task SendFormSubmittedAsync(AppUser owner, string resultsLink, CancellationToken ct) =>
-        Send(owner, "Form submitted", resultsLink);
+    public Task SendFormSubmittedAsync(IReadOnlyCollection<AppUser> users, string resultsLink, CancellationToken ct) =>
+        Task.WhenAll(users.Select(user => Send(user, "Form submitted", resultsLink)));
 
     private Task Send(AppUser user, string kind, string secret)
     {

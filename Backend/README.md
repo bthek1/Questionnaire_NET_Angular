@@ -57,7 +57,7 @@ Run from the repo root.
 | `just net-coverage` | Run all tests with line coverage and print a per-file table (`scripts/coverage.py`) |
 | `just net-secret KEY value` | Keep a setting of this machine, such as `SMTP_URL`, in .NET user secrets: outside the repo, loaded in Development only. Restart the API after a change |
 | `just net-migration Name` | Add an EF migration |
-| `just net-create-user email` | Create a user with a confirmed email (asks for the password without echoing it), and give them every form type and battery type that has no owner. Use it when registration is off, and once on a database from before accounts |
+| `just net-create-user email [colleague]` | Create a user with a confirmed email (asks for the password without echoing it). With the email of a colleague, the user joins their [tenant](#tenants); without, they get their own. The tenant also gets every form type and battery type that has no owner. Use it to add a colleague, when registration is off, and once on a database from before accounts |
 | `just events-report` | Event log reliability on the dev database: mismatch and gap rates over submitted forms with a log, then the latest 10 problem forms, then events without a visitor signature |
 | `docker compose -f Backend/docker-compose.yml --profile api up -d --build` | Run Postgres and the API image (`Dockerfile`) in Docker instead of `dotnet run` |
 
@@ -111,12 +111,23 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 - **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the visitor endpoints ([read](#visitor-access): `GET /api/forms`, `GET /api/forms/counts`, `GET /api/batteries`; [create](#visitor-writes): `POST /api/forms`, `POST /api/batteries`, `GET /api/form-types/options`, `GET /api/battery-types/options`), and the 8 share-token endpoints (`forms/by-token/*`, `batteries/by-token/*`). Respondents have no account; the token is their key.
 - `EndpointAuthTests` reads the live route table. A new public endpoint must be added to its list, and every other endpoint must answer 401 signed out.
 
+### Tenants
+
+A tenant is an organisation (issue #21). The UI says "organisation". In the rest of this file, "the owner" of a row is its tenant, so any of the tenant's users.
+
+- A user belongs to exactly one tenant (`asp_net_users.tenant_id`). All users of a tenant have the same rights: they create, edit and delete its form types and battery types, and read every answer. There are no roles.
+- A new user without a tenant gets one, named after their email (`AppDbContext.StampTimes`, because Identity's register endpoint creates the user itself). Only `just net-create-user email colleague` adds a user to an existing tenant.
+- The tenant id is a claim in the session cookie (`Auth/TenantClaims.cs`), so an ownership check needs no query. A session without the claim, from before tenants, is refused with 401 (`AuthSetup`). If a user can ever change tenant, update their security stamp, or the old cookie keeps the old tenant.
+- `GET /api/tenant` returns `{ name, users }`, with the email addresses. `PATCH /api/tenant` takes `{ name }` (required, at most 256 characters). Neither takes a tenant id. `GET /api/auth/me` holds `tenantName` for the header.
+- The last save wins when two users edit one type at the same time. Nothing warns them.
+- The migration `AddTenants` made one tenant per existing user, with the id of that user. `owner_id` was renamed to `tenant_id` with its values unchanged.
+
 ### Ownership
 
-- `form_types.owner_id` and `battery_types.owner_id` reference `asp_net_users` (cascade on delete). A form belongs to the owner of its type, a battery to the owner of its battery type.
-- Every owner query goes through `OwnedBy(user)` in `Api/Ownership.cs`. Another owner's row answers 404, exactly like a missing one. It is not a global query filter, because the share-token endpoints serve respondents.
-- Create sets the owner from the session. Deploying a form, moving a form to another type, listing form types in a battery type, and deploying a battery accept only the caller's own types; another owner's type reads as "does not exist".
-- `owner_id` is nullable only for rows made before accounts existed. Nobody sees them until `just net-create-user` claims them, and `just net-migrate` reports how many there are. It stays nullable so that migrating an old database never fails.
+- `form_types.tenant_id` and `battery_types.tenant_id` reference `tenants`. Deleting a user keeps the types, and a tenant with users or types cannot be deleted. A form belongs to the tenant of its type, a battery to the tenant of its battery type.
+- Every owner query goes through `OwnedBy(user)` in `Api/Ownership.cs`. Another tenant's row answers 404, exactly like a missing one. It is not a global query filter, because the share-token endpoints serve respondents.
+- Create sets the tenant from the session. Deploying a form, moving a form to another type, listing form types in a battery type, and deploying a battery accept only types of the caller's tenant; another tenant's type reads as "does not exist".
+- `tenant_id` is nullable on types only for rows made before accounts existed. Nobody sees them until `just net-create-user` claims them, and `just net-migrate` reports how many there are. It stays nullable so that migrating an old database never fails.
 
 ## Visitor access
 
@@ -211,7 +222,7 @@ Last `just sync-bench`: p95 8 ms on one instance, 11 ms across two through Rabbi
 
 ### Owner email
 
-The owner of a form gets an email with a link to the results when it is submitted. Nothing repairs a lost email, unlike a lost signal. So the message goes through an outbox: a table that stores it in the same SQL statement as the submit. This needs `RABBITMQ_URL`; without it no row is written and no email goes out.
+Every user of the tenant that owns a form gets an email with a link to the results when it is submitted. It is one message with several recipients, so a retry never reaches only some of them. If the mail server refuses some of the addresses, that is logged and not tried again, because the others have the email. Nothing repairs a lost email, unlike a lost signal. So the message goes through an outbox: a table that stores it in the same SQL statement as the submit. This needs `RABBITMQ_URL`; without it no row is written and no email goes out.
 
 | Step | Where |
 |---|---|
@@ -276,11 +287,11 @@ Every event, from a respondent or the server, stores `visitor_id`: a random id f
 |---|---|---|
 | Cookie `visitor` | A random UUID. Set by the first write that records an event, never by a read. `HttpOnly`, `SameSite=Strict`, `Secure` outside Development, 180 days without renewal | `Data/VisitorIdentity.cs` |
 | Column `form_events.visitor_id` | The UUID from the cookie. Null on events from before the migration `AddFormEventVisitor`, and on rows written outside a web request | `AppDbContext.StampTimes`, and the SQL in `AppendFormEvents` and `SubmitForm` |
-| Field `visitor` in the API | 8 hex characters of SHA-256 over a scope and the visitor id. The scope is the owner id for the owner (`/forms/{id}/events` and `/forms/activity`) and the form id for a respondent (the share-token log), so codes from the two cannot be matched | `VisitorIdentity.Code`, `FormEventDto` |
+| Field `visitor` in the API | 8 hex characters of SHA-256 over a scope and the visitor id. The scope is the tenant id for the owner (`/forms/{id}/events` and `/forms/activity`) and the form id for a respondent (the share-token log), so codes from the two cannot be matched | `VisitorIdentity.Code`, `FormEventDto` |
 | Field `mine` in the API | True when this browser caused the event. The history panel names the users "You", "User 2" from it (`Frontend/src/app/lib/history-users.ts`) | `FormEventDto` |
 
 - A new place that writes to `form_events` must set `visitor_id` from `VisitorIdentity.GetOrCreate()`. `just events-report` counts the events without one; the target is 0.
-- Never return the raw id. The code differs per owner, so two owners cannot match their visitors.
+- Never return the raw id. The code differs per tenant, so two tenants cannot match their visitors.
 - It is not the session and grants no access. Anyone can delete the cookie for a new id, so do not use it for limits or "one response per person".
 - It identifies a browser, not a person. A shared computer gives one code to several people. A private window or a second device gives one person a second code. A browser that blocks cookies gets a new code on every request.
 - Signed-in users get the same kind of signature. The account is not stored on the event.
@@ -314,19 +325,20 @@ Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EF
 How the harness works (`Infrastructure.cs`):
 
 - `PostgresFixture` starts one `postgres:16-alpine` container through Testcontainers and applies the EF migrations. Every class in the `db` collection shares it, so those classes run one after another.
-- `ApiTest` is the base class for API tests. `PostgresFixture` also creates one owner (`OwnerId`, fixed) and logs in once. `ApiTest.Client` is signed in as that owner and `Anonymous` has no session; `Fx.OwnerClient(host)` adds the owner's cookie on a derived host. Before each test it truncates the app tables and deletes every user but the owner, so the cookie stays valid. It provides `Register`, `LogIn`, `SignedInClient`, `Seed` (form types and battery types get the fixture owner), `Body`, `Patch`, `PostJson`, `NewType`, `JsonEquals`, and the problem assertions `Errors`, `AssertProblem` and `AssertUnreadableBody`. `FixedTime` is a `TimeProvider` for tests.
+- `ApiTest` is the base class for API tests. `PostgresFixture` also creates one tenant with one owner (`TenantId` and `OwnerId`, fixed) and logs in once. `ApiTest.Client` is signed in as that owner and `Anonymous` has no session; `Fx.OwnerClient(host)` adds the owner's cookie on a derived host. Before each test it truncates the app tables and deletes every user but the owner, so the cookie stays valid. It provides `Register`, `LogIn`, `SignedInClient`, `Seed` (form types and battery types get the fixture owner), `Body`, `Patch`, `PostJson`, `NewType`, `JsonEquals`, and the problem assertions `Errors`, `AssertProblem` and `AssertUnreadableBody`. `FixedTime` is a `TimeProvider` for tests.
 - Pure unit test classes take no base class and need no database.
 
 | File | Classes | Covers |
 |---|---|---|
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
-| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 19 owner endpoints answer 401 signed out, all 8 share-token endpoints reach their handler, 401 is a problem, unknown routes |
-| `OwnershipTests.cs` | `OwnershipTests` | a second user gets 404 on each owner row and endpoint, lists show only own rows, no deploying or linking another owner's types, owner set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
+| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 21 owner endpoints answer 401 signed out, all 8 share-token endpoints reach their handler, 401 is a problem, unknown routes |
+| `OwnershipTests.cs` | `OwnershipTests` | a user of another tenant gets 404 on each owner row and endpoint, lists show only own rows, no deploying or linking another tenant's types, tenant set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
 | `FormStreamTests.cs` | `FormStreamTests` | live stream: first seq, signals per form after an append and a submit, many writers at once, none for a resend or a 409, 204, 404, 503, pings, API shutdown, merged signals |
 | `RabbitMqTests.cs` | `RabbitMqTests` | two API instances on one broker: signals cross, the broker stops and comes back, no broker at start, full buffer, unreadable message |
 | `OwnerEmailTests.cs` | `OwnerEmailTests` | the email about a submit: outbox row only for a successful submit and only with a broker, repeated message, retry, 5 failures and unreadable messages to the dead-letter queue, a worker that stops before its ack, two workers, 100 submits through a crash, cleanup after 7 days, dev mailbox |
 | `BrokerTests.cs` | `BrokerTests` | `GET /api/broker` on a real broker: connections, channels, queues, bindings and settings, who may see it, no broker, broker down, wrong login, the management address |
-| `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email, mail server down |
+| `TenantTests.cs` | `TenantTests` | two users of one tenant: edit and delete each other's types, same answers everywhere, `create-user` with a colleague, tenant name and users, rename and its messages |
+| `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email to several users, one refused address, mail server down |
 | `SharedFormTests.cs` | `SharedFormTests` | a visitor opens and submits any form from the list, the token leaves the list at the submit, a known token shows submitted answers only to the owner, only the owner opens a form by id, only the owner receives prior answers |
 | `VisitorWriteTests.cs` | `VisitorWriteTests` | visitors create, rename and complete forms and batteries; owner of the result, no prior answers, type options, no delete, no type writes, owner rows cannot be renamed by token, the shared limit that does not block login |
 | `PublicInstanceTests.cs` | `PublicInstanceTests` | the lists of every form and battery: all statuses, all owners, slot order, blank answers, only the tokens of open forms, the full rows for their owner, ownerless rows hidden |
