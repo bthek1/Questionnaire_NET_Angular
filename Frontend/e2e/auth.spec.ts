@@ -126,12 +126,12 @@ test('sign out ends the session', async ({ page }) => {
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('link', { name: 'Form Types' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /copy link|delete/i })).toHaveCount(0)
-  for (const path of ['form-types', 'forms', 'batteries']) {
+  for (const path of ['form-types', 'battery-types', 'activity']) {
     await page.goto(`/${path}`)
     await expect(page).toHaveURL(new RegExp(`/login\\?returnUrl=%2F${path}$`))
   }
   await page.goto('/')
-  await expect(page).toHaveURL(/\/organisations$/)
+  await expect(page).toHaveURL(/\/forms$/)
 })
 
 test('a respondent opens a take link without an account', async ({ page }) => {

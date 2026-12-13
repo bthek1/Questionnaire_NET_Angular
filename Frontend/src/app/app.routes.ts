@@ -1,17 +1,18 @@
 import { inject } from '@angular/core'
 import type { Routes } from '@angular/router'
 import { AuthService } from './api/auth.service'
-import { authGuard, guestGuard } from './lib/auth-guard'
+import { authGuard, guestGuard, signedOut } from './lib/auth-guard'
 import { oldShareLink } from './lib/old-share-link'
 
 // The e2e suite (Frontend/e2e/) depends on these URLs. Owner pages need a session
 // (authGuard). The public pages are under /o/:tenant, which names the organisation they are
-// about; /organisations lists them, by id only.
+// about. /forms and /batteries are public too: without a session they list the public ones of every
+// organisation.
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'organisations'),
+    redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'forms'),
   },
   // Old links. Relative, so a redirect keeps the page and the filters.
   { path: 'browse', pathMatch: 'full', redirectTo: 'forms' },
@@ -85,8 +86,13 @@ export const routes: Routes = [
   },
   {
     path: 'forms',
-    canActivate: [authGuard],
     loadComponent: () => import('./pages/forms/list.page').then((m) => m.FormsListPage),
+  },
+  {
+    path: 'forms/new',
+    canMatch: [signedOut],
+    data: { kind: 'form' },
+    loadComponent: () => import('./pages/instances/new.page').then((m) => m.NewInstancePage),
   },
   {
     path: 'forms/new',
@@ -129,8 +135,13 @@ export const routes: Routes = [
   },
   {
     path: 'batteries',
-    canActivate: [authGuard],
     loadComponent: () => import('./pages/batteries/list.page').then((m) => m.BatteriesListPage),
+  },
+  {
+    path: 'batteries/new',
+    canMatch: [signedOut],
+    data: { kind: 'battery' },
+    loadComponent: () => import('./pages/instances/new.page').then((m) => m.NewInstancePage),
   },
   {
     path: 'batteries/new',
@@ -141,11 +152,6 @@ export const routes: Routes = [
     path: 'batteries/:id',
     canActivate: [authGuard],
     loadComponent: () => import('./pages/batteries/detail.page').then((m) => m.BatteryDetailPage),
-  },
-  {
-    path: 'organisations',
-    loadComponent: () =>
-      import('./pages/instances/organisations.page').then((m) => m.OrganisationsPage),
   },
   // `tenant`, `token` and `kind` are inputs of the pages.
   {

@@ -1,6 +1,5 @@
 import { TestBed } from '@angular/core/testing'
 import { NewInstancePage } from './new.page'
-import { OrganisationsPage } from './organisations.page'
 import { BatteriesListPage } from '@/pages/batteries/list.page'
 import { FormsListPage } from '@/pages/forms/list.page'
 import { CreatedInstances } from '@/lib/created-instances'
@@ -36,6 +35,7 @@ describe('FormsListPage for a visitor', () => {
   const url = '/tenants/org/forms'
   const form = {
     id: 'f1',
+    tenantId: 'org',
     formType: { title: 'Mood Check' },
     name: 'Spring',
     shareToken: 'open-token',
@@ -226,7 +226,7 @@ describe.each([
     done: { isComplete: true },
   },
 ])('a $kind created in this browser', ({ kind, page, url, list: listUrl, take, row, done }) => {
-  const mine = { ...row, id: 'mine', name: 'Old', createdAt: at }
+  const mine = { ...row, id: 'mine', tenantId: 'org', name: 'Old', createdAt: at }
   const open = async (list: object[]) => {
     localStorage.setItem('createdInstances', JSON.stringify({ mine: 'tok' }))
     const rendered = await renderPage<unknown>(page, { tenant: 'org' })
@@ -285,7 +285,9 @@ describe.each([
       { tenant: 'org', kind },
     )
     const field = kind === 'form' ? 'formTypeId' : 'batteryTypeId'
-    await respond('GET', `/tenants/org/${kind}-types/options`, [{ id: 't1', title: 'Mood' }])
+    await respond('GET', `/tenants/org/${kind}-types/options`, [
+      { id: 't1', title: 'Mood', tenantId: 'org' },
+    ])
     expect(text()).toContain('Each change you make in a form is recorded')
     button('Create')[0].click()
     await settle()
@@ -324,25 +326,52 @@ describe('NewInstancePage', () => {
   })
 })
 
-describe('OrganisationsPage', () => {
-  it('links to the lists of each organisation, by id', async () => {
-    const { fixture, respond } = await renderPage(OrganisationsPage)
-    expect(fixture.nativeElement.querySelector('app-skeleton')).not.toBeNull()
-    await respond('GET', '/tenants', [{ id: 'org', forms: 3, batteries: 1 }])
-    const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('li a')]
-    expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
-      ['Forms (3)', '/o/org/forms'],
-      ['Batteries (1)', '/o/org/batteries'],
+describe('a visitor without a link to an organisation', () => {
+  it('gets the forms of every organisation, each with the links of its own', async () => {
+    const { fixture, respond, button, text } = await renderPage(FormsListPage)
+    await respond('GET', '/public/forms/counts', counts)
+    const form = { formType: { title: 'Mood' }, name: '', submittedAt: null, createdAt: at }
+    await respond(
+      'GET',
+      '/public/forms',
+      paged([
+        { ...form, id: 'f1', tenantId: 'org1', shareToken: 't1' },
+        { ...form, id: 'f2', tenantId: 'org2', shareToken: 't2' },
+      ]),
+    )
+    expect(button('Open').map((a) => a.getAttribute('href'))).toEqual([
+      '/o/org1/take/t1',
+      '/o/org2/take/t2',
     ])
+    expect(button('+ New Form')[0].getAttribute('href')).toBe('/forms/new')
+    expect(button('See the public batteries')[0].getAttribute('href')).toBe('/batteries')
+    expect(text()).not.toContain('organisation')
+    expect(fixture.nativeElement.querySelector('tbody button, app-copy-button')).toBeNull()
   })
 
-  it('says when there are none, and offers a retry after a failure', async () => {
-    const { respond, text, button, settle } = await renderPage(OrganisationsPage)
-    await respond('GET', '/tenants', 500)
-    expect(text()).toContain('Could not load the organisations.')
-    button('Try again')[0].click()
+  it('gets the batteries of every organisation', async () => {
+    localStorage.setItem('createdInstances', JSON.stringify({ b1: 'tok' }))
+    const { respond, button } = await renderPage(BatteriesListPage)
+    const battery = { batteryTypeName: 'Intake', name: '', forms: [], createdAt: at }
+    await respond('GET', '/public/batteries', paged([{ ...battery, id: 'b1', tenantId: 'org2' }]))
+    expect(button('Open')[0].getAttribute('href')).toBe('/o/org2/take-battery/tok')
+    expect(button('+ New Battery')[0].getAttribute('href')).toBe('/batteries/new')
+  })
+
+  it('creates a form in the organisation of its type', async () => {
+    const { fixture, respond, button, settle, navigate } = await renderPage(NewInstancePage, {
+      kind: 'form',
+    })
+    await respond('GET', '/public/form-types/options', [
+      { id: 't1', title: 'Mood', tenantId: 'org1' },
+      { id: 't2', title: 'Sleep', tenantId: 'org2' },
+    ])
+    type(fixture.nativeElement, '#type', 't2')
+    button('Create')[0].click()
     await settle()
-    await respond('GET', '/tenants', [])
-    expect(text()).toContain('No organisation has public forms yet.')
+    const created = { id: 'f1', shareToken: 'tok' }
+    const req = await respond('POST', '/tenants/org2/forms', created)
+    expect(req.body).toEqual({ formTypeId: 't2', name: undefined })
+    expect(navigate).toHaveBeenCalledWith(['/forms'])
   })
 })

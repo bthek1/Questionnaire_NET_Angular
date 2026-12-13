@@ -51,17 +51,26 @@ test('the owner finds the link to the public page, and a visitor opens it', asyn
   await expect(visitor).toHaveURL(new RegExp(`${publicPage('/batteries')}$`))
   await shoot(visitor, 'public-batteries')
 
-  // Without the link. The server keeps the list for 10 s, so the new form can come late.
-  const lists = visitor.locator(`a[href="${publicPage('/forms')}"]`)
-  await expect(async () => {
-    await visitor.goto('/')
-    await expect(visitor).toHaveURL(/\/organisations$/)
-    await expect(lists.filter({ hasText: /Forms \(\d+\)/ })).toBeVisible({ timeout: 2000 })
-  }).toPass({ timeout: 20_000 })
-  await expect(visitor.getByRole('main')).not.toContainText('@')
-  await shoot(visitor, 'organisations')
-  await lists.filter({ hasText: /Forms \(\d+\)/ }).click()
-  await expect(visitor.getByRole('row').filter({ hasText: title })).toBeVisible()
+  // Without the link: the forms and batteries of every organisation, without any name.
+  await visitor.goto('/')
+  await expect(visitor).toHaveURL(/\/forms$/)
+  await visitor.getByRole('searchbox').fill(title)
+  const row = visitor.getByRole('row').filter({ hasText: title })
+  await expect(row).toBeVisible()
+  await expect(visitor.getByRole('row')).toHaveCount(2)
+  await shoot(visitor, 'all-forms')
+  await expect(row.getByRole('link', { name: 'Open' })).toHaveAttribute(
+    'href',
+    publicPage(`/take/${form.shareToken}`),
+  )
+  await visitor.getByRole('link', { name: '+ New Form' }).click()
+  await expect(visitor.getByLabel('Form Type').locator('option', { hasText: title })).toHaveCount(1)
+  await shoot(visitor, 'all-new-form')
+  await visitor.getByRole('link', { name: 'Batteries' }).click()
+  await expect(visitor).toHaveURL(/\/batteries$/)
+  await expect(visitor.getByRole('heading', { name: 'Batteries', level: 1 })).toBeVisible()
+  await expect(visitor.getByRole('alert')).toHaveCount(0)
+  await shoot(visitor, 'all-batteries')
 
   await visitor.goto('/o/00000000-0000-4000-8000-000000000000/forms')
   await expect(visitor.getByText('Organisation not found.')).toBeVisible()

@@ -46,8 +46,8 @@ const MAX_NAME = 256
         <div class="space-y-1.5">
           <h3 class="font-medium">Public page</h3>
           <p class="text-[var(--color-muted-foreground)]">
-            Anyone can find this page in the list of organisations, which shows its id but not its
-            name. They see your public forms and batteries, and can create new ones.
+            Everyone sees your public forms and batteries, without your organisation's name, and can
+            create new ones. This link shows only yours.
           </p>
           <div class="flex items-center gap-2">
             <a

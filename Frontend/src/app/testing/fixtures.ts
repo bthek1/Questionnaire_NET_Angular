@@ -30,6 +30,7 @@ export function makeInstance(overrides: Partial<Form> = {}): Form {
     surveyJsonSnapshot: {},
     createdAt: '2026-01-02T00:00:00Z',
     updatedAt: '2026-01-02T00:00:00Z',
+    tenantId: 'org',
     ...overrides,
   }
 }
@@ -70,6 +71,7 @@ export function makeBattery(overrides: Partial<Battery> = {}): Battery {
     isPublic: true,
     createdAt: '2026-01-02T00:00:00Z',
     updatedAt: '2026-01-02T00:00:00Z',
+    tenantId: 'org',
     ...overrides,
   }
 }

@@ -11,13 +11,16 @@ import { RouterLink } from '@angular/router'
       <p>Organisation not found.</p>
     } @else {
       <p>
-        The public {{ kind() }} of organisation
-        <span data-testid="public-tenant" class="font-mono text-xs break-all">{{ tenant() }}</span
-        >. <ng-content />
+        @if (tenant(); as tenant) {
+          The public {{ kind() }} of organisation
+          <span data-testid="public-tenant" class="font-mono text-xs break-all">{{ tenant }}</span
+          >.
+        }
+        <ng-content />
       </p>
       <p>
         <a
-          [routerLink]="['/o', tenant(), other()]"
+          [routerLink]="tenant() ? ['/o', tenant(), other()] : ['/', other()]"
           class="text-[var(--color-primary)] underline underline-offset-2"
           >See the public {{ other() }}</a
         >
@@ -26,7 +29,8 @@ import { RouterLink } from '@angular/router'
   `,
 })
 export class PublicIntro {
-  readonly tenant = input.required<string>()
+  /** Not set when the list holds every organisation. */
+  readonly tenant = input<string>()
   readonly kind = input.required<'forms' | 'batteries'>()
   /** The organisation does not exist. */
   readonly unknown = input(false)

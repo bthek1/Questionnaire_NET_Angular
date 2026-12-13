@@ -114,7 +114,7 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 ### Who can call what
 
 - **Secure by default.** A fallback policy requires a signed-in user on every endpoint, including URLs that match no endpoint (401 signed out, 404 signed in). An endpoint is public only with `.AllowAnonymous()`.
-- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), `GET /api/tenants`, everything under `/api/tenants/{tenant}/` ([public pages](#public-pages), 16 endpoints, 9 of them with a share token), and `GET /api/share-links/{token}`. Respondents have no account; the token is their key.
+- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the five lists under `/api/public/`, everything under `/api/tenants/{tenant}/` ([public pages](#public-pages), 16 endpoints, 9 of them with a share token), and `GET /api/share-links/{token}`. Respondents have no account; the token is their key.
 - **Owner endpoints have no tenant in the URL.** They take it from the session, and answer 401 signed out.
 - `EndpointAuthTests` reads the live route table. A new public endpoint must be added to its list, and every other endpoint must answer 401 signed out.
 
@@ -138,13 +138,15 @@ A tenant is an organisation (issue #21). The UI says "organisation". In the rest
 
 ### Public pages
 
-Each tenant has its own public page, `/o/<tenant id>/forms` in the app (issue #22). The account page shows the link, and `/organisations` lists every tenant with a public form. Its endpoints are under `/api/tenants/{tenant}/`.
+Each tenant has its own public page, `/o/<tenant id>/forms` in the app (issue #22). The account page shows the link. Its endpoints are under `/api/tenants/{tenant}/`.
 
 - The tenant in the URL says where to look. It gives no rights: `Ownership.cs` decides, as before. A share token works only under the URL of its own tenant; elsewhere it is a 404.
 - `Data/CurrentTenant.cs` holds the tenant of the request. The middleware `UseCurrentTenant` sets it once, from the URL or else from the session, and a second `Set` throws. An unknown tenant is a 404 before the handler runs.
 - Map a public endpoint with `app.MapTenantGroup("/path")` (`Api/PublicTenantEndpoints.cs`).
-- `GET /api/tenants` lists the tenants with at least one public form, as `{ id, forms, batteries }` (the two counts are of public rows). No public endpoint returns the name of a tenant: only its own users see it. Issue #22 first listed no tenants and showed the name on the public page; both changed later.
-- The list opens a connection to the database of every tenant, one after the other, and leaves out a tenant whose database does not answer. Anyone can call it, so the output cache keeps the answer for 10 s, whatever the query string. A request with a session is not cached.
+- No public endpoint returns the name of a tenant: only its own users see it. A row holds its `tenantId`, because the links to open or rename it need it.
+- **Without a link**, a visitor sees the public rows of all tenants in one list: `/forms` and `/batteries` in the app, `/api/public/` in the API (`forms`, `forms/counts`, `batteries`, `form-types/options`, `battery-types/options`; `Api/PublicListEndpoints.cs`). The query string and the rows are those of the list of one tenant. Creating and opening use the endpoints of the tenant of the row.
+- `EveryTenant` reads one tenant database after the other, without a connection pool, and leaves out a tenant whose database does not answer. The time grows with the number of tenants, by about 15 ms each on a laptop. At most 4 of these requests run at once, 50 wait, and the next ones get a 429.
+- A page reads the first `page * pageSize` rows of each tenant and merges them. The merge keeps the order of each database. Sorting again in .NET could repeat or lose a row between two pages, because it orders some text differently. A new sort field goes in `ListQueries.Sort` and in `PublicListEndpoints.Order`.
 - Share links from before issue #22 (`/take/<token>`) do not name the tenant. `GET /api/share-links/{token}` finds it, and the app redirects. It answers 404 for an unknown token and for a private form alike.
 
 ## Visitor access

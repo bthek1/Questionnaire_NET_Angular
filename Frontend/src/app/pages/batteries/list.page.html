@@ -2,8 +2,8 @@
   <div class="flex items-start justify-between gap-4">
     <div class="space-y-1">
       <h1 class="text-2xl font-semibold">Batteries</h1>
-      @if (tenant(); as tenant) {
-        <app-public-intro [tenant]="tenant" kind="batteries" [unknown]="unknownTenant()">
+      @if (visitor()) {
+        <app-public-intro [tenant]="tenant()" kind="batteries" [unknown]="unknownTenant()">
           You can rename and open the batteries you created in this browser until they are complete.
         </app-public-intro>
       }
@@ -57,7 +57,7 @@
             <tr class="bg-[var(--color-card)] hover:bg-[var(--color-muted)]">
               <td class="px-4 py-3 font-medium">
                 {{ b.name || '—' }}
-                @if (!tenant() && !b.isPublic) {
+                @if (!visitor() && !b.isPublic) {
                   <app-private-badge />
                 }
               </td>
@@ -77,7 +77,7 @@
               </td>
               <td class="px-4 py-3">
                 <div class="flex items-center justify-end gap-2">
-                  @if (!tenant()) {
+                  @if (!visitor()) {
                     <a appButton size="sm" variant="outline" [routerLink]="['/batteries', b.id]"
                       >View</a
                     >
@@ -97,11 +97,11 @@
                       size="sm"
                       variant="outline"
                       type="button"
-                      (click)="renaming.set({ name: b.name, tenant: tenant()!, token })"
+                      (click)="renaming.set({ name: b.name, tenant: b.tenantId, token })"
                     >
                       Rename
                     </button>
-                    <a appButton size="sm" [routerLink]="['/o', tenant(), 'take-battery', token]"
+                    <a appButton size="sm" [routerLink]="['/o', b.tenantId, 'take-battery', token]"
                       >Open</a
                     >
                   }

@@ -14,7 +14,6 @@ import type {
   FormListQuery,
   Paged,
   PriorAnswers,
-  PublicTenant,
   RenameRequest,
   ShareLinkTenant,
   SubmitFormRequest,
@@ -28,7 +27,10 @@ export interface ShareLink {
   token: string
 }
 
-/** Everything that works without an account. Each URL names the organisation (tenant) it is about. */
+/**
+ * Everything that works without an account. Each URL names the organisation (tenant) it is about.
+ * Without a tenant, the lists hold the public rows of all organisations; `tenantId` is on each row.
+ */
 @Injectable({ providedIn: 'root' })
 export class PublicService {
   private http = inject(HttpClient)
@@ -36,6 +38,10 @@ export class PublicService {
 
   private url(tenant: string, path = '') {
     return `${this.base}/tenants/${tenant}${path}`
+  }
+
+  private listUrl(tenant: string | undefined, path: string) {
+    return tenant ? this.url(tenant, path) : `${this.base}/public${path}`
   }
 
   private form({ tenant, token }: ShareLink, path = '') {
@@ -46,37 +52,35 @@ export class PublicService {
     return this.url(tenant, `/batteries/by-token/${token}`)
   }
 
-  /** The organisations with a public form, by id only. The API never gives their names. */
-  tenants(): Observable<PublicTenant[]> {
-    return this.http.get<PublicTenant[]>(`${this.base}/tenants`)
-  }
-
   /** The organisation of a link from before links named it. */
   findShareLink(token: string): Observable<ShareLinkTenant> {
     return this.http.get<ShareLinkTenant>(`${this.base}/share-links/${token}`)
   }
 
   /** One page of the public forms, with the share token of each until it is submitted. */
-  listForms(tenant: string, query: FormListQuery = {}): Observable<Paged<Form>> {
-    return this.http.get<Paged<Form>>(this.url(tenant, '/forms'), { params: query })
+  listForms(tenant: string | undefined, query: FormListQuery = {}): Observable<Paged<Form>> {
+    return this.http.get<Paged<Form>>(this.listUrl(tenant, '/forms'), { params: query })
   }
 
   /** The number of forms of each public type, including types without forms. */
-  countForms(tenant: string): Observable<FormCount[]> {
-    return this.http.get<FormCount[]>(this.url(tenant, '/forms/counts'))
+  countForms(tenant: string | undefined): Observable<FormCount[]> {
+    return this.http.get<FormCount[]>(this.listUrl(tenant, '/forms/counts'))
   }
 
   /** One page of the public batteries, with blank share tokens. */
-  listBatteries(tenant: string, query: BatteryListQuery = {}): Observable<Paged<Battery>> {
-    return this.http.get<Paged<Battery>>(this.url(tenant, '/batteries'), { params: query })
+  listBatteries(
+    tenant: string | undefined,
+    query: BatteryListQuery = {},
+  ): Observable<Paged<Battery>> {
+    return this.http.get<Paged<Battery>>(this.listUrl(tenant, '/batteries'), { params: query })
   }
 
-  formTypes(tenant: string): Observable<TypeOption[]> {
-    return this.http.get<TypeOption[]>(this.url(tenant, '/form-types/options'))
+  formTypes(tenant: string | undefined): Observable<TypeOption[]> {
+    return this.http.get<TypeOption[]>(this.listUrl(tenant, '/form-types/options'))
   }
 
-  batteryTypes(tenant: string): Observable<TypeOption[]> {
-    return this.http.get<TypeOption[]>(this.url(tenant, '/battery-types/options'))
+  batteryTypes(tenant: string | undefined): Observable<TypeOption[]> {
+    return this.http.get<TypeOption[]>(this.listUrl(tenant, '/battery-types/options'))
   }
 
   createForm(tenant: string, payload: CreateFormRequest): Observable<Form> {

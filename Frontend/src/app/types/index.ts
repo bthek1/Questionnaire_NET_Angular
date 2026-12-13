@@ -34,7 +34,6 @@ export type AppendFormEventsRequest = Schemas['AppendFormEventsRequest']
 
 export type Broker = Schemas['BrokerDto']
 
-export type PublicTenant = Schemas['PublicTenantDto']
 export type ShareLinkTenant = Schemas['ShareLinkDto']
 export type Tenant = Schemas['TenantDto']
 export type User = Schemas['UserDto']

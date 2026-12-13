@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core'
 import { RouterLink } from '@angular/router'
 import { BatteriesService } from '@/api/batteries.service'
+import { AuthService } from '@/api/auth.service'
 import { isNotFound } from '@/api/http'
 import { PublicService, type ShareLink } from '@/api/public.service'
 import { CreatedInstances } from '@/lib/created-instances'
@@ -39,12 +40,16 @@ import type { Battery } from '@/types'
 export class BatteriesListPage {
   /** Set on the public page, /o/:tenant/batteries. */
   readonly tenant = input<string>()
+  private user = inject(AuthService).user
+  /** Public rows and visitor actions: on a public page, and everywhere without a session. */
+  protected readonly visitor = computed(() => !!this.tenant() || !this.user())
   private api = inject(BatteriesService)
   private publicApi = inject(PublicService)
   private created = inject(CreatedInstances)
   protected readonly batteries = pagedList((query) => {
-    const tenant = this.tenant()
-    return tenant ? this.publicApi.listBatteries(tenant, query) : this.api.list(query)
+    return this.visitor()
+      ? this.publicApi.listBatteries(this.tenant(), query)
+      : this.api.list(query)
   }, BATTERY_SORTS)
   protected readonly remove = mutation((id: string) => this.api.delete(id))
   protected readonly pendingDelete = signal<string | null>(null)

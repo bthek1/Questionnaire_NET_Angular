@@ -10,7 +10,7 @@ import { ButtonDirective } from '@/ui/button'
 import { FORM_FIELDS } from '@/ui/fields'
 import { RecordingNotice } from '@/ui/recording-notice'
 
-/** Anyone creates a form or battery of a public type, on the public page of its organisation. */
+/** A visitor creates a form or battery of a public type: of one organisation, or of any. */
 @Component({
   imports: [FormField, FormRoot, RouterLink, ButtonDirective, RecordingNotice, FORM_FIELDS],
   template: `
@@ -84,8 +84,8 @@ import { RecordingNotice } from '@/ui/recording-notice'
   `,
 })
 export class NewInstancePage {
-  /** From /o/:tenant/... */
-  readonly tenant = input.required<string>()
+  /** From /o/:tenant/... Not set at /forms/new and /batteries/new. */
+  readonly tenant = input<string>()
   /** From the route data. */
   readonly kind = input.required<'form' | 'battery'>()
   private api = inject(PublicService)
@@ -93,7 +93,8 @@ export class NewInstancePage {
   private created = inject(CreatedInstances)
 
   protected readonly list = computed(
-    () => `/o/${this.tenant()}/${this.kind() === 'form' ? 'forms' : 'batteries'}`,
+    () =>
+      `${this.tenant() ? `/o/${this.tenant()}` : ''}/${this.kind() === 'form' ? 'forms' : 'batteries'}`,
   )
   protected readonly types = rxResource({
     params: () => ({ tenant: this.tenant(), kind: this.kind() }),
@@ -113,15 +114,23 @@ export class NewInstancePage {
     this.form.typeId().touched() ? (this.form.typeId().errors()[0]?.message ?? '') : '',
   )
   protected readonly create = mutation(
-    (typeId: string, name?: string): Observable<{ id: string; shareToken: string }> =>
+    (
+      tenant: string,
+      typeId: string,
+      name?: string,
+    ): Observable<{ id: string; shareToken: string }> =>
       this.kind() === 'form'
-        ? this.api.createForm(this.tenant(), { formTypeId: typeId, name })
-        : this.api.createBattery(this.tenant(), { batteryTypeId: typeId, name }),
+        ? this.api.createForm(tenant, { formTypeId: typeId, name })
+        : this.api.createBattery(tenant, { batteryTypeId: typeId, name }),
   )
 
   private async save() {
     const { typeId, name } = this.model()
-    const instance = await this.create.run(typeId, name.trim() || undefined).catch(() => null)
+    const type = this.types.value()?.find((t) => t.id === typeId)
+    if (!type) return undefined
+    const instance = await this.create
+      .run(type.tenantId, typeId, name.trim() || undefined)
+      .catch(() => null)
     if (instance) {
       this.created.add(instance)
       await this.router.navigate([this.list()])

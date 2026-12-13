@@ -214,7 +214,6 @@ describe('PublicService', () => {
   it('reads the public page of one organisation', async () => {
     const page = { items: [], total: 0, page: 1, pageSize: 25 }
     const query = { page: 2, search: 'a' }
-    await expectRequest(http, api().tenants(), 'GET', '/api/tenants', [])
     await expectRequest(http, api().listForms('org'), 'GET', `${base}/forms`, page)
     const forms = `${base}/forms?page=2&search=a`
     await expectRequest(http, api().listForms('org', query), 'GET', forms, page)
@@ -223,6 +222,18 @@ describe('PublicService', () => {
     await expectRequest(http, api().listBatteries('org', query), 'GET', batteries, page)
     await expectRequest(http, api().formTypes('org'), 'GET', `${base}/form-types/options`, [])
     await expectRequest(http, api().batteryTypes('org'), 'GET', `${base}/battery-types/options`, [])
+  })
+
+  it('reads the public rows of every organisation when none is named', async () => {
+    const page = { items: [], total: 0, page: 1, pageSize: 25 }
+    const all = '/api/public'
+    const forms = `${all}/forms?search=a`
+    await expectRequest(http, api().listForms(undefined, { search: 'a' }), 'GET', forms, page)
+    await expectRequest(http, api().countForms(undefined), 'GET', `${all}/forms/counts`, [])
+    await expectRequest(http, api().listBatteries(undefined), 'GET', `${all}/batteries`, page)
+    await expectRequest(http, api().formTypes(undefined), 'GET', `${all}/form-types/options`, [])
+    const batteryTypes = `${all}/battery-types/options`
+    await expectRequest(http, api().batteryTypes(undefined), 'GET', batteryTypes, [])
   })
 
   it('creates on the public page', async () => {

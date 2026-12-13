@@ -23,9 +23,8 @@ public static class BatteryEndpoints
             await Options(db.BatteryTypes.OwnedBy(user), db).ToListAsync())
             .WithName("ListBatteryTypeOptions");
 
-        // A battery type without forms is only offered to its owner.
         app.MapTenantGroup("/battery-types").WithTags("Battery types").MapGet("options", async (CurrentTenant tenant, TenantDbContext db) =>
-            await Options(db.BatteryTypes.PublicIn(tenant.Id, db).Where(x => x.FormTypeIds.Count > 0), db).ToListAsync())
+            await PublicOptions(tenant.Id, db).ToListAsync())
             .WithName("ListPublicBatteryTypeOptions")
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
@@ -154,9 +153,13 @@ public static class BatteryEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
     }
 
+    // A battery type without forms is only offered to its owner.
+    public static IQueryable<TypeOptionDto> PublicOptions(Guid tenant, TenantDbContext db) =>
+        Options(db.BatteryTypes.PublicIn(tenant, db).Where(x => x.FormTypeIds.Count > 0), db);
+
     private static IQueryable<TypeOptionDto> Options(IQueryable<BatteryType> types, TenantDbContext db) =>
         types.OrderBy(x => x.Title)
-            .Select(x => new TypeOptionDto(x.Id, x.Title, !db.FormTypes.Any(t => !t.IsPublic && x.FormTypeIds.Contains(t.Id))));
+            .Select(x => new TypeOptionDto(x.Id, x.Title, !db.FormTypes.Any(t => !t.IsPublic && x.FormTypeIds.Contains(t.Id)), x.TenantId));
 
     // Creates the battery plus one form per type id, in order, all or nothing.
     private static async Task<Results<Created<BatteryDto>, ValidationProblem>> CreateAsync(

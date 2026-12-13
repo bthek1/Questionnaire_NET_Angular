@@ -208,7 +208,7 @@ public static class FormEndpoints
     private static IQueryable<Form> WithType(TenantDbContext db) =>
         db.Forms.AsNoTracking().Include(x => x.FormType);
 
-    private static IQueryable<FormCountDto> Counts(IQueryable<FormType> types, TenantDbContext db) =>
+    public static IQueryable<FormCountDto> Counts(IQueryable<FormType> types, TenantDbContext db) =>
         types.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Select(x => new FormCountDto(x.Id, x.Title, db.Forms.Count(f => f.FormTypeId == x.Id)));
 

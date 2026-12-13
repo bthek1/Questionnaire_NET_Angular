@@ -68,7 +68,7 @@ import { FORM_FIELDS } from '@/ui/fields'
       }
       <p class="text-center text-sm text-[var(--color-muted-foreground)]">
         Just here to fill in a form? Use the link you were given, or
-        <a routerLink="/organisations" class="text-[var(--color-primary)] hover:underline"
+        <a routerLink="/forms" class="text-[var(--color-primary)] hover:underline"
           >browse the public forms</a
         >.
       </p>

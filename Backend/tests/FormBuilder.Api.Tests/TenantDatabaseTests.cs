@@ -130,7 +130,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         var client = api.CreateClient();
         Assert.Equal(200, (int)(await LogIn(client, "ann@example.com")).StatusCode);
 
-        foreach (var url in new[] { "/api/auth/me", "/api/tenant", "/api/health", "/api/tenants" })
+        foreach (var url in new[] { "/api/auth/me", "/api/tenant", "/api/health", "/api/public/forms" })
             Assert.Equal(200, (int)(await client.GetAsync(url)).StatusCode);
         Assert.Equal(404, (int)(await client.GetAsync("/api/nothing-here")).StatusCode);
         var refused = await client.PostAsJsonAsync("/api/form-types", new { title = "Early" });

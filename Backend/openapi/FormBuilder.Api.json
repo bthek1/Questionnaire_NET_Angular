@@ -25,29 +25,6 @@
         }
       }
     },
-    "/api/tenants": {
-      "get": {
-        "tags": [
-          "Public"
-        ],
-        "operationId": "ListPublicTenants",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/PublicTenantDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/share-links/{token}": {
       "get": {
         "tags": [
@@ -652,6 +629,289 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/forms": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "operationId": "ListAllPublicForms",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "formTypeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedDtoOfFormDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/batteries": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "operationId": "ListAllPublicBatteries",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "batteryTypeId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedDtoOfBatteryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/forms/counts": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "operationId": "CountAllPublicForms",
+        "responses": {
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FormCountDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/form-types/options": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "operationId": "ListAllPublicFormTypeOptions",
+        "responses": {
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TypeOptionDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/public/battery-types/options": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "operationId": "ListAllPublicBatteryTypeOptions",
+        "responses": {
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TypeOptionDto"
+                  }
                 }
               }
             }
@@ -2859,7 +3119,8 @@
           "isComplete",
           "isPublic",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "tenantId"
         ],
         "type": "object",
         "properties": {
@@ -2900,6 +3161,10 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -3550,7 +3815,8 @@
           "submittedAt",
           "surveyJsonSnapshot",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "tenantId"
         ],
         "type": "object",
         "properties": {
@@ -3602,6 +3868,10 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -4015,28 +4285,6 @@
           }
         }
       },
-      "PublicTenantDto": {
-        "required": [
-          "id",
-          "forms",
-          "batteries"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "forms": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "batteries": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
       "RefreshRequest": {
         "required": [
           "refreshToken"
@@ -4255,7 +4503,8 @@
         "required": [
           "id",
           "title",
-          "isPublic"
+          "isPublic",
+          "tenantId"
         ],
         "type": "object",
         "properties": {
@@ -4268,6 +4517,10 @@
           },
           "isPublic": {
             "type": "boolean"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

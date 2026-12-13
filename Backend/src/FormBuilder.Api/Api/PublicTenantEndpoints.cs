@@ -8,9 +8,6 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Api;
 
-// Forms, Batteries: how many its public page lists. Never the name: only the users of a tenant see it.
-public record PublicTenantDto(Guid Id, int Forms, int Batteries);
-
 // The tenant of a share link from before the link named it.
 public record ShareLinkDto(Guid TenantId);
 
@@ -72,39 +69,8 @@ public static class PublicTenantEndpoints
         return Task.CompletedTask;
     }
 
-    // The tenants with a public form, oldest first. It visits the database of every tenant.
-    private static async Task<Ok<List<PublicTenantDto>>> ListTenants(
-        CatalogDbContext catalog, IServiceScopeFactory scopes, ILoggerFactory logs, CancellationToken ct)
-    {
-        var found = new List<PublicTenantDto>();
-        foreach (var id in await catalog.Tenants.Where(x => x.ProvisionedAt != null).OrderBy(x => x.CreatedAt).Select(x => x.Id).ToListAsync(ct))
-        {
-            try
-            {
-                await using var scope = scopes.CreateTenantScope(id);
-                var db = scope.GetBackgroundDb();
-                if (await db.Forms.PublicIn(id).CountAsync(ct) is var forms and > 0)
-                    found.Add(new(id, forms, await db.Batteries.PublicIn(id).CountAsync(ct)));
-            }
-            // One broken database must not hide the other tenants.
-            catch (Exception e) when (!ct.IsCancellationRequested)
-            {
-                logs.CreateLogger(typeof(PublicTenantEndpoints)).LogWarning("Left {Database} out of the public list: {Reason}", Database.TenantName(id), e.Message);
-            }
-        }
-        return TypedResults.Ok(found);
-    }
-
     public static void MapPublicTenantEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/tenants", ListTenants)
-            .WithTags("Public")
-            .WithName("ListPublicTenants")
-            .AllowAnonymous()
-            // Anyone can call it, and each run opens a connection per tenant. Without the query and
-            // the host in the key, a caller cannot get past the cache. A session always does.
-            .CacheOutput(p => p.Expire(TimeSpan.FromSeconds(10)).SetVaryByQuery([]).SetVaryByHost(false));
-
         // For /take/:token and /take-battery/:token. Answers only someone who may open the
         // form or battery, so it does not tell that a private one exists.
         app.MapGet("/api/share-links/{token:guid}", async Task<Results<Ok<ShareLinkDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, CatalogDbContext catalog, IServiceScopeFactory scopes) =>

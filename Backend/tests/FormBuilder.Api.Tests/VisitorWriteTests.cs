@@ -132,7 +132,7 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
             {
                 var list = (await Body(r)).AsArray();
                 Assert.Equal(titles, list.Select(t => (string?)t!["title"]));
-                Assert.All(list, t => Assert.Equal(["id", "title", "isPublic"], t!.AsObject().Select(p => p.Key)));
+                Assert.All(list, t => Assert.Equal(["id", "title", "isPublic", "tenantId"], t!.AsObject().Select(p => p.Key)));
             }
             Assert.Equal("[]", (await Body(await other.GetAsync($"/api/{path}"))).ToJsonString());
         }

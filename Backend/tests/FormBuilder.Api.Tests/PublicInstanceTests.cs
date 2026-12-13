@@ -133,7 +133,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
     {
         await SeedBattery(firstDone: Time);
 
-        foreach (var url in new[] { "/api/tenants", $"{Public}/forms", $"{Public}/forms/counts", $"{Public}/batteries", $"{Public}/form-types/options", $"{Public}/battery-types/options" })
+        foreach (var url in new[] { "/api/public/forms", $"{Public}/forms", $"{Public}/forms/counts", $"{Public}/batteries", $"{Public}/form-types/options", $"{Public}/battery-types/options" })
         {
             var body = await Client.GetStringAsync(url);
             Assert.NotEqual("[]", body);
@@ -177,7 +177,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
                 Assert.DoesNotContain(token.ToString(), text);
             Assert.DoesNotContain("secret answer", text);
             Assert.DoesNotContain(PostgresFixture.OwnerId.ToString(), text);
-            Assert.DoesNotContain(PostgresFixture.TenantId.ToString(), text);
+            Assert.DoesNotContain("Fixture tenant", text);
         }
     }
 

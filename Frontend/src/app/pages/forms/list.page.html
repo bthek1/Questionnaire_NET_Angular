@@ -52,8 +52,8 @@
     <div class="flex items-start justify-between gap-4">
       <div class="space-y-1">
         <h1 class="text-2xl font-semibold">{{ heading() }}</h1>
-        @if (tenant(); as tenant) {
-          <app-public-intro [tenant]="tenant" kind="forms" [unknown]="unknownTenant()">
+        @if (visitor()) {
+          <app-public-intro [tenant]="tenant()" kind="forms" [unknown]="unknownTenant()">
             Anyone can open a form and change its answers until it is submitted. You can rename the
             ones you created in this browser.
           </app-public-intro>
@@ -106,9 +106,9 @@
                 @if (!selectedTypeId()) {
                   <td class="px-4 py-3 font-medium">
                     <!-- On a phone the Open button is outside the view. -->
-                    @if (tenant() && !inst.submittedAt) {
+                    @if (visitor() && !inst.submittedAt) {
                       <a
-                        [routerLink]="['/o', tenant(), 'take', inst.shareToken]"
+                        [routerLink]="['/o', inst.tenantId, 'take', inst.shareToken]"
                         class="text-[var(--color-primary)] underline underline-offset-2 hover:decoration-2"
                         >{{ inst.formType.title }}</a
                       >
@@ -123,7 +123,7 @@
                   } @else {
                     <span class="italic opacity-50">—</span>
                   }
-                  @if (!tenant() && !inst.formType.isPublic) {
+                  @if (!visitor() && !inst.formType.isPublic) {
                     &ngsp;<app-private-badge />
                   }
                 </td>
@@ -137,7 +137,7 @@
                 </td>
                 <td class="px-4 py-3">
                   <div class="flex items-center justify-end gap-2 md:flex-wrap">
-                    @if (!tenant()) {
+                    @if (!visitor()) {
                       @if (inst.submittedAt) {
                         <a
                           appButton
@@ -186,7 +186,7 @@
                           (click)="
                             renaming.set({
                               name: inst.name,
-                              tenant: tenant()!,
+                              tenant: inst.tenantId,
                               token: inst.shareToken,
                             })
                           "
@@ -197,7 +197,7 @@
                       <a
                         appButton
                         size="sm"
-                        [routerLink]="['/o', tenant(), 'take', inst.shareToken]"
+                        [routerLink]="['/o', inst.tenantId, 'take', inst.shareToken]"
                         >Open</a
                       >
                     }

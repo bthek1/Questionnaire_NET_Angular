@@ -26,7 +26,11 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     // types, and creating a form or battery. Never a DELETE, and never a write to a type.
     private static readonly string[] Visitor =
     [
-        "GET /api/tenants",
+        "GET /api/public/forms",
+        "GET /api/public/forms/counts",
+        "GET /api/public/batteries",
+        "GET /api/public/form-types/options",
+        "GET /api/public/battery-types/options",
         "GET /api/tenants/{tenant:guid}/forms",
         "GET /api/tenants/{tenant:guid}/forms/counts",
         "POST /api/tenants/{tenant:guid}/forms",

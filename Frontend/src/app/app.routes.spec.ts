@@ -11,7 +11,6 @@ import { firstValueFrom } from 'rxjs'
 import { AuthService } from './api/auth.service'
 import { routes } from './app.routes'
 import { authGuard } from './lib/auth-guard'
-import { OrganisationsPage } from './pages/instances/organisations.page'
 import { NewInstancePage } from './pages/instances/new.page'
 import { AccountPage } from './pages/auth/account.page'
 import { ForgotPasswordPage } from './pages/auth/forgot-password.page'
@@ -119,10 +118,6 @@ describe('app routes', () => {
     '/form-types',
     '/form-types/t1/json',
     '/battery-types',
-    '/forms',
-    '/forms/new',
-    '/batteries',
-    '/batteries/new',
     '/forms/q1/results',
     '/battery-types/b1',
     '/batteries/b1',
@@ -135,12 +130,11 @@ describe('app routes', () => {
     expect(landed.page).toBeInstanceOf(LoginPage)
   })
 
-  it('starts a signed-out visitor at the list of organisations', async () => {
-    expect((await landOn('/', false)).url).toBe('/organisations')
+  it('starts a signed-out visitor at the public forms', async () => {
+    expect((await landOn('/', false)).url).toBe('/forms')
   })
 
   it.each([
-    ['/organisations', OrganisationsPage],
     ['/o/org/forms', FormsListPage],
     ['/o/org/forms/new', NewInstancePage],
     ['/o/org/batteries', BatteriesListPage],
@@ -154,6 +148,20 @@ describe('app routes', () => {
       expect(landed.page).toBeInstanceOf(page)
       TestBed.resetTestingModule()
     }
+  })
+
+  // One URL for both: NewInstancePage takes any public type, the other pages only own types.
+  it.each([
+    ['/forms', FormsListPage, FormsListPage],
+    ['/forms/new', NewInstancePage, NewFormPage],
+    ['/batteries', BatteriesListPage, BatteriesListPage],
+    ['/batteries/new', NewInstancePage, NewBatteryPage],
+  ])('opens %s for a visitor and for an owner', async (url, visitorPage, ownerPage) => {
+    const visitor = await landOn(url, false)
+    expect(visitor.url).toBe(url)
+    expect(visitor.page).toBeInstanceOf(visitorPage)
+    TestBed.resetTestingModule()
+    expect((await landOn(url)).page).toBeInstanceOf(ownerPage)
   })
 
   it('opens the form list at the root of a public page', async () => {
@@ -189,13 +197,16 @@ describe('app routes', () => {
       'register',
       'forgot-password',
       'reset-password',
-      'organisations',
+      'forms',
+      'batteries',
       'o/:tenant',
       'take/:token',
       'take-battery/:token',
       '**',
     ]
-    const open = routes.filter((r) => !r.canActivate?.includes(authGuard) && !r.redirectTo)
+    const open = routes.filter(
+      (r) => !r.canActivate?.includes(authGuard) && !r.canMatch && !r.redirectTo,
+    )
     expect(open.map((r) => r.path).filter((p) => !isPublic.includes(p!))).toEqual([])
   })
 

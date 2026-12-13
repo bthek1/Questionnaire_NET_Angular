@@ -75,6 +75,6 @@ public static class FormTypeEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
     }
 
-    private static IQueryable<TypeOptionDto> Options(IQueryable<FormType> types) =>
-        types.OrderBy(x => x.Title).Select(x => new TypeOptionDto(x.Id, x.Title, x.IsPublic));
+    public static IQueryable<TypeOptionDto> Options(IQueryable<FormType> types) =>
+        types.OrderBy(x => x.Title).Select(x => new TypeOptionDto(x.Id, x.Title, x.IsPublic, x.TenantId));
 }

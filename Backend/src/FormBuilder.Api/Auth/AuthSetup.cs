@@ -20,6 +20,8 @@ public static class AuthSetup
     public const string VisitorWritesPerMinute = "Auth:VisitorWritesPerMinute";
     public const string VisitorWritePolicy = "visitor-write";
 
+    public const string EveryTenantPolicy = "every-tenant";
+
     private static readonly string[] LimitedPaths =
         ["/api/auth/login", "/api/auth/register", "/api/auth/forgotPassword"];
 
@@ -94,6 +96,10 @@ public static class AuthSetup
             // forms can still sign in. Signed-in users are not limited.
             o.AddPolicy(VisitorWritePolicy, ctx =>
                 ctx.User.IsVisitor() ? PerAddress(ctx, VisitorWritesPerMinute) : RateLimitPartition.GetNoLimiter(""));
+            // Anyone can call these, and each run connects to every tenant's database in turn. So this
+            // is also the number of connections they use on the server.
+            o.AddPolicy(EveryTenantPolicy, _ => RateLimitPartition.GetConcurrencyLimiter("", _ =>
+                new ConcurrencyLimiterOptions { PermitLimit = 4, QueueLimit = 50 }));
             o.OnRejected = (ctx, _) => ctx.HttpContext.RequestServices
                 .GetRequiredService<IProblemDetailsService>()
                 .WriteAsync(new ProblemDetailsContext

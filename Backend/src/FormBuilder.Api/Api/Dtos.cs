@@ -25,12 +25,13 @@ public record FormDto(
     DateTime? SubmittedAt,
     JsonElement SurveyJsonSnapshot,
     DateTime CreatedAt,
-    DateTime UpdatedAt)
+    DateTime UpdatedAt,
+    Guid TenantId)
 {
     public static FormDto From(Form q) => new(
         q.Id, q.FormTypeId, FormTypeDto.From(q.FormType), q.Name, q.ShareToken,
         ApiJson.Parse(q.AnswersJson), ApiJson.Parse(q.MetricsJson), q.StartedAt, q.SubmittedAt,
-        ApiJson.Parse(q.FormJsonSnapshot), q.CreatedAt, q.UpdatedAt);
+        ApiJson.Parse(q.FormJsonSnapshot), q.CreatedAt, q.UpdatedAt, q.FormType.TenantId);
 
     // For callers who do not own the form: which form it is and how far it is. Anyone may
     // fill in an open form of a public type, so its share token stays until it is submitted. The answers are
@@ -52,7 +53,7 @@ public record FormCountDto(Guid FormTypeId, string Title, int Count);
 
 // What anyone needs to pick a type: never the questions or the owner. A battery type is
 // public when all its form types are.
-public record TypeOptionDto(Guid Id, string Title, bool IsPublic);
+public record TypeOptionDto(Guid Id, string Title, bool IsPublic, Guid TenantId);
 
 public record BatteryTypeDto(
     Guid Id, string Title, string? Description, List<Guid> FormTypeIds,
@@ -75,7 +76,8 @@ public record BatteryDto(
     bool IsComplete,
     bool IsPublic,
     DateTime CreatedAt,
-    DateTime UpdatedAt)
+    DateTime UpdatedAt,
+    Guid TenantId)
 {
     // Expects BatteryType and Forms.FormType to be loaded.
     public static BatteryDto From(Battery b)
@@ -86,7 +88,7 @@ public record BatteryDto(
             .ToList();
         var complete = slots.Count > 0 && slots.All(s => s.SubmittedAt is not null);
         return new(b.Id, b.BatteryTypeId, b.BatteryType.Title, b.Name, b.ShareToken, slots, complete, b.Forms.All(q => q.FormType.IsPublic),
-            b.CreatedAt, b.UpdatedAt);
+            b.CreatedAt, b.UpdatedAt, b.BatteryType.TenantId);
     }
 
     // For callers who do not own the battery. Each slot has a share token too, and the list

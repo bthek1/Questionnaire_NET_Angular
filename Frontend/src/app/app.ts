@@ -51,15 +51,11 @@ export class App {
     }
     if (!this.visitorNav()) return []
     const canRegister = this.allowRegistration.hasValue() && this.allowRegistration.value()
-    const base = /^\/o\/[^/]+/.exec(this.url()!)?.[0]
+    // On the public page of one organisation, its own lists.
+    const base = /^\/o\/[^/]+/.exec(this.url()!)?.[0] ?? ''
     return [
-      { path: '/organisations', label: 'Organisations' },
-      ...(base
-        ? [
-            { path: `${base}/forms`, label: 'Forms' },
-            { path: `${base}/batteries`, label: 'Batteries' },
-          ]
-        : []),
+      { path: `${base}/forms`, label: 'Forms' },
+      { path: `${base}/batteries`, label: 'Batteries' },
       ...(canRegister ? [{ path: '/register', label: 'Create account' }] : []),
       { path: '/login', label: 'Sign in' },
     ]
