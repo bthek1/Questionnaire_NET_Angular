@@ -1,4 +1,4 @@
-import { relativeTime, shortDuration } from './format'
+import { formatBytes, relativeTime, shortDuration } from './format'
 
 describe('relativeTime', () => {
   const now = Date.parse('2026-06-01T12:00:00Z')
@@ -24,6 +24,18 @@ describe('shortDuration', () => {
       '12m',
       '3h',
       '2d',
+    ])
+  })
+})
+
+describe('formatBytes', () => {
+  it('picks the largest unit', () => {
+    expect([0, 512.4, 2048, 119_865_344, 39_947_747_328].map(formatBytes)).toEqual([
+      '0 B',
+      '512 B',
+      '2.0 KB',
+      '114 MB',
+      '37.2 GB',
     ])
   })
 })

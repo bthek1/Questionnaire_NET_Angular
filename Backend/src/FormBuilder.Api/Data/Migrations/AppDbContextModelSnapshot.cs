@@ -82,6 +82,10 @@ namespace FormBuilder.Api.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("security_stamp");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("boolean")
                         .HasColumnName("two_factor_enabled");
@@ -100,6 +104,9 @@ namespace FormBuilder.Api.Data.Migrations
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("ix_asp_net_users_normalized_user_name");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_asp_net_users_tenant_id");
 
                     b.ToTable("asp_net_users", (string)null);
                 });
@@ -163,9 +170,9 @@ namespace FormBuilder.Api.Data.Migrations
                         .HasColumnType("uuid[]")
                         .HasColumnName("form_type_ids");
 
-                    b.Property<Guid?>("OwnerId")
+                    b.Property<Guid?>("TenantId")
                         .HasColumnType("uuid")
-                        .HasColumnName("owner_id");
+                        .HasColumnName("tenant_id");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -180,8 +187,8 @@ namespace FormBuilder.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_battery_types");
 
-                    b.HasIndex("OwnerId")
-                        .HasDatabaseName("ix_battery_types_owner_id");
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_battery_types_tenant_id");
 
                     b.ToTable("battery_types", (string)null);
                 });
@@ -350,9 +357,9 @@ namespace FormBuilder.Api.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("form_json");
 
-                    b.Property<Guid?>("OwnerId")
+                    b.Property<Guid?>("TenantId")
                         .HasColumnType("uuid")
-                        .HasColumnName("owner_id");
+                        .HasColumnName("tenant_id");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -367,8 +374,8 @@ namespace FormBuilder.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_form_types");
 
-                    b.HasIndex("OwnerId")
-                        .HasDatabaseName("ix_form_types_owner_id");
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_form_types_tenant_id");
 
                     b.ToTable("form_types", (string)null);
                 });
@@ -422,6 +429,32 @@ namespace FormBuilder.Api.Data.Migrations
                         .HasName("pk_processed_messages");
 
                     b.ToTable("processed_messages", (string)null);
+                });
+
+            modelBuilder.Entity("FormBuilder.Api.Data.Tenant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tenants");
+
+                    b.ToTable("tenants", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
@@ -528,6 +561,16 @@ namespace FormBuilder.Api.Data.Migrations
                     b.ToTable("asp_net_user_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("FormBuilder.Api.Data.AppUser", b =>
+                {
+                    b.HasOne("FormBuilder.Api.Data.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asp_net_users_tenants_tenant_id");
+                });
+
             modelBuilder.Entity("FormBuilder.Api.Data.Battery", b =>
                 {
                     b.HasOne("FormBuilder.Api.Data.BatteryType", "BatteryType")
@@ -542,11 +585,11 @@ namespace FormBuilder.Api.Data.Migrations
 
             modelBuilder.Entity("FormBuilder.Api.Data.BatteryType", b =>
                 {
-                    b.HasOne("FormBuilder.Api.Data.AppUser", null)
+                    b.HasOne("FormBuilder.Api.Data.Tenant", null)
                         .WithMany()
-                        .HasForeignKey("OwnerId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .HasConstraintName("fk_battery_types_asp_net_users_owner_id");
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_battery_types_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("FormBuilder.Api.Data.Form", b =>
@@ -581,11 +624,11 @@ namespace FormBuilder.Api.Data.Migrations
 
             modelBuilder.Entity("FormBuilder.Api.Data.FormType", b =>
                 {
-                    b.HasOne("FormBuilder.Api.Data.AppUser", null)
+                    b.HasOne("FormBuilder.Api.Data.Tenant", null)
                         .WithMany()
-                        .HasForeignKey("OwnerId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .HasConstraintName("fk_form_types_asp_net_users_owner_id");
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_form_types_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>

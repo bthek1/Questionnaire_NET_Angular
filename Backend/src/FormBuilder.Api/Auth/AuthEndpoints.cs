@@ -5,10 +5,12 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
 using FormBuilder.Api.Api;
 using FormBuilder.Api.Data;
+using FormBuilder.Api.Messaging;
 
 namespace FormBuilder.Api.Auth;
 
-public record UserDto(Guid Id, string Email);
+// CanSeeBroker: show the link to the RabbitMQ page.
+public record UserDto(Guid Id, string Email, bool CanSeeBroker);
 
 public record AuthConfigDto(bool AllowRegistration);
 
@@ -31,9 +33,9 @@ public static class AuthEndpoints
             .WithName("GetAuthConfig");
 
         // Identity has no "who am I" and no logout endpoint.
-        g.MapGet("me", async Task<Results<Ok<UserDto>, UnauthorizedHttpResult>> (ClaimsPrincipal principal, UserManager<AppUser> users) =>
+        g.MapGet("me", async Task<Results<Ok<UserDto>, UnauthorizedHttpResult>> (ClaimsPrincipal principal, UserManager<AppUser> users, BrokerInfo broker) =>
             await users.GetUserAsync(principal) is { Email: { } email } user
-                ? TypedResults.Ok(new UserDto(user.Id, email))
+                ? TypedResults.Ok(new UserDto(user.Id, email, broker.Configured && broker.Allows(user)))
                 : TypedResults.Unauthorized())
             .RequireAuthorization()
             .WithName("GetCurrentUser");

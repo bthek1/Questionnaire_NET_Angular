@@ -1,82 +1,99 @@
-<div class="flex min-h-screen flex-col">
+<div
+  class="flex min-h-screen flex-col"
+  [class]="links().length ? 'lg:[--sidebar-width:14rem]' : ''"
+>
   <header
-    class="sticky top-0 z-50 border-b border-[var(--color-border)] bg-[var(--color-navbar)] shadow-sm"
+    class="sticky top-0 z-50 flex h-14 items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-navbar)] px-4 shadow-sm"
   >
-    <nav class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-      <a
-        routerLink="/"
-        class="flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight text-[var(--color-primary)] transition-colors"
-        ><img src="favicon.svg" alt="" class="h-8 w-8" /><span class="sr-only sm:not-sr-only"
-          >Inform</span
-        ></a
+    @if (links().length) {
+      <button
+        #menuButton
+        type="button"
+        aria-label="Menu"
+        aria-controls="sidebar"
+        [attr.aria-expanded]="menuOpen()"
+        class="-ml-2 rounded p-2 text-[#5b6268] transition-colors hover:bg-[var(--color-card)] hover:text-[#333333] lg:hidden"
+        (click)="menuOpen.set(!menuOpen())"
       >
-      @if (auth.user(); as user) {
-        <div
-          class="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-1 sm:order-none sm:w-auto sm:flex-1 sm:gap-x-6"
+        <svg
+          viewBox="0 0 24 24"
+          class="h-5 w-5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          aria-hidden="true"
         >
-          @for (link of navLinks; track link.path) {
-            <a
-              [routerLink]="link.path"
-              routerLinkActive="active font-medium !text-[var(--color-primary)]"
-              class="shrink-0 text-sm text-[#5b6268] transition-colors hover:text-[#333333]"
-              >{{ link.label }}</a
-            >
-          }
-        </div>
-        <div class="ml-auto flex shrink-0 items-center gap-3">
-          <a
-            routerLink="/account"
-            data-testid="signed-in-email"
-            class="max-w-40 truncate text-sm text-[#5b6268] hover:text-[#333333] sm:max-w-48"
-            [title]="user.email"
-            >{{ user.email }}</a
-          >
-          <button
-            type="button"
-            class="rounded px-2 py-1 text-sm text-[#5b6268] transition-colors hover:bg-[var(--color-muted)] hover:text-[#333333]"
-            (click)="signOut()"
-          >
-            Sign out
-          </button>
-        </div>
-      } @else if (visitorNav()) {
-        <div
-          class="order-last flex w-full flex-wrap items-center gap-x-4 gap-y-1 sm:order-none sm:w-auto sm:flex-1 sm:gap-x-6"
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      </button>
+    }
+    <a
+      routerLink="/"
+      class="flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight text-[var(--color-primary)] transition-colors"
+      ><img src="favicon.svg" alt="" class="h-8 w-8" /><span class="sr-only sm:not-sr-only"
+        >Inform</span
+      ></a
+    >
+    @if (auth.user(); as user) {
+      <div class="ml-auto flex min-w-0 items-center gap-3">
+        <a
+          routerLink="/account"
+          data-testid="signed-in-email"
+          class="max-w-40 truncate text-sm text-[#5b6268] hover:text-[#333333] sm:max-w-64"
+          [title]="user.email"
+          >{{ user.email }}</a
         >
-          @for (link of visitorLinks; track link.path) {
-            <a
-              [routerLink]="link.path"
-              routerLinkActive="active font-medium !text-[var(--color-primary)]"
-              class="shrink-0 text-sm text-[#5b6268] transition-colors hover:text-[#333333]"
-              >{{ link.label }}</a
-            >
-          }
-        </div>
-        <div class="ml-auto flex shrink-0 items-center gap-4">
-          @if (allowRegistration.hasValue() && allowRegistration.value()) {
-            <a
-              routerLink="/register"
-              class="text-sm text-[#5b6268] transition-colors hover:text-[#333333]"
-              >Create account</a
-            >
-          }
-          <a
-            routerLink="/login"
-            class="text-sm font-medium text-[var(--color-primary)] hover:underline"
-            >Sign in</a
-          >
-        </div>
-      }
-    </nav>
+        <button
+          type="button"
+          class="shrink-0 rounded px-2 py-1 text-sm text-[#5b6268] transition-colors hover:bg-[var(--color-card)] hover:text-[#333333]"
+          (click)="signOut()"
+        >
+          Sign out
+        </button>
+      </div>
+    }
   </header>
-  <main class="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
-    <router-outlet />
-  </main>
-  <footer class="border-t border-[var(--color-border)] bg-[var(--color-footer)]">
-    <div class="mx-auto flex h-[60px] max-w-5xl items-center justify-center px-4">
-      <p class="text-sm text-[var(--color-footer-foreground)]">
-        &copy; {{ year }} Inform. All rights reserved.
-      </p>
+  <div class="flex flex-1">
+    @if (links().length) {
+      @if (menuOpen()) {
+        <button
+          type="button"
+          aria-label="Close menu"
+          class="fixed inset-x-0 top-14 bottom-0 z-50 bg-black/40 lg:hidden"
+          (click)="closeMenu()"
+        ></button>
+      }
+      <!-- Below lg this is a drawer. `invisible` keeps its links out of the tab order while closed. -->
+      <nav
+        id="sidebar"
+        aria-label="Main"
+        class="fixed top-14 bottom-0 left-0 z-50 flex w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-[var(--color-border)] bg-[var(--color-card)] p-3 transition-[translate,visibility] lg:visible lg:sticky lg:bottom-auto lg:z-30 lg:h-[calc(100dvh-3.5rem)] lg:translate-x-0"
+        [class]="menuOpen() ? 'visible translate-x-0' : 'invisible -translate-x-full'"
+      >
+        @for (link of links(); track link.path) {
+          <a
+            [routerLink]="link.path"
+            routerLinkActive="active bg-[var(--color-muted)] font-medium !text-[var(--color-primary)]"
+            ariaCurrentWhenActive="page"
+            class="rounded px-3 py-2 text-sm text-[#5b6268] transition-colors hover:bg-[var(--color-muted)] hover:text-[#333333]"
+            (click)="menuOpen.set(false)"
+            >{{ link.label }}</a
+          >
+        }
+      </nav>
+    }
+    <div class="flex min-w-0 flex-1 flex-col">
+      <main class="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
+        <router-outlet />
+      </main>
+      <footer class="border-t border-[var(--color-border)] bg-[var(--color-footer)]">
+        <div class="mx-auto flex h-[60px] max-w-5xl items-center justify-center px-4">
+          <p class="text-sm text-[var(--color-footer-foreground)]">
+            &copy; {{ year }} Inform. All rights reserved.
+          </p>
+        </div>
+      </footer>
     </div>
-  </footer>
+  </div>
 </div>

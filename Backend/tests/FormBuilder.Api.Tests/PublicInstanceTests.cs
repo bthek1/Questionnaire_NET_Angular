@@ -135,6 +135,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
                 Assert.DoesNotContain(token.ToString(), text);
             Assert.DoesNotContain("secret answer", text);
             Assert.DoesNotContain(PostgresFixture.OwnerId.ToString(), text);
+            Assert.DoesNotContain(PostgresFixture.TenantId.ToString(), text);
         }
     }
 

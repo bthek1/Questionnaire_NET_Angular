@@ -39,7 +39,7 @@ public static class BatteryEndpoints
                 Title = req.Title!.Trim(),
                 Description = RequestText.BlankToNull(req.Description),
                 FormTypeIds = req.FormTypeIds ?? [],
-                OwnerId = user.UserId(),
+                TenantId = user.TenantId(),
             };
             db.Add(type);
             await db.SaveChangesAsync();
@@ -103,7 +103,7 @@ public static class BatteryEndpoints
             var slotTypeIds = batteryType.FormTypeIds;
             if (user.IsVisitor() && slotTypeIds.Count == 0)
                 return ApiResults.Invalid("batteryTypeId", "This battery type has no forms yet.");
-            var errors = await MissingFormTypes(slotTypeIds, db.FormTypes.Where(x => x.OwnerId == batteryType.OwnerId));
+            var errors = await MissingFormTypes(slotTypeIds, db.FormTypes.Where(x => x.TenantId == batteryType.TenantId));
             if (errors.Count > 0) return ApiResults.Invalid("formTypeIds", [.. errors]);
 
             await using var tx = await db.Database.BeginTransactionAsync();

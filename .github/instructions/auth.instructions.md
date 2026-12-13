@@ -11,7 +11,7 @@ Owners sign in with ASP.NET Core Identity and a cookie. Respondents have no acco
 
 - It needs a signed-in user by default (fallback policy in `Auth/AuthSetup.cs`). Do nothing for an owner endpoint.
 - Make it public only with `.AllowAnonymous()`, and add its `"METHOD /route"` to the list in `EndpointAuthTests.cs`. That test fails for any anonymous endpoint not in the list.
-- If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (17) and add it to `OwnershipTests.Another_user_gets_404_for_every_row_of_the_owner`.
+- If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (19) and add it to `OwnershipTests.Another_user_gets_404_for_every_row_of_the_owner`.
 - There is no separate public API. An endpoint that serves owners and visitors checks `user.IsVisitor()` and returns `FormDto.ForVisitor` or `BatteryDto.ForVisitor` to anyone who is not the owner. Never return `From` there: it holds the answers. The share token of an unsubmitted form is in the visitor list, so it is not a secret: an endpoint that takes a token returns no submitted answers to anyone but the owner (`FormType.IsOwnedBy(user)`). A new secret field must be blanked in `ForVisitor`. An anonymous endpoint that writes needs `.RequireRateLimiting(...)`. See [Visitor access](../../Backend/README.md#visitor-access).
 - A visitor changes answers only through a share token, never by id. A rename by token works only on rows a visitor created (`CreatedByVisitor`).
 - The `visitor` cookie is not a session. It only marks which browser caused a form event ([Visitor signature](../../Backend/README.md#visitor-signature)). Never use it to allow or refuse a request, and never return its value.

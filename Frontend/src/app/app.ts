@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core'
+import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core'
 import { rxResource, toSignal } from '@angular/core/rxjs-interop'
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import { filter, firstValueFrom, map } from 'rxjs'
@@ -8,19 +8,20 @@ import { AuthService } from '@/api/auth.service'
   selector: 'app-root',
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
   templateUrl: './app.html',
+  host: { '(document:keydown.escape)': 'closeMenu()' },
 })
 export class App {
   private router = inject(Router)
   protected readonly auth = inject(AuthService)
   protected readonly year = new Date().getFullYear()
-  protected readonly navLinks = [
+  private readonly ownerLinks = [
     { path: '/form-types', label: 'Form Types' },
     { path: '/forms', label: 'Forms' },
     { path: '/battery-types', label: 'Battery Types' },
     { path: '/batteries', label: 'Batteries' },
     { path: '/activity', label: 'Activity' },
   ]
-  protected readonly visitorLinks = [
+  private readonly visitorLinks = [
     { path: '/forms', label: 'Forms' },
     { path: '/batteries', label: 'Batteries' },
   ]
@@ -41,6 +42,32 @@ export class App {
     params: () => this.visitorNav() || undefined,
     stream: () => this.auth.allowsRegistration(),
   })
+  /** The sidebar. Empty hides it. */
+  protected readonly links = computed(() => {
+    const user = this.auth.user()
+    if (user) {
+      return user.canSeeBroker
+        ? [...this.ownerLinks, { path: '/broker', label: 'RabbitMQ' }]
+        : this.ownerLinks
+    }
+    if (!this.visitorNav()) return []
+    const canRegister = this.allowRegistration.hasValue() && this.allowRegistration.value()
+    return [
+      ...this.visitorLinks,
+      ...(canRegister ? [{ path: '/register', label: 'Create account' }] : []),
+      { path: '/login', label: 'Sign in' },
+    ]
+  })
+
+  /** The sidebar as a drawer, on screens too narrow to show it all the time. */
+  protected readonly menuOpen = signal(false)
+  private readonly menuButton = viewChild<ElementRef<HTMLElement>>('menuButton')
+
+  protected closeMenu() {
+    if (!this.menuOpen()) return
+    this.menuOpen.set(false)
+    this.menuButton()?.nativeElement.focus()
+  }
 
   protected async signOut() {
     await firstValueFrom(this.auth.logout())

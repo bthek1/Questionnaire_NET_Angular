@@ -26,7 +26,7 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(
             ["__EFMigrationsHistory", "asp_net_user_claims", "asp_net_user_logins", "asp_net_user_tokens", "asp_net_users",
              "batteries", "battery_types", "data_protection_keys", "form_events", "form_types", "forms",
-             "outbox_messages", "processed_messages"],
+             "outbox_messages", "processed_messages", "tenants"],
             await TablesAsync(cs));
         var fks = await ForeignKeysAsync(cs);
         Assert.Contains(fks, l => l.Contains("ON DELETE CASCADE"));
@@ -140,6 +140,67 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
         await using var check = Fx.NewDb(cs);
         var forms = await check.Forms.OrderBy(x => x.Name).ToListAsync();
         Assert.Equal([("owner", false), ("visitor", true)], forms.Select(f => (f.Name, f.CreatedByVisitor)));
+    }
+
+    // Every user keeps exactly their own types, and a row without an owner stays without one.
+    [Fact]
+    public async Task Adding_tenants_gives_each_user_a_tenant_with_their_types()
+    {
+        var cs = await Fx.CreateDatabaseAsync("schema_tenants");
+        var (ann, ben) = (Guid.NewGuid(), Guid.NewGuid());
+        await using (var db = Fx.NewDb(cs))
+        {
+            await db.GetService<IMigrator>().MigrateAsync("AddOutbox");
+            await using var conn = new NpgsqlConnection(cs);
+            await conn.OpenAsync();
+            await using var insert = new NpgsqlCommand($$"""
+                INSERT INTO asp_net_users (id, user_name, email, email_confirmed, phone_number_confirmed, two_factor_enabled, lockout_enabled, access_failed_count) VALUES
+                ('{{ann}}', 'ann@example.com', 'ann@example.com', true, false, false, true, 0),
+                ('{{ben}}', 'ben@example.com', 'ben@example.com', true, false, false, true, 0);
+                INSERT INTO form_types (id, title, form_json, owner_id, created_at, updated_at) VALUES
+                ('{{Guid.NewGuid()}}', 'Ann 1', '{}', '{{ann}}', now(), now()),
+                ('{{Guid.NewGuid()}}', 'Ann 2', '{}', '{{ann}}', now(), now()),
+                ('{{Guid.NewGuid()}}', 'Ben', '{}', '{{ben}}', now(), now()),
+                ('{{Guid.NewGuid()}}', 'Nobody', '{}', NULL, now(), now());
+                INSERT INTO battery_types (id, title, form_type_ids, owner_id, created_at, updated_at) VALUES
+                ('{{Guid.NewGuid()}}', 'Ben', '{}', '{{ben}}', now(), now());
+                """, conn);
+            await insert.ExecuteNonQueryAsync();
+            await Database.MigrateAsync(db);
+        }
+
+        await using var check = Fx.NewDb(cs);
+        Assert.Equal(["ann@example.com", "ben@example.com"], await check.Tenants.OrderBy(x => x.Name).Select(x => x.Name).ToListAsync());
+        async Task<List<string>> TypesOf(string email)
+        {
+            var tenant = (await check.Users.SingleAsync(x => x.Email == email)).TenantId;
+            return await check.FormTypes.Where(x => x.TenantId == tenant).Select(x => "form:" + x.Title)
+                .Concat(check.BatteryTypes.Where(x => x.TenantId == tenant).Select(x => "battery:" + x.Title))
+                .OrderBy(x => x).ToListAsync();
+        }
+        Assert.Equal(["form:Ann 1", "form:Ann 2"], await TypesOf("ann@example.com"));
+        Assert.Equal(["battery:Ben", "form:Ben"], await TypesOf("ben@example.com"));
+        Assert.Equal("Nobody", (await check.FormTypes.SingleAsync(x => x.TenantId == null)).Title);
+
+        // And back: the old foreign key to the user accepts every row again.
+        await check.GetService<IMigrator>().MigrateAsync("AddOutbox");
+        Assert.Equal(["Ann 1", "Ann 2"], await QueryAsync(cs, $"SELECT title::text FROM form_types WHERE owner_id = '{ann}' ORDER BY 1"));
+    }
+
+    [Fact]
+    public async Task Deleting_a_user_keeps_the_types_and_a_tenant_in_use_cannot_be_deleted()
+    {
+        await SignedInClient("leaver@example.com");
+        await using var db = Db();
+        var tenant = (await db.Users.SingleAsync(x => x.Email == "leaver@example.com")).TenantId;
+        var type = NewType();
+        type.TenantId = tenant;
+        await Seed(type);
+
+        await Assert.ThrowsAsync<PostgresException>(() => db.Tenants.Where(x => x.Id == tenant).ExecuteDeleteAsync());
+        await db.Users.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+        Assert.Equal(tenant, (await db.FormTypes.SingleAsync()).TenantId);
+        await Assert.ThrowsAsync<PostgresException>(() => db.Tenants.Where(x => x.Id == tenant).ExecuteDeleteAsync());
     }
 
     [Fact]

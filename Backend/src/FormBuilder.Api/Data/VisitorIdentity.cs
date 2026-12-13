@@ -38,7 +38,7 @@ public class VisitorIdentity(IHttpContextAccessor http, IHostEnvironment env)
         return _id = id;
     }
 
-    // What the API shows instead of the id. Hashed with a scope: the owner's id for an owner, who
+    // What the API shows instead of the id. Hashed with a scope: the tenant's id for an owner, who
     // then recognises a returning visitor on all their forms, and the form's id for a respondent.
     // Codes from two scopes cannot be matched. The id is random, so the hash needs no secret.
     public static string? Code(Guid scope, Guid? visitorId) => visitorId is { } id

@@ -33,8 +33,8 @@ public static class UserCli
         }
 
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var types = await db.FormTypes.Where(x => x.OwnerId == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.OwnerId, user.Id));
-        var batteryTypes = await db.BatteryTypes.Where(x => x.OwnerId == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.OwnerId, user.Id));
+        var types = await db.FormTypes.Where(x => x.TenantId == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.TenantId, user.TenantId));
+        var batteryTypes = await db.BatteryTypes.Where(x => x.TenantId == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.TenantId, user.TenantId));
 
         output.WriteLine($"Created {email}.");
         if (types + batteryTypes > 0) output.WriteLine($"Claimed {types} form types and {batteryTypes} battery types that had no owner.");

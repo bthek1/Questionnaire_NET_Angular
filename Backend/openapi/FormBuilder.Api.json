@@ -125,6 +125,56 @@
         }
       }
     },
+    "/api/broker": {
+      "get": {
+        "tags": [
+          "Broker"
+        ],
+        "operationId": "GetBroker",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrokerDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/register": {
       "post": {
         "tags": [
@@ -2320,6 +2370,354 @@
           }
         }
       },
+      "BrokerBindingDto": {
+        "required": [
+          "routingKey",
+          "destination"
+        ],
+        "type": "object",
+        "properties": {
+          "routingKey": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          }
+        }
+      },
+      "BrokerChannelDto": {
+        "required": [
+          "name",
+          "client",
+          "number",
+          "state",
+          "confirms",
+          "prefetch",
+          "queues",
+          "unacknowledged",
+          "published",
+          "publishRate",
+          "deliverRate"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "client": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string"
+          },
+          "confirms": {
+            "type": "boolean"
+          },
+          "prefetch": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "queues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unacknowledged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "published": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "publishRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "deliverRate": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "BrokerConnectionDto": {
+        "required": [
+          "name",
+          "client",
+          "user",
+          "state",
+          "protocol",
+          "tls",
+          "channels",
+          "heartbeatSeconds",
+          "connectedAt",
+          "receivedBytesRate",
+          "sentBytesRate"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "client": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "tls": {
+            "type": "boolean"
+          },
+          "channels": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "heartbeatSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "connectedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "receivedBytesRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "sentBytesRate": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "BrokerDto": {
+        "required": [
+          "readAt",
+          "cluster",
+          "version",
+          "nodes",
+          "connections",
+          "channels",
+          "queues",
+          "exchanges",
+          "settings"
+        ],
+        "type": "object",
+        "properties": {
+          "readAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokerNodeDto"
+            }
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokerConnectionDto"
+            }
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokerChannelDto"
+            }
+          },
+          "queues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokerQueueDto"
+            }
+          },
+          "exchanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokerExchangeDto"
+            }
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokerSettingDto"
+            }
+          }
+        }
+      },
+      "BrokerExchangeDto": {
+        "required": [
+          "name",
+          "type",
+          "durable",
+          "bindings"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "durable": {
+            "type": "boolean"
+          },
+          "bindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokerBindingDto"
+            }
+          }
+        }
+      },
+      "BrokerNodeDto": {
+        "required": [
+          "name",
+          "running",
+          "uptimeSeconds",
+          "memoryUsed",
+          "memoryLimit",
+          "memoryAlarm",
+          "diskFree",
+          "diskFreeLimit",
+          "diskAlarm"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "uptimeSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "memoryUsed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "memoryLimit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "memoryAlarm": {
+            "type": "boolean"
+          },
+          "diskFree": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "diskFreeLimit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "diskAlarm": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BrokerQueueDto": {
+        "required": [
+          "name",
+          "type",
+          "state",
+          "durable",
+          "exclusive",
+          "autoDelete",
+          "ready",
+          "unacknowledged",
+          "consumers",
+          "publishRate",
+          "deliverRate",
+          "arguments"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "durable": {
+            "type": "boolean"
+          },
+          "exclusive": {
+            "type": "boolean"
+          },
+          "autoDelete": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unacknowledged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "consumers": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "publishRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "deliverRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "arguments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokerSettingDto"
+            }
+          }
+        }
+      },
+      "BrokerSettingDto": {
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "CreateBatteryRequest": {
         "required": [
           "batteryTypeId"
@@ -3251,7 +3649,8 @@
       "UserDto": {
         "required": [
           "id",
-          "email"
+          "email",
+          "canSeeBroker"
         ],
         "type": "object",
         "properties": {
@@ -3261,6 +3660,9 @@
           },
           "email": {
             "type": "string"
+          },
+          "canSeeBroker": {
+            "type": "boolean"
           }
         }
       }
@@ -3272,6 +3674,9 @@
     },
     {
       "name": "Form events"
+    },
+    {
+      "name": "Broker"
     },
     {
       "name": "Auth"

@@ -13,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
+    public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<FormType> FormTypes => Set<FormType>();
     public DbSet<Form> Forms => Set<Form>();
     public DbSet<BatteryType> BatteryTypes => Set<BatteryType>();
@@ -44,24 +45,32 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
             e.ToTable("asp_net_users");
             e.HasIndex(x => x.NormalizedEmail).HasDatabaseName("ix_asp_net_users_normalized_email");
             e.HasIndex(x => x.NormalizedUserName).HasDatabaseName("ix_asp_net_users_normalized_user_name");
+            e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         b.Entity<IdentityUserClaim<Guid>>().ToTable("asp_net_user_claims");
         b.Entity<IdentityUserLogin<Guid>>().ToTable("asp_net_user_logins");
         b.Entity<IdentityUserToken<Guid>>().ToTable("asp_net_user_tokens");
+
+        b.Entity<Tenant>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            // As long as an email, which is the first name of a tenant.
+            e.Property(x => x.Name).HasMaxLength(256);
+        });
 
         b.Entity<FormType>(e =>
         {
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Title).HasMaxLength(255);
             e.Property(x => x.FormJson).HasColumnType("jsonb");
-            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<BatteryType>(e =>
         {
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.Title).HasMaxLength(255);
-            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<Battery>(e =>
@@ -138,6 +147,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
     private void StampTimes()
     {
         var now = _time.GetUtcNowMicros();
+        // Here for the same reason as the form event below: Identity's register endpoint
+        // creates the user itself, and no user may exist without a tenant.
+        foreach (var entry in ChangeTracker.Entries<AppUser>().ToList())
+        {
+            if (entry.State != EntityState.Added || entry.Entity.TenantId != Guid.Empty) continue;
+            var tenant = new Tenant { Name = entry.Entity.Email ?? "" };
+            Tenants.Add(tenant);
+            entry.Entity.TenantId = tenant.Id;
+        }
         // ToList: adding the events below changes the tracker.
         foreach (var entry in ChangeTracker.Entries<ITimestamped>().ToList())
         {

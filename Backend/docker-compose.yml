@@ -13,6 +13,7 @@ services:
 
   # Opt-in (`--profile mq`, `just mq-up`): carries live signals between API instances.
   # Management page: http://localhost:15672, same user and password.
+  # To open it from other machines, set RABBITMQ_UI_BIND=0.0.0.0 in Backend/.env (gitignored).
   rabbitmq:
     image: rabbitmq:4.4-management-alpine
     profiles: [mq]
@@ -24,7 +25,7 @@ services:
       RABBITMQ_DEFAULT_PASS: form_builder_pass
     ports:
       - "127.0.0.1:5672:5672"
-      - "127.0.0.1:15672:15672"
+      - "${RABBITMQ_UI_BIND:-127.0.0.1}:15672:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     mem_limit: 512m

@@ -1,0 +1,337 @@
+<div class="space-y-8">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold">RabbitMQ</h1>
+      <p class="text-sm text-[var(--color-muted-foreground)]">
+        @if (broker(); as b) {
+          Version {{ b.version }}, read at
+          <time data-testid="broker-read-at" [attr.datetime]="b.readAt">{{ time(b.readAt) }}</time
+          >. Updates every 5 seconds.
+        } @else {
+          The message broker behind live updates and owner emails.
+        }
+      </p>
+    </div>
+    <button
+      appButton
+      variant="outline"
+      size="sm"
+      type="button"
+      [disabled]="state.isLoading()"
+      (click)="state.reload()"
+    >
+      Refresh
+    </button>
+  </div>
+
+  @if (state.error(); as error) {
+    <p
+      role="alert"
+      class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+    >
+      {{ error.message }}
+      @if (broker(); as b) {
+        The page shows the state from {{ time(b.readAt) }}.
+      }
+    </p>
+  }
+
+  @if (broker(); as b) {
+    <dl class="grid grid-cols-2 gap-3 sm:grid-cols-5" data-testid="broker-totals">
+      @for (t of totals(); track t.label) {
+        <div class="rounded-lg border bg-[var(--color-card)] px-4 py-3">
+          <dt class="text-xs text-[var(--color-muted-foreground)]">{{ t.label }}</dt>
+          <dd class="text-2xl font-semibold tabular-nums">{{ t.value }}</dd>
+        </div>
+      }
+    </dl>
+
+    <app-broker-diagram [broker]="b" />
+
+    <section class="space-y-2" aria-labelledby="connections-heading">
+      <h2 id="connections-heading" class="text-lg font-medium">Connections</h2>
+      <div class="overflow-x-auto rounded-lg border">
+        <table class="w-full text-sm" data-testid="broker-connections">
+          <thead
+            class="bg-[var(--color-muted)] text-left text-xs font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]"
+          >
+            <tr>
+              <th class="px-3 py-2">Client</th>
+              <th class="px-3 py-2">State</th>
+              <th class="px-3 py-2">User</th>
+              <th class="px-3 py-2 text-right">Channels</th>
+              <th class="px-3 py-2 text-right">Heartbeat</th>
+              <th class="px-3 py-2 text-right">Received</th>
+              <th class="px-3 py-2 text-right">Sent</th>
+              <th class="px-3 py-2">Connected</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y bg-[var(--color-card)]">
+            @for (c of b.connections; track c.name) {
+              <tr>
+                <td class="px-3 py-2">
+                  <div class="min-w-36 font-medium">{{ c.client }}</div>
+                  <div class="text-xs text-[var(--color-muted-foreground)]">{{ c.name }}</div>
+                </td>
+                <td class="px-3 py-2">
+                  <app-status-badge [done]="c.state === 'running'">{{
+                    c.state || 'starting'
+                  }}</app-status-badge>
+                </td>
+                <td class="whitespace-nowrap px-3 py-2">
+                  <div>{{ c.user }}</div>
+                  <div class="text-xs text-[var(--color-muted-foreground)]">
+                    {{ c.protocol }}{{ c.tls ? ' (TLS)' : '' }}
+                  </div>
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">
+                  {{ c.channels }}
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">
+                  {{ c.heartbeatSeconds }} s
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">
+                  {{ formatBytes(c.receivedBytesRate) }}/s
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">
+                  {{ formatBytes(c.sentBytesRate) }}/s
+                </td>
+                <td class="px-3 py-2">{{ c.connectedAt ? localDateTime(c.connectedAt) : '' }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="8" class="px-4 py-6 text-center text-[var(--color-muted-foreground)]">
+                  No connections.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="space-y-2" aria-labelledby="channels-heading">
+      <h2 id="channels-heading" class="text-lg font-medium">Channels</h2>
+      <div class="overflow-x-auto rounded-lg border">
+        <table class="w-full text-sm" data-testid="broker-channels">
+          <thead
+            class="bg-[var(--color-muted)] text-left text-xs font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]"
+          >
+            <tr>
+              <th class="px-3 py-2">Client</th>
+              <th class="px-3 py-2">State</th>
+              <th class="px-3 py-2 text-right">Prefetch</th>
+              <th class="px-3 py-2 text-right">Consumers</th>
+              <th class="px-3 py-2 text-right">Unacknowledged</th>
+              <th class="px-3 py-2 text-right">Published</th>
+              <th class="px-3 py-2 text-right">Delivered</th>
+              <th class="px-3 py-2">Confirms</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y bg-[var(--color-card)]">
+            @for (c of b.channels; track c.name) {
+              <tr>
+                <td class="px-3 py-2">
+                  <div class="min-w-36 font-medium">{{ c.client }}</div>
+                  <div class="text-xs text-[var(--color-muted-foreground)]">
+                    Channel {{ c.number }}
+                  </div>
+                </td>
+                <td class="px-3 py-2">
+                  <app-status-badge [done]="c.state === 'running'">{{
+                    c.state || 'starting'
+                  }}</app-status-badge>
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">
+                  {{ c.prefetch || 'no limit' }}
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">
+                  {{ c.queues.length }}
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">
+                  {{ c.unacknowledged }}
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">
+                  {{ rate(c.publishRate) }}
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">
+                  {{ rate(c.deliverRate) }}
+                </td>
+                <td class="px-3 py-2">{{ c.confirms ? 'yes' : 'no' }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="8" class="px-4 py-6 text-center text-[var(--color-muted-foreground)]">
+                  No channels.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="space-y-2" aria-labelledby="queues-heading">
+      <h2 id="queues-heading" class="text-lg font-medium">Queues</h2>
+      <div class="overflow-x-auto rounded-lg border">
+        <table class="w-full text-sm" data-testid="broker-queues">
+          <thead
+            class="bg-[var(--color-muted)] text-left text-xs font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]"
+          >
+            <tr>
+              <th class="px-3 py-2">Name</th>
+              <th class="px-3 py-2">State</th>
+              <th class="px-3 py-2 text-right">Ready</th>
+              <th class="px-3 py-2 text-right">Unacknowledged</th>
+              <th class="px-3 py-2 text-right">Consumers</th>
+              <th class="px-3 py-2 text-right">Published</th>
+              <th class="px-3 py-2 text-right">Delivered</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y bg-[var(--color-card)]">
+            @for (q of b.queues; track q.name) {
+              <tr class="!border-b-0 align-top">
+                <td class="px-3 py-2">
+                  <div class="font-medium">{{ q.name }}</div>
+                  <div class="text-xs text-[var(--color-muted-foreground)]">
+                    {{ queueFlags(q) }}
+                  </div>
+                </td>
+                <td class="px-3 py-2">
+                  <app-status-badge [done]="q.state === 'running'">{{
+                    q.state || 'starting'
+                  }}</app-status-badge>
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">{{ q.ready }}</td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">
+                  {{ q.unacknowledged }}
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">
+                  {{ q.consumers }}
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">
+                  {{ rate(q.publishRate) }}
+                </td>
+                <td class="px-3 py-2 whitespace-nowrap text-right tabular-nums">
+                  {{ rate(q.deliverRate) }}
+                </td>
+              </tr>
+              <tr>
+                <td colspan="7" class="px-3 pb-2">
+                  <details>
+                    <summary class="cursor-pointer text-xs text-[var(--color-muted-foreground)]">
+                      {{ q.arguments.length }} argument{{ q.arguments.length === 1 ? '' : 's' }}
+                    </summary>
+                    <dl class="mt-2 grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
+                      @for (a of q.arguments; track a.name) {
+                        <div class="flex flex-wrap gap-x-1">
+                          <dt class="text-[var(--color-muted-foreground)]">{{ a.name }}:</dt>
+                          <dd class="font-medium">{{ a.value || '""' }}</dd>
+                        </div>
+                      }
+                    </dl>
+                  </details>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7" class="px-4 py-6 text-center text-[var(--color-muted-foreground)]">
+                  No queues.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="space-y-2" aria-labelledby="exchanges-heading">
+      <h2 id="exchanges-heading" class="text-lg font-medium">Exchanges</h2>
+      <div class="overflow-x-auto rounded-lg border">
+        <table class="w-full text-sm" data-testid="broker-exchanges">
+          <thead
+            class="bg-[var(--color-muted)] text-left text-xs font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]"
+          >
+            <tr>
+              <th class="px-3 py-2">Exchange</th>
+              <th class="px-3 py-2">Type</th>
+              <th class="px-3 py-2">Routing key</th>
+              <th class="px-3 py-2">Goes to queue</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y bg-[var(--color-card)]">
+            @for (e of b.exchanges; track e.name) {
+              @for (r of e.bindings; track r.routingKey + r.destination) {
+                <tr>
+                  <td class="px-3 py-2 font-medium">{{ e.name }}</td>
+                  <td class="px-3 py-2">{{ e.type }}{{ e.durable ? ', durable' : '' }}</td>
+                  <td class="px-3 py-2">{{ r.routingKey }}</td>
+                  <td class="px-3 py-2">{{ r.destination }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td class="px-3 py-2 font-medium">{{ e.name }}</td>
+                  <td class="px-3 py-2">{{ e.type }}{{ e.durable ? ', durable' : '' }}</td>
+                  <td colspan="2" class="px-3 py-2 text-[var(--color-muted-foreground)]">
+                    No bindings: its messages are dropped.
+                  </td>
+                </tr>
+              }
+            } @empty {
+              <tr>
+                <td colspan="4" class="px-4 py-6 text-center text-[var(--color-muted-foreground)]">
+                  No exchanges of the app.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="space-y-2" aria-labelledby="settings-heading">
+      <h2 id="settings-heading" class="text-lg font-medium">Settings</h2>
+      <dl
+        class="divide-y rounded-lg border bg-[var(--color-card)] text-sm"
+        data-testid="broker-settings"
+      >
+        @for (n of b.nodes; track n.name) {
+          <div class="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr]">
+            <dt class="text-[var(--color-muted-foreground)]">Node</dt>
+            <dd>
+              {{ n.name }}, {{ n.running ? 'up for ' + uptime(n.uptimeSeconds) : 'not running' }}
+            </dd>
+          </div>
+          <div class="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr]">
+            <dt class="text-[var(--color-muted-foreground)]">Memory</dt>
+            <dd>
+              {{ formatBytes(n.memoryUsed) }} used. Publishers are blocked above
+              {{ formatBytes(n.memoryLimit) }}.
+              @if (n.memoryAlarm) {
+                <strong class="text-red-700">Memory alarm: publishers are blocked now.</strong>
+              }
+            </dd>
+          </div>
+          <div class="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr]">
+            <dt class="text-[var(--color-muted-foreground)]">Disk</dt>
+            <dd>
+              {{ formatBytes(n.diskFree) }} free. Publishers are blocked below
+              {{ formatBytes(n.diskFreeLimit) }}.
+              @if (n.diskAlarm) {
+                <strong class="text-red-700">Disk alarm: publishers are blocked now.</strong>
+              }
+            </dd>
+          </div>
+        }
+        @for (s of b.settings; track s.name) {
+          <div class="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr]">
+            <dt class="text-[var(--color-muted-foreground)]">{{ s.name }}</dt>
+            <dd class="break-words">{{ s.value }}</dd>
+          </div>
+        }
+      </dl>
+    </section>
+  } @else if (state.isLoading()) {
+    <app-skeleton />
+  }
+</div>

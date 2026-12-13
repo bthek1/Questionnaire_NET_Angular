@@ -49,7 +49,7 @@ Run from the repo root.
 | `just dev` | Start Postgres and RabbitMQ, apply migrations, then run the API on :8000 and Angular on :4200 |
 | `just net-dev` | Start the API on `http://0.0.0.0:8000`, without RabbitMQ |
 | `just net-dev-second` | Start a second API on :8001 next to `just dev`, with RabbitMQ between them |
-| `just mq-up`, `just mq-down` | Start and stop RabbitMQ. Management page: http://localhost:15672 (`form_builder` / `form_builder_pass`) |
+| `just mq-up`, `just mq-down` | Start and stop RabbitMQ. Management page: http://localhost:15672 (`form_builder` / `form_builder_pass`). To open it from other machines, set `RABBITMQ_UI_BIND=0.0.0.0` in `Backend/.env`, then run `just mq-up` |
 | `just mq-report` | Messages and consumers per queue, dead letters, and outbox rows that are not published yet. Target: 0 dead and 0 unpublished |
 | `just sync-bench` | Time a change until another client has loaded it, on one API and across two |
 | `just net-migrate` | Apply EF migrations. Prints a warning when form types or battery types have no owner |
@@ -76,6 +76,8 @@ Environment variables:
 | `EMAIL_FROM` | `form-builder@localhost` |
 | `Email__RetryDelaySeconds` | `10` (see [Owner email](#owner-email)). It is an argument of the queue, so delete `owner-email` once after a change |
 | `Live__StreamsPerForm`, `Live__HeartbeatSeconds` | `100`, `15` (see [Live updates](#live-updates)) |
+| `Broker__Admins` | Unset: nobody. Emails, separated by commas, that may see the [RabbitMQ page](#rabbitmq-page). `*` (in `appsettings.Development.json`) means every signed-in user |
+| `RABBITMQ_MANAGEMENT_URL` | The host and login of `RABBITMQ_URL`, on port 15672 (15671 for `amqps`) |
 | `Auth__AllowRegistration` | `false` (`true` in `appsettings.Development.json`) |
 | `Auth__RateLimitPerMinute` | `10` requests per IP per minute to login, register and forgotPassword (`120` in `appsettings.Development.json`, because the e2e suite signs in more often than that from one address) |
 | `Auth__VisitorWritesPerMinute` | `10` forms and batteries created per IP per minute without an account (120 in Development) |
@@ -240,6 +242,17 @@ Every API instance runs a dispatcher and a worker. `FOR UPDATE SKIP LOCKED` give
 
 `OwnerEmailTests.A_hundred_submits_through_a_crash_give_a_hundred_emails` stops the broker, a worker and an API instance during 100 submits and expects exactly 100 emails.
 
+### RabbitMQ page
+
+`GET /api/broker` returns the state of RabbitMQ at one moment: nodes, connections, channels, queues with their arguments, exchanges with their bindings, and settings. The page `/broker` draws it as a diagram with tables below, and asks again every 5 s while it is visible.
+
+- `Messaging/BrokerInfo.cs` reads the management API of RabbitMQ. The browser never gets its address or login, and the answer holds no password.
+- The state belongs to no owner, so `OwnedBy` does not apply. `Broker:Admins` lists who may see it. A listed email counts only once it is confirmed, because anyone can register with another person's address.
+- `canSeeBroker` in `GET /api/auth/me` decides whether the sidebar shows the link.
+- 403 for anyone else, 404 without `RABBITMQ_URL`, 503 when RabbitMQ does not answer or refuses the login. Its user needs the `monitoring` tag.
+- RabbitMQ collects statistics every 5 s, so a new connection can lack its name for a moment.
+- RabbitMQ does not report which exchange a channel publishes to. The diagram draws that line only when the app has one exchange.
+
 ### Server events
 
 The API writes two events itself, at most one of each per form. A partial unique index on `(form_id, type)` enforces that.
@@ -307,11 +320,12 @@ How the harness works (`Infrastructure.cs`):
 | File | Classes | Covers |
 |---|---|---|
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
-| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 18 owner endpoints answer 401 signed out, all 8 share-token endpoints reach their handler, 401 is a problem, unknown routes |
+| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 19 owner endpoints answer 401 signed out, all 8 share-token endpoints reach their handler, 401 is a problem, unknown routes |
 | `OwnershipTests.cs` | `OwnershipTests` | a second user gets 404 on each owner row and endpoint, lists show only own rows, no deploying or linking another owner's types, owner set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
 | `FormStreamTests.cs` | `FormStreamTests` | live stream: first seq, signals per form after an append and a submit, many writers at once, none for a resend or a 409, 204, 404, 503, pings, API shutdown, merged signals |
 | `RabbitMqTests.cs` | `RabbitMqTests` | two API instances on one broker: signals cross, the broker stops and comes back, no broker at start, full buffer, unreadable message |
 | `OwnerEmailTests.cs` | `OwnerEmailTests` | the email about a submit: outbox row only for a successful submit and only with a broker, repeated message, retry, 5 failures and unreadable messages to the dead-letter queue, a worker that stops before its ack, two workers, 100 submits through a crash, cleanup after 7 days, dev mailbox |
+| `BrokerTests.cs` | `BrokerTests` | `GET /api/broker` on a real broker: connections, channels, queues, bindings and settings, who may see it, no broker, broker down, wrong login, the management address |
 | `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email, mail server down |
 | `SharedFormTests.cs` | `SharedFormTests` | a visitor opens and submits any form from the list, the token leaves the list at the submit, a known token shows submitted answers only to the owner, only the owner opens a form by id, only the owner receives prior answers |
 | `VisitorWriteTests.cs` | `VisitorWriteTests` | visitors create, rename and complete forms and batteries; owner of the result, no prior answers, type options, no delete, no type writes, owner rows cannot be renamed by token, the shared limit that does not block login |

@@ -41,7 +41,7 @@ public static class FormEventEndpoints
 
         g.MapGet("{id:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db, VisitorIdentity visitor) =>
             await db.Forms.OwnedBy(user).AnyAsync(x => x.Id == id)
-                ? TypedResults.Ok((await List(db, id)).ConvertAll(e => FormEventDto.ForOwner(e, user.UserId(), visitor.Current)))
+                ? TypedResults.Ok((await List(db, id)).ConvertAll(e => FormEventDto.ForOwner(e, user.TenantId(), visitor.Current)))
                 : ApiResults.NotFound(Model))
             .WithName("ListFormEvents")
             .ProducesProblem(StatusCodes.Status404NotFound);

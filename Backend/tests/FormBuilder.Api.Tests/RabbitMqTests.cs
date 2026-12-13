@@ -15,9 +15,11 @@ namespace FormBuilder.Api.Tests;
 
 public sealed class RabbitMqFixture : IAsyncLifetime
 {
-    private readonly RabbitMqContainer _container = new RabbitMqBuilder("rabbitmq:4.4-management-alpine").Build();
+    private readonly RabbitMqContainer _container = new RabbitMqBuilder("rabbitmq:4.4-management-alpine")
+        .WithPortBinding(15672, assignRandomHostPort: true).Build();
 
     public string Url => _container.GetConnectionString();
+    public string ManagementUrl => new UriBuilder(Url) { Scheme = "http", Port = _container.GetMappedPublicPort(15672) }.ToString();
 
     public Task InitializeAsync() => _container.StartAsync();
     public Task DisposeAsync() => _container.DisposeAsync().AsTask();

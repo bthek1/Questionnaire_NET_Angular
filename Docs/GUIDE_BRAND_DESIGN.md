@@ -147,8 +147,10 @@ The form builder has no dark mode yet: `Frontend/src/styles.css` defines light t
 
 | Element | Tailwind Classes |
 |---|---|
-| App shell | `flex min-h-screen flex-col`: sticky navbar, `main`, footer |
-| Navbar and main content width | `mx-auto max-w-5xl px-4` |
+| App shell | `flex min-h-screen flex-col`: sticky navbar, then the sidebar next to `main` and the footer |
+| Navbar | full width, `h-14 px-4` |
+| Sidebar | `w-56`, from the `lg` breakpoint; a drawer below it |
+| Main content width | `mx-auto max-w-5xl px-4` |
 | Main content padding | `py-8` |
 | Form pages max-width | `max-w-md` (deploy, new battery type), `max-w-xl` (battery type editor), `max-w-2xl` (new form type) |
 | Card shadow | `shadow-sm` |
@@ -192,12 +194,19 @@ Follow Tailwind / Bootstrap 5 spacing scale (multiples of `4px`/`0.25rem`):
 ### Navbar
 
 - Background: `#e0e6e7` (Light Blue-Gray)
+- Content (SPA): logo, and the email and Sign out when signed in. Page links are in the sidebar
 - Link color: `#5b6268`, hover text `#333333`. Legacy links also take a `#ffffff` hover background
-- Active link (SPA): Deep Navy, `font-medium`
 - Logo: mark (`favicon.svg`, 32px) plus "Inform" text; below the `sm` breakpoint only the mark shows
 - Dropdown background: `#5b6268`, dropdown text: `#fff4e5` (legacy; the SPA has no dropdowns)
 - All transitions: `0.3s ease` (legacy). The SPA uses Tailwind `transition-colors`
 - Position (SPA): sticky at the top, with a bottom border and `shadow-sm`
+
+### Sidebar (SPA)
+
+- Background: `--color-card` (white), with a right border
+- Link: `#5b6268`, hover text `#333333` on a `--color-muted` background
+- Active link: Deep Navy, `font-medium`, `--color-muted` background
+- Below `lg` it is a drawer that the menu button in the navbar opens
 
 ### Sidebar (legacy)
 

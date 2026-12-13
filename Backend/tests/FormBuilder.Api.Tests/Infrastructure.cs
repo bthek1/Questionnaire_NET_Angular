@@ -20,6 +20,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     // One owner for the whole run. ResetAsync keeps this user, so the session
     // cookie from one login stays valid, and no test pays for password hashing.
     public static readonly Guid OwnerId = new("0b0e0000-0000-7000-8000-000000000001");
+    public static readonly Guid TenantId = new("0b0e0000-0000-7000-8000-000000000002");
     public const string OwnerEmail = "fixture-owner@example.com";
 
     public ApiFactory Factory { get; private set; } = null!;
@@ -34,9 +35,12 @@ public sealed class PostgresFixture : IAsyncLifetime
 
         using (var scope = Factory.Services.CreateScope())
         {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Add(new Tenant { Id = TenantId, Name = "Fixture tenant" });
+            await db.SaveChangesAsync();
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             var created = await users.CreateAsync(
-                new AppUser { Id = OwnerId, UserName = OwnerEmail, Email = OwnerEmail, EmailConfirmed = true }, ApiTest.Password);
+                new AppUser { Id = OwnerId, TenantId = TenantId, UserName = OwnerEmail, Email = OwnerEmail, EmailConfirmed = true }, ApiTest.Password);
             if (!created.Succeeded) throw new InvalidOperationException(string.Join(" ", created.Errors.Select(e => e.Description)));
         }
         using var client = Factory.CreateClient(new() { HandleCookies = false });
@@ -68,6 +72,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         await using var db = NewDb();
         await db.Database.ExecuteSqlRawAsync("TRUNCATE outbox_messages, processed_messages, form_events, forms, batteries, battery_types, form_types CASCADE");
         await db.Database.ExecuteSqlAsync($"DELETE FROM asp_net_users WHERE id <> {OwnerId}");
+        await db.Database.ExecuteSqlAsync($"DELETE FROM tenants WHERE id <> {TenantId}");
     }
 
     public async Task<string> CreateDatabaseAsync(string name)
@@ -119,11 +124,11 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
 
     protected AppDbContext Db() => Fx.NewDb();
 
-    // Form types and battery types belong to the fixture owner unless the test says otherwise.
+    // Form types and battery types belong to the fixture tenant unless the test says otherwise.
     protected async Task<T> Seed<T>(T entity) where T : class
     {
-        if (entity is FormType { OwnerId: null } type) type.OwnerId = PostgresFixture.OwnerId;
-        if (entity is BatteryType { OwnerId: null } batteryType) batteryType.OwnerId = PostgresFixture.OwnerId;
+        if (entity is FormType { TenantId: null } type) type.TenantId = PostgresFixture.TenantId;
+        if (entity is BatteryType { TenantId: null } batteryType) batteryType.TenantId = PostgresFixture.TenantId;
         await using var db = Db();
         db.Add(entity);
         await db.SaveChangesAsync();

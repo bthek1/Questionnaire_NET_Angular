@@ -62,6 +62,18 @@ test('an owner page sends a signed-out visitor to login, then back', async ({ pa
   await expect(page).toHaveURL(/\/activity$/)
   await expect(page.getByTestId('signed-in-email')).toHaveText(E2E_OWNER.email)
   await shoot(page, 'auth-signed-in-header')
+  await page.setViewportSize({ width: 390, height: 900 })
+  const sidebar = page.getByRole('navigation', { name: 'Main' })
+  await expect(sidebar).toHaveCount(0)
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  await expect(sidebar).toBeVisible()
+  await page.screenshot({
+    path: 'test-results/screenshots/sidebar-drawer-phone.png',
+    animations: 'disabled',
+  })
+  await sidebar.getByRole('link', { name: 'Forms', exact: true }).click()
+  await expect(page).toHaveURL(/\/forms$/)
+  await expect(sidebar).toHaveCount(0)
   // The 401 from /auth/me at startup is the expected signed-out answer.
   expect(errors.filter((e) => !e.includes('401'))).toEqual([])
 })

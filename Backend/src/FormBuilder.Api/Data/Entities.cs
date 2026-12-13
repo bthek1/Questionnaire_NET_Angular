@@ -6,6 +6,16 @@ public interface ITimestamped
     DateTime UpdatedAt { get; set; }
 }
 
+// An organisation. Its users share its form types and battery types, and through them
+// every form, battery and answer.
+public class Tenant : ITimestamped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
 // JSON columns are held as raw jsonb text. The API passes SurveyJS documents
 // through untouched, so there is no reason to model their shape here.
 
@@ -15,8 +25,8 @@ public class FormType : ITimestamped
     public string Title { get; set; } = "";
     public string FormJson { get; set; } = "{}";
     // Null only for rows made before accounts existed. Nobody sees them until
-    // `create-user` claims them. Forms inherit the owner of their type.
-    public Guid? OwnerId { get; set; }
+    // `create-user` claims them. Forms inherit the tenant of their type.
+    public Guid? TenantId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
@@ -53,8 +63,8 @@ public class BatteryType : ITimestamped
     public string Title { get; set; } = "";
     public string? Description { get; set; }
     public List<Guid> FormTypeIds { get; set; } = [];
-    // As on FormType. Batteries inherit the owner of their type.
-    public Guid? OwnerId { get; set; }
+    // As on FormType. Batteries inherit the tenant of their type.
+    public Guid? TenantId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

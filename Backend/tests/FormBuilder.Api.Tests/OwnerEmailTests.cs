@@ -134,7 +134,7 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         await using var api = Instance(mailer);
         var (ownerless, last) = (await SeedForm(), await SeedForm());
         await using (var db = Db())
-            await db.FormTypes.Where(x => x.Id == ownerless.FormTypeId).ExecuteUpdateAsync(x => x.SetProperty(t => t.OwnerId, (Guid?)null));
+            await db.FormTypes.Where(x => x.Id == ownerless.FormTypeId).ExecuteUpdateAsync(x => x.SetProperty(t => t.TenantId, (Guid?)null));
         var client = api.CreateClient();
         await Connected<OwnerEmailWorker>(api);
 

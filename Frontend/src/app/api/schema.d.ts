@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/broker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetBroker"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/register": {
         parameters: {
             query?: never;
@@ -589,6 +605,104 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        BrokerBindingDto: {
+            routingKey: string;
+            destination: string;
+        };
+        BrokerChannelDto: {
+            name: string;
+            client: string;
+            /** Format: int64 */
+            number: number;
+            state: string;
+            confirms: boolean;
+            /** Format: int64 */
+            prefetch: number;
+            queues: string[];
+            /** Format: int64 */
+            unacknowledged: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: double */
+            publishRate: number;
+            /** Format: double */
+            deliverRate: number;
+        };
+        BrokerConnectionDto: {
+            name: string;
+            client: string;
+            user: string;
+            state: string;
+            protocol: string;
+            tls: boolean;
+            /** Format: int64 */
+            channels: number;
+            /** Format: int64 */
+            heartbeatSeconds: number;
+            /** Format: date-time */
+            connectedAt: null | string;
+            /** Format: double */
+            receivedBytesRate: number;
+            /** Format: double */
+            sentBytesRate: number;
+        };
+        BrokerDto: {
+            /** Format: date-time */
+            readAt: string;
+            cluster: string;
+            version: string;
+            nodes: components["schemas"]["BrokerNodeDto"][];
+            connections: components["schemas"]["BrokerConnectionDto"][];
+            channels: components["schemas"]["BrokerChannelDto"][];
+            queues: components["schemas"]["BrokerQueueDto"][];
+            exchanges: components["schemas"]["BrokerExchangeDto"][];
+            settings: components["schemas"]["BrokerSettingDto"][];
+        };
+        BrokerExchangeDto: {
+            name: string;
+            type: string;
+            durable: boolean;
+            bindings: components["schemas"]["BrokerBindingDto"][];
+        };
+        BrokerNodeDto: {
+            name: string;
+            running: boolean;
+            /** Format: int64 */
+            uptimeSeconds: number;
+            /** Format: int64 */
+            memoryUsed: number;
+            /** Format: int64 */
+            memoryLimit: number;
+            memoryAlarm: boolean;
+            /** Format: int64 */
+            diskFree: number;
+            /** Format: int64 */
+            diskFreeLimit: number;
+            diskAlarm: boolean;
+        };
+        BrokerQueueDto: {
+            name: string;
+            type: string;
+            state: string;
+            durable: boolean;
+            exclusive: boolean;
+            autoDelete: boolean;
+            /** Format: int64 */
+            ready: number;
+            /** Format: int64 */
+            unacknowledged: number;
+            /** Format: int64 */
+            consumers: number;
+            /** Format: double */
+            publishRate: number;
+            /** Format: double */
+            deliverRate: number;
+            arguments: components["schemas"]["BrokerSettingDto"][];
+        };
+        BrokerSettingDto: {
+            name: string;
+            value: string;
+        };
         CreateBatteryRequest: {
             /** Format: uuid */
             batteryTypeId: null | string;
@@ -836,6 +950,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             email: string;
+            canSeeBroker: boolean;
         };
     };
     responses: never;
@@ -940,6 +1055,53 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetBroker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerDto"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

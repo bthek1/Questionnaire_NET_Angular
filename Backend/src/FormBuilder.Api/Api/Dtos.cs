@@ -110,7 +110,7 @@ public record FormEventDto(int Seq, string Type, DateTime At, JsonElement Payloa
     // Respondent events only: a server event has no Seq.
     public static FormEventDto ForRespondent(FormEvent e, Guid? caller) => From(e, e.FormId, caller);
 
-    public static FormEventDto ForOwner(FormEvent e, Guid ownerId, Guid? caller) => From(e, ownerId, caller);
+    public static FormEventDto ForOwner(FormEvent e, Guid tenantId, Guid? caller) => From(e, tenantId, caller);
 
     private static FormEventDto From(FormEvent e, Guid scope, Guid? caller) =>
         new(e.Seq!.Value, e.Type, e.ClientAt, ApiJson.Parse(e.PayloadJson),
@@ -134,3 +134,42 @@ public record FormActivityDto(
     DateTime LastAt,
     int EventCount,
     List<FormEventDto> Events);
+
+// The state of RabbitMQ at one moment. Rates are per second. Never holds a password.
+public record BrokerDto(
+    DateTime ReadAt,
+    string Cluster,
+    string Version,
+    List<BrokerNodeDto> Nodes,
+    List<BrokerConnectionDto> Connections,
+    List<BrokerChannelDto> Channels,
+    List<BrokerQueueDto> Queues,
+    List<BrokerExchangeDto> Exchanges,
+    List<BrokerSettingDto> Settings);
+
+// An alarm means that RabbitMQ blocks every publisher until memory or disk space is back.
+public record BrokerNodeDto(
+    string Name, bool Running, long UptimeSeconds,
+    long MemoryUsed, long MemoryLimit, bool MemoryAlarm,
+    long DiskFree, long DiskFreeLimit, bool DiskAlarm);
+
+public record BrokerConnectionDto(
+    string Name, string Client, string User, string State, string Protocol, bool Tls,
+    long Channels, long HeartbeatSeconds, DateTime? ConnectedAt, double ReceivedBytesRate, double SentBytesRate);
+
+// Confirms: the broker confirms each publish. Prefetch 0 means no limit. Queues: the ones it
+// consumes. Published: messages since it opened; RabbitMQ does not say to which exchange.
+public record BrokerChannelDto(
+    string Name, string Client, long Number, string State, bool Confirms,
+    long Prefetch, List<string> Queues, long Unacknowledged, long Published, double PublishRate, double DeliverRate);
+
+public record BrokerQueueDto(
+    string Name, string Type, string State, bool Durable, bool Exclusive, bool AutoDelete,
+    long Ready, long Unacknowledged, long Consumers, double PublishRate, double DeliverRate,
+    List<BrokerSettingDto> Arguments);
+
+public record BrokerExchangeDto(string Name, string Type, bool Durable, List<BrokerBindingDto> Bindings);
+
+public record BrokerBindingDto(string RoutingKey, string Destination);
+
+public record BrokerSettingDto(string Name, string Value);

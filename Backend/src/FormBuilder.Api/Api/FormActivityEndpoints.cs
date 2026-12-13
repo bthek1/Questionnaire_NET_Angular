@@ -42,7 +42,7 @@ public static class FormActivityEndpoints
                     var f = forms[x.FormId];
                     return new FormActivityDto(f.Id, f.Name, f.FormTypeId, f.Title, f.StartedAt, f.SubmittedAt,
                         x.LastAt, x.Count,
-                        [.. events[x.FormId].OrderByDescending(e => e.Seq).Select(e => FormEventDto.ForOwner(e, user.UserId(), visitor.Current))]);
+                        [.. events[x.FormId].OrderByDescending(e => e.Seq).Select(e => FormEventDto.ForOwner(e, user.TenantId(), visitor.Current))]);
                 }).ToList());
             })
             .WithTags("Form events")

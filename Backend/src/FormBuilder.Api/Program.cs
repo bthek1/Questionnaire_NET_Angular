@@ -57,6 +57,7 @@ app.MapFormStreamEndpoints();
 app.MapFormActivityEndpoints();
 app.MapBatteryTypeEndpoints();
 app.MapBatteryEndpoints();
+app.MapBrokerEndpoints();
 
 app.Run();
 

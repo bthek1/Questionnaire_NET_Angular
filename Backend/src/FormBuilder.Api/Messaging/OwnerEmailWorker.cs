@@ -89,7 +89,7 @@ public sealed class OwnerEmailWorker(
 
         // Nobody to tell when the form was deleted or its type has no owner.
         var owner = await db.Forms.Where(x => x.Id == formId)
-            .Join(db.Users, f => f.FormType.OwnerId, u => u.Id, (_, u) => u)
+            .Join(db.Users, f => f.FormType.TenantId, u => u.TenantId, (_, u) => u)
             .FirstOrDefaultAsync(ct);
         if (owner is not null)
             await scope.ServiceProvider.GetRequiredService<IOwnerMailer>()

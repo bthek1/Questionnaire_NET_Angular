@@ -1,9 +1,14 @@
 using System.Net.Http.Json;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 
@@ -117,6 +122,39 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     public async Task A_long_password_needs_no_digits_or_symbols()
     {
         Assert.Equal(200, (int)(await Register(Anonymous, Email, "only lower case words")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Register_creates_a_tenant_named_after_the_email()
+    {
+        await Register(Anonymous, Email);
+        // A refused registration leaves no tenant behind.
+        await Register(Anonymous, Email);
+
+        await using var db = Db();
+        var tenant = await db.Tenants.SingleAsync(x => x.Id != PostgresFixture.TenantId);
+        Assert.Equal(Email, tenant.Name);
+        Assert.Equal(tenant.Id, (await db.Users.SingleAsync(x => x.Email == Email)).TenantId);
+    }
+
+    // Sessions from before tenants. Without the check, an ownership query would fail with a 500.
+    [Theory]
+    [InlineData(true, 200)]
+    [InlineData(false, 401)]
+    public async Task A_session_without_a_tenant_is_refused(bool withTenant, int status)
+    {
+        using var scope = Fx.Factory.Services.CreateScope();
+        var user = (await scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>().FindByEmailAsync(PostgresFixture.OwnerEmail))!;
+        var principal = await scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<AppUser>>().CreateAsync(user);
+        var identity = (ClaimsIdentity)principal.Identity!;
+        if (!withTenant) identity.RemoveClaim(identity.FindFirst(TenantClaims.TenantId));
+        var options = scope.ServiceProvider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(IdentityConstants.ApplicationScheme);
+        var ticket = new AuthenticationTicket(principal, new AuthenticationProperties { IssuedUtc = DateTimeOffset.UtcNow }, IdentityConstants.ApplicationScheme);
+        var client = Fx.Factory.CreateClient(new() { HandleCookies = false });
+        client.DefaultRequestHeaders.Add("Cookie", $"{options.Cookie.Name}={options.TicketDataFormat.Protect(ticket)}");
+
+        Assert.Equal(status, (int)(await client.GetAsync("/api/form-types")).StatusCode);
+        Assert.Equal(status, (int)(await client.GetAsync("/api/auth/me")).StatusCode);
     }
 
     [Fact]

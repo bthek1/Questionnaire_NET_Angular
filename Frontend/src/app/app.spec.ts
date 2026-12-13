@@ -11,7 +11,12 @@ import { App } from './app'
 @Component({ template: '' })
 class Blank {}
 
-async function render(signedIn: boolean, url = '/forms', allowRegistration = true) {
+async function render(
+  signedIn: boolean,
+  url = '/forms',
+  allowRegistration = true,
+  canSeeBroker = false,
+) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: '**', component: Blank }]),
@@ -22,7 +27,7 @@ async function render(signedIn: boolean, url = '/forms', allowRegistration = tru
   const http = TestBed.inject(HttpTestingController)
   const loaded = firstValueFrom(TestBed.inject(AuthService).load())
   const me = http.expectOne('/api/auth/me')
-  if (signedIn) me.flush({ id: 'u1', email: 'ada@example.com' })
+  if (signedIn) me.flush({ id: 'u1', email: 'ada@example.com', canSeeBroker })
   else me.flush(null, { status: 401, statusText: 'Unauthorized' })
   await loaded
   const fixture = TestBed.createComponent(App)
@@ -40,45 +45,79 @@ async function render(signedIn: boolean, url = '/forms', allowRegistration = tru
     fixture,
     el,
     header: () => el.querySelector('header')!.textContent ?? '',
+    sidebar: () => el.querySelector('#sidebar')?.textContent ?? '',
   }
 }
 
-describe('App header', () => {
-  it('shows the owner links, the email and Sign out when signed in', async () => {
-    const { el, header } = await render(true)
-    expect(header()).toContain('Form Types')
-    expect(header()).toContain('Activity')
-    expect(header()).toContain('Batteries')
+describe('App header and sidebar', () => {
+  it('shows the owner links in the sidebar, and only the email and Sign out in the header', async () => {
+    const { el, header, sidebar } = await render(true)
+    const links = [...el.querySelectorAll('#sidebar a')].map((a) => a.textContent?.trim())
+    expect(links).toEqual(['Form Types', 'Forms', 'Battery Types', 'Batteries', 'Activity'])
+    expect(el.querySelector('#sidebar [aria-current=page]')!.textContent).toBe('Forms')
+    expect(header()).not.toContain('Forms')
+    expect(sidebar()).not.toContain('Sign out')
     expect(el.querySelector('[data-testid=signed-in-email]')!.textContent).toBe('ada@example.com')
     expect(header()).toContain('Sign out')
   })
 
+  it('links to the RabbitMQ page only for an account that may see it', async () => {
+    expect((await render(true)).sidebar()).not.toContain('RabbitMQ')
+    TestBed.resetTestingModule()
+    expect((await render(true, '/forms', true, true)).sidebar()).toContain('RabbitMQ')
+  })
+
   it('gives a signed-out visitor the form and battery lists, sign in and create account', async () => {
     const { el, header } = await render(false)
-    const links = [...el.querySelectorAll('header nav a')].slice(1)
+    const links = [...el.querySelectorAll('#sidebar a')]
     expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
       ['Forms', '/forms'],
       ['Batteries', '/batteries'],
       ['Create account', '/register'],
       ['Sign in', '/login'],
     ])
-    expect(header()).not.toContain('Form Types')
+    expect(el.querySelectorAll('header a')).toHaveLength(1)
     expect(header()).not.toContain('Sign out')
   })
 
   it('hides Create account when registration is off', async () => {
-    const { header } = await render(false, '/forms', false)
-    expect(header()).toContain('Sign in')
-    expect(header()).not.toContain('Create account')
+    const { sidebar } = await render(false, '/forms', false)
+    expect(sidebar()).toContain('Sign in')
+    expect(sidebar()).not.toContain('Create account')
   })
 
   it.each(['/take/t1', '/take-battery/b1'])(
     'shows only the logo to a respondent on %s',
     async (url) => {
       const { el } = await render(false, url)
-      expect(el.querySelectorAll('header nav a')).toHaveLength(1)
+      expect(el.querySelectorAll('header a')).toHaveLength(1)
+      expect(el.querySelector('header button')).toBeNull()
+      expect(el.querySelector('#sidebar')).toBeNull()
     },
   )
+
+  it('opens the sidebar as a drawer and closes it on Escape, the backdrop or a link', async () => {
+    const { el, fixture } = await render(true)
+    document.body.append(el)
+    const menu = el.querySelector<HTMLElement>('[aria-controls=sidebar]')!
+    const expanded = () => {
+      fixture.detectChanges()
+      return menu.getAttribute('aria-expanded')
+    }
+    const closers = [
+      () => menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+      () => el.querySelector<HTMLElement>('[aria-label="Close menu"]')!.click(),
+      () => el.querySelector<HTMLElement>('#sidebar a')!.click(),
+    ]
+    expect(expanded()).toBe('false')
+    for (const close of closers) {
+      menu.click()
+      expect(expanded()).toBe('true')
+      close()
+      expect(expanded()).toBe('false')
+    }
+    el.remove()
+  })
 
   it('signs out and goes to the form list', async () => {
     const { el, http, navigate, fixture, header } = await render(true)

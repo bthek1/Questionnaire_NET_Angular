@@ -10,6 +10,8 @@ public static class LiveSetup
     public static void AddLiveSignals(this IServiceCollection services, IConfiguration config)
     {
         services.AddSingleton<FormStreams>();
+        // The RabbitMQ page asks every 5 s, and each answer takes 9 requests: too many to log.
+        services.AddHttpClient<BrokerInfo>(http => http.Timeout = TimeSpan.FromSeconds(5)).RemoveAllLoggers();
         var url = config["RABBITMQ_URL"];
         services.AddSingleton(new Outbox(enabled: !string.IsNullOrEmpty(url)));
         if (string.IsNullOrEmpty(url))

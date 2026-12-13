@@ -65,6 +65,7 @@ public class SharedFormTests(PostgresFixture fx) : ApiTest(fx)
             var body = await Body(r);
             Assert.DoesNotContain("secret answer", text);
             Assert.DoesNotContain(PostgresFixture.OwnerId.ToString(), text);
+            Assert.DoesNotContain(PostgresFixture.TenantId.ToString(), text);
             // The take page says "Already submitted" from these.
             Assert.NotNull(body["submittedAt"]);
             Assert.Equal(type.Title, (string?)body["formType"]!["title"]);

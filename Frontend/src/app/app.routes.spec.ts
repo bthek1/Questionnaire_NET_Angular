@@ -25,6 +25,7 @@ import { NewFormPage } from './pages/forms/new.page'
 import { FormViewPage } from './pages/forms/view.page'
 import { ReplayPage } from './pages/forms/replay.page'
 import { ActivityPage } from './pages/activity/activity.page'
+import { BrokerPage } from './pages/broker/broker.page'
 
 // Pages request data when they load. Those requests stay unanswered, because these tests
 // check only where the router ends up.
@@ -80,14 +81,18 @@ describe('app routes', () => {
     expect(landed.page).toBeInstanceOf(page)
   })
 
-  it.each(['/form-types', '/forms/q1/results', '/battery-types/b1', '/batteries/b1', '/activity'])(
-    'sends a signed-out visitor from %s to login, keeping the page',
-    async (url) => {
-      const landed = await landOn(url, false)
-      expect(landed.url).toBe(`/login?returnUrl=${encodeURIComponent(url)}`)
-      expect(landed.page).toBeInstanceOf(LoginPage)
-    },
-  )
+  it.each([
+    '/form-types',
+    '/forms/q1/results',
+    '/battery-types/b1',
+    '/batteries/b1',
+    '/activity',
+    '/broker',
+  ])('sends a signed-out visitor from %s to login, keeping the page', async (url) => {
+    const landed = await landOn(url, false)
+    expect(landed.url).toBe(`/login?returnUrl=${encodeURIComponent(url)}`)
+    expect(landed.page).toBeInstanceOf(LoginPage)
+  })
 
   it('starts a signed-out visitor at the form list', async () => {
     const landed = await landOn('/', false)
@@ -155,6 +160,10 @@ describe('app routes', () => {
     const landed = await landOn('/activity')
     expect(landed.url).toBe('/activity')
     expect(landed.page).toBeInstanceOf(ActivityPage)
+  })
+
+  it('opens the RabbitMQ page signed in', async () => {
+    expect((await landOn('/broker')).page).toBeInstanceOf(BrokerPage)
   })
 
   it('keeps the account page for signed-in users', async () => {

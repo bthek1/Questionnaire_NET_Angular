@@ -32,7 +32,7 @@ public static class FormTypeEndpoints
 
         g.MapPost("", async Task<Created<FormTypeDto>> (CreateFormTypeRequest req, ClaimsPrincipal user, AppDbContext db) =>
         {
-            var type = new FormType { Title = req.Title!.Trim(), FormJson = RequestText.Json(req.FormJson, "{}"), OwnerId = user.UserId() };
+            var type = new FormType { Title = req.Title!.Trim(), FormJson = RequestText.Json(req.FormJson, "{}"), TenantId = user.TenantId() };
             db.Add(type);
             await db.SaveChangesAsync();
             return TypedResults.Created($"/api/form-types/{type.Id}", FormTypeDto.From(type));

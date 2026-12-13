@@ -5,7 +5,7 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Tests;
 
-// The fixture owner (Client) owns every seeded row. A second user must not see,
+// The fixture tenant owns every seeded row. A user of another tenant must not see,
 // change, delete or build on any of them: each attempt looks like a missing row.
 public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
 {
@@ -19,7 +19,7 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Another_user_gets_404_for_every_row_of_the_owner()
+    public async Task A_user_of_another_tenant_gets_404_for_every_row_of_the_owner()
     {
         var (type, form, batteryType, battery) = await SeedOwnerRows();
         var other = await SignedInClient("other@example.com");
@@ -69,7 +69,7 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Another_user_cannot_deploy_the_owners_form_type()
+    public async Task A_user_of_another_tenant_cannot_deploy_the_owners_form_type()
     {
         var (type, _, _, _) = await SeedOwnerRows();
         var other = await SignedInClient("other@example.com");
@@ -80,7 +80,7 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Another_user_cannot_move_their_form_to_the_owners_type()
+    public async Task A_user_of_another_tenant_cannot_move_their_form_to_the_owners_type()
     {
         var (type, _, _, _) = await SeedOwnerRows();
         var other = await SignedInClient("other@example.com");
@@ -93,7 +93,7 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Another_user_cannot_put_the_owners_form_type_in_a_battery_type()
+    public async Task A_user_of_another_tenant_cannot_put_the_owners_form_type_in_a_battery_type()
     {
         var (type, _, _, _) = await SeedOwnerRows();
         var other = await SignedInClient("other@example.com");
@@ -108,7 +108,7 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Another_user_cannot_deploy_the_owners_battery_type()
+    public async Task A_user_of_another_tenant_cannot_deploy_the_owners_battery_type()
     {
         var (_, _, batteryType, _) = await SeedOwnerRows();
         var other = await SignedInClient("other@example.com");
@@ -119,17 +119,17 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Create_sets_the_owner_from_the_session()
+    public async Task Create_sets_the_tenant_from_the_session()
     {
         var other = await SignedInClient("other@example.com");
 
-        await other.PostAsJsonAsync("/api/form-types", new { title = "Mine", ownerId = PostgresFixture.OwnerId });
-        await other.PostAsJsonAsync("/api/battery-types", new { title = "Mine", ownerId = PostgresFixture.OwnerId });
+        await other.PostAsJsonAsync("/api/form-types", new { title = "Mine", tenantId = PostgresFixture.TenantId });
+        await other.PostAsJsonAsync("/api/battery-types", new { title = "Mine", tenantId = PostgresFixture.TenantId });
 
         await using var db = Db();
-        var otherId = (await db.Users.SingleAsync(u => u.Email == "other@example.com")).Id;
-        Assert.Equal(otherId, (await db.FormTypes.SingleAsync()).OwnerId);
-        Assert.Equal(otherId, (await db.BatteryTypes.SingleAsync()).OwnerId);
+        var otherId = (await db.Users.SingleAsync(u => u.Email == "other@example.com")).TenantId;
+        Assert.Equal(otherId, (await db.FormTypes.SingleAsync()).TenantId);
+        Assert.Equal(otherId, (await db.BatteryTypes.SingleAsync()).TenantId);
     }
 
     // Rows from before accounts existed. Seed would give them the fixture owner.

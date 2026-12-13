@@ -43,6 +43,7 @@ public static class AuthSetup
                 o.Lockout.MaxFailedAccessAttempts = 5;
                 o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
+            .AddClaimsPrincipalFactory<TenantClaims>()
             .AddEntityFrameworkStores<AppDbContext>();
 
         services.ConfigureApplicationCookie(o =>
@@ -55,6 +56,15 @@ public static class AuthSetup
             // No login redirect to turn off: the default scheme from AddIdentityApiEndpoints
             // sends challenges to the bearer handler, which answers 401 and 403.
             o.SlidingExpiration = true;
+
+            // A session from before tenants has no tenant claim: end it, so the user signs in
+            // again. Identity's own check of the security stamp runs first.
+            var validate = o.Events.OnValidatePrincipal;
+            o.Events.OnValidatePrincipal = async ctx =>
+            {
+                await validate(ctx);
+                if (ctx.Principal?.HasClaim(c => c.Type == TenantClaims.TenantId) is false) ctx.RejectPrincipal();
+            };
         });
 
         services.AddDataProtection()

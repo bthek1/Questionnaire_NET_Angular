@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs'
 import { AuthService } from './auth.service'
 import { BatteriesService } from './batteries.service'
 import { BatteryTypesService } from './battery-types.service'
+import { BrokerService } from './broker.service'
 import { FormTypesService } from './form-types.service'
 import { FormsService } from './forms.service'
 import { expectRequest, setupHttp } from './testing'
@@ -282,6 +283,15 @@ describe('BatteriesService', () => {
     const url = `${base}/by-token/tok`
     const { req } = await expectRequest(http, api().rename('tok', 'New'), 'PATCH', url, {})
     expect(req.body).toEqual({ name: 'New' })
+  })
+})
+
+describe('BrokerService', () => {
+  it('reads the state of RabbitMQ', async () => {
+    const state = { version: '4.4.1' }
+    const call = TestBed.inject(BrokerService).get()
+    const { result } = await expectRequest(http, call, 'GET', '/api/broker', state)
+    expect(result).toEqual(state)
   })
 })
 
