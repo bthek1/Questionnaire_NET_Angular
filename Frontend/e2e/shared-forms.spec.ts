@@ -14,7 +14,7 @@ import {
   type Entity,
 } from './helpers'
 
-// Every form is open: visitors without an account fill in the one form together until it is
+// Forms of public types are open: visitors without an account fill in the one form together until it is
 // submitted. Then only the owner reads the answers.
 
 const surveyJson = {
@@ -125,7 +125,7 @@ test('visitors fill in one form together, and only the owner reads the answers',
   await expect(ownerPage.getByRole('row').filter({ hasText: form.title })).toHaveCount(1)
 })
 
-test('a visitor sees every form and battery with its status, and opens only unsubmitted forms', async ({
+test('a visitor sees every public form and battery with its status, and opens only unsubmitted forms', async ({
   browser,
   request,
 }) => {

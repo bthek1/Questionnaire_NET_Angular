@@ -124,7 +124,7 @@
   <text x="700" y="357" class="mono">/{id}</text>
   <text x="567" y="374" class="mono grp">/api/forms</text>
   <text x="580" y="391" class="mono">GET POST</text>
-  <text x="700" y="391" class="mono pub">list, create (any type)</text>
+  <text x="700" y="391" class="mono pub">list, create (public types)</text>
   <text x="580" y="408" class="mono">GET PATCH DELETE</text>
   <text x="700" y="408" class="mono">/{id}</text>
   <text x="580" y="425" class="mono">GET</text>
@@ -151,7 +151,7 @@
   <text x="700" y="629" class="mono">/{id}</text>
   <text x="567" y="646" class="mono grp">/api/batteries</text>
   <text x="580" y="663" class="mono">GET POST</text>
-  <text x="700" y="663" class="mono pub">list, create (any type)</text>
+  <text x="700" y="663" class="mono pub">list, create (public types)</text>
   <text x="580" y="680" class="mono">GET DELETE</text>
   <text x="700" y="680" class="mono">/{id}</text>
   <text x="580" y="697" class="mono">GET PATCH</text>

@@ -7,7 +7,7 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Tests;
 
-// Visitors without an account create forms and batteries of any type, then rename and
+// Visitors without an account create forms and batteries of any public type, then rename and
 // fill in what they created. The share token from the create call is their only key.
 public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
 {

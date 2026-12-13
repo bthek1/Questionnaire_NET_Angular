@@ -162,6 +162,62 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(200, (int)(await Anonymous.PatchAsJsonAsync($"{url}/submit", new { })).StatusCode);
     }
 
+    // Someone has the form open while the owner makes the type private.
+    [Fact]
+    public async Task Nothing_more_is_stored_after_the_switch_and_the_answers_so_far_stay_with_the_owner()
+    {
+        var type = await Seed(NewType());
+        var form = await Seed(new Form { FormTypeId = type.Id });
+        var url = $"/api/forms/by-token/{form.ShareToken}/events";
+        Assert.Equal(204, (int)(await Anonymous.PostAsJsonAsync(url, Started)).StatusCode);
+
+        await Patch($"/api/form-types/{type.Id}", new { isPublic = false });
+        var late = new { events = new[] { new { seq = 1, type = "value_changed", at = "2026-01-02T03:04:06Z", payload = new { name = "q1", value = "late" } } } };
+
+        await AssertProblem(await Anonymous.PostAsJsonAsync(url, late), 404, "Form not found.");
+        await AssertProblem(await Anonymous.GetAsync(url), 404, "Form not found.");
+        Assert.Single((await Body(await Client.GetAsync($"/api/forms/{form.Id}/events"))).AsArray());
+    }
+
+    [Fact]
+    public async Task A_submitted_form_of_a_private_type_is_hidden_too()
+    {
+        var type = await Seed(Private());
+        var form = await Seed(new Form { FormTypeId = type.Id, AnswersJson = """{"q1": "Ada"}""", SubmittedAt = DateTime.UtcNow });
+
+        foreach (var (_, client) in await Outsiders())
+        foreach (var path in new[] { "", "/events", "/events/stream" })
+            await AssertProblem(await client.GetAsync($"/api/forms/by-token/{form.ShareToken}{path}"), 404, "Form not found.");
+
+        Assert.Equal("Ada", (string?)(await Body(await Client.GetAsync($"/api/forms/by-token/{form.ShareToken}")))["answers"]!["q1"]);
+    }
+
+    [Fact]
+    public async Task Moving_a_form_to_a_private_type_makes_it_private()
+    {
+        var open = await Seed(NewType("Open"));
+        var closed = await Seed(Private());
+        var form = await Seed(new Form { FormTypeId = open.Id });
+        var url = $"/api/forms/by-token/{form.ShareToken}";
+        Assert.Equal(200, (int)(await Anonymous.GetAsync(url)).StatusCode);
+
+        Assert.Equal(200, (int)(await Patch($"/api/forms/{form.Id}", new { formTypeId = closed.Id })).StatusCode);
+
+        Assert.Equal(404, (int)(await Anonymous.GetAsync(url)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_null_access_changes_nothing_and_another_type_is_refused()
+    {
+        var type = await Seed(Private());
+        var url = $"/api/form-types/{type.Id}";
+
+        Assert.False((bool)(await Body(await Patch(url, new { isPublic = (bool?)null })))["isPublic"]!);
+        await AssertUnreadableBody(await Patch(url, new { isPublic = "yes" }));
+        await AssertUnreadableBody(await PostJson("/api/form-types", """{"title": "T", "isPublic": "yes"}"""));
+        Assert.False((bool)(await Body(await Client.GetAsync(url)))["isPublic"]!);
+    }
+
     [Fact]
     public async Task A_user_of_another_tenant_creates_renames_and_completes_public_forms()
     {

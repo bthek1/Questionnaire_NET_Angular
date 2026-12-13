@@ -39,7 +39,7 @@ describe('FormTypesService', () => {
   })
 
   it('creates', async () => {
-    const payload = { title: 'T', formJson: { pages: [] } }
+    const payload = { title: 'T', formJson: { pages: [] }, isPublic: false }
     const { req } = await expectRequest(http, api().create(payload), 'POST', base, { id: '1' })
     expect(req.body).toEqual(payload)
   })
@@ -47,12 +47,12 @@ describe('FormTypesService', () => {
   it('patches', async () => {
     const { req } = await expectRequest(
       http,
-      api().update('1', { title: 'N' }),
+      api().update('1', { title: 'N', isPublic: true }),
       'PATCH',
       `${base}/1`,
       {},
     )
-    expect(req.body).toEqual({ title: 'N' })
+    expect(req.body).toEqual({ title: 'N', isPublic: true })
   })
 
   it('deletes', async () => {
@@ -60,7 +60,7 @@ describe('FormTypesService', () => {
   })
 
   it('gets the types to create from', async () => {
-    const list = [{ id: 'a', title: 'A' }]
+    const list = [{ id: 'a', title: 'A', isPublic: true }]
     const { result } = await expectRequest(http, api().options(), 'GET', `${base}/options`, list)
     expect(result).toEqual(list)
   })

@@ -3,7 +3,7 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Tests;
 
-// The lists of every form and battery that visitors without an account may read.
+// The lists of every public form and battery that visitors without an account may read.
 public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
 {
     private const string Forms = "/api/forms";

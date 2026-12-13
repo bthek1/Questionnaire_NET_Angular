@@ -43,6 +43,7 @@ describe('TakeBatteryPage', () => {
   it('shows not found for an unknown token', async () => {
     const { text } = await setup(404)
     expect(text()).toContain('Battery not found.')
+    expect(text()).toContain('is private')
   })
 
   it('shows All done when every slot is submitted', async () => {

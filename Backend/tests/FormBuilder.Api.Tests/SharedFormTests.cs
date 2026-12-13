@@ -4,7 +4,7 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Tests;
 
-// Every form is open: visitors without an account find its share token in the list and fill in
+// Forms of public types are open: visitors without an account find its share token in the list and fill in
 // the one form together, until it is submitted. The submitted answers are only for the owner.
 public class SharedFormTests(PostgresFixture fx) : ApiTest(fx)
 {

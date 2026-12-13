@@ -22,7 +22,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
         "PATCH /api/batteries/by-token/{token:guid}",
     ];
 
-    // Visitors without an account: every form and battery without answers, the titles of the
+    // Visitors without an account: every public form and battery without answers, the titles of the
     // types, and creating a form or battery. Never a DELETE, and never a write to a type.
     private static readonly string[] Visitor =
     [
