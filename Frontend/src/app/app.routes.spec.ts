@@ -21,9 +21,13 @@ import { OldLinkPage } from './pages/take/old-link.page'
 import { TakePage } from './pages/take/take.page'
 import { TakeBatteryPage } from './pages/take-battery/take-battery.page'
 import { BatteriesListPage } from './pages/batteries/list.page'
+import { BatteryDetailPage } from './pages/batteries/detail.page'
 import { NewBatteryPage } from './pages/batteries/new.page'
+import { BatteryTypeEditPage } from './pages/battery-types/edit.page'
+import { BatteryTypesListPage } from './pages/battery-types/list.page'
 import { NewBatteryTypePage } from './pages/battery-types/new.page'
 import { NotFoundPage } from './pages/not-found.page'
+import { BuilderPage } from './pages/form-types/builder.page'
 import { NewFormTypePage } from './pages/form-types/new.page'
 import { ShareLinksPage } from './pages/form-types/share.page'
 import { FormsListPage } from './pages/forms/list.page'
@@ -100,7 +104,20 @@ describe('app routes', () => {
   })
 
   it.each([
+    ['/form-types/t1/json', BuilderPage],
+    ['/battery-types', BatteryTypesListPage],
+    ['/battery-types/b1', BatteryTypeEditPage],
+    ['/batteries/b1', BatteryDetailPage],
+  ])('opens %s signed in', async (url, page) => {
+    const landed = await landOn(url)
+    expect(landed.url).toBe(url)
+    expect(landed.page).toBeInstanceOf(page)
+  })
+
+  it.each([
     '/form-types',
+    '/form-types/t1/json',
+    '/battery-types',
     '/forms',
     '/forms/new',
     '/batteries',

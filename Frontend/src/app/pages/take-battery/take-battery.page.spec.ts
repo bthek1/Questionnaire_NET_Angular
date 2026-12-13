@@ -85,6 +85,22 @@ describe('TakeBatteryPage', () => {
     expect(survey()?.surveyJson()).toEqual({ title: 'Beta survey' })
   })
 
+  it('submits the metrics of a slot with its answers', async () => {
+    const { respond, survey, settle } = await setup(makeBattery({ forms: [slotA] }))
+    const formJson = { calculatedValues: [{ name: 'mood_score', expression: '{mood} * 2' }] }
+    const form = makeInstance({ shareToken: 'tok-a', formType: makeType({ formJson }) })
+    await respond('GET', '/tenants/org/forms/by-token/tok-a', form)
+    await respond('GET', '/tenants/org/forms/by-token/tok-a/events', [])
+    survey()?.ready.emit({ data: {}, pageNo: 0 })
+    await settle()
+    survey()!.complete.emit({ mood: 4 })
+    await settle()
+    await respond('POST', '/tenants/org/forms/by-token/tok-a/events')
+    const req = await respond('PATCH', '/tenants/org/forms/by-token/tok-a/submit', form)
+    expect(req.body).toEqual({ answers: { mood: 4 }, metrics: { mood_score: 8 } })
+    await respond('GET', BATTERY, makeBattery({ forms: [{ ...slotA, ...done }] }))
+  })
+
   it('refreshes after the last slot and shows All done instead of leaving the page', async () => {
     const { respond, survey, settle, text, navigate, navigateByUrl, loadSlot } = await setup(
       makeBattery({ forms: [slotA] }),

@@ -17,7 +17,7 @@ just lint           # ng lint
 just lint-fix       # ng lint --fix
 just format         # Prettier on src/ and e2e/
 just test           # unit tests (Vitest through ng test), under the shared test lock
-just coverage       # unit tests in two batches + merged TypeScript line coverage table (99.4% at last run)
+just coverage       # unit tests in two batches + merged TypeScript line coverage table (99.9% at last run)
 just test-e2e       # Playwright, under the lock; needs an API on :8000
 just fe <script> [args]   # any pnpm script in Frontend/, arguments passed quoted
 ```
@@ -38,7 +38,7 @@ just net-migration Name   # add an EF migration (AppDbContext holds the whole sc
 just net-create-user email [colleague]  # create a user (asks for the password), in the tenant of the colleague if given; needed when registration is off
 just net-secret SMTP_URL smtp://host:1025   # setting of this machine in .NET user secrets, never in a tracked file; here: send emails to Mailpit
 just net-test       # xUnit + Testcontainers Postgres and RabbitMQ, under the shared test lock
-just net-coverage   # same tests plus a per-file line coverage table (99.5% at last run)
+just net-coverage   # same tests plus a per-file line coverage table (99.3% at last run)
 just api-types      # regenerate Backend/openapi/FormBuilder.Api.json and Frontend/src/app/api/schema.d.ts
 just api-types-check  # fail if schema.d.ts differs from the committed document (also the api-types workflow)
 just sync-bench     # p50 and p95 of a change until another client has loaded it, on one API and across two (throwaway database)
@@ -216,7 +216,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 577 frontend unit tests (52 files), 471 backend tests (`just net-test`), 54 Playwright tests plus the `setup` project.
+- **Counts**: 587 frontend unit tests (52 files), 473 backend tests (`just net-test`), 54 Playwright tests plus the `setup` project.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
@@ -251,7 +251,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 | File | Covers |
 |------|--------|
-| `api/http.spec.ts` | interceptor: problem `detail` and validation `errors` mapping, 401 while signed in goes to login |
+| `api/http.spec.ts` | interceptor: problem `detail` and validation `errors` mapping, `isNotFound`, 401 while signed in goes to login |
 | `api/services.spec.ts` | every service call: method, URL, body (`FormsService.activity` sends `?limit=`); `AuthService` session, login messages, reset, account |
 | `lib/survey-patch.spec.ts` | `patchSurveyJson`, `spliceJsonArray`, `getNestedValue` |
 | `lib/metrics.spec.ts` | `evaluateMetrics`, `metricsFromStored`, `formatLabel` on the real Model |
@@ -278,14 +278,14 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson`, change events, `restore`, `reveal`, read-only, SurveyJS event order findings |
 | `survey/shared-survey.spec.ts` | two browsers on one form: merged answers, user names, pages, submit by someone else, expressions logged before `completed`, randomized runs that lose no event, also with signals only |
 | `survey/live-survey.spec.ts` | `RecordedSurvey` timing on fake timers and `FakeEventSource`: send delay, retry, signals (own, old, during a load or a jump, failed load, submit), 30 s fallback, hidden page, back/forward cache |
-| `survey/recorded-survey.spec.ts` | `RecordedSurvey`: recording notice, live panel, looking back logs nothing until an edit or complete (pages, rebuild, Back to latest, nothing sent), jump back, derived recomputes, resume, flush before complete, resend, beacon, randomized `fold == data` runs, rewind and fast-forward frames |
+| `survey/recorded-survey.spec.ts` | `RecordedSurvey`: recording notice, live panel, looking back logs nothing until an edit or complete (pages, rebuild, Back to latest, nothing sent), jump back, derived recomputes, resume (also after the owner changed an expression), flush before complete, resend, beacon, randomized `fold == data` runs, rewind and fast-forward frames |
 | `builder/visual-editor.spec.ts` | `VisualEditor` and `ElementEditor`: add, move and delete questions and pages, flat surveys, every field editor, cleared fields drop their key; survey settings (title, question numbers, progress bar) |
-| `app.routes.spec.ts` | redirects, literal routes win over `:id`, Not Found, guards (signed out to login with `returnUrl`, public pages and reset pages, signed in away from login, `/activity` guarded), `/` by session, old `browse/*`, `instances/*` and `take/*` links, and every route without `authGuard` is on an explicit public list |
+| `app.routes.spec.ts` | redirects, literal routes win over `:id`, the builder and the battery type and battery pages open, Not Found, guards (signed out to login with `returnUrl`, public pages and reset pages, signed in away from login, `/activity` guarded), `/` by session, old `browse/*`, `instances/*` and `take/*` links, and every route without `authGuard` is on an explicit public list |
 | `app.spec.ts` | sidebar: owner links, visitor links (the lists only on a public page, Create account only when registration is on), none on take pages, drawer open and close; header: email and Sign out only when signed in; organisation name once it differs from the email; sign out; RabbitMQ link only with `canSeeBroker` |
 | `pages/auth/auth.spec.ts` | login (return URL, validation, failure message, register link only when on), register (12 characters, server message, off) |
 | `pages/auth/password.spec.ts` | forgot password, reset (email from the link, bad code), account (confirmed or resend, change password, wrong current password, load error) |
 | `pages/auth/organisation-section.spec.ts` | name and users, link to the public page, rename (also in the session), validation, failed rename, load error |
-| `pages/form-types/*.spec.ts` | list (access toggle: one save at a time, no refetch, old state after a failure), templates (each is valid SurveyJS JSON; the showcase uses every question type, its logic and its metric values), new (templates, validation), share, builder (unknown properties survive a visual edit, failed save, broken JSON never sent, preview theme remembered or storage blocked, rename and cancel, access switched at once without losing an edit) |
+| `pages/form-types/*.spec.ts` | list (access toggle: one save at a time, no refetch, old state after a failure), templates (each is valid SurveyJS JSON; the showcase uses every question type, its logic and its metric values), new (templates, validation), share, builder (unknown properties survive a visual edit, failed save, broken JSON never sent, preview theme remembered or storage blocked, rename, cancel and a failed rename, access switched at once without losing an edit) |
 | `pages/instances/instances.spec.ts` | the public form and battery lists: no owner actions, the same for a signed-in user, organisation name, unknown organisation, every status, a link to every form that is not submitted, submitted count, loading, empty, error and retry; Rename (and Open for a battery) only on rows created in this browser and not submitted; rename dialog; new page (form and battery) |
 | `pages/activity/activity.page.spec.ts` | loading, error, empty, cards (status, count, browser code or count, hidden jumps, links), timeline (event types, gaps, link to older events in the replay), Show more, Refresh |
 | `pages/architecture/architecture.page.spec.ts` | diagram and its link, fitted and full size, load error |
@@ -294,7 +294,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `pages/take/take.page.spec.ts` | respondent view, `started` and `completed` flushed before submit, submit with metrics, thank-you after refetch, link to the form list, not found or private |
 | `pages/battery-types/battery-types.spec.ts` | list, new, edit (add, reorder, remove, save, private form types) |
 | `pages/batteries/batteries.spec.ts` | list and detail status badges (Pending, In progress, Complete), new (`batteryTypeId`, private types), Private badge |
-| `pages/take-battery/take-battery.page.spec.ts` | progress, slot order, next slot after submit, "All done!" |
+| `pages/take-battery/take-battery.page.spec.ts` | progress, slot order, metrics of a slot, next slot after submit, "All done!" |
 
 ---
 

@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing'
 import { Router } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
 import { AuthService } from './auth.service'
+import { isNotFound } from './http'
 import { setupHttp } from './testing'
 
 describe('apiInterceptor', () => {
@@ -32,6 +33,19 @@ describe('apiInterceptor', () => {
     const result = firstValueFrom(TestBed.inject(HttpClient).get('/api/x'))
     http.expectOne('/api/x').flush(null, { status: 500, statusText: 'Server Error' })
     await expect(result).rejects.toThrow(/500/)
+  })
+
+  it('tells a missing row from any other failure', async () => {
+    const http = setupHttp()
+    const fail = (status: number) => {
+      const result = firstValueFrom(TestBed.inject(HttpClient).get('/api/x'))
+      http.expectOne('/api/x').flush(null, { status, statusText: 'Failed' })
+      return result.catch((e: Error) => e) as Promise<Error>
+    }
+    expect(isNotFound(await fail(404))).toBe(true)
+    expect(isNotFound(await fail(500))).toBe(false)
+    expect(isNotFound(new Error('Form not found.'))).toBe(false)
+    expect(isNotFound(undefined)).toBe(false)
   })
 })
 

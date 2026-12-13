@@ -199,4 +199,15 @@ describe('BuilderPage', () => {
     expect(el.querySelector('h1')!.textContent).toBe('Renamed')
     expect(text()).not.toContain('Cancel')
   })
+
+  it('keeps the new name in its field when a rename fails', async () => {
+    const { button, settle, el, input, respond } = await setup()
+    button('Rename')[0].click()
+    await settle()
+    await input(el.querySelector('form input') as HTMLInputElement, 'Renamed')
+    el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await settle()
+    await respond('PATCH', URL, 500)
+    expect((el.querySelector('form input') as HTMLInputElement).value).toBe('Renamed')
+  })
 })

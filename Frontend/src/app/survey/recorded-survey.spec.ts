@@ -479,6 +479,21 @@ describe('RecordedSurvey', () => {
       expect(await second.appended()).toEqual([5, 6])
     })
 
+    it('logs the new result when the owner changed an expression since the last visit', async () => {
+      const first = await setup(json, { stored: [] })
+      first.model().setValue('age', 4)
+      const log = first.log()
+
+      TestBed.resetTestingModule()
+      const tripled = JSON.parse(JSON.stringify(json).replace('{age} * 2', '{age} * 3')) as object
+      const second = await setup(tripled, { stored: log })
+      expect(second.model().data).toEqual({ name: 'Anon', age: 4, double: 12 })
+      expect(second.last().data).toEqual(second.model().data)
+      expect(second.log()).toContainEqual(
+        expect.objectContaining({ payload: { name: 'double', value: 12, derived: true } }),
+      )
+    })
+
     it('sends nothing while looking back, and the jump with the next edit', async () => {
       const { model, rows, fixture, http, settle, appended } = await setup(json, { stored: [] })
       model().setValue('age', 4)

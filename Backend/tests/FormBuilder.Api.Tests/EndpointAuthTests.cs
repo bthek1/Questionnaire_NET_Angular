@@ -98,6 +98,21 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
         Assert.DoesNotContain(Endpoints(), e => !e.Anonymous && e.Key.Contains("tenants"));
     }
 
+    // The middleware refuses it before the handler, so no endpoint can forget the check.
+    [Fact]
+    public async Task Every_endpoint_that_names_a_tenant_answers_404_for_an_unknown_one()
+    {
+        var named = Endpoints().Where(e => e.Key.Contains("{tenant")).ToList();
+
+        Assert.Equal(17, named.Count);
+        foreach (var client in new[] { Anonymous, Client })
+        foreach (var e in named)
+        {
+            var url = e.Url.Replace(PostgresFixture.TenantId.ToString(), Guid.NewGuid().ToString());
+            await AssertProblem(await Send(client, e.Method, url), 404, "Organisation not found.");
+        }
+    }
+
     [Fact]
     public async Task Owner_endpoints_answer_with_a_session()
     {

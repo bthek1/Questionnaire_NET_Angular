@@ -18,6 +18,15 @@ description: "Use when executing test suites, running tests and analyzing result
 - **Failure Patterns**: common causes of test failures
 - **Next Actions**: specific tests to generate next
 
+## Breaking a rule in a scratch copy
+
+Never break product code in the working tree: other agents build it too.
+
+1. Copy the last commit outside the repo: `git archive HEAD | tar x -C <scratch>`. Copy your changed specs over it.
+2. Link `node_modules` and `Frontend/node_modules` into the copy. Run `node_modules/.bin/ng test --watch=false --include=<spec>` there, or `dotnet test --filter <class>` in its `Backend/`, under the test lock.
+3. Read the output. The run must show failed tests. No test count means that the broken code did not compile (unused variables are errors), which proves nothing.
+4. If an existing test fails too, your new test may be a duplicate. Remove it if it adds nothing.
+
 ## Success Metrics
 
 - Overall coverage percentage

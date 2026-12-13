@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using FormBuilder.Api.Messaging;
 
@@ -93,6 +94,17 @@ public class BrokerTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx), 
         await using var host = Instance(admins: "");
         await AssertProblem(await Fx.OwnerClient(host).GetAsync("/api/broker"), 403, "Your account may not see RabbitMQ.");
         Assert.False(await CanSeeBroker(Fx.OwnerClient(host)));
+    }
+
+    // The cookie outlives the account.
+    [Fact]
+    public async Task The_session_of_a_deleted_account_is_401()
+    {
+        var client = await SignedInClient("gone@example.com");
+        await using (var db = Catalog())
+            Assert.Equal(1, await db.Users.Where(x => x.Email == "gone@example.com").ExecuteDeleteAsync());
+
+        Assert.Equal(401, (int)(await client.GetAsync("/api/broker")).StatusCode);
     }
 
     [Fact]
