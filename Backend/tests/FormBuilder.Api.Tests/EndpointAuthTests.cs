@@ -26,7 +26,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     // types, and creating a form or battery. Never a DELETE, and never a write to a type.
     private static readonly string[] Visitor =
     [
-        "GET /api/tenants/{tenant:guid}",
+        "GET /api/tenants",
         "GET /api/tenants/{tenant:guid}/forms",
         "GET /api/tenants/{tenant:guid}/forms/counts",
         "POST /api/tenants/{tenant:guid}/forms",
@@ -94,7 +94,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var named = Endpoints().Where(e => e.Key.Contains("{tenant")).Select(e => e.Key).Order();
 
-        Assert.Equal(ShareToken.Concat(Visitor).Where(x => !x.Contains("share-links")).Order(), named);
+        Assert.Equal(ShareToken.Concat(Visitor).Where(x => x.Contains("{tenant")).Order(), named);
         Assert.DoesNotContain(Endpoints(), e => !e.Anonymous && e.Key.Contains("tenants"));
     }
 
@@ -104,7 +104,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var named = Endpoints().Where(e => e.Key.Contains("{tenant")).ToList();
 
-        Assert.Equal(17, named.Count);
+        Assert.Equal(16, named.Count);
         foreach (var client in new[] { Anonymous, Client })
         foreach (var e in named)
         {

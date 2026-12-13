@@ -53,7 +53,7 @@
       <div class="space-y-1">
         <h1 class="text-2xl font-semibold">{{ heading() }}</h1>
         @if (tenant(); as tenant) {
-          <app-public-intro [tenant]="tenant" kind="forms">
+          <app-public-intro [tenant]="tenant" kind="forms" [unknown]="unknownTenant()">
             Anyone can open a form and change its answers until it is submitted. You can rename the
             ones you created in this browser.
           </app-public-intro>

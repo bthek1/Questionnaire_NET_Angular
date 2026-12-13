@@ -86,6 +86,7 @@ describe('App header and sidebar', () => {
     const { el, header } = await render(false, '/o/org/forms?page=2')
     const links = [...el.querySelectorAll('#sidebar a')]
     expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+      ['Organisations', '/organisations'],
       ['Forms', '/o/org/forms'],
       ['Batteries', '/o/org/batteries'],
       ['Create account', '/register'],
@@ -95,10 +96,10 @@ describe('App header and sidebar', () => {
     expect(header()).not.toContain('Sign out')
   })
 
-  it('links to no lists signed out elsewhere, because nothing names an organisation', async () => {
+  it('links only to the organisations signed out elsewhere', async () => {
     const { el } = await render(false, '/login')
     const links = [...el.querySelectorAll('#sidebar a')].map((a) => a.textContent?.trim())
-    expect(links).toEqual(['Create account', 'Sign in'])
+    expect(links).toEqual(['Organisations', 'Create account', 'Sign in'])
   })
 
   it('hides Create account when registration is off', async () => {

@@ -1,7 +1,5 @@
-import { Component, computed, inject, input } from '@angular/core'
-import { rxResource } from '@angular/core/rxjs-interop'
+import { Component, computed, input } from '@angular/core'
 import { RouterLink } from '@angular/router'
-import { PublicService } from '@/api/public.service'
 
 /** Below the title of a public list: whose list it is, and the way to the other one. */
 @Component({
@@ -9,12 +7,12 @@ import { PublicService } from '@/api/public.service'
   imports: [RouterLink],
   host: { class: 'block space-y-1 text-sm text-[var(--color-muted-foreground)]' },
   template: `
-    @if (organisation.error(); as error) {
-      <p>{{ error.message }}</p>
+    @if (unknown()) {
+      <p>Organisation not found.</p>
     } @else {
       <p>
-        The public {{ kind() }} of
-        <span data-testid="public-name" class="font-medium">{{ name() }}</span
+        The public {{ kind() }} of organisation
+        <span data-testid="public-tenant" class="font-mono text-xs break-all">{{ tenant() }}</span
         >. <ng-content />
       </p>
       <p>
@@ -30,14 +28,7 @@ import { PublicService } from '@/api/public.service'
 export class PublicIntro {
   readonly tenant = input.required<string>()
   readonly kind = input.required<'forms' | 'batteries'>()
-  private api = inject(PublicService)
-  protected readonly organisation = rxResource({
-    params: () => this.tenant(),
-    stream: ({ params }) => this.api.tenant(params),
-  })
-  /** The API leaves the name out while it is still an email address. */
-  protected readonly name = computed(
-    () => (this.organisation.hasValue() && this.organisation.value().name) || 'this organisation',
-  )
+  /** The organisation does not exist. */
+  readonly unknown = input(false)
   protected readonly other = computed(() => (this.kind() === 'forms' ? 'batteries' : 'forms'))
 }

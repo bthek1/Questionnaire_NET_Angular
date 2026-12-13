@@ -25,6 +25,29 @@
         }
       }
     },
+    "/api/tenants": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "operationId": "ListPublicTenants",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublicTenantDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/share-links/{token}": {
       "get": {
         "tags": [
@@ -629,47 +652,6 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/HttpValidationProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/tenants/{tenant}": {
-      "get": {
-        "tags": [
-          "Public"
-        ],
-        "operationId": "GetPublicTenant",
-        "parameters": [
-          {
-            "name": "tenant",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicTenantDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4036,7 +4018,8 @@
       "PublicTenantDto": {
         "required": [
           "id",
-          "name"
+          "forms",
+          "batteries"
         ],
         "type": "object",
         "properties": {
@@ -4044,11 +4027,13 @@
             "type": "string",
             "format": "uuid"
           },
-          "name": {
-            "type": [
-              "null",
-              "string"
-            ]
+          "forms": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "batteries": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

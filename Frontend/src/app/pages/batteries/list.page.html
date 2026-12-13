@@ -3,7 +3,7 @@
     <div class="space-y-1">
       <h1 class="text-2xl font-semibold">Batteries</h1>
       @if (tenant(); as tenant) {
-        <app-public-intro [tenant]="tenant" kind="batteries">
+        <app-public-intro [tenant]="tenant" kind="batteries" [unknown]="unknownTenant()">
           You can rename and open the batteries you created in this browser until they are complete.
         </app-public-intro>
       }

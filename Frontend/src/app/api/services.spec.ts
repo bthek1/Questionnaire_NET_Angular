@@ -214,7 +214,7 @@ describe('PublicService', () => {
   it('reads the public page of one organisation', async () => {
     const page = { items: [], total: 0, page: 1, pageSize: 25 }
     const query = { page: 2, search: 'a' }
-    await expectRequest(http, api().tenant('org'), 'GET', base, {})
+    await expectRequest(http, api().tenants(), 'GET', '/api/tenants', [])
     await expectRequest(http, api().listForms('org'), 'GET', `${base}/forms`, page)
     const forms = `${base}/forms?page=2&search=a`
     await expectRequest(http, api().listForms('org', query), 'GET', forms, page)

@@ -55,7 +55,8 @@
   <text x="47" y="408" class="mono pub">/take/:token (old link)</text>
   <text x="225" y="391" class="mono dim">forms, batteries (+ /new),</text>
   <text x="225" y="408" class="mono dim">take/:token, take-battery/:token</text>
-  <text x="47" y="425" class="mono dim">unsubmitted forms of public types</text>
+  <text x="47" y="425" class="mono pub">/organisations</text>
+  <text x="225" y="425" class="mono dim">ids of all public pages</text>
   <rect x="35" y="456" width="410" height="109" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="476" class="bt">Auth pages (pages/auth/)</text>
   <text x="47" y="498" class="mono">/login, /register</text>
@@ -136,9 +137,9 @@
   <text x="700" y="476" class="mono">list, create; types: /options</text>
   <text x="580" y="493" class="mono">GET PATCH DELETE</text>
   <text x="700" y="493" class="mono">/{id} (PATCH: types only)</text>
-  <text x="567" y="510" class="mono grp">/api/tenants/{tenant}: one public page</text>
+  <text x="567" y="510" class="mono grp">/api/tenants: list; /{tenant}: public page</text>
   <text x="580" y="527" class="mono">GET</text>
-  <text x="700" y="527" class="mono pub">name of the organisation</text>
+  <text x="700" y="527" class="mono pub">/api/tenants: ids and counts</text>
   <text x="580" y="544" class="mono">GET POST</text>
   <text x="700" y="544" class="mono pub">/forms, /batteries</text>
   <text x="580" y="561" class="mono">GET</text>

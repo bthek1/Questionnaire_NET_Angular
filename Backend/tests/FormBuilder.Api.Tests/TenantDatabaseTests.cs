@@ -130,7 +130,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         var client = api.CreateClient();
         Assert.Equal(200, (int)(await LogIn(client, "ann@example.com")).StatusCode);
 
-        foreach (var url in new[] { "/api/auth/me", "/api/tenant", "/api/health", $"/api/tenants/{id}" })
+        foreach (var url in new[] { "/api/auth/me", "/api/tenant", "/api/health", "/api/tenants" })
             Assert.Equal(200, (int)(await client.GetAsync(url)).StatusCode);
         Assert.Equal(404, (int)(await client.GetAsync("/api/nothing-here")).StatusCode);
         var refused = await client.PostAsJsonAsync("/api/form-types", new { title = "Early" });
@@ -142,7 +142,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         foreach (var e in api.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>())
         {
             var path = e.RoutePattern.RawText!;
-            if (!new[] { "/api/form", "/api/batter", "/api/tenants/{tenant:guid}/" }.Any(path.StartsWith) || path == "/api/tenants/{tenant:guid}/") continue;
+            if (!new[] { "/api/form", "/api/batter", "/api/tenants/{tenant:guid}/" }.Any(path.StartsWith)) continue;
             var method = e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Single();
             path = path.Replace("{tenant:guid}", id.ToString()).Replace("{id:guid}", Guid.NewGuid().ToString()).Replace("{token:guid}", Guid.NewGuid().ToString());
             var r = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));

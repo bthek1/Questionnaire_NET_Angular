@@ -45,13 +45,23 @@ test('the owner finds the link to the public page, and a visitor opens it', asyn
   const visitorErrors = trackConsoleErrors(visitor)
   await visitor.goto(url)
   await expect(visitor.getByRole('row').filter({ hasText: title })).toBeVisible()
-  // An organisation is called after the email of its first user until it is renamed.
-  await expect(visitor.getByTestId('public-name')).not.toContainText('@')
   await expect(visitor.getByText(E2E_OWNER.email)).toHaveCount(0)
   await shoot(visitor, 'public-forms')
   await visitor.getByRole('link', { name: 'See the public batteries' }).click()
   await expect(visitor).toHaveURL(new RegExp(`${publicPage('/batteries')}$`))
   await shoot(visitor, 'public-batteries')
+
+  // Without the link. The server keeps the list for 10 s, so the new form can come late.
+  const lists = visitor.locator(`a[href="${publicPage('/forms')}"]`)
+  await expect(async () => {
+    await visitor.goto('/')
+    await expect(visitor).toHaveURL(/\/organisations$/)
+    await expect(lists.filter({ hasText: /Forms \(\d+\)/ })).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 20_000 })
+  await expect(visitor.getByRole('main')).not.toContainText('@')
+  await shoot(visitor, 'organisations')
+  await lists.filter({ hasText: /Forms \(\d+\)/ }).click()
+  await expect(visitor.getByRole('row').filter({ hasText: title })).toBeVisible()
 
   await visitor.goto('/o/00000000-0000-4000-8000-000000000000/forms')
   await expect(visitor.getByText('Organisation not found.')).toBeVisible()

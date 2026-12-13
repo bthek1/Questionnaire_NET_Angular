@@ -11,6 +11,7 @@ import { firstValueFrom } from 'rxjs'
 import { AuthService } from './api/auth.service'
 import { routes } from './app.routes'
 import { authGuard } from './lib/auth-guard'
+import { OrganisationsPage } from './pages/instances/organisations.page'
 import { NewInstancePage } from './pages/instances/new.page'
 import { AccountPage } from './pages/auth/account.page'
 import { ForgotPasswordPage } from './pages/auth/forgot-password.page'
@@ -134,11 +135,12 @@ describe('app routes', () => {
     expect(landed.page).toBeInstanceOf(LoginPage)
   })
 
-  it('starts a signed-out visitor at login', async () => {
-    expect((await landOn('/', false)).url).toBe('/login')
+  it('starts a signed-out visitor at the list of organisations', async () => {
+    expect((await landOn('/', false)).url).toBe('/organisations')
   })
 
   it.each([
+    ['/organisations', OrganisationsPage],
     ['/o/org/forms', FormsListPage],
     ['/o/org/forms/new', NewInstancePage],
     ['/o/org/batteries', BatteriesListPage],
@@ -187,6 +189,7 @@ describe('app routes', () => {
       'register',
       'forgot-password',
       'reset-password',
+      'organisations',
       'o/:tenant',
       'take/:token',
       'take-battery/:token',

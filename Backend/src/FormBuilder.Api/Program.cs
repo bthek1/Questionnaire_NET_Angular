@@ -36,6 +36,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins((builder.Configuration["CORS_ALLOWED_ORIGINS"] ?? "http://localhost:4200").Split(','))
     .AllowAnyHeader()
     .AllowAnyMethod()));
+builder.Services.AddOutputCache();
 builder.Services.AddAppAuth(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
@@ -56,6 +57,7 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.UseOutputCache();
 app.UseCurrentTenant();
 if (app.Environment.IsDevelopment()) app.MapOpenApi().AllowAnonymous();
 app.MapGet("/api/health", () => new HealthDto("ok")).WithName("Health").AllowAnonymous();

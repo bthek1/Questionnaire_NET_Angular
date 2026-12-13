@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing'
 import { NewInstancePage } from './new.page'
+import { OrganisationsPage } from './organisations.page'
 import { BatteriesListPage } from '@/pages/batteries/list.page'
 import { FormsListPage } from '@/pages/forms/list.page'
 import { CreatedInstances } from '@/lib/created-instances'
@@ -81,7 +82,6 @@ describe('FormsListPage for a visitor', () => {
     const headers = [...root.querySelectorAll('th')].map((th) => th.textContent!.trim())
     expect(headers).toEqual(['Type', 'Name', 'Status', 'Created', 'Actions'])
     expect(root.querySelector('tbody button, app-copy-button')).toBeNull()
-    http.expectOne('/api/tenants/org')
     http.verify()
   })
 
@@ -99,23 +99,19 @@ describe('FormsListPage for a visitor', () => {
     expect(fixture.nativeElement.querySelector('tbody button, app-copy-button')).toBeNull()
   })
 
-  it('names the organisation, unless the API leaves the name out', async () => {
-    const { fixture, respond, button } = await visitorForms()
-    const name = () => fixture.nativeElement.querySelector('[data-testid=public-name]').textContent
-    await respond('GET', '/tenants/org', { id: 'org', name: null })
-    expect(name()).toBe('this organisation')
+  it('shows the id of the organisation and links to its batteries', async () => {
+    const { fixture, button } = await visitorForms()
+    const id = fixture.nativeElement.querySelector('[data-testid=public-tenant]')
+    expect(id.textContent).toBe('org')
     expect(button('See the public batteries')[0].getAttribute('href')).toBe('/o/org/batteries')
-    TestBed.resetTestingModule()
-    const named = await visitorForms()
-    await named.respond('GET', '/tenants/org', { id: 'org', name: 'Riverside Clinic' })
-    expect(named.text()).toContain('The public forms of Riverside Clinic.')
   })
 
   it('shows only the reason for a link to an unknown organisation', async () => {
     const { respond, fixture, text } = await visitorForms()
-    await respond('GET', '/tenants/org', 404)
     await respond('GET', url, 404)
-    expect(fixture.nativeElement.querySelector('app-public-intro').textContent.trim()).toBe('error')
+    expect(fixture.nativeElement.querySelector('app-public-intro').textContent.trim()).toBe(
+      'Organisation not found.',
+    )
     expect(text()).not.toContain('+ New Form')
     expect(fixture.nativeElement.querySelector('app-list-controls')).toBeNull()
     expect(text()).not.toContain('Could not load the forms.')
@@ -184,9 +180,10 @@ describe('BatteriesListPage for a visitor', () => {
 
   it('shows only the reason for a link to an unknown organisation', async () => {
     const { respond, fixture, text } = await renderPage(BatteriesListPage, { tenant: 'org' })
-    await respond('GET', '/tenants/org', 404)
     await respond('GET', url, 404)
-    expect(fixture.nativeElement.querySelector('app-public-intro').textContent.trim()).toBe('error')
+    expect(fixture.nativeElement.querySelector('app-public-intro').textContent.trim()).toBe(
+      'Organisation not found.',
+    )
     expect(text()).not.toContain('+ New Battery')
     expect(fixture.nativeElement.querySelector('app-list-controls')).toBeNull()
     expect(text()).not.toContain('Could not load the batteries.')
@@ -279,7 +276,6 @@ describe.each([
     button('Cancel')[0].click()
     await settle()
     expect(fixture.nativeElement.querySelector('[role=dialog]')).toBeNull()
-    http.expectOne('/api/tenants/org')
     http.verify()
   })
 
@@ -325,5 +321,28 @@ describe('NewInstancePage', () => {
     await settle()
     await respond('GET', '/tenants/org/form-types/options', [])
     expect(text()).toContain('There are no form types to choose from yet.')
+  })
+})
+
+describe('OrganisationsPage', () => {
+  it('links to the lists of each organisation, by id', async () => {
+    const { fixture, respond } = await renderPage(OrganisationsPage)
+    expect(fixture.nativeElement.querySelector('app-skeleton')).not.toBeNull()
+    await respond('GET', '/tenants', [{ id: 'org', forms: 3, batteries: 1 }])
+    const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('li a')]
+    expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
+      ['Forms (3)', '/o/org/forms'],
+      ['Batteries (1)', '/o/org/batteries'],
+    ])
+  })
+
+  it('says when there are none, and offers a retry after a failure', async () => {
+    const { respond, text, button, settle } = await renderPage(OrganisationsPage)
+    await respond('GET', '/tenants', 500)
+    expect(text()).toContain('Could not load the organisations.')
+    button('Try again')[0].click()
+    await settle()
+    await respond('GET', '/tenants', [])
+    expect(text()).toContain('No organisation has public forms yet.')
   })
 })

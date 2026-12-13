@@ -131,7 +131,7 @@ test('sign out ends the session', async ({ page }) => {
     await expect(page).toHaveURL(new RegExp(`/login\\?returnUrl=%2F${path}$`))
   }
   await page.goto('/')
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(/\/organisations$/)
 })
 
 test('a respondent opens a take link without an account', async ({ page }) => {

@@ -46,8 +46,9 @@ export class PublicService {
     return this.url(tenant, `/batteries/by-token/${token}`)
   }
 
-  tenant(tenant: string): Observable<PublicTenant> {
-    return this.http.get<PublicTenant>(this.url(tenant))
+  /** The organisations with a public form, by id only. The API never gives their names. */
+  tenants(): Observable<PublicTenant[]> {
+    return this.http.get<PublicTenant[]>(`${this.base}/tenants`)
   }
 
   /** The organisation of a link from before links named it. */

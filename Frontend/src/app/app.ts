@@ -51,9 +51,9 @@ export class App {
     }
     if (!this.visitorNav()) return []
     const canRegister = this.allowRegistration.hasValue() && this.allowRegistration.value()
-    // Only the public pages of one organisation: nothing lists the others.
     const base = /^\/o\/[^/]+/.exec(this.url()!)?.[0]
     return [
+      { path: '/organisations', label: 'Organisations' },
       ...(base
         ? [
             { path: `${base}/forms`, label: 'Forms' },

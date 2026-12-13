@@ -6,12 +6,12 @@ import { oldShareLink } from './lib/old-share-link'
 
 // The e2e suite (Frontend/e2e/) depends on these URLs. Owner pages need a session
 // (authGuard). The public pages are under /o/:tenant, which names the organisation they are
-// about. Nothing lists the organisations.
+// about; /organisations lists them, by id only.
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'login'),
+    redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'organisations'),
   },
   // Old links. Relative, so a redirect keeps the page and the filters.
   { path: 'browse', pathMatch: 'full', redirectTo: 'forms' },
@@ -141,6 +141,11 @@ export const routes: Routes = [
     path: 'batteries/:id',
     canActivate: [authGuard],
     loadComponent: () => import('./pages/batteries/detail.page').then((m) => m.BatteryDetailPage),
+  },
+  {
+    path: 'organisations',
+    loadComponent: () =>
+      import('./pages/instances/organisations.page').then((m) => m.OrganisationsPage),
   },
   // `tenant`, `token` and `kind` are inputs of the pages.
   {

@@ -46,7 +46,8 @@ const MAX_NAME = 256
         <div class="space-y-1.5">
           <h3 class="font-medium">Public page</h3>
           <p class="text-[var(--color-muted-foreground)]">
-            Anyone with this link sees your public forms and batteries, and can create new ones.
+            Anyone can find this page in the list of organisations, which shows its id but not its
+            name. They see your public forms and batteries, and can create new ones.
           </p>
           <div class="flex items-center gap-2">
             <a

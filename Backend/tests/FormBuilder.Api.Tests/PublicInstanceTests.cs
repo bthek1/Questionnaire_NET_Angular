@@ -119,7 +119,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         await SeedBattery(firstDone: Time);
         var (other, _) = await OtherTenant();
 
-        foreach (var url in new[] { Forms, Batteries, $"{Forms}/counts", $"{Public}/form-types/options", $"{Public}/battery-types/options", Public })
+        foreach (var url in new[] { Forms, Batteries, $"{Forms}/counts", $"{Public}/form-types/options", $"{Public}/battery-types/options" })
         {
             var expected = await Anonymous.GetStringAsync(url);
             Assert.Equal(expected, await Client.GetStringAsync(url));
@@ -127,19 +127,18 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         }
     }
 
-    // A tenant is called after the email of its first user until someone renames it.
+    // Only its own users see the name.
     [Fact]
-    public async Task The_page_shows_the_name_of_the_tenant_unless_it_is_an_email_address()
+    public async Task No_public_list_holds_the_name_of_the_tenant()
     {
-        var (other, theirPage) = await OtherTenant();
+        await SeedBattery(firstDone: Time);
 
-        var unnamed = await Anonymous.GetStringAsync(theirPage);
-        await other.PatchAsJsonAsync("/api/tenant", new { name = "Riverside Clinic" });
-
-        Assert.DoesNotContain("@", unnamed);
-        Assert.Contains("\"name\":null", unnamed);
-        Assert.Equal("Riverside Clinic", (string?)(await Body(await Anonymous.GetAsync(theirPage)))["name"]);
-        Assert.Equal("Fixture tenant", (string?)(await Body(await Anonymous.GetAsync(Public)))["name"]);
+        foreach (var url in new[] { "/api/tenants", $"{Public}/forms", $"{Public}/forms/counts", $"{Public}/batteries", $"{Public}/form-types/options", $"{Public}/battery-types/options" })
+        {
+            var body = await Client.GetStringAsync(url);
+            Assert.NotEqual("[]", body);
+            Assert.DoesNotContain("Fixture tenant", body);
+        }
     }
 
     [Fact]
@@ -148,7 +147,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         var nobody = $"/api/tenants/{Guid.NewGuid()}";
 
         foreach (var client in new[] { Anonymous, Client })
-        foreach (var path in new[] { "", "/forms", "/forms/counts", "/batteries", "/form-types/options", "/battery-types/options", $"/forms/by-token/{Guid.NewGuid()}" })
+        foreach (var path in new[] { "/forms", "/forms/counts", "/batteries", "/form-types/options", "/battery-types/options", $"/forms/by-token/{Guid.NewGuid()}" })
             await AssertProblem(await client.GetAsync(nobody + path), 404, "Organisation not found.");
         await AssertProblem(await Anonymous.PostAsJsonAsync($"{nobody}/forms", new { formTypeId = Guid.NewGuid() }), 404, "Organisation not found.");
     }
