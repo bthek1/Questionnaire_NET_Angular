@@ -43,11 +43,50 @@ describe('FormTypesListPage', () => {
     ])
   })
 
-  it('marks the private types', async () => {
+  const switches = (root: HTMLElement) => [
+    ...root.querySelectorAll<HTMLButtonElement>('button[role=switch]'),
+  ]
+  const states = (root: HTMLElement) => switches(root).map((s) => s.getAttribute('aria-checked'))
+
+  it('shows the access of each type as a switch', async () => {
     const { fixture, respond } = await renderPage(FormTypesListPage)
     await respond('GET', '/form-types', paged([alpha, { ...beta, isPublic: false }]))
-    const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr')]
-    expect(rows.map((r) => !!r.querySelector('app-private-badge'))).toEqual([false, true])
+    const root = fixture.nativeElement as HTMLElement
+    expect(states(root)).toEqual(['true', 'false'])
+    expect(switches(root)[1].getAttribute('aria-label')).toBe('Public access to Beta')
+    const rows = [...root.querySelectorAll('tbody tr')].map((r) => r.textContent)
+    expect(rows[0]).toContain('Public')
+    expect(rows[1]).toContain('Private')
+  })
+
+  it('saves one access change at a time, without loading the list again', async () => {
+    const { fixture, respond, settle, http } = await renderPage(FormTypesListPage)
+    await respond('GET', '/form-types', paged([alpha, beta]))
+    const root = fixture.nativeElement as HTMLElement
+    switches(root)[0].click()
+    await settle()
+    expect(states(root)).toEqual(['false', 'true'])
+    switches(root)[0].click()
+    switches(root)[1].click()
+    const off = await respond('PATCH', '/form-types/a1', { ...alpha, isPublic: false })
+    expect(off.body).toEqual({ isPublic: false })
+    http.verify()
+    expect(states(root)).toEqual(['false', 'true'])
+
+    switches(root)[0].click()
+    const on = await respond('PATCH', '/form-types/a1', alpha)
+    expect(on.body).toEqual({ isPublic: true })
+    expect(states(root)).toEqual(['true', 'true'])
+  })
+
+  it('shows the old access again when the change fails', async () => {
+    const { fixture, respond, text } = await renderPage(FormTypesListPage)
+    await respond('GET', '/form-types', paged([alpha]))
+    const root = fixture.nativeElement as HTMLElement
+    switches(root)[0].click()
+    await respond('PATCH', '/form-types/a1', 500)
+    expect(states(root)).toEqual(['true'])
+    expect(text()).toContain('Failed to change the access.')
   })
 
   it('cancels a delete without a request', async () => {

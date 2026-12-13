@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type BrowserContext } from '@playwright/test'
 import {
+  answerStored,
   API,
   BASE_URL,
   Cleanup,
@@ -69,8 +70,23 @@ test('a form of a private type opens only for the organisation, until the type i
   await page.request.patch(`${API}/form-types/${typeId}`, { data: { formJson: surveyJson } })
 
   await page.goto(`/form-types?search=${encodeURIComponent(title)}`)
-  await expect(page.getByRole('row').filter({ hasText: title })).toContainText('Private')
+  const row = page.getByRole('row').filter({ hasText: title })
+  const toggle = row.getByRole('switch', { name: `Public access to ${title}` })
+  await expect(toggle).not.toBeChecked()
+  await expect(row).toContainText('Private')
   await shoot(page, 'private-type-list')
+  for (const [checked, label] of [
+    [true, 'Public'],
+    [false, 'Private'],
+  ] as const) {
+    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH')
+    await toggle.click()
+    expect((await saved).status()).toBe(200)
+    await expect(row).toContainText(label)
+    await page.reload()
+    await expect(toggle).toBeChecked({ checked })
+    await shoot(page, `type-list-${label.toLowerCase()}`)
+  }
 
   await page.goto(`/forms/new?typeId=${typeId}`)
   await expect(page.getByText('Only signed-in users of your organisation')).toBeVisible()
@@ -138,6 +154,34 @@ test('a user of another organisation creates and completes a form of a public ty
   const forms = await get<{ items: { answers: object }[] }>(request, `/forms?formTypeId=${type.id}`)
   expect(forms.items.map((f) => f.answers)).toEqual([{ q1: 'Grace' }])
   expect(errors).toEqual([])
+})
+
+test('a visitor who has the form open cannot submit after the type becomes private', async ({
+  browser,
+  request,
+}) => {
+  const title = uniqueName('E2E Switched')
+  const type = await post<Entity>(request, '/form-types', { title, formJson: surveyJson })
+  cleanup.track('/form-types', type.id)
+  const form = await post<Entity>(request, '/forms', { formTypeId: type.id })
+  const page = await (await signedOut(browser)).newPage()
+  await page.goto(`/take/${form.shareToken}`)
+  const stored = answerStored(page, 'Ada')
+  await typeAnswer(page, 'Your name', 'Ada')
+  await stored
+
+  const res = await request.patch(`${API}/form-types/${type.id}`, { data: { isPublic: false } })
+  expect(res.status()).toBe(200)
+  await page.getByRole('button', { name: 'Complete' }).click()
+  await expect(page.getByText('Something went wrong submitting your response.')).toBeVisible()
+  await shoot(page, 'private-switched-while-open')
+  await page.reload()
+  await expect(page.getByText('Form not found.')).toBeVisible()
+
+  const own = await get<{ submittedAt: string | null }>(request, `/forms/${form.id}`)
+  expect(own.submittedAt).toBeNull()
+  const events = await get<{ type: string }[]>(request, `/forms/${form.id}/events`)
+  expect(events.map((e) => e.type)).toEqual(['started', 'value_changed'])
 })
 
 test('a private form type makes its battery private', async ({ browser, page, request }) => {
