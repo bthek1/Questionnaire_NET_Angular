@@ -46,11 +46,16 @@ Run from the repo root.
 
 | Command | What it does |
 |---|---|
-| `just dev` | Start Postgres, apply migrations, then run the API on :8000 and Angular on :4200 |
-| `just net-dev` | Start the API on `http://0.0.0.0:8000` |
+| `just dev` | Start Postgres and RabbitMQ, apply migrations, then run the API on :8000 and Angular on :4200 |
+| `just net-dev` | Start the API on `http://0.0.0.0:8000`, without RabbitMQ |
+| `just net-dev-second` | Start a second API on :8001 next to `just dev`, with RabbitMQ between them |
+| `just mq-up`, `just mq-down` | Start and stop RabbitMQ. Management page: http://localhost:15672 (`form_builder` / `form_builder_pass`) |
+| `just mq-report` | Messages and consumers per queue, dead letters, and outbox rows that are not published yet. Target: 0 dead and 0 unpublished |
+| `just sync-bench` | Time a change until another client has loaded it, on one API and across two |
 | `just net-migrate` | Apply EF migrations. Prints a warning when form types or battery types have no owner |
-| `just net-test` | Run all tests (starts a throwaway Postgres with Testcontainers; needs Docker) |
+| `just net-test` | Run all tests (starts a throwaway Postgres and RabbitMQ with Testcontainers; needs Docker) |
 | `just net-coverage` | Run all tests with line coverage and print a per-file table (`scripts/coverage.py`) |
+| `just net-secret KEY value` | Keep a setting of this machine, such as `SMTP_URL`, in .NET user secrets: outside the repo, loaded in Development only. Restart the API after a change |
 | `just net-migration Name` | Add an EF migration |
 | `just net-create-user email` | Create a user with a confirmed email (asks for the password without echoing it), and give them every form type and battery type that has no owner. Use it when registration is off, and once on a database from before accounts |
 | `just events-report` | Event log reliability on the dev database: mismatch and gap rates over submitted forms with a log, then the latest 10 problem forms, then events without a visitor signature |
@@ -65,10 +70,16 @@ Environment variables:
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | the local docker-compose database |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` (comma separated) |
 | `ConnectionStrings__Default` | overrides all `DB_*` values |
+| `RABBITMQ_URL` | unset: signals stay in the memory of one API instance, and owners get no email about a submit. Set it on every instance when you run more than one |
+| `FRONTEND_URL` | `http://localhost:4200`. Start of the link in the [owner email](#owner-email) |
+| `SMTP_URL` | unset: emails go only to the log and the dev mailbox. For example `smtp://localhost:1025` for [Mailpit](https://mailpit.axllent.org). Plain SMTP, without a login or TLS |
+| `EMAIL_FROM` | `form-builder@localhost` |
+| `Email__RetryDelaySeconds` | `10` (see [Owner email](#owner-email)). It is an argument of the queue, so delete `owner-email` once after a change |
+| `Live__StreamsPerForm`, `Live__HeartbeatSeconds` | `100`, `15` (see [Live updates](#live-updates)) |
 | `Auth__AllowRegistration` | `false` (`true` in `appsettings.Development.json`) |
 | `Auth__RateLimitPerMinute` | `10` requests per IP per minute to login, register and forgotPassword (`120` in `appsettings.Development.json`, because the e2e suite signs in more often than that from one address) |
 | `Auth__VisitorWritesPerMinute` | `10` forms and batteries created per IP per minute without an account (120 in Development) |
-| `Auth__DevMailbox` | `false` (`true` in `appsettings.Development.json`). Development only: maps `GET /api/dev/mailbox/{email}` |
+| `Auth__DevMailbox` | `false` (`true` in `appsettings.Development.json`). Development only: maps `GET /api/dev/mailbox/{email}` (the latest email to an address, in the memory of one instance) and `GET /api/dev/broker` (whether `RABBITMQ_URL` is set) |
 
 The default database name and credentials stay `questionnaire_db` / `questionnaire_user` / `questionnaire_pass`. Postgres creates them only when the Docker volume is first initialised, so renaming them would orphan the existing dev data.
 
@@ -87,7 +98,7 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 
 - Passwords: at least 12 characters, no composition rules (NIST SP 800-63B). 5 failed logins lock the account for 15 minutes.
 - Sign-in keys (ASP.NET Core Data Protection) are stored in `data_protection_keys`, so a restart does not sign anyone out.
-- No mail provider yet. `LoggingEmailSender` logs confirmation links and reset codes in Development only. Identity sends a reset code only to a confirmed email; `create-user` confirms it, and a self-registered user confirms through the link (the account page resends it).
+- With `SMTP_URL` set, `SmtpEmailSender` sends the emails. A failed confirmation or reset email is logged and the request still succeeds; the user can ask again. Without it, `LoggingEmailSender` logs confirmation links and reset codes in Development only. Identity sends a reset code only to a confirmed email; `create-user` confirms it, and a self-registered user confirms through the link (the account page resends it).
 - `GET /api/dev/mailbox/{email}` returns the latest message for an address (`{ kind, secret }`), so the e2e suite can follow a reset. It exists only when the environment is Development and `Auth:DevMailbox` is true, is anonymous, and is left out of the OpenAPI document.
 - The rate limiter partitions by the connection IP. Behind a reverse proxy that is the proxy's IP until forwarded headers are configured.
 - `AuthEndpoints.IdentityNames` names Identity's endpoints for the OpenAPI document. A new Identity endpoint fails at startup until it has a name there.
@@ -175,7 +186,59 @@ An open form hears about other people's changes through Server-Sent Events (issu
 - Anyone with a share token can hold streams open. The limit is per form, so a public deployment also needs a connection limit per client at the proxy.
 - The proxy must not buffer this route (the API sends `X-Accel-Buffering: no` for nginx) and should serve HTTP/2. Over HTTP/1.1 a browser opens only about 6 connections to one site, shared by its tabs.
 
-`just sync-bench` times an append until another client has loaded it. `Frontend/e2e/live-sync.spec.ts` times it from one browser to another.
+#### Between API instances
+
+With `RABBITMQ_URL` set, `Live/RabbitMqFormSignals.cs` carries each signal to every instance. Diagram: [realtime-sync.svg](../Docs/realtime-sync.svg).
+
+| Part | Setting | Why |
+|---|---|---|
+| Exchange `form-events` | topic, durable | Copies each message to every queue with a matching binding |
+| Routing keys | `form.changed`, `form.submitted` | A queue can bind to one, or to both with `form.*` |
+| Queue `owner-email` | durable, bound to `form.submitted` | See [Owner email](#owner-email) |
+| Queue `live.<host>.<id>` | exclusive, auto-delete, no acks | Each instance holds different streams, so each needs its own copy. The queue goes away with the instance |
+| Message | `{ "formId", "seq", "submitted" }` | No answers |
+
+- Requests never wait for the broker. A background service publishes from a buffer of 1000 signals; a full buffer drops the oldest and logs it.
+- While the broker is down, writes succeed and browsers on the same instance still get their signals. Browsers on other instances catch up on their 30 s load, or at once when the broker is back: each instance then tells all its open pages to look.
+- `form.submitted` comes from the outbox, not from that buffer, because the owner email needs it too.
+- `Messaging/RabbitMqService.cs` is the base of every service that uses the broker. Each has its own connection, and reconnects every 2 s by its own loop. The client's automatic recovery does not cover a broker that is down when the API starts.
+
+To watch a message move: run `just dev` and `just net-dev-second`, open http://localhost:15672, then Queues. There is one `live.*` queue per API. Change an answer in an open form and see the message rate of both queues.
+
+Last `just sync-bench`: p95 8 ms on one instance, 11 ms across two through RabbitMQ (target 500 ms). `Frontend/e2e/live-sync.spec.ts` times it from one browser to another.
+
+### Owner email
+
+The owner of a form gets an email with a link to the results when it is submitted. Nothing repairs a lost email, unlike a lost signal. So the message goes through an outbox: a table that stores it in the same SQL statement as the submit. This needs `RABBITMQ_URL`; without it no row is written and no email goes out.
+
+| Step | Where |
+|---|---|
+| 1. The submit writes a `form.submitted` row to `outbox_messages` | `SubmitForm` in `Api/FormEndpoints.cs` |
+| 2. The dispatcher publishes it, waits for the broker's confirm, then sets `published_at` | `Messaging/OutboxDispatcher.cs` |
+| 3. The exchange copies it to `owner-email` and to the live queues | `Messaging/Topology.cs` |
+| 4. A worker sends the email, commits its `processed_messages` row, then acks | `Messaging/OwnerEmailWorker.cs` |
+
+Every API instance runs a dispatcher and a worker. `FOR UPDATE SKIP LOCKED` gives each dispatcher other rows, and the workers share one queue.
+
+| When this fails | What happens |
+|---|---|
+| The broker is down | Submits succeed. Their rows wait in the outbox and go out when it is back |
+| An API stops before it published | Another instance finds the row within 10 s |
+| A crash after the confirm, before `published_at` | The message is published again. `processed_messages` stops a second email |
+| A worker stops before its ack | The broker gives the message to another worker |
+| Sending fails | The broker waits 10, 20, 30, then 40 s between attempts. After 5 failures the message moves to `owner-email.dead` |
+| A message cannot be read | It moves to `owner-email.dead` at once |
+| The form was deleted, or its type has no owner | No email. The message is acked |
+
+- One gap is left: a crash between the email and the commit of its `processed_messages` row sends that email twice. A mail server cannot take part in a database transaction.
+- The email holds a link and never an answer.
+- The worker rejects a failed message, it does not nack it. Since RabbitMQ 4.3 a nack does not count towards `x-delivery-limit`, so the message would come back forever.
+- The broker refuses a queue that exists with other arguments. After a change in `Topology.DeclareOwnerEmailAsync`, delete the queue once, when it is empty.
+- Nothing sends dead letters again by itself. Fix the cause, then move them back to `owner-email` (the management page can do that with the `rabbitmq_shovel_management` plugin).
+- Published and processed rows are deleted after 7 days.
+- The email also goes to an address that is not confirmed. Mailpit keeps every email, so that is harmless there. Decide about it before `SMTP_URL` points at a server that delivers, because anyone can register with another person's address when registration is on.
+
+`OwnerEmailTests.A_hundred_submits_through_a_crash_give_a_hundred_emails` stops the broker, a worker and an API instance during 100 submits and expects exactly 100 emails.
 
 ### Server events
 
@@ -227,7 +290,7 @@ Payload shapes are in [survey-json.instructions.md](../.github/instructions/surv
 
 ## Migrations
 
-The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, `RenameQuestionnaireToForm` moved every name to `forms_*`, and `RenameTablesToDotNetNames` moved them to the snake case convention names. Every existing database has these applied, so they stay. `FormTypeIdsToUuidArray` changed `battery_types.form_type_ids` from a Django-style `jsonb` list to `uuid[]` (`List<Guid>` in the model) and dropped any non-UUID items. The code that adopted a Django-built database was removed in issue #12. `AddFormEvents` and `AddFormEventChecks` (issue #15) add the `form_events` table and the `events_match` and `event_gaps` columns on `forms`. `AddPublicForms` (issue #17) adds `is_public` and `is_public_response`, both false for existing rows. `RemovePublicForms` drops `is_public` and renames `is_public_response` to `created_by_visitor`; its undo makes every form private. `AddFormEventVisitor` (issue #19) adds `form_events.visitor_id`, null for existing rows. `Database.MigrateAsync` renames the history table columns (`MigrationId` to `migration_id`) once on databases migrated before the naming convention, because the convention applies to that table too.
+The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, `RenameQuestionnaireToForm` moved every name to `forms_*`, and `RenameTablesToDotNetNames` moved them to the snake case convention names. Every existing database has these applied, so they stay. `FormTypeIdsToUuidArray` changed `battery_types.form_type_ids` from a Django-style `jsonb` list to `uuid[]` (`List<Guid>` in the model) and dropped any non-UUID items. The code that adopted a Django-built database was removed in issue #12. `AddFormEvents` and `AddFormEventChecks` (issue #15) add the `form_events` table and the `events_match` and `event_gaps` columns on `forms`. `AddPublicForms` (issue #17) adds `is_public` and `is_public_response`, both false for existing rows. `RemovePublicForms` drops `is_public` and renames `is_public_response` to `created_by_visitor`; its undo makes every form private. `AddFormEventVisitor` (issue #19) adds `form_events.visitor_id`, null for existing rows. `AddOutbox` (issue #20) adds `outbox_messages` and `processed_messages`. `Database.MigrateAsync` renames the history table columns (`MigrationId` to `migration_id`) once on databases migrated before the naming convention, because the convention applies to that table too.
 
 Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EFCore.NamingConventions`), set in `AppDbContext.OnConfiguring`: tables `form_types`, `forms`, `battery_types`, `batteries`, `form_events`, and names such as `pk_forms`, `ak_forms_share_token`, `fk_forms_form_types_form_type_id`, `ix_forms_form_type_id`. Rename migrations use raw SQL so no key is dropped and rebuilt; `SchemaTests.Migrated_constraint_and_index_names_match_the_model` checks that the database names still match the model.
 
@@ -246,7 +309,10 @@ How the harness works (`Infrastructure.cs`):
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
 | `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 18 owner endpoints answer 401 signed out, all 8 share-token endpoints reach their handler, 401 is a problem, unknown routes |
 | `OwnershipTests.cs` | `OwnershipTests` | a second user gets 404 on each owner row and endpoint, lists show only own rows, no deploying or linking another owner's types, owner set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
-| `FormStreamTests.cs` | `FormStreamTests` | live stream: first seq, signals per form after an append and a submit, none for a resend or a 409, 204, 404, 503, pings, API shutdown, merged signals |
+| `FormStreamTests.cs` | `FormStreamTests` | live stream: first seq, signals per form after an append and a submit, many writers at once, none for a resend or a 409, 204, 404, 503, pings, API shutdown, merged signals |
+| `RabbitMqTests.cs` | `RabbitMqTests` | two API instances on one broker: signals cross, the broker stops and comes back, no broker at start, full buffer, unreadable message |
+| `OwnerEmailTests.cs` | `OwnerEmailTests` | the email about a submit: outbox row only for a successful submit and only with a broker, repeated message, retry, 5 failures and unreadable messages to the dead-letter queue, a worker that stops before its ack, two workers, 100 submits through a crash, cleanup after 7 days, dev mailbox |
+| `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email, mail server down |
 | `SharedFormTests.cs` | `SharedFormTests` | a visitor opens and submits any form from the list, the token leaves the list at the submit, a known token shows submitted answers only to the owner, only the owner opens a form by id, only the owner receives prior answers |
 | `VisitorWriteTests.cs` | `VisitorWriteTests` | visitors create, rename and complete forms and batteries; owner of the result, no prior answers, type options, no delete, no type writes, owner rows cannot be renamed by token, the shared limit that does not block login |
 | `PublicInstanceTests.cs` | `PublicInstanceTests` | the lists of every form and battery: all statuses, all owners, slot order, blank answers, only the tokens of open forms, the full rows for their owner, ownerless rows hidden |

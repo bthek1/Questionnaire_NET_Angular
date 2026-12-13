@@ -1,11 +1,12 @@
 using System.Collections.Concurrent;
 using System.Net;
+using FormBuilder.Api.Messaging;
 
 namespace FormBuilder.Api.Auth;
 
 public record DevMailDto(string Kind, string Secret);
 
-// Development only: the latest message LoggingEmailSender would have sent to each
+// Development only: the latest message the API sent, or would have sent, to each
 // address, so the e2e suite can follow a reset or confirmation without a mail server.
 // Mapped only when the environment is Development and Auth:DevMailbox is true.
 public sealed class DevMailbox
@@ -27,6 +28,10 @@ public sealed class DevMailbox
     {
         app.MapGet("/api/dev/mailbox/{email}", (string email, DevMailbox mailbox) =>
             mailbox.Latest(email) is { } mail ? Results.Ok(mail) : Results.NotFound())
+            .AllowAnonymous()
+            .ExcludeFromDescription();
+        // The owner's email about a submit needs a broker; the e2e suite skips that test without one.
+        app.MapGet("/api/dev/broker", (Outbox outbox) => Results.Ok(new { outbox.Enabled }))
             .AllowAnonymous()
             .ExcludeFromDescription();
     }

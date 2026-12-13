@@ -95,6 +95,22 @@ public class FormStreamTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(Changed(0), await c.Next());
     }
 
+    // Signals are sent after the row lock is released, so they can arrive out of order.
+    [Fact]
+    public async Task Of_many_writers_at_once_the_highest_seq_reaches_the_stream()
+    {
+        var form = await SeedForm();
+        await using var stream = await StreamReader.Open(Anonymous, form.ShareToken);
+        Assert.Equal(Changed(-1), await stream.Next());
+
+        var codes = await Task.WhenAll(Enumerable.Range(0, 20).Select(seq => Append(form.ShareToken, "x", seq)));
+        Assert.All(codes, r => Assert.Equal(204, (int)r.StatusCode));
+
+        var highest = -1;
+        while (highest < 19) highest = Math.Max(highest, (await stream.Next())!.Value.Data.Seq!.Value);
+        Assert.Equal(19, highest);
+    }
+
     [Fact]
     public async Task A_resend_and_a_refused_batch_send_no_signal()
     {

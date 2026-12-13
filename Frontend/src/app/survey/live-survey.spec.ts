@@ -249,6 +249,20 @@ describe('without signals', () => {
     await load([], 0)
   })
 
+  it('ends with the page, and starts again when the browser restores it from its cache', async () => {
+    const { wait, load } = await setup()
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    expect(FakeEventSource.open).toHaveLength(0)
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    expect(FakeEventSource.open).toHaveLength(1)
+    await wait()
+    const http = TestBed.inject(HttpTestingController)
+    // The `closed` and `opened` events go out first, then the page looks for news.
+    http.expectOne({ method: 'POST', url: URL }).flush(null, { status: 204, statusText: 'x' })
+    await wait()
+    await load([], 2)
+  })
+
   it('closes the stream with the page', async () => {
     const { fixture } = await setup()
     fixture.destroy()

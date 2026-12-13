@@ -5,6 +5,7 @@ using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 using FormBuilder.Api.Live;
 using FormBuilder.Api.Json;
+using FormBuilder.Api.Messaging;
 using FormBuilder.Api.Pdf;
 
 namespace FormBuilder.Api.Api;
@@ -156,7 +157,7 @@ public static class FormEndpoints
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, AppDbContext db, TimeProvider time, VisitorIdentity visitor, IFormSignals signals, ILoggerFactory logs) =>
+        g.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, AppDbContext db, TimeProvider time, VisitorIdentity visitor, Outbox outbox, IFormSignals signals, ILoggerFactory logs) =>
         {
             if (!await db.Forms.AnyAsync(x => x.ShareToken == token)) return ApiResults.NotFound(Model);
 
@@ -166,7 +167,8 @@ public static class FormEndpoints
             var visitorId = visitor.GetOrCreate();
 
             // One conditional UPDATE, so two concurrent submits cannot both win. The submitted
-            // event is in the same statement: it exists exactly when the submit did.
+            // event and the outbox message are in the same statement: they exist exactly when
+            // the submit did. The payload is a FormSignal.
             // Raw SQL because EF 10 ExecuteUpdate cannot set a column from a navigation.
             var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 WITH submitted AS (
@@ -178,7 +180,12 @@ public static class FormEndpoints
                         updated_at = {now}
                     FROM form_types AS t
                     WHERE t.id = q.form_type_id AND q.share_token = {token} AND q.submitted_at IS NULL
-                    RETURNING q.id)
+                    RETURNING q.id),
+                message AS (
+                    INSERT INTO outbox_messages (id, type, payload_json, created_at)
+                    SELECT {Guid.CreateVersion7()}, {Topology.SubmittedKey},
+                           jsonb_build_object('formId', id, 'seq', null, 'submitted', true), {now}
+                    FROM submitted WHERE {outbox.Enabled})
                 INSERT INTO form_events (form_id, type, payload_json, client_at, server_at, visitor_id)
                 SELECT id, {FormEvent.Submitted}, {"{}"}::jsonb, {now}, {now}, {visitorId}::uuid FROM submitted
                 """);

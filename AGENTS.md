@@ -10,14 +10,14 @@ Run everything through `just`. The frontend recipes call `nvm use` (Node 24 from
 
 ```bash
 just install        # pnpm install for the workspace
-just dev            # Postgres (docker compose) + EF migrations + API on :8000 (dotnet watch) + Angular on :4200
+just dev            # Postgres and RabbitMQ (docker compose) + EF migrations + API on :8000 (dotnet watch) + Angular on :4200
 just fe-dev         # Angular dev server only; proxies /api to :8000 (proxy.conf.json)
 just build          # ng build (checks templates strictly)
 just lint           # ng lint
 just lint-fix       # ng lint --fix
 just format         # Prettier on src/ and e2e/
 just test           # unit tests (Vitest through ng test), under the shared test lock
-just coverage       # unit tests in two batches + merged TypeScript line coverage table (99.3% at last run)
+just coverage       # unit tests in two batches + merged TypeScript line coverage table (99.4% at last run)
 just test-e2e       # Playwright, under the lock; needs an API on :8000
 just fe <script> [args]   # any pnpm script in Frontend/, arguments passed quoted
 ```
@@ -29,22 +29,26 @@ To add a dependency: `just fe add <pkg>` (or `just fe add -D <pkg>`).
 `Backend/` is an ASP.NET Core 10 + EF Core 10 API on PostgreSQL. It replaced a Django backend (milestone "Backend: Django to .NET"). Issue #11 renamed "questionnaire" to "form" across the stack, and issue #12 replaced the DRF compatibility layer with .NET conventions. See [Backend/README.md](Backend/README.md).
 
 ```bash
-just net-dev        # API only, on :8000
+just net-dev        # API only, on :8000, without RabbitMQ
+just net-dev-second # second API on :8001 next to `just dev`, to see signals cross RabbitMQ
+just mq-up          # RabbitMQ; management page on :15672. just mq-down stops it
+just mq-report      # queue depths, dead letters and unpublished outbox rows (target: 0 dead, 0 unpublished)
 just net-migrate    # EF migrations
 just net-migration Name   # add an EF migration
 just net-create-user email  # create a user (asks for the password); needed when registration is off
-just net-test       # xUnit + Testcontainers Postgres, under the shared test lock
-just net-coverage   # same tests plus a per-file line coverage table (99.6% at last run)
+just net-secret SMTP_URL smtp://host:1025   # setting of this machine in .NET user secrets, never in a tracked file; here: send emails to Mailpit
+just net-test       # xUnit + Testcontainers Postgres and RabbitMQ, under the shared test lock
+just net-coverage   # same tests plus a per-file line coverage table (99.5% at last run)
 just api-types      # regenerate Backend/openapi/FormBuilder.Api.json and Frontend/src/app/api/schema.d.ts
 just api-types-check  # fail if schema.d.ts differs from the committed document (also the api-types workflow)
-just sync-bench     # p50 and p95 of a change until another client has loaded it (throwaway database)
+just sync-bench     # p50 and p95 of a change until another client has loaded it, on one API and across two (throwaway database)
 just list-bench     # p50, p95 and size of the list endpoints on 10,000 forms (throwaway database)
 just events-report  # event log reliability on the dev DB: mismatch and gap rates, latest problem forms, unsigned events
 ```
 
 - EF SQL logging (`Microsoft.EntityFrameworkCore.Database.Command`) is at `Warning` in `appsettings*.json`. Set it to `Information` to see the SQL. Development logs are single-line with a timestamp.
 - `just dev` frees ports 8000 and 4200 when it exits. Do not run it while other agents use servers on those ports.
-- `Backend/docker-compose.yml` holds Postgres and an opt-in `api` service (`--profile api`, built from `Backend/Dockerfile`). The compose project name `backend` comes from the folder name and owns the dev DB volume, so do not move the file.
+- `Backend/docker-compose.yml` holds Postgres, an opt-in `rabbitmq` service (`--profile mq`) and an opt-in `api` service (`--profile api`, built from `Backend/Dockerfile`). The compose project name `backend` comes from the folder name and owns the dev DB volume, so do not move the file.
 - API conventions (problem+json errors, typed requests with `AddValidation()`, `TypedResults`, OpenAPI at `/openapi/v1.json`, `TimeProvider`, snake case names) are in [Backend/README.md](Backend/README.md#api-conventions). The Angular app is the only client: change the API, run `just api-types`, then change the Angular service and spec and the e2e seeds in the same step. See [openapi-types.instructions.md](.github/instructions/openapi-types.instructions.md).
 - API routes have no trailing slash (DRF needed one; ASP.NET routing does not). Write URLs without it in services, specs and e2e seeds.
 - Rename migrations are hand-written SQL renames (EF would drop and rebuild keys). `SchemaTests.Migrated_constraint_and_index_names_match_the_model` fails if the database names drift from the model.
@@ -76,7 +80,8 @@ Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/archit
 | Results | Metric cards | `Frontend/src/app/pages/forms/results.page.ts` |
 | PDF export | Server side | `GET /api/forms/:id/pdf` |
 | Event log | `RecordedSurvey` records each interaction, shows the history panel and resumes; `fold` replays a log to answers | `Frontend/src/app/survey/recorded-survey.ts`, `Frontend/src/app/lib/form-events.ts` |
-| Live updates | The API signals an open form over SSE that its log changed; the page then loads `events?after=`. Commit first, then `IFormSignals.Publish`; never put answers in a signal. The page also loads every 30 s, and closes the stream while hidden ([Backend/README.md](Backend/README.md#live-updates)) | `Frontend/src/app/lib/form-stream.ts`, `sync` in `Frontend/src/app/survey/recorded-survey.ts`, `Backend/src/FormBuilder.Api/Live/`, `Backend/src/FormBuilder.Api/Api/FormStreamEndpoints.cs` |
+| Live updates | The API signals an open form over SSE (across instances through RabbitMQ when `RABBITMQ_URL` is set; otherwise in memory) that its log changed; the page then loads `events?after=`. Commit first, then `IFormSignals.Publish`; never put answers in a signal ([live-updates.instructions.md](.github/instructions/live-updates.instructions.md)). The page also loads every 30 s, and closes the stream while hidden ([Backend/README.md](Backend/README.md#live-updates)) | `Frontend/src/app/lib/form-stream.ts`, `sync` in `Frontend/src/app/survey/recorded-survey.ts`, `Backend/src/FormBuilder.Api/Live/`, `Backend/src/FormBuilder.Api/Api/FormStreamEndpoints.cs` |
+| Owner email | With `RABBITMQ_URL`, a submit writes an `outbox_messages` row in its own SQL statement. `OutboxDispatcher` publishes it, and `OwnerEmailWorker` emails the owner a link to the results, once per message (`processed_messages`). Commit, then publish; never put answers in a message or an email ([messaging.instructions.md](.github/instructions/messaging.instructions.md), [Backend/README.md](Backend/README.md#owner-email)) | `Backend/src/FormBuilder.Api/Messaging/` |
 | Replay | Read-only renderer driven by the folded log, with playback controls | `Frontend/src/app/pages/forms/replay.page.ts` |
 | Activity | Recent events grouped by form, newest form first (`GET /api/forms/activity?limit=`, last 10 events per form, ordered by server time). Each card is a horizontal timeline, oldest left; `flex-row-reverse` keeps the newest in view with no script. Gaps from `shortDuration`, event text from `describeEvent` (shared with the history panel) | `Frontend/src/app/pages/activity/activity.page.ts`, `Backend/src/FormBuilder.Api/Api/FormActivityEndpoints.cs` |
 | Auth | ASP.NET Core Identity, HttpOnly cookie. `AuthService.user()` is the session, loaded before the first navigation; `authGuard` on owner routes; owner rows scoped by `OwnedBy(user)` ([auth.instructions.md](.github/instructions/auth.instructions.md), [Backend/README.md](Backend/README.md#authentication)) | `Frontend/src/app/api/auth.service.ts`, `Frontend/src/app/lib/auth-guard.ts`, `Backend/src/FormBuilder.Api/Auth/`, `Backend/src/FormBuilder.Api/Api/Ownership.cs` |
@@ -203,7 +208,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 519 frontend unit tests (47 files), 403 backend tests (`just net-test`), 43 Playwright tests plus the `setup` project.
+- **Counts**: 522 frontend unit tests (47 files), 427 backend tests (`just net-test`), 45 Playwright tests plus the `setup` project.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
@@ -218,7 +223,8 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
   - `auth.spec.ts` (signed-out browser): guard redirect and return, wrong password, register validation and taken email, sign out, take link without an account, user B cannot open user A's results, forgot and reset through the dev mailbox, change password on the account page.
   - Specs seed through the API with `uniqueName()` and delete what they create (`Cleanup`), because they run against the dev database.
   - `form-history.spec.ts`: history panel, looking back (one `jumped` in the stored log), Back to latest, the overwritten branch, a long past timeline at full height (with the rewind frames on a paused `page.clock`), resume after reload, owner replay with the `fold(log) == answers` check, battery slot logs.
-  - `live-sync.spec.ts`: prints and limits the time from one browser to another (p95 under 500 ms) and the requests of an idle and a hidden page. It takes 2 minutes.
+  - `live-sync.spec.ts`: prints and limits the time from one browser to another (p95 under 500 ms) and the requests of an idle and a hidden page; a browser that was offline catches up. It takes 1.5 minutes.
+  - `owner-email.spec.ts`: a visitor submits, and the link in the owner's email opens the results. It is skipped when the API runs without `RABBITMQ_URL` (`just net-dev`). The mailbox is in the memory of one API, so run one instance only.
   - To wait for a stored answer, use `answerStored(page, value)`. The first batch of a page holds only `started`.
   - `visitor-signature.spec.ts`: the recording notice, one `visitor` cookie until the submit and none from reading the list, two people who fill in one form at the same time, two browsers on one take link told apart in the owner's replay and activity pages.
   - `backend-flows.spec.ts`: respondent take, battery take, results, list pages, form status (Pending, In progress after the take link opens, Submitted) and where View points. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect. `showcase.spec.ts`: the Feature Showcase template from create to metric cards, a screenshot of all 15 pages, and the `fold(log) == answers` check with a signature. `shared-forms.spec.ts`: deploy without an access choice, two visitors fill in one form one after the other and only the owner reads the submitted answers, a visitor sees every form and battery with its status and opens only unsubmitted forms, a visitor creates, renames and completes a form (another visitor can open but not rename it), a visitor creates a battery and fills in its first form. `lists.spec.ts`: search, order, pages, reload and Back, filters, no matches, deleting the last row of the last page, visitor lists, and pickers that hold more than one page of types. `activity.spec.ts`: header link, cards newest form first, timeline steps and gaps, Replay link; a 13-event form at 390 px opens at the newest step, and the oldest end links "3 more in the replay" (direct `page.screenshot`, because `shoot()` resizes and moves the scroll).
@@ -256,8 +262,8 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `ui/ui.spec.ts` | `CopyButton` (Clipboard API, `execCommand` fallback, 2 s reset), `ConfirmDialog` |
 | `ui/list-controls.spec.ts` | `ListControls` (debounced search, status, order), `Pager` |
 | `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson`, change events, `restore`, `reveal`, read-only, SurveyJS event order findings |
-| `survey/shared-survey.spec.ts` | two browsers on one form: merged answers, user names, pages, submit by someone else, randomized runs that lose no event |
-| `survey/live-survey.spec.ts` | `RecordedSurvey` timing on fake timers and `FakeEventSource`: send delay, retry, signals (own, old, during a load or a jump, failed load, submit), 30 s fallback, hidden page |
+| `survey/shared-survey.spec.ts` | two browsers on one form: merged answers, user names, pages, submit by someone else, expressions logged before `completed`, randomized runs that lose no event, also with signals only |
+| `survey/live-survey.spec.ts` | `RecordedSurvey` timing on fake timers and `FakeEventSource`: send delay, retry, signals (own, old, during a load or a jump, failed load, submit), 30 s fallback, hidden page, back/forward cache |
 | `survey/recorded-survey.spec.ts` | `RecordedSurvey`: recording notice, live panel, looking back logs nothing until an edit or complete (pages, rebuild, Back to latest, nothing sent), jump back, derived recomputes, resume, flush before complete, resend, beacon, randomized `fold == data` runs, rewind and fast-forward frames |
 | `builder/visual-editor.spec.ts` | `VisualEditor` and `ElementEditor`: add, move and delete questions and pages, flat surveys, every field editor, cleared fields drop their key; survey settings (title, question numbers, progress bar) |
 | `app.routes.spec.ts` | redirects, literal routes win over `:id`, Not Found, guards (signed out to login with `returnUrl`, public take and reset pages, signed in away from login, `/activity` guarded), `/` by session, form and battery lists and their new pages open to all, old `browse/*` and `instances/*` links, and every route without `authGuard` is on an explicit public list |
@@ -307,6 +313,8 @@ When any of the triggers below apply, create the file immediately alongside the 
 | [`AGENTS.md`](AGENTS.md) | Project-wide conventions, architecture, commands |
 | [`.github/instructions/angular.instructions.md`](.github/instructions/angular.instructions.md) | Angular toolchain, folder structure, resource and mutation patterns, spec helpers |
 | [`.github/instructions/surveyjs.instructions.md`](.github/instructions/surveyjs.instructions.md) | SurveyJS packages, the patch, `SurveyRenderer`, respondent pages |
+| [`.github/instructions/live-updates.instructions.md`](.github/instructions/live-updates.instructions.md) | Live updates: signal rules, page timing, how to test streams |
+| [`.github/instructions/messaging.instructions.md`](.github/instructions/messaging.instructions.md) | RabbitMQ and the outbox: when a message needs the outbox, adding a message type, a queue or a consumer, tests |
 | [`.github/instructions/survey-json.instructions.md`](.github/instructions/survey-json.instructions.md) | Survey definition JSON, response data shapes, calculated values, conditional logic, DB column mapping |
 | [`.github/instructions/ui-primitives.instructions.md`](.github/instructions/ui-primitives.instructions.md) | Attribute-directive primitives, CVA, `cn()`, Tailwind v4 theming |
 | [`.github/instructions/openapi-types.instructions.md`](.github/instructions/openapi-types.instructions.md) | Generated API types: `just api-types`, drift checks, backend rules that keep the document accurate |

@@ -4,6 +4,7 @@ import { defer, of, throwError } from 'rxjs'
 import type { Model } from 'survey-core'
 import { FormsService } from '@/api/forms.service'
 import { canonicalJson, fold, type FormEvent } from '@/lib/form-events'
+import { FakeEventSource } from '@/testing/event-source'
 import { RecordedSurvey } from './recorded-survey'
 import { SurveyRenderer } from './survey-renderer'
 
@@ -67,10 +68,12 @@ class SharedForm {
       if (this.offline || this.submittedAt || clash) return throwError(() => new Error('refused'))
       for (const e of structuredClone(events))
         if (!this.log.some((s) => s.seq === e.seq)) this.log.push({ ...e, by: token })
+      for (const s of FakeEventSource.open) s.changed({ seq: this.log.length - 1 })
       return of(undefined)
     })
   getByToken = () => defer(() => of({ submittedAt: this.submittedAt }))
   eventsUrl = () => '/events'
+  streamUrl = () => '/events/stream'
   data = () => fold(this.log).at(-1)?.data
 }
 
@@ -204,6 +207,24 @@ describe('two browsers on one form', () => {
     expect(server.log.at(-1)!.type).toBe('completed')
   })
 
+  it('logs what an expression recomputed to from the answers of both, before it completes', async () => {
+    const { server, open } = setup()
+    const [ada, bob] = [await open('ada'), await open('bob')]
+    bob.model().setValue('b', 5)
+    await bob.sync()
+    ada.model().setValue('a', 2)
+    await ada.sync()
+    ada.model().doComplete()
+    await settle()
+    const tail = server.log.slice(-2)
+    expect(tail[0]).toMatchObject({
+      type: 'value_changed',
+      payload: { name: 'sum', value: 7, derived: true },
+    })
+    expect(tail[1].type).toBe('completed')
+    expect(server.data()).toEqual({ a: 2, b: 5, sum: 7 })
+  })
+
   it('tells an open page that someone else submitted the form', async () => {
     const { server, open } = setup()
     const [ada, bob] = [await open('ada'), await open('bob')]
@@ -282,6 +303,33 @@ describe('two browsers on one form', () => {
         expect(sum).toBe((Number(own.a) || 0) + (Number(own.b) || 0))
       }
     }
+  }, 30_000)
+})
+
+describe('two browsers that only hear signals', () => {
+  beforeEach(() => {
+    FakeEventSource.all = []
+    vi.stubGlobal('EventSource', FakeEventSource)
+  })
+
+  it('agree soon after random edits, without the 30 s load, and lose no event', async () => {
+    const { server, open } = setup()
+    const people = [await open('ada'), await open('bob'), await open('cy')]
+    expect(FakeEventSource.open).toHaveLength(3)
+    const random = mulberry32(7)
+    for (let i = 0; i < 40; i++) {
+      const p = people[Math.floor(random() * 3)]
+      p.model().setValue(['a', 'b', 'c'][Math.floor(random() * 3)], 1000 + i)
+      // Longer than a send delay now and then, so sends and signals cross the edits.
+      if (random() < 0.2) await new Promise((resolve) => setTimeout(resolve, 350))
+    }
+    const edits = () => server.log.filter((e) => e.type === 'value_changed' && !e.payload.derived)
+    await vi.waitFor(() => {
+      expect(edits()).toHaveLength(40)
+      for (const p of people) expect(p.component.log()).toHaveLength(server.log.length)
+    }, 5000)
+    const { a, b, c } = server.data()!
+    for (const p of people) expect(p.model().data).toMatchObject({ a, b, c })
   }, 30_000)
 })
 

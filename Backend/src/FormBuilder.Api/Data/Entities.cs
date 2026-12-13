@@ -94,3 +94,23 @@ public class FormEvent
     // the column or was written outside a web request.
     public Guid? VisitorId { get; set; }
 }
+
+// A message for RabbitMQ, stored in the transaction of the change it reports, so a crash
+// between the commit and the publish cannot lose it. OutboxDispatcher publishes it.
+public class OutboxMessage
+{
+    // Also the message id on the broker.
+    public Guid Id { get; set; }
+    // The routing key.
+    public string Type { get; set; } = "";
+    public string PayloadJson { get; set; } = "{}";
+    public DateTime CreatedAt { get; set; }
+    public DateTime? PublishedAt { get; set; }
+}
+
+// The broker may deliver a message twice. A row here means its email was sent.
+public class ProcessedMessage
+{
+    public Guid MessageId { get; set; }
+    public DateTime ProcessedAt { get; set; }
+}

@@ -55,4 +55,6 @@ Page specs replace the renderer with `StubSurveyRenderer` (`src/app/testing/page
 
 The stub never emits `ready` on its own. `RecordedSurvey` sets up persistence and records `started` in `onReady`, so before that it sends no events. A spec that expects event POSTs must call `survey()!.ready.emit({ data: {}, pageNo: 0 })` and `settle()` first, as the `take` and `take-battery` setups do. The real renderer is covered by the Playwright suite in `Frontend/e2e/`.
 
+jsdom has no `EventSource`, so `RecordedSurvey` opens no live stream in specs. To test signals, use `FakeEventSource`: see [live-updates.instructions.md](live-updates.instructions.md#tests).
+
 A jump in the history panel animates only when `matchMedia('(prefers-reduced-motion: no-preference)')` matches. jsdom has no `matchMedia`, so jumps land at once in specs. To test the frames, `vi.stubGlobal('matchMedia', () => ({ matches: true }))` and fake `setTimeout`; in Playwright, pause `page.clock`.

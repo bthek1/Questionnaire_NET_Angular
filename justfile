@@ -127,6 +127,11 @@ net-create-user email:
     read -rsp "Password: " pw; echo
     printf '%s\n' "$pw" | dotnet run --project {{net_api}} -- create-user {{quote(email)}}
 
+# Keep a setting of this machine outside the repo: just net-secret SMTP_URL smtp://localhost:1025
+[group('dotnet')]
+net-secret key value:
+    dotnet user-secrets set {{quote(key)}} {{quote(value)}} --project {{net_api}}
+
 # Start the ASP.NET Core API on :8000
 [group('dotnet')]
 net-dev:
@@ -233,6 +238,22 @@ mq-up:
 [group('rabbitmq')]
 mq-down:
     docker compose -f {{net_dir}}/docker-compose.yml --profile mq stop rabbitmq
+
+# State of the owner emails: messages and consumers per queue, dead letters, and the
+# submits that the outbox has not published yet. Target: 0 dead and 0 unpublished
+[group('rabbitmq')]
+mq-report:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    compose() { docker compose -f {{net_dir}}/docker-compose.yml --profile mq "$@"; }
+    compose exec -T rabbitmq rabbitmqctl -q list_queues name messages_ready messages_unacknowledged consumers \
+        | column -t || echo "RabbitMQ is not running: just mq-up"
+    compose exec -T db psql -U questionnaire_user -d questionnaire_db -c "
+      SELECT count(*) FILTER (WHERE published_at IS NULL) AS unpublished,
+             now() - min(created_at) FILTER (WHERE published_at IS NULL) AS oldest_unpublished,
+             count(published_at) AS published_7_days,
+             (SELECT count(*) FROM processed_messages) AS processed_7_days
+      FROM outbox_messages"
 
 # Show Postgres container logs
 [group('database')]

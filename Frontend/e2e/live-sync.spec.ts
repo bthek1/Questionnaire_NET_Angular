@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import {
+  answerStored,
   BASE_URL,
   Cleanup,
   post,
@@ -91,6 +92,32 @@ test('a change reaches the other browser in under half a second', async ({ brows
   const [p50, p95] = [percentile(times, 0.5), percentile(times, 0.95)]
   console.log(`browser to browser, ${CHANGES} changes: p50 ${p50} ms, p95 ${p95} ms`)
   expect(p95).toBeLessThan(TARGET_MS)
+  await ada.context.close()
+  await bob.context.close()
+})
+
+test('a browser that was offline catches up, and its own change arrives', async ({
+  browser,
+  request,
+}) => {
+  const form = await seedForm(request)
+  const ada = await open(browser, form.shareToken)
+  const bob = await open(browser, form.shareToken)
+  const box = (page: Page, name: string) => page.getByRole('textbox', { name })
+  await typeAnswer(ada.page, 'Your name', 'Ada')
+  await expect(box(bob.page, 'Your name')).toHaveValue('Ada')
+
+  await bob.context.setOffline(true)
+  await typeAnswer(bob.page, 'City', 'Perth')
+  const stored = answerStored(ada.page, 'Ada Lovelace')
+  await box(ada.page, 'Your name').clear()
+  await typeAnswer(ada.page, 'Your name', 'Ada Lovelace')
+  await stored
+  await bob.context.setOffline(false)
+
+  // Sooner than the 30 s load of an open page.
+  await expect(box(bob.page, 'Your name')).toHaveValue('Ada Lovelace', { timeout: 15_000 })
+  await expect(box(ada.page, 'City')).toHaveValue('Perth', { timeout: 15_000 })
   await ada.context.close()
   await bob.context.close()
 })

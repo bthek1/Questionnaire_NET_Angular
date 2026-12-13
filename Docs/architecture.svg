@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1618" viewBox="0 0 1680 1618" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1802" viewBox="0 0 1680 1802" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/>
@@ -20,9 +20,9 @@
       .link { fill: none; stroke: #8b949e; stroke-width: 1.4; }
     </style>
   </defs>
-  <rect width="1680" height="1618" fill="#0d1117"/>
+  <rect width="1680" height="1802" fill="#0d1117"/>
   <text x="20" y="36" class="h1">Form Builder: architecture</text>
-  <text x="20" y="58" class="sub">Angular SPA calls the ASP.NET Core API over HTTP. The API reads and writes PostgreSQL through EF Core. The lower lane follows the form event log. Drawn from the working tree on 2026-12-12.</text>
+  <text x="20" y="58" class="sub">Angular SPA calls the ASP.NET Core API over HTTP. The API reads and writes PostgreSQL through EF Core. The lower lane follows the form event log. Drawn from the working tree on 2026-12-13.</text>
 
   <!-- ============ Frontend ============ -->
   <rect x="20" y="80" width="440" height="1158" rx="10" fill="#2a1218" stroke="#e8435f" stroke-width="1.5"/>
@@ -89,7 +89,7 @@
   <rect x="35" y="1042" width="410" height="143" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="1062" class="bt">Shared logic (lib/)</text>
   <text x="47" y="1084" class="mono">form-events: fold, formHash, diffAnswers</text>
-  <text x="47" y="1101" class="mono">event-buffer: batched, retried sends</text>
+  <text x="47" y="1101" class="mono">event-buffer: sends; form-stream: SSE</text>
   <text x="47" y="1118" class="mono">metrics: evaluateMetrics at submit</text>
   <text x="47" y="1135" class="mono">history-graph: timeline and past branches</text>
   <text x="47" y="1152" class="mono">paged-list: page, order, search in the URL</text>
@@ -130,7 +130,7 @@
   <text x="580" y="493" class="mono">PATCH</text>
   <text x="700" y="493" class="mono pub">/by-token/{token}/submit</text>
   <text x="580" y="510" class="mono">GET POST</text>
-  <text x="700" y="510" class="mono pub">/by-token/{token}/events</text>
+  <text x="700" y="510" class="mono pub">/by-token/{token}/events(/stream)</text>
   <text x="580" y="527" class="mono dim">signed out, the lists of forms and batteries</text>
   <text x="580" y="544" class="mono dim">answer with ForVisitor: no answers, and the</text>
   <text x="580" y="561" class="mono dim">share token of unsubmitted forms only;</text>
@@ -177,7 +177,7 @@
   <text x="567" y="1028" class="bt">Auth (Auth/)</text>
   <text x="567" y="1050" class="mono">Identity + cookie (HttpOnly, SameSite=Strict)</text>
   <text x="567" y="1067" class="mono">Data Protection keys in Postgres</text>
-  <text x="567" y="1084" class="mono">LoggingEmailSender, dev mailbox, create-user CLI</text>
+  <text x="567" y="1084" class="mono">Email: SMTP_URL or log; dev mailbox; user CLI</text>
   <rect x="555" y="1113" width="410" height="109" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
   <text x="567" y="1133" class="bt">EF Core 10 + Npgsql (Data/)</text>
   <text x="567" y="1155" class="mono">AppDbContext, migrations (just net-migrate)</text>
@@ -321,6 +321,26 @@
   <text x="1427" y="525" class="mono">ck_form_events_seq</text>
   <text x="1427" y="542" class="mono">ck_form_events_server_type</text>
   <text x="1427" y="559" class="mono dim">snake_case names (EF)</text>
+  <rect x="1415" y="605" width="230" height="119" rx="5" class="box" stroke="#4a86c5"/>
+  <path d="M1415,629 V610 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V629 z" fill="#2f5f8f"/>
+  <text x="1425" y="622" class="tname">outbox_messages</text>
+  <text x="1425" y="645" class="mono">id</text>
+  <text x="1535" y="645" class="mono dim">uuid PK</text>
+  <text x="1425" y="662" class="mono">type</text>
+  <text x="1535" y="662" class="mono dim">varchar(64)</text>
+  <text x="1425" y="679" class="mono">payload_json</text>
+  <text x="1535" y="679" class="mono dim">jsonb</text>
+  <text x="1425" y="696" class="mono">created_at</text>
+  <text x="1535" y="696" class="mono dim">timestamptz</text>
+  <text x="1425" y="713" class="mono">published_at</text>
+  <text x="1535" y="713" class="mono dim">timestamptz null</text>
+  <rect x="1415" y="756" width="230" height="68" rx="5" class="box" stroke="#4a86c5"/>
+  <path d="M1415,780 V761 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V780 z" fill="#2f5f8f"/>
+  <text x="1425" y="773" class="tname">processed_messages</text>
+  <text x="1425" y="796" class="mono">message_id</text>
+  <text x="1535" y="796" class="mono dim">uuid PK</text>
+  <text x="1425" y="813" class="mono">processed_at</text>
+  <text x="1535" y="813" class="mono dim">timestamptz</text>
   <rect x="1415" y="921" width="230" height="109" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
   <text x="1427" y="941" class="bt">Other Identity tables</text>
   <text x="1427" y="963" class="mono">asp_net_user_claims</text>
@@ -343,8 +363,8 @@
   <text x="1012" y="1168" class="lbl" text-anchor="middle">SQL (Npgsql)</text>
 
   <!-- ============ Event log lane ============ -->
-  <rect x="20" y="1263" width="1640" height="335" rx="10" fill="#141a14" stroke="#3fb950" stroke-width="1.5"/>
-  <text x="35" y="1290" class="col" fill="#56d364">Form event log (issue #15): record, check, resume and replay</text>
+  <rect x="20" y="1263" width="1640" height="519" rx="10" fill="#141a14" stroke="#3fb950" stroke-width="1.5"/>
+  <text x="35" y="1290" class="col" fill="#56d364">Form event log (issues #15, #20): record, check, resume, replay, live updates and owner email</text>
   <rect x="1100" y="1279" width="12" height="12" rx="2" fill="#161b22" stroke="#e8435f" stroke-width="2"/>
   <text x="1118" y="1289" class="lbl">Frontend</text>
   <rect x="1230" y="1279" width="12" height="12" rx="2" fill="#161b22" stroke="#8b6cf0" stroke-width="2"/>
@@ -367,7 +387,7 @@
   <path d="M740,1350 H767" class="link" marker-end="url(#arrow)"/>
   <rect x="770" y="1313" width="270" height="74" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="782" y="1333" class="bt">EventBuffer</text>
-  <text x="782" y="1355" class="mono">batches of 500, flush every 3 s</text>
+  <text x="782" y="1355" class="mono">batches of 500, 300 ms after a change</text>
   <text x="782" y="1372" class="mono dim">keeps a failed batch; beacon on hide</text>
   <path d="M1040,1350 H1067" class="link" marker-end="url(#arrow)"/>
   <rect x="1070" y="1313" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
@@ -421,4 +441,56 @@
   <text x="1082" y="1517" class="bt">Resume or ReplayPage</text>
   <text x="1082" y="1539" class="mono">resume: restoreTo(last step)</text>
   <text x="1082" y="1556" class="mono dim">replay: read-only, 1x 4x 16x</text>
+  <text x="40" y="1621" class="bt">Live updates</text>
+  <text x="40" y="1639" class="small">other open pages</text>
+  <rect x="170" y="1589" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
+  <text x="182" y="1609" class="bt">IFormSignals.Publish</text>
+  <text x="182" y="1631" class="mono">after the commit: form id, seq</text>
+  <text x="182" y="1648" class="mono dim">never holds answers</text>
+  <path d="M440,1626 H467" class="link" marker-end="url(#arrow)"/>
+  <rect x="470" y="1589" width="270" height="74" rx="6" class="box" stroke="#8b949e" stroke-width="1"/>
+  <text x="482" y="1609" class="bt">RabbitMQ (RABBITMQ_URL)</text>
+  <text x="482" y="1631" class="mono">topic exchange, queue per API</text>
+  <text x="482" y="1648" class="mono dim">unset: memory of the one API</text>
+  <path d="M740,1626 H767" class="link" marker-end="url(#arrow)"/>
+  <rect x="770" y="1589" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
+  <text x="782" y="1609" class="bt">GET .../events/stream</text>
+  <text x="782" y="1631" class="mono">SSE: FormStreams, per form</text>
+  <text x="782" y="1648" class="mono dim">first the latest seq, then changes</text>
+  <path d="M1040,1626 H1067" class="link" marker-end="url(#arrow)"/>
+  <rect x="1070" y="1589" width="270" height="74" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="1082" y="1609" class="bt">FormStream</text>
+  <text x="1082" y="1631" class="mono">EventSource, closed while hidden</text>
+  <text x="1082" y="1648" class="mono dim">reconnects by itself</text>
+  <path d="M1340,1626 H1367" class="link" marker-end="url(#arrow)"/>
+  <rect x="1370" y="1589" width="270" height="74" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="1382" y="1609" class="bt">RecordedSurvey.sync()</text>
+  <text x="1382" y="1631" class="mono">GET .../events?after=seq</text>
+  <text x="1382" y="1648" class="mono dim">also every 30 s; mergeEvents</text>
+  <text x="40" y="1713" class="bt">Owner email</text>
+  <text x="40" y="1731" class="small">after a submit</text>
+  <rect x="170" y="1681" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
+  <text x="182" y="1701" class="bt">PATCH .../submit</text>
+  <text x="182" y="1723" class="mono">one SQL statement: form, event,</text>
+  <text x="182" y="1740" class="mono dim">outbox row (with RABBITMQ_URL)</text>
+  <path d="M440,1718 H467" class="link" marker-end="url(#arrow)"/>
+  <rect x="470" y="1681" width="270" height="74" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
+  <text x="482" y="1701" class="bt">outbox_messages</text>
+  <text x="482" y="1723" class="mono">published_at is null: waiting</text>
+  <text x="482" y="1740" class="mono dim">published rows go after 7 days</text>
+  <path d="M740,1718 H767" class="link" marker-end="url(#arrow)"/>
+  <rect x="770" y="1681" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
+  <text x="782" y="1701" class="bt">OutboxDispatcher</text>
+  <text x="782" y="1723" class="mono">publishes, waits for the confirm</text>
+  <text x="782" y="1740" class="mono dim">FOR UPDATE SKIP LOCKED</text>
+  <path d="M1040,1718 H1067" class="link" marker-end="url(#arrow)"/>
+  <rect x="1070" y="1681" width="270" height="74" rx="6" class="box" stroke="#8b949e" stroke-width="1"/>
+  <text x="1082" y="1701" class="bt">RabbitMQ: owner-email</text>
+  <text x="1082" y="1723" class="mono">quorum queue shared by the APIs</text>
+  <text x="1082" y="1740" class="mono dim">5 failures: owner-email.dead</text>
+  <path d="M1340,1718 H1367" class="link" marker-end="url(#arrow)"/>
+  <rect x="1370" y="1681" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
+  <text x="1382" y="1701" class="bt">OwnerEmailWorker</text>
+  <text x="1382" y="1723" class="mono">emails a link to the results</text>
+  <text x="1382" y="1740" class="mono dim">processed_messages: sent once</text>
 </svg>

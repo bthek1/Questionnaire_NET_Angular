@@ -3,11 +3,18 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Auth;
 
-// There is no mail provider yet. Development logs the link or code so a developer
+// Holds a link, never answers: an email is not behind the owner's sign-in.
+public interface IOwnerMailer
+{
+    Task SendFormSubmittedAsync(AppUser owner, string resultsLink, CancellationToken ct);
+}
+
+// Used while SMTP_URL is unset. Development logs the link or code so a developer
 // can finish the flow. Other environments log only that a mail was not sent,
 // because a reset code in a production log would let anyone with log access take
 // over the account.
-public sealed class LoggingEmailSender(ILogger<LoggingEmailSender> log, IHostEnvironment env, DevMailbox? mailbox = null) : IEmailSender<AppUser>
+public sealed class LoggingEmailSender(ILogger<LoggingEmailSender> log, IHostEnvironment env, DevMailbox? mailbox = null)
+    : IEmailSender<AppUser>, IOwnerMailer
 {
     public Task SendConfirmationLinkAsync(AppUser user, string email, string confirmationLink) =>
         Send(user, "Confirmation link", confirmationLink);
@@ -17,6 +24,9 @@ public sealed class LoggingEmailSender(ILogger<LoggingEmailSender> log, IHostEnv
 
     public Task SendPasswordResetCodeAsync(AppUser user, string email, string resetCode) =>
         Send(user, "Password reset code", resetCode);
+
+    public Task SendFormSubmittedAsync(AppUser owner, string resultsLink, CancellationToken ct) =>
+        Send(owner, "Form submitted", resultsLink);
 
     private Task Send(AppUser user, string kind, string secret)
     {

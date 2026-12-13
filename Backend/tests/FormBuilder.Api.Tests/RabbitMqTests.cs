@@ -8,6 +8,7 @@ using RabbitMQ.Client;
 using FormBuilder.Api.Api;
 using FormBuilder.Api.Data;
 using FormBuilder.Api.Live;
+using FormBuilder.Api.Messaging;
 using Testcontainers.RabbitMq;
 
 namespace FormBuilder.Api.Tests;
@@ -154,7 +155,7 @@ public class RabbitMqTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx)
     {
         var log = new FakeLogger();
         using var streams = new RabbitMqFormSignals("amqp://localhost:1",
-            Fx.Factory.Services.GetRequiredService<FormStreams>(), log);
+            Fx.Factory.Services.GetRequiredService<FormStreams>(), new Outbox(enabled: true), log);
 
         for (var seq = 0; seq < 1003; seq++) streams.Publish(new(Guid.NewGuid(), seq));
 
@@ -183,7 +184,7 @@ public class RabbitMqTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx)
         await using var connection = await new ConnectionFactory { Uri = new Uri(mq.Url) }.CreateConnectionAsync();
         await using var channel = await connection.CreateChannelAsync();
         foreach (var body in new[] { "not json", "null", $$"""{"formId": "{{form.Id}}", "seq": 7}""" })
-            await channel.BasicPublishAsync(RabbitMqFormSignals.Exchange, "form.changed", Encoding.UTF8.GetBytes(body));
+            await channel.BasicPublishAsync(Topology.Exchange, "form.changed", Encoding.UTF8.GetBytes(body));
 
         Assert.Equal(new FormSignalDto(-1, false), await NextKnown(stream));
         Assert.Equal(new FormSignalDto(7, false), await NextKnown(stream));

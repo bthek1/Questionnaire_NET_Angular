@@ -47,9 +47,9 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
         "GET /api/auth/config",
     ];
 
-    // The dev mailbox is mapped only in Development with Auth:DevMailbox on, as in tests.
+    // The dev endpoints are mapped only in Development with Auth:DevMailbox on, as in tests.
     private static readonly string[] Other =
-        ["GET /api/health", "GET /openapi/{documentName}.json", "GET /api/dev/mailbox/{email}"];
+        ["GET /api/health", "GET /openapi/{documentName}.json", "GET /api/dev/mailbox/{email}", "GET /api/dev/broker"];
 
     [Fact]
     public void Only_the_listed_endpoints_allow_anonymous_callers()

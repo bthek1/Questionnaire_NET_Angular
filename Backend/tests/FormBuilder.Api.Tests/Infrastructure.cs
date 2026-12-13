@@ -66,7 +66,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     public async Task ResetAsync()
     {
         await using var db = NewDb();
-        await db.Database.ExecuteSqlRawAsync("TRUNCATE form_events, forms, batteries, battery_types, form_types CASCADE");
+        await db.Database.ExecuteSqlRawAsync("TRUNCATE outbox_messages, processed_messages, form_events, forms, batteries, battery_types, form_types CASCADE");
         await db.Database.ExecuteSqlAsync($"DELETE FROM asp_net_users WHERE id <> {OwnerId}");
     }
 
@@ -90,6 +90,8 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
     // raised here. AuthTests lowers it on its own host to test the limit.
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder
         .UseSetting("ConnectionStrings:Default", connectionString)
+        // The user secrets of a developer must not make the tests send real email.
+        .UseSetting("SMTP_URL", "")
         .UseSetting(AuthSetup.AllowRegistration, "true")
         .UseSetting(AuthSetup.RateLimitPerMinute, "100000")
         .UseSetting(AuthSetup.VisitorWritesPerMinute, "100000");

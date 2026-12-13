@@ -18,6 +18,8 @@ An Angular 22 SPA for building, sharing and scoring forms with **SurveyJS**, bac
 | PDF export | Server side (QuestPDF), `GET /api/forms/:id/pdf` |
 | Backend | ASP.NET Core 10 + EF Core 10 (`Backend/`, see [Backend/README.md](Backend/README.md)) |
 | Database | PostgreSQL 16 (Docker Compose) |
+| Live updates | Server-Sent Events; RabbitMQ between API instances ([diagram](Docs/realtime-sync.svg)) |
+| Owner email on submit | Outbox table and a RabbitMQ work queue ([how it works](Backend/README.md#owner-email)). Set `SMTP_URL` to send it, for example to Mailpit; otherwise development shows it in the log |
 | Unit tests | Vitest through `ng test` |
 | E2E tests | Playwright |
 
@@ -27,7 +29,7 @@ Needs the .NET 10 SDK, Node 24 through [nvm](https://github.com/nvm-sh/nvm) (cor
 
 ```bash
 just install    # pnpm install with the pinned Node and pnpm
-just dev        # Postgres + migrations + API on :8000 + Angular on http://localhost:4200
+just dev        # Postgres + RabbitMQ + migrations + API on :8000 + Angular on http://localhost:4200
 ```
 
 ## Commands
@@ -52,7 +54,7 @@ Form types are templates. Forms are deployed instances with a share link. Batter
 1. **Builder**: `/form-types/:id/json` edits the SurveyJS JSON in a visual or raw JSON mode, with a live preview.
 2. **Respondent**: `/take/:shareToken` and `/take-battery/:shareToken` are public pages that render the survey and submit answers with computed metrics.
 3. **Owner**: `/forms/:id/results` shows the metric cards and links the PDF.
-4. **Visitors without an account**: `/forms` and `/batteries` show an owner their own rows; signed out they list every form and battery with its name and status. Anyone can open any form and change its answers until it is submitted, together with other visitors. Visitors can also create a form or battery of any type, and rename it from the same browser. Only signed-in users create form types and battery types, delete anything or read submitted answers.
+4. **Visitors without an account**: `/forms` and `/batteries` show an owner their own rows; signed out they list every form and battery with its name and status. Anyone can open any form and change its answers until it is submitted, together with other visitors: each sees the changes of the others in about half a second. Visitors can also create a form or battery of any type, and rename it from the same browser. Only signed-in users create form types and battery types, delete anything or read submitted answers.
 5. **Activity**: `/activity` lists recent respondent events grouped by form, newest first, each form as a horizontal timeline that links to its replay.
 
 ## Project Structure

@@ -20,6 +20,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
     public DbSet<FormEvent> FormEvents => Set<FormEvent>();
     public IQueryable<FormEvent> RespondentEvents => FormEvents.Where(x => x.Seq != null);
 
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<ProcessedMessage> ProcessedMessages => Set<ProcessedMessage>();
+
     // Cookie and reset-code keys. Kept in the database so a restart or a new
     // container does not sign everyone out.
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
@@ -102,6 +105,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider? 
             e.HasOne<Form>().WithMany()
                 .HasForeignKey(x => x.FormId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<OutboxMessage>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Type).HasMaxLength(64);
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
+            // The dispatcher polls for these. The index stays small: published rows leave it.
+            e.HasIndex(x => x.CreatedAt).HasFilter("published_at IS NULL");
+        });
+
+        b.Entity<ProcessedMessage>(e =>
+        {
+            e.HasKey(x => x.MessageId);
+            e.Property(x => x.MessageId).ValueGeneratedNever();
         });
     }
 

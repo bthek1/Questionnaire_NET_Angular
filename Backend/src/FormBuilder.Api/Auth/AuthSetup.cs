@@ -23,7 +23,7 @@ public static class AuthSetup
     private static readonly string[] LimitedPaths =
         ["/api/auth/login", "/api/auth/register", "/api/auth/forgotPassword"];
 
-    public static void AddAppAuth(this IServiceCollection services, IHostEnvironment env)
+    public static void AddAppAuth(this IServiceCollection services, IConfiguration config, IHostEnvironment env)
     {
         // Secure by default: every endpoint needs a signed-in user unless it says
         // AllowAnonymous. A new endpoint cannot be public by accident.
@@ -61,7 +61,16 @@ public static class AuthSetup
             .SetApplicationName("FormBuilder")
             .PersistKeysToDbContext<AppDbContext>();
 
-        services.AddTransient<IEmailSender<AppUser>, LoggingEmailSender>();
+        if (string.IsNullOrEmpty(config["SMTP_URL"]))
+        {
+            services.AddTransient<IEmailSender<AppUser>, LoggingEmailSender>();
+            services.AddTransient<IOwnerMailer, LoggingEmailSender>();
+        }
+        else
+        {
+            services.AddTransient<IEmailSender<AppUser>, SmtpEmailSender>();
+            services.AddTransient<IOwnerMailer, SmtpEmailSender>();
+        }
         services.AddSingleton<DevMailbox>();
 
         services.AddRateLimiter(o =>

@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Machine settings such as SMTP_URL: just net-secret. Loaded in Development only. -->
+    <UserSecretsId>form-builder-api</UserSecretsId>
     <!-- `just api-types` builds with OpenApiGenerateDocumentsOnBuild=true to write the
          document here. Off by default, so a normal build cannot hide drift from
          ContractTests.Openapi_document_matches_the_committed_file. -->

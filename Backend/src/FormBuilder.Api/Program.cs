@@ -27,7 +27,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins((builder.Configuration["CORS_ALLOWED_ORIGINS"] ?? "http://localhost:4200").Split(','))
     .AllowAnyHeader()
     .AllowAnyMethod()));
-builder.Services.AddAppAuth(builder.Environment);
+builder.Services.AddAppAuth(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 

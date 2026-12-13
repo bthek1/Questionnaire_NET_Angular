@@ -56,7 +56,8 @@ The reference stack is described only at the level of public patterns and public
 | Idempotent writes | Audit id duplicate check | Event POST unique on `(form_id, seq)` | Same idea. See the diagram. |
 | Audit and history | Audit row per command | `form_events` for respondent interactions only | Owner edits (builder, deploy) are not logged. |
 | Replay | Re-run commands, duplicates skipped | `fold(log)` in TypeScript and C#, shared fixture | `fold(log) == answers` is checked at submit. |
-| Events to other systems | Message bus, webhooks | None | Add an outbox table first if this is ever needed. |
+| Events after commit | Message bus (pub/sub) | RabbitMQ topic exchange between API instances, then SSE to the browser ([diagram](realtime-sync.svg)) | Signals only: "form X has seq N". A lost one costs up to 30 s, so `form.changed` has no outbox. |
+| Work after commit | Outbox, work queue | `outbox_messages`, a durable RabbitMQ queue with a dead-letter queue, and a worker that emails the owner about a submit | [Backend/README.md](../Backend/README.md#owner-email). Webhooks to other systems: none. |
 | Data access | Dapper + EF Core, unit of work | EF Core 10 + Npgsql, snake case names | EF's `DbContext` is the unit of work. |
 | Multi-tenancy | Shards + row-level security | One owner per form type and battery type (`owner_id`), filtered by `OwnedBy(user)` | Per user, not per organisation. Tenants would add an organisation above the user. |
 | DI | Autofac modules, name scanning | Built-in ASP.NET Core DI | |
@@ -70,7 +71,7 @@ The reference stack is described only at the level of public patterns and public
 | UI kit | Angular Material, DevExtreme, SCSS tokens | Tailwind v4 + CVA attribute directives | |
 | Form logic | Blockly to JavaScript, run by Jint | SurveyJS expressions, run by `survey-core` | Both keep logic as data, not code. |
 | PDF | jsreport, then Typst | QuestPDF, server side | |
-| Backend tests | NUnit, NSubstitute, FluentAssertions | xUnit, Testcontainers PostgreSQL, `WebApplicationFactory` | Real database, no mocks. |
+| Backend tests | NUnit, NSubstitute, FluentAssertions | xUnit, Testcontainers PostgreSQL and RabbitMQ, `WebApplicationFactory` | Real database, no mocks. |
 | Frontend tests | Vitest, Playwright, Storybook | Vitest, Playwright | |
 
 ## What to borrow
@@ -79,7 +80,7 @@ Recommendation: keep Form Builder's current shape. The command pipeline, shardin
 
 Borrow these if the need appears:
 
-1. **Events after commit.** If another system must react to a submit, write an outbox row in the same transaction as the submit and publish it after commit. This is the reference stack's rule, and it keeps a rollback from leaking an event.
+1. **Events after commit, with an outbox.** Done in issue #20: the submit writes an outbox row in its own SQL statement, and a dispatcher publishes it after the commit. This is the reference stack's rule, and it keeps a rollback from leaking an event. Use the same outbox when another system must react to a submit.
 2. **Client-chosen ids for owner writes.** If owner edits ever get an offline or retry path, give each write an id and reject duplicates, as the event log already does with `seq`.
 3. **Numbered, default-off feature flags.** If features need a staged rollout, give each flag a permanent number and never reuse it.
 
