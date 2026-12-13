@@ -221,35 +221,12 @@ db-down:
 db-reset:
     docker compose -f {{net_dir}}/docker-compose.yml down -v
 
-# Reliability of the form event log: submits whose stored log folds to the
+# Reliability of the form event log, per tenant and in total: submits whose stored log folds to the
 # submitted answers (events_match), submits with missing seqs (event_gaps), and events
 # without an anonymous visitor signature (visitor_id)
 [group('database')]
 events-report:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    psql() { docker compose -f {{net_dir}}/docker-compose.yml exec -T db psql -U questionnaire_user -d questionnaire_db "$@"; }
-    psql -c "
-      SELECT count(*) AS submitted,
-             count(events_match) AS with_log,
-             count(*) FILTER (WHERE NOT events_match) AS mismatched,
-             round(100.0 * count(*) FILTER (WHERE NOT events_match) / nullif(count(events_match), 0), 1) AS mismatch_pct,
-             count(*) FILTER (WHERE event_gaps > 0) AS with_gaps,
-             round(100.0 * count(*) FILTER (WHERE event_gaps > 0) / nullif(count(events_match), 0), 1) AS gap_pct
-      FROM forms WHERE submitted_at IS NOT NULL"
-    psql -c "
-      SELECT id, submitted_at, events_match, event_gaps
-      FROM forms WHERE NOT events_match OR event_gaps > 0
-      ORDER BY submitted_at DESC LIMIT 10"
-    psql -c "
-      WITH signed AS (SELECT min(id) AS first_id FROM form_events WHERE visitor_id IS NOT NULL)
-      SELECT count(*) AS events_since_first_signed,
-             count(*) FILTER (WHERE visitor_id IS NULL) AS unsigned,
-             count(DISTINCT visitor_id) AS browsers,
-             (SELECT count(*) FROM (
-                SELECT form_id FROM form_events WHERE seq IS NOT NULL
-                GROUP BY form_id HAVING count(DISTINCT visitor_id) > 1) AS f) AS forms_with_many_browsers
-      FROM form_events, signed WHERE id >= first_id"
+    uv run --no-project --with rich {{net_dir}}/scripts/reports.py events
 
 # Start RabbitMQ. Management page: http://localhost:15672 (form_builder / form_builder_pass)
 [group('rabbitmq')]
@@ -262,20 +239,15 @@ mq-down:
     docker compose -f {{net_dir}}/docker-compose.yml --profile mq stop rabbitmq
 
 # State of the owner emails: messages and consumers per queue, dead letters, and the
-# submits that the outbox has not published yet. Target: 0 dead and 0 unpublished
+# submits of each tenant that the outbox has not published yet. Target: 0 dead and 0 unpublished
 [group('rabbitmq')]
 mq-report:
     #!/usr/bin/env bash
     set -euo pipefail
-    compose() { docker compose -f {{net_dir}}/docker-compose.yml --profile mq "$@"; }
-    compose exec -T rabbitmq rabbitmqctl -q list_queues name messages_ready messages_unacknowledged consumers \
+    docker compose -f {{net_dir}}/docker-compose.yml --profile mq exec -T rabbitmq \
+        rabbitmqctl -q list_queues name messages_ready messages_unacknowledged consumers \
         | column -t || echo "RabbitMQ is not running: just mq-up"
-    compose exec -T db psql -U questionnaire_user -d questionnaire_db -c "
-      SELECT count(*) FILTER (WHERE published_at IS NULL) AS unpublished,
-             now() - min(created_at) FILTER (WHERE published_at IS NULL) AS oldest_unpublished,
-             count(published_at) AS published_7_days,
-             (SELECT count(*) FROM processed_messages) AS processed_7_days
-      FROM outbox_messages"
+    uv run --no-project --with rich {{net_dir}}/scripts/reports.py outbox
 
 # Show Postgres container logs
 [group('database')]

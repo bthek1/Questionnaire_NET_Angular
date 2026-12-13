@@ -38,7 +38,7 @@ A bad value is a 400 validation problem. `GET /api/forms/counts` gives the numbe
 
 To add a list: a query class in `Api/ListQueries.cs` (properties, not record parameters: the OpenAPI generator throws on those), `Filter` and `Sort` next to it, then `OwnedBy` (or `PublicIn` on a public page) first, `.Filter(query).Sort(query).ToPageAsync(query, Dto.From)`. Every `Sort` ends with `CreatedAt` and `Id`, or rows with equal keys repeat across pages.
 
-`just list-bench` times the lists on 10,000 forms in a throwaway database. Last run: worst p95 33 ms (`/forms?pageSize=100`), target 50 ms, with no index beyond the keys.
+`just list-bench` times the lists on 10,000 forms in a throwaway database. Last run, with a database per tenant: worst p95 31 ms (`/forms?pageSize=100`), target 50 ms, with no index beyond the keys.
 
 ## Commands
 
@@ -50,7 +50,7 @@ Run from the repo root.
 | `just net-dev` | Start the API on `http://0.0.0.0:8000`, without RabbitMQ |
 | `just net-dev-second` | Start a second API on :8001 next to `just dev`, with RabbitMQ between them |
 | `just mq-up`, `just mq-down` | Start and stop RabbitMQ. Management page: http://localhost:15672 (`form_builder` / `form_builder_pass`). To open it from other machines, set `RABBITMQ_UI_BIND=0.0.0.0` in `Backend/.env`, then run `just mq-up` |
-| `just mq-report` | Messages and consumers per queue, dead letters, and outbox rows that are not published yet. Target: 0 dead and 0 unpublished |
+| `just mq-report` | Messages and consumers per queue, dead letters, and the outbox rows of each tenant that are not published yet. Target: 0 dead and 0 unpublished |
 | `just sync-bench` | Time a change until another client has loaded it, on one API and across two |
 | `just net-migrate` | Apply EF migrations. Prints a warning when form types or battery types have no owner. With `Tenancy__SplitDatabases`, it migrates the catalog, then [every tenant](#a-database-per-tenant) |
 | `just net-test` | Run all tests (starts a throwaway Postgres and RabbitMQ with Testcontainers; needs Docker) |
@@ -60,7 +60,7 @@ Run from the repo root.
 | `just net-migration context Name` | Add an EF migration. The context is `catalog`, `tenant` or `app` (see [Migrations](#migrations)) |
 | `just register-bench` | Time from a registration to the first form type, with a database per tenant. Throwaway databases |
 | `just net-create-user email [colleague]` | Create a user with a confirmed email (asks for the password without echoing it). With the email of a colleague, the user joins their [tenant](#tenants); without, they get their own. The tenant also gets every form type and battery type that has no owner. Use it to add a colleague, when registration is off, and once on a database from before accounts |
-| `just events-report` | Event log reliability on the dev database: mismatch and gap rates over submitted forms with a log, then the latest 10 problem forms, then events without a visitor signature |
+| `just events-report` | Event log reliability of each tenant and in total: mismatch and gap rates over submitted forms with a log, then the latest 10 problem forms, then events without a visitor signature |
 | `docker compose -f Backend/docker-compose.yml --profile api up -d --build` | Run Postgres and the API image (`Dockerfile`) in Docker instead of `dotnet run` |
 
 ## Configuration
@@ -248,7 +248,7 @@ With `RABBITMQ_URL` set, `Live/RabbitMqFormSignals.cs` carries each signal to ev
 
 To watch a message move: run `just dev` and `just net-dev-second`, open http://localhost:15672, then Queues. There is one `live.*` queue per API. Change an answer in an open form and see the message rate of both queues.
 
-Last `just sync-bench`: p95 11.5 ms on one instance, 11.6 ms across two through RabbitMQ (target 500 ms). `Frontend/e2e/live-sync.spec.ts` times it from one browser to another.
+Last `just sync-bench`: p95 8.7 ms on one instance, 16.3 ms across two through RabbitMQ (target 500 ms). `Frontend/e2e/live-sync.spec.ts` times it from one browser to another.
 
 ### Owner email
 
@@ -257,7 +257,7 @@ Every user of the tenant that owns a form gets an email with a link to the resul
 | Step | Where |
 |---|---|
 | 1. The submit writes a `form.submitted` row to `outbox_messages` | `SubmitForm` in `Api/FormEndpoints.cs` |
-| 2. The dispatcher publishes it, waits for the broker's confirm, then sets `published_at` | `Messaging/OutboxDispatcher.cs` |
+| 2. The submit wakes the dispatcher for its tenant. It publishes the row, waits for the broker's confirm, then sets `published_at` | `Messaging/OutboxDispatcher.cs` |
 | 3. The exchange copies it to `owner-email` and to the live queues | `Messaging/Topology.cs` |
 | 4. A worker sends the email, commits its `processed_messages` row, then acks | `Messaging/OwnerEmailWorker.cs` |
 
@@ -266,13 +266,16 @@ Every API instance runs a dispatcher and a worker. `FOR UPDATE SKIP LOCKED` give
 | When this fails | What happens |
 |---|---|
 | The broker is down | Submits succeed. Their rows wait in the outbox and go out when it is back |
-| An API stops before it published | Another instance finds the row within 10 s |
+| An API stops before it published | The sweep of another instance finds the row within 60 s (`Outbox:SweepSeconds`) |
+| A tenant database is down or does not answer | The next sweep tries it again. The other tenants go on |
 | A crash after the confirm, before `published_at` | The message is published again. `processed_messages` stops a second email |
 | A worker stops before its ack | The broker gives the message to another worker |
 | Sending fails | The broker waits 10, 20, 30, then 40 s between attempts. After 5 failures the message moves to `owner-email.dead` |
-| A message cannot be read | It moves to `owner-email.dead` at once |
+| A message cannot be read, or does not name its tenant | It moves to `owner-email.dead` at once |
 | The form was deleted, or its type has no owner | No email. The message is acked |
 
+- A sweep visits every tenant, one after another, at the start, after a lost broker connection and every 60 s. A new submit goes first. Once an hour the sweep also deletes the old rows.
+- Background work on a tenant uses `scope.GetBackgroundDb()`: a connection without a pool and with limits of 5 s. A sweep through the pools would keep a connection open in every tenant database all the time. A database that does not answer holds up the others for at most these 5 s per step, because one dispatcher visits them in turn.
 - One gap is left: a crash between the email and the commit of its `processed_messages` row sends that email twice. A mail server cannot take part in a database transaction.
 - The email holds a link and never an answer.
 - The worker rejects a failed message, it does not nack it. Since RabbitMQ 4.3 a nack does not count towards `x-delivery-limit`, so the message would come back forever.
@@ -371,8 +374,11 @@ With `Tenancy__SplitDatabases=true`, the catalog is `form_builder_catalog` (or `
 
 - Never call `MigrateAsync` in a request: it creates a missing database.
 - Take `TenantDbContext` as a handler parameter, not through another service. The 503 check looks at the parameters.
-- Until Phase 4, the outbox dispatcher visits every tenant on each look, `just events-report` and `just mq-report` read only `questionnaire_db`, and one tenant database that is down holds up the emails of all. Until Phase 5, an old share link (`/take/<token>`) finds nothing in a split setup, because `old_share_links` is empty.
-- `just register-bench` (2026-12-13, 4 cores): p95 1.1 s from registration to the first form type, and 2.5 s with 20 registrations at once. About 1 s of each is the wait before the app asks again. 41 tenants in use then held 60 connections on one instance. The server allows 100, so Phase 5 must look at this before it turns the setting on.
+- `just events-report` and `just mq-report` read every tenant and print a total. They use the catalog when `form_builder_catalog` exists, else `questionnaire_db`. `Tenancy__SplitDatabases` and `DB_NAME` override that. They exit with 1 when a database cannot be read.
+- The benchmarks run with a database per tenant. `Tenancy__SplitDatabases=false just list-bench` measures the one database.
+- A tenant database has no default for `form_types.is_public`. Raw SQL must name that column; the app always does.
+- Until Phase 5, an old share link (`/take/<token>`) finds nothing in a split setup, because `old_share_links` is empty.
+- `just register-bench` (2026-12-13, 4 cores): p95 1.1 s from registration to the first form type, and 2.5 s with 20 registrations at once. About 1 s of each is the wait before the app asks again. 41 tenants in use then held 60 connections on one instance. The server allows 100, so Phase 5 must look at this before it turns the setting on. Without requests, the same 41 tenants hold 6 connections on two instances. It was 88 while the outbox sweep went through the pools.
 
 ## Migrations
 
@@ -396,7 +402,7 @@ Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EF
 
 How the harness works (`Infrastructure.cs`):
 
-- `PostgresFixture` starts one `postgres:16-alpine` container through Testcontainers and runs the `migrate` command. The suite runs with a database per tenant; `TEST_SPLIT_DATABASES=false` (`just net-test-single`) runs it on one. `[SingleDatabaseFact]` marks the 4 tests that only the one database can pass. CI and `just net-coverage` run both. Every class in the `db` collection shares it, so those classes run one after another.
+- `PostgresFixture` starts one `postgres:16-alpine` container through Testcontainers and runs the `migrate` command. The suite runs with a database per tenant; `TEST_SPLIT_DATABASES=false` (`just net-test-single`) runs it on one. `[SingleDatabaseFact]` marks the 4 tests that only the one database can pass, and `[SplitDatabasesFact]` the 3 that need separate databases. CI and `just net-coverage` run both. Every class in the `db` collection shares it, so those classes run one after another.
 - `ApiTest` is the base class for API tests. `PostgresFixture` also creates one tenant with one owner (`TenantId` and `OwnerId`, fixed) and logs in once. `ApiTest.Client` is signed in as that owner and `Anonymous` has no session; `Fx.OwnerClient(host)` adds the owner's cookie on a derived host. Before each test it truncates the app tables and deletes every user but the owner, so the cookie stays valid. It provides `Register`, `LogIn`, `SignedInClient`, `Seed` (form types and battery types get the fixture owner), `Body`, `Patch`, `PostJson`, `NewType`, `JsonEquals`, `AddStray` (rows that nobody may see), and the problem assertions `Errors`, `AssertProblem` and `AssertUnreadableBody`. `FixedTime` is a `TimeProvider` for tests.
 - `Db(tenant)` is the database of a tenant, by default the fixture tenant. `SignedInClient` waits until the database of the new tenant is ready. A test that registers by hand must call `Fx.ProvisionAsync(tenant)` or expect a 503.
 - Pure unit test classes take no base class and need no database.
@@ -407,8 +413,8 @@ How the harness works (`Infrastructure.cs`):
 | `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 28 owner endpoints answer 401 signed out, all 9 share-token endpoints reach their handler, every public endpoint about forms names its tenant, 401 is a problem, unknown routes |
 | `OwnershipTests.cs` | `OwnershipTests` | a user of another tenant gets 404 on each owner row and endpoint, lists show only own rows, no linking another tenant's types, tenant set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
 | `FormStreamTests.cs` | `FormStreamTests` | live stream: first seq, signals per form after an append and a submit, many writers at once, none for a resend or a 409, 204, 404, 503, pings, API shutdown, merged signals |
-| `RabbitMqTests.cs` | `RabbitMqTests` | two API instances on one broker: signals cross, the broker stops and comes back, no broker at start, full buffer, unreadable message |
-| `OwnerEmailTests.cs` | `OwnerEmailTests` | the email about a submit: outbox row only for a successful submit and only with a broker, repeated message, retry, 5 failures and unreadable messages to the dead-letter queue, a worker that stops before its ack, two workers, 100 submits through a crash, cleanup after 7 days, dev mailbox |
+| `RabbitMqTests.cs` | `RabbitMqTests` | two API instances on one broker: signals cross, also for two tenants and never into the stream of the other, the broker stops and comes back, no broker at start, full buffer, unreadable message |
+| `OwnerEmailTests.cs` | `OwnerEmailTests` | the email about a submit: outbox row only for a successful submit and only with a broker, repeated message, retry, 5 failures and unreadable messages to the dead-letter queue, a worker that stops before its ack, two workers, 100 submits through a crash, two tenants on two instances, the sweep, a submit wakes its own tenant only, a tenant database that is down or does not answer, cleanup of every tenant after 7 days, dev mailbox |
 | `BrokerTests.cs` | `BrokerTests` | `GET /api/broker` on a real broker: connections, channels, queues, bindings and settings, who may see it, no broker, broker down, wrong login, the management address |
 | `TenantTests.cs` | `TenantTests` | two users of one tenant: edit and delete each other's types, same answers everywhere, `create-user` with a colleague, tenant name and users, rename and its messages |
 | `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email to several users, one refused address, mail server down |

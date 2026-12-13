@@ -52,9 +52,9 @@ public class RabbitMqTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx)
 
     private async Task<Form> SeedForm() => await Seed(new Form { FormTypeId = (await Seed(NewType())).Id });
 
-    private static async Task Append(HttpClient client, Guid token, int seq)
+    private static async Task Append(HttpClient client, Guid token, int seq, string tenant = Public)
     {
-        var r = await client.PostAsJsonAsync($"{Public}/forms/by-token/{token}/events", new
+        var r = await client.PostAsJsonAsync($"{tenant}/forms/by-token/{token}/events", new
         {
             events = new[] { new { seq, type = "value_changed", at = "2026-01-01T00:00:00Z", payload = new { name = "q1", value = seq } } },
         });
@@ -97,6 +97,41 @@ public class RabbitMqTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx)
             Assert.Equal(new FormSignalDto(null, true), await NextKnown(stream));
             Assert.Null(await stream.Next());
         }
+    }
+
+    [Fact]
+    public async Task Changes_in_two_tenants_reach_only_the_streams_of_their_own_form()
+    {
+        var (_, other) = await OtherTenant();
+        var otherId = Guid.Parse(other.Split('/')[^1]);
+        var mine = await SeedForm();
+        var type = NewType();
+        type.TenantId = otherId;
+        await Seed(type);
+        var theirs = new Form { FormTypeId = type.Id };
+        await using (var db = Db(otherId))
+        {
+            db.Add(theirs);
+            await db.SaveChangesAsync();
+        }
+        await using var writer = Instance();
+        await using var reader = Instance();
+        var client = writer.CreateClient();
+        // Their form is one event ahead, so a signal in the wrong stream shows a wrong seq.
+        await Append(client, theirs.ShareToken, 0, other);
+        await using var myStream = await StreamReader.Open(reader.CreateClient(), mine.ShareToken);
+        await using var theirStream = await StreamReader.Open(reader.CreateClient(), theirs.ShareToken, other);
+        await Connected(writer);
+        await Connected(reader);
+
+        await Append(client, theirs.ShareToken, 1, other);
+        FormSignalDto? seen;
+        do seen = await NextKnown(theirStream); while (seen is { Seq: 0 });
+        Assert.Equal(new FormSignalDto(1, false), seen);
+        await Append(client, mine.ShareToken, 0);
+
+        Assert.Equal(new FormSignalDto(-1, false), await NextKnown(myStream));
+        Assert.Equal(new FormSignalDto(0, false), await NextKnown(myStream));
     }
 
     [Fact]

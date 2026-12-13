@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+
 namespace FormBuilder.Api.Data;
 
 // The tenant whose data a request works on: from the URL on a public endpoint, from the
@@ -24,5 +26,13 @@ public static class TenantScopes
         var scope = scopes.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<CurrentTenant>().Set(tenant);
         return scope;
+    }
+
+    // The database of the scope's tenant, for the dispatcher and the workers. See Database.BackgroundConnectionString.
+    public static TenantDbContext GetBackgroundDb(this AsyncServiceScope scope)
+    {
+        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+        db.Database.SetConnectionString(Database.BackgroundConnectionString(db.Database.GetConnectionString()!));
+        return db;
     }
 }

@@ -1,7 +1,7 @@
 """Time the list endpoints on 10,000 forms, in a throwaway database.
 
-Creates the database `list_bench` next to the dev database, seeds it, starts its own API on
-:8020, prints p50, p95 and size per request, and drops the database. Needs Postgres (`just db-up`).
+Creates the catalog `list_bench` and the database of one tenant next to the dev database, seeds
+them, starts its own API on :8020, prints p50, p95 and size per request, and drops both. Needs Postgres (`just db-up`).
 
 Usage: uv run --no-project --with rich Backend/scripts/list_bench.py
 """
@@ -13,7 +13,7 @@ import urllib.request
 from rich.console import Console
 from rich.table import Table
 
-from bench_api import api, database, login, percentile, psql, tenant
+from bench_api import SPLIT, api, database, login, percentile, psql, tenant, tenant_database
 
 DB = "list_bench"
 API = "http://localhost:8020"
@@ -24,18 +24,18 @@ console = Console()
 # 20 types with about 8 kB of questions, 1,000 batteries with 5 slots each, and 5,000 other
 # forms. A third is pending, a third in progress and a third submitted with a snapshot.
 SEED = """
-INSERT INTO form_types (id, title, form_json, tenant_id, created_at, updated_at)
+INSERT INTO form_types (id, title, form_json, is_public, tenant_id, created_at, updated_at)
 SELECT gen_random_uuid(), 'Survey ' || t,
        jsonb_build_object('pages', jsonb_build_array(jsonb_build_object('elements',
            (SELECT jsonb_agg(jsonb_build_object('type', 'text', 'name', 'q' || q,
                                                 'title', 'Question ' || q || ' ' || md5(q::text || t::text)))
             FROM generate_series(1, 80) q)))),
-       (SELECT id FROM tenants), now() - t * interval '1 hour', now()
+       true, :'tenant', now() - t * interval '1 hour', now()
 FROM generate_series(1, 20) t;
 
 INSERT INTO battery_types (id, title, form_type_ids, tenant_id, created_at, updated_at)
 SELECT gen_random_uuid(), 'Battery ' || t, ARRAY(SELECT id FROM form_types LIMIT 5),
-       (SELECT id FROM tenants), now(), now()
+       :'tenant', now(), now()
 FROM generate_series(1, 5) t;
 
 INSERT INTO batteries (id, battery_type_id, name, share_token, created_at, updated_at)
@@ -87,13 +87,14 @@ def get(path: str, cookie: str) -> tuple[float, int]:
 
 def main() -> None:
     with database(DB):
-        psql(SEED, DB)
+        tenant_id = psql("SELECT id FROM tenants", DB).strip()
+        psql(f"\\set tenant {tenant_id}\n{SEED}", tenant_database(tenant_id) if SPLIT else DB)
         with api(DB, API):
             measure(login(API))
 
 
 def measure(cookie: str) -> None:
-    table = Table(title=f"List endpoints, 10,000 forms, {RUNS} runs each")
+    table = Table(title=f"List endpoints, 10,000 forms, {RUNS} runs each, " + ("a database per tenant" if SPLIT else "one database"))
     for column in ("Caller", "Request", "p50 ms", "p95 ms", "kB"):
         table.add_column(column, justify="left" if column in ("Caller", "Request") else "right")
     slow = 0

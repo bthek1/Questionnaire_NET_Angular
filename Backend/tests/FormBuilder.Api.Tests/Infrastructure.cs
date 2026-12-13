@@ -22,6 +22,15 @@ public sealed class SingleDatabaseFactAttribute : FactAttribute
     }
 }
 
+// For what only separate databases can show, such as one of them that is down.
+public sealed class SplitDatabasesFactAttribute : FactAttribute
+{
+    public SplitDatabasesFactAttribute()
+    {
+        if (!PostgresFixture.Split) Skip = "Runs with `just net-test`.";
+    }
+}
+
 public sealed class PostgresFixture : IAsyncLifetime
 {
     // The suite runs with a database per tenant. TEST_SPLIT_DATABASES=false (`just net-test-single`)

@@ -22,7 +22,7 @@ from queue import Queue
 from rich.console import Console
 from rich.table import Table
 
-from bench_api import api, database, login, percentile, tenant
+from bench_api import SPLIT, api, database, login, percentile, tenant
 
 DB = "sync_bench"
 CHANGES = 100
@@ -78,7 +78,7 @@ def measure(write_to: str, read_from: str) -> list[float]:
 def main() -> None:
     first, second = "http://localhost:8021", "http://localhost:8022"
     broker = os.environ["RABBITMQ_URL"]
-    table = Table(title=f"Append to loaded elsewhere, {CHANGES} changes")
+    table = Table(title=f"Append to loaded elsewhere, {CHANGES} changes, " + ("a database per tenant" if SPLIT else "one database"))
     for column in ("Route", "p50 ms", "p95 ms", "max ms"):
         table.add_column(column, justify="left" if column == "Route" else "right")
     with database(DB):

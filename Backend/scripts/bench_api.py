@@ -12,6 +12,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
+# A database per tenant. `Tenancy__SplitDatabases=false just list-bench` measures the one database.
+SPLIT = os.environ.get("Tenancy__SplitDatabases", "true").lower() == "true"
 EMAIL, PASSWORD = "bench@example.com", "bench owner password"
 
 
@@ -26,15 +28,20 @@ def psql(sql: str, db: str) -> str:
 
 def command(db: str, *args: str, **settings: str) -> tuple[list[str], dict]:
     env = os.environ | {"DB_NAME": db, "ASPNETCORE_ENVIRONMENT": "Production",
+                        "Tenancy__SplitDatabases": str(SPLIT).lower(),
                         "Logging__LogLevel__Default": "Warning"} | settings
     dll = BACKEND / "src/FormBuilder.Api/bin/Release/net10.0/FormBuilder.Api.dll"
     return ["dotnet", str(dll), *args], {"env": env, "cwd": BACKEND, "stdout": subprocess.DEVNULL}
 
 
+def tenant_database(tenant_id: str) -> str:
+    return f"tenant_{tenant_id.replace('-', '')}"
+
+
 @contextmanager
 def database(name: str, **settings: str) -> Iterator[None]:
     """Builds the API, then creates and migrates the database with one owner. Drops it at the end,
-    with the tenant databases that its catalog names when Tenancy__SplitDatabases is on."""
+    with the tenant databases that its catalog names."""
     subprocess.run(["dotnet", "build", str(BACKEND / "src/FormBuilder.Api"), "-c", "Release", "-v", "q", "--nologo"],
                    check=True, stdout=subprocess.DEVNULL)
     psql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)", "postgres")
@@ -45,9 +52,9 @@ def database(name: str, **settings: str) -> Iterator[None]:
             subprocess.run(cmd, input=stdin, text=True, check=True, **kwargs)
         yield
     finally:
-        if settings.get("Tenancy__SplitDatabases") == "true":
+        if SPLIT:
             for tenant_id in psql("SELECT id FROM tenants", name).split():
-                psql(f"DROP DATABASE IF EXISTS tenant_{tenant_id.replace('-', '')} WITH (FORCE)", "postgres")
+                psql(f"DROP DATABASE IF EXISTS {tenant_database(tenant_id)} WITH (FORCE)", "postgres")
         psql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)", "postgres")
 
 

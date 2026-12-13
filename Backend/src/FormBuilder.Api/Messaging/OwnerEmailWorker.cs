@@ -65,7 +65,7 @@ public sealed class OwnerEmailWorker(
         try
         {
             var signal = JsonSerializer.Deserialize<FormSignal>(message.Body.Span, JsonSerializerOptions.Web);
-            return signal?.FormId == Guid.Empty ? null : signal;
+            return signal is null || signal.FormId == Guid.Empty || signal.TenantId == Guid.Empty ? null : signal;
         }
         catch (JsonException)
         {
@@ -87,27 +87,17 @@ public sealed class OwnerEmailWorker(
             """, ct);
         if (isNew == 0) return;
 
-        // Nobody to tell when the form was deleted or its type has no tenant.
-        var tenantId = await TenantOfAsync(signal, ct);
-        var users = await catalog.Users.Where(x => x.TenantId == tenantId).ToListAsync(ct);
-        if (users.Count > 0)
+        var users = await catalog.Users.Where(x => x.TenantId == signal.TenantId).ToListAsync(ct);
+        // Nobody to tell when the form was deleted.
+        if (users.Count > 0 && await HasFormAsync(signal, ct))
             await scope.ServiceProvider.GetRequiredService<IOwnerMailer>()
                 .SendFormSubmittedAsync(users, $"{_frontend}/forms/{signal.FormId}/results", ct);
         await tx.CommitAsync(CancellationToken.None);
     }
 
-    private async Task<Guid?> TenantOfAsync(FormSignal signal, CancellationToken ct)
+    private async Task<bool> HasFormAsync(FormSignal signal, CancellationToken ct)
     {
-        if (!Database.IsSplit(config))
-        {
-            // From the form: a message from before issue #22 does not name the tenant.
-            await using var scope = scopes.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Forms
-                .Where(x => x.Id == signal.FormId).Select(x => x.FormType.TenantId).FirstOrDefaultAsync(ct);
-        }
-        if (signal.TenantId == Guid.Empty) return null;
-        await using var tenantScope = scopes.CreateTenantScope(signal.TenantId);
-        return await tenantScope.ServiceProvider.GetRequiredService<TenantDbContext>().Forms
-            .Where(x => x.Id == signal.FormId).Select(x => x.FormType.TenantId).FirstOrDefaultAsync(ct);
+        await using var scope = scopes.CreateTenantScope(signal.TenantId);
+        return await scope.GetBackgroundDb().Forms.AnyAsync(x => x.Id == signal.FormId && x.FormType.TenantId == signal.TenantId, ct);
     }
 }

@@ -9,11 +9,12 @@ Design and failure cases: [Backend/README.md](../../Backend/README.md#owner-emai
 
 ## Rules
 
-- **Commit, then publish. Never put answers in a message or an email.** Send ids and links; the endpoint behind them decides who may see what. Every message holds its `tenantId` (issue #22).
+- **Commit, then publish. Never put answers in a message or an email.** Send ids and links; the endpoint behind them decides who may see what. Every message holds its `tenantId`: without it a consumer cannot find the database, so it rejects the message to the dead-letter queue.
 - **Does a lost message need a repair?** If something later repairs it (a page loads every 30 s), publish with `IFormSignals`. If nothing does (an email), use the outbox.
-- **Write the outbox row in the same SQL statement or transaction as the change**, only when `Outbox.Enabled`, and call `Wake()` after the commit.
+- **Write the outbox row in the same SQL statement or transaction as the change**, only when `Outbox.Enabled`, and call `Wake(tenantId)` after the commit.
 - **A consumer must accept a message twice.** Insert the message id in `processed_messages` first, do the work, then commit, then ack. Two consumers of the same message need a key that also holds the consumer: today there is one.
 - **Reject, do not nack, a message that failed.** Since RabbitMQ 4.3 only a reject counts towards `x-delivery-limit`.
+- **Background work on tenants uses `scopes.CreateTenantScope(id)` and `scope.GetBackgroundDb()`** (no pool, 5 s limits), never the pooled context. Catch a failure per tenant, so one database that is down does not stop the others.
 - Request handlers never talk to the broker. Every service that does derives from `RabbitMqService`, and the app must work without `RABBITMQ_URL`: register it only in `LiveSetup`.
 - Use `RabbitMQ.Client`. Do not add MassTransit: learning the broker is a goal of this code (issue #20).
 
@@ -33,7 +34,8 @@ Design and failure cases: [Backend/README.md](../../Backend/README.md#owner-emai
 
 - `OwnerEmailTests.cs`: `Instance(mailer)` starts an API on the test broker with a fake `IOwnerMailer` and short retry delays. Wait with `Until`, never with a fixed delay.
 - Stop the broker with `RabbitMqFixture.StopBroker()`. A container restart changes its port.
-- Cover: a repeated message, a failure before the ack, the dead-letter queue, and the broker down during the write.
+- `Instance(mailer, sweepSeconds: 0.2)` when a test waits for the sweep; the default is 60. `LeaveBehind(tenant, form)` adds the row of a stopped instance.
+- Cover: a second tenant, a repeated message, a failure before the ack, the dead-letter queue, and the broker down during the write.
 
 ## Verify
 

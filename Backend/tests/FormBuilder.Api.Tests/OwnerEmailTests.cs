@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using RabbitMQ.Client;
 using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
@@ -32,11 +33,12 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         }
     }
 
-    private WebApplicationFactory<Program> Instance(IOwnerMailer mailer) =>
+    private WebApplicationFactory<Program> Instance(IOwnerMailer mailer, double sweepSeconds = 60) =>
         Fx.Factory.WithWebHostBuilder(b => b
             .UseSetting("RABBITMQ_URL", mq.Url)
             .UseSetting("FRONTEND_URL", "https://forms.example/")
             .UseSetting("Email:RetryDelaySeconds", "0.05")
+            .UseSetting("Outbox:SweepSeconds", sweepSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture))
             .ConfigureTestServices(s => s.AddSingleton(mailer)));
 
     private static async Task Until(Func<Task<bool>> done)
@@ -60,11 +62,45 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
 
     private async Task<Form> SeedForm() => await Seed(new Form { FormTypeId = (await Seed(NewType())).Id });
 
+    private async Task<Guid> NewTenant(string email) => Guid.Parse((await OtherTenant(email)).Public.Split('/')[^1]);
+
+    private async Task<Form> SeedForm(Guid tenant)
+    {
+        var type = NewType();
+        type.TenantId = tenant;
+        await Seed(type);
+        var form = new Form { FormTypeId = type.Id };
+        await using var db = Db(tenant);
+        db.Add(form);
+        await db.SaveChangesAsync();
+        return form;
+    }
+
+    // What an instance leaves when it stops between a submit and the publish.
+    private async Task<Guid> LeaveBehind(Guid tenant, Form form, DateTime? publishedAt = null)
+    {
+        var row = new OutboxMessage
+        {
+            Id = Guid.NewGuid(), Type = Topology.SubmittedKey, CreatedAt = publishedAt ?? DateTime.UtcNow, PublishedAt = publishedAt,
+            PayloadJson = $$"""{"tenantId": "{{tenant}}", "formId": "{{form.Id}}", "submitted": true}""",
+        };
+        await using var db = Db(tenant);
+        db.Add(row);
+        await db.SaveChangesAsync();
+        return row.Id;
+    }
+
+    private async Task<bool> Published(Guid tenant, Guid row)
+    {
+        await using var db = Db(tenant);
+        return await db.OutboxMessages.AnyAsync(x => x.Id == row && x.PublishedAt != null);
+    }
+
     private static string Link(Form form) => $"https://forms.example/forms/{form.Id}/results";
 
-    private static async Task Submit(HttpClient client, Form form, int status = 200) =>
+    private static async Task Submit(HttpClient client, Form form, int status = 200, Guid? tenant = null) =>
         Assert.Equal(status, (int)(await client.PatchAsJsonAsync(
-            $"{Public}/forms/by-token/{form.ShareToken}/submit", new { answers = new { q1 = "secret" } })).StatusCode);
+            $"/api/tenants/{tenant ?? PostgresFixture.TenantId}/forms/by-token/{form.ShareToken}/submit", new { answers = new { q1 = "secret" } })).StatusCode);
 
     private async Task<List<OutboxMessage>> Outbox()
     {
@@ -164,7 +200,9 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
 
         var deleted = Guid.NewGuid();
         await PublishRaw($$"""{"tenantId": "{{PostgresFixture.TenantId}}", "formId": "{{Guid.NewGuid()}}"}""", deleted.ToString());
-        await PublishRaw($$"""{"formId": "{{ownerless.Id}}"}""", Guid.NewGuid().ToString());
+        // In a split setup its type has an owner, but not this one.
+        var other = PostgresFixture.Split ? await NewTenant("other@example.com") : PostgresFixture.TenantId;
+        await PublishRaw($$"""{"tenantId": "{{other}}", "formId": "{{ownerless.Id}}"}""", Guid.NewGuid().ToString());
         await Submit(client, last);
 
         await Until(() => !mailer.Sent.IsEmpty);
@@ -230,7 +268,9 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
     [InlineData("not json", "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f01")]
     [InlineData("null", "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f02")]
     [InlineData("{}", "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f03")]
-    [InlineData("""{"formId": "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f04"}""", null)]
+    [InlineData("""{"formId": "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f04"}""", "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f05")]
+    [InlineData("""{"tenantId": "0b0e0000-0000-7000-8000-000000000002"}""", "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f06")]
+    [InlineData("""{"tenantId": "0b0e0000-0000-7000-8000-000000000002", "formId": "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f07"}""", null)]
     public async Task An_unreadable_message_goes_straight_to_the_dead_letter_queue(string body, string? messageId)
     {
         await using var api = Instance(new FakeMailer());
@@ -291,6 +331,131 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         Assert.Equal(forms.Select(Link).Order(), a.Sent.Concat(b.Sent).Select(x => x.Link).Order());
     }
 
+    [Fact]
+    public async Task Submits_in_two_tenants_on_two_instances_email_the_users_of_each_once()
+    {
+        var other = await NewTenant("other@example.com");
+        var mailer = new FakeMailer();
+        await using var first = Instance(mailer);
+        await using var second = Instance(mailer);
+        var clients = new[] { first.CreateClient(), second.CreateClient() };
+        await Connected<OutboxDispatcher>(first);
+        await Connected<OutboxDispatcher>(second);
+        var expected = new List<(string To, string Link)>();
+
+        for (var i = 0; i < 10; i++)
+        {
+            var (mine, theirs) = (await SeedForm(), await SeedForm(other));
+            await Submit(clients[i % 2], mine);
+            await Submit(clients[i % 2], theirs, tenant: other);
+            expected.AddRange([(PostgresFixture.OwnerEmail, Link(mine)), ("other@example.com", Link(theirs))]);
+        }
+
+        await Until(() => mailer.Sent.Count >= expected.Count);
+        await Until(async () => await Waiting() == 0);
+        Assert.Equal(expected.Order(), mailer.Sent.Order());
+    }
+
+    [Fact]
+    public async Task The_sweep_publishes_what_a_stopped_instance_left_behind_in_any_tenant()
+    {
+        var other = await NewTenant("other@example.com");
+        var mailer = new FakeMailer();
+        await using var api = Instance(mailer, sweepSeconds: 0.2);
+        api.CreateClient();
+        await Connected<OutboxDispatcher>(api);
+
+        // After the start, and nothing wakes the dispatcher.
+        var (mine, theirs) = (await SeedForm(), await SeedForm(other));
+        await LeaveBehind(PostgresFixture.TenantId, mine);
+        await LeaveBehind(other, theirs);
+
+        await Until(() => mailer.Sent.Count >= 2);
+        Assert.Equal(new[] { (PostgresFixture.OwnerEmail, Link(mine)), ("other@example.com", Link(theirs)) }.Order(), mailer.Sent.Order());
+    }
+
+    [SplitDatabasesFact]
+    public async Task A_submit_wakes_the_dispatcher_for_its_own_tenant_only()
+    {
+        var other = await NewTenant("other@example.com");
+        var (mine, theirs) = (await SeedForm(), await SeedForm(other));
+        var first = await LeaveBehind(other, theirs);
+        var mailer = new FakeMailer();
+        await using var api = Instance(mailer);
+        var client = api.CreateClient();
+        // The sweep at the start has been there, and the next one is a minute away.
+        await Until(() => Published(other, first));
+
+        var second = await LeaveBehind(other, theirs);
+        await Submit(client, mine);
+
+        await Until(() => mailer.Sent.Any(x => x.Link == Link(mine)));
+        Assert.False(await Published(other, second));
+    }
+
+    [SplitDatabasesFact]
+    public async Task A_database_that_is_down_delays_only_its_own_tenant()
+    {
+        var other = await NewTenant("other@example.com");
+        var (mine, theirs) = (await SeedForm(), await SeedForm(other));
+        await LeaveBehind(other, theirs);
+        var mailer = new FakeMailer();
+        var name = Database.TenantName(other);
+        await Sql($"ALTER DATABASE {name} ALLOW_CONNECTIONS false");
+        try
+        {
+            NpgsqlConnection.ClearAllPools();
+            await using var api = Instance(mailer, sweepSeconds: 0.2);
+            var client = api.CreateClient();
+
+            await Submit(client, mine);
+            await Until(() => !mailer.Sent.IsEmpty);
+            // Found by a later sweep, so the failure did not end them.
+            var late = await SeedForm();
+            await LeaveBehind(PostgresFixture.TenantId, late);
+            await Until(() => mailer.Sent.Count == 2);
+            Assert.Equal([Link(mine), Link(late)], mailer.Sent.Select(x => x.Link));
+            // It goes on, instead of starting again on a new connection after each failure.
+            Assert.True(api.Services.GetRequiredService<OutboxDispatcher>().Connected);
+
+            await Sql($"ALTER DATABASE {name} ALLOW_CONNECTIONS true");
+            await Until(() => mailer.Sent.Count == 3);
+            Assert.Equal(("other@example.com", Link(theirs)), mailer.Sent.Last());
+        }
+        finally
+        {
+            await Sql($"ALTER DATABASE {name} ALLOW_CONNECTIONS true");
+        }
+    }
+
+    [SplitDatabasesFact]
+    public async Task A_database_that_does_not_answer_gives_way_to_the_others()
+    {
+        var other = await NewTenant("other@example.com");
+        var (mine, theirs) = (await SeedForm(), await SeedForm(other));
+        await LeaveBehind(other, theirs);
+        var mailer = new FakeMailer();
+        // Like a migration or a restore that holds the table.
+        await using var db = Db(other);
+        var tx = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync("LOCK TABLE outbox_messages IN ACCESS EXCLUSIVE MODE");
+        await using var api = Instance(mailer, sweepSeconds: 0.2);
+
+        await Submit(api.CreateClient(), mine);
+        await Until(() => !mailer.Sent.IsEmpty);
+        Assert.Equal([Link(mine)], mailer.Sent.Select(x => x.Link));
+
+        await tx.RollbackAsync();
+        await Until(() => mailer.Sent.Count == 2);
+        Assert.Equal(("other@example.com", Link(theirs)), mailer.Sent.Last());
+    }
+
+    private async Task Sql(string sql)
+    {
+        await using var db = Catalog();
+        await db.Database.ExecuteSqlRawAsync(sql);
+    }
+
     // The target of issue #20: the broker stops, and one API with its worker goes away for good.
     [Fact]
     public async Task A_hundred_submits_through_a_crash_give_a_hundred_emails()
@@ -331,12 +496,14 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
     }
 
     [Fact]
-    public async Task Published_and_processed_rows_go_after_seven_days_and_waiting_ones_stay()
+    public async Task Published_and_processed_rows_of_every_tenant_go_after_seven_days_and_waiting_ones_stay()
     {
+        var other = await NewTenant("other@example.com");
         var old = DateTime.UtcNow - OutboxDispatcher.KeepPublished - TimeSpan.FromMinutes(1);
         var (gone, kept) = (Guid.NewGuid(), Guid.NewGuid());
         await Seed(new OutboxMessage { Id = gone, Type = Topology.SubmittedKey, CreatedAt = old, PublishedAt = old });
         await Seed(new OutboxMessage { Id = kept, Type = Topology.SubmittedKey, CreatedAt = old, PublishedAt = DateTime.UtcNow });
+        var theirs = await LeaveBehind(other, await SeedForm(other), publishedAt: old);
         await using (var catalog = Catalog())
         {
             catalog.Add(new ProcessedMessage { MessageId = gone, ProcessedAt = old });
@@ -347,7 +514,7 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         await using var api = Instance(new FakeMailer());
         api.CreateClient();
 
-        await Until(async () => !(await Outbox()).Any(x => x.Id == gone) && !await Processed(gone));
+        await Until(async () => !(await Outbox()).Any(x => x.Id == gone) && !await Processed(gone) && !await Published(other, theirs));
         Assert.Equal(kept, Assert.Single(await Outbox()).Id);
         Assert.True(await Processed(kept));
     }

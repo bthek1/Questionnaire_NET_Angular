@@ -18,16 +18,16 @@ public sealed class StreamReader(HttpResponseMessage response, IAsyncEnumerator<
 
     public HttpResponseMessage Response { get; } = response;
 
-    public static async Task<StreamReader> Open(HttpClient client, Guid token)
+    public static async Task<StreamReader> Open(HttpClient client, Guid token, string tenant = ApiTest.Public)
     {
-        var r = await client.GetAsync(Url(token), HttpCompletionOption.ResponseHeadersRead);
+        var r = await client.GetAsync(Url(token, tenant), HttpCompletionOption.ResponseHeadersRead);
         Assert.Equal(200, (int)r.StatusCode);
         var parser = SseParser.Create(await r.Content.ReadAsStreamAsync(),
             (_, data) => JsonSerializer.Deserialize<FormSignalDto>(data, JsonSerializerOptions.Web)!);
         return new StreamReader(r, parser.EnumerateAsync().GetAsyncEnumerator());
     }
 
-    public static string Url(Guid token) => $"{ApiTest.Public}/forms/by-token/{token}/events/stream";
+    public static string Url(Guid token, string tenant = ApiTest.Public) => $"{tenant}/forms/by-token/{token}/events/stream";
 
     // The next message, or null at the end of the stream.
     public async Task<(string Type, FormSignalDto Data)?> Next() =>

@@ -27,6 +27,11 @@ public static class Database
             ConnectionIdleLifetime = 60,
         }.ConnectionString;
 
+    // For background work on every tenant. Without a pool, so a sweep leaves no connection open in
+    // each database, and with short limits, so one that does not answer soon gives way to the next.
+    public static string BackgroundConnectionString(string connectionString) =>
+        new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, Timeout = 5, CommandTimeout = 5 }.ConnectionString;
+
     // The catalog when split, else the one database. Local defaults match docker-compose.yml, so
     // the API finds the dev database without extra setup.
     public static string ConnectionString(IConfiguration config) =>

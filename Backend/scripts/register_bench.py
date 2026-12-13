@@ -1,7 +1,6 @@
 """Time from a registration until the new tenant can create its first form type.
 
-Runs its own API instance on :8023 with Tenancy:SplitDatabases on, in throwaway databases. Like the
-app, a client that gets 503 "setting up" asks again after 1 s. Two rounds: one registration at a
+Runs its own API instance on :8023, in throwaway databases. Like the app, a client that gets 503 "setting up" asks again after 1 s. Two rounds: one registration at a
 time, then all at once. Needs Postgres (`just db-up`).
 
 Usage: uv run --no-project --with rich Backend/scripts/register_bench.py
@@ -24,7 +23,6 @@ URL = "http://localhost:8023"
 TENANTS = 20
 TARGET_MS = 5000
 RETRY_S = 1
-SPLIT = {"Tenancy__SplitDatabases": "true"}
 
 
 def post(path: str, body: dict, cookie: str = "") -> str:
@@ -54,8 +52,8 @@ def main() -> None:
     table = Table(title=f"Registration to first form type, {TENANTS} tenants")
     for column in ("Round", "p50 ms", "p95 ms", "max ms"):
         table.add_column(column, justify="left" if column == "Round" else "right")
-    with (database(DB, **SPLIT),
-          api(DB, URL, Auth__AllowRegistration="true", Auth__RateLimitPerMinute="1000", **SPLIT)):
+    with (database(DB),
+          api(DB, URL, Auth__AllowRegistration="true", Auth__RateLimitPerMinute="1000")):
         rounds = {"one at a time": [register(f"one{i}") for i in range(TENANTS)]}
         with ThreadPoolExecutor(TENANTS) as pool:
             rounds["all at once"] = list(pool.map(register, [f"all{i}" for i in range(TENANTS)]))
