@@ -15,7 +15,7 @@ public static class FormActivityEndpoints
     public static void MapFormActivityEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/forms/activity", async Task<Ok<List<FormActivityDto>>> (
-                ClaimsPrincipal user, AppDbContext db, VisitorIdentity visitor, [Range(1, 100)] int limit = 20) =>
+                ClaimsPrincipal user, TenantDbContext db, VisitorIdentity visitor, [Range(1, 100)] int limit = 20) =>
             {
                 var owned = db.Forms.OwnedBy(user);
                 var latest = await db.RespondentEvents

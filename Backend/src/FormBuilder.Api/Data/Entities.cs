@@ -88,7 +88,7 @@ public class Battery : ITimestamped
 // Append-only: rows are never updated. Two writers share the table:
 // - The respondent's browser (Frontend/src/app/lib/form-events.ts) numbers its events with
 //   Seq, unique per form, so a retried batch stores nothing twice. This is the log that
-//   fold and the replay read: AppDbContext.RespondentEvents.
+//   fold and the replay read: TenantDbContext.RespondentEvents.
 // - The server writes one Created and one Submitted event per form, in the transaction
 //   that makes the change. They have no Seq, so they cannot take a number from the browser.
 public class FormEvent

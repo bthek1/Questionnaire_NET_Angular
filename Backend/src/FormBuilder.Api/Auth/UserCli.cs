@@ -44,7 +44,7 @@ public static class UserCli
             return 1;
         }
 
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
         var types = await db.FormTypes.Where(x => x.TenantId == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.TenantId, user.TenantId));
         var batteryTypes = await db.BatteryTypes.Where(x => x.TenantId == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.TenantId, user.TenantId));
 

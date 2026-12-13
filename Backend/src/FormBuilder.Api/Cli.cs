@@ -12,9 +12,8 @@ public static class Cli
         if (args.Contains("migrate"))
         {
             using var scope = services.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            await Database.MigrateAsync(db);
-            if (await Database.OwnerlessReportAsync(db) is { } report) output.WriteLine(report);
+            await Database.MigrateAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+            if (await Database.OwnerlessReportAsync(scope.ServiceProvider.GetRequiredService<TenantDbContext>()) is { } report) output.WriteLine(report);
             return 0;
         }
 

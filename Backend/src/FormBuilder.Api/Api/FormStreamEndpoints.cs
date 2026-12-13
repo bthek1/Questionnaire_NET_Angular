@@ -18,7 +18,7 @@ public static class FormStreamEndpoints
     public static void MapFormStreamEndpoints(this IEndpointRouteBuilder app) =>
         app.MapGet("/api/forms/by-token/{token:guid}/events/stream",
             async Task<Results<ServerSentEventsResult<FormSignalDto>, NoContent, ProblemHttpResult>> (
-                Guid token, HttpContext http, ClaimsPrincipal user, AppDbContext db, FormStreams streams, IHostApplicationLifetime lifetime) =>
+                Guid token, HttpContext http, ClaimsPrincipal user, TenantDbContext db, FormStreams streams, IHostApplicationLifetime lifetime) =>
         {
             var formId = await db.Forms.ReachableBy(user).Where(x => x.ShareToken == token).Select(x => (Guid?)x.Id).FirstOrDefaultAsync();
             if (formId is not { } id) return ApiResults.NotFound("Form");

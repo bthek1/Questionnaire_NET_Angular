@@ -11,7 +11,7 @@ ASP.NET Core 10 Minimal API with EF Core 10 on PostgreSQL. It replaced the origi
 | Responses | `TypedResults` with `Results<...>` return types, `WithName`, and `ProducesProblem` for problem statuses | `Api/*Endpoints.cs` |
 | OpenAPI | Document at `/openapi/v1.json` in Development. `just api-types` also writes it to `Backend/openapi/FormBuilder.Api.json` at build time (`Microsoft.Extensions.ApiDescription.Server`); the frontend types are generated from that file ([openapi-types.instructions.md](../.github/instructions/openapi-types.instructions.md)) | `MapOpenApi()` in `Program.cs`, `ApiJson.DescribeJsonElement` |
 | Dates | `DateTime` with `Kind = Utc`, ISO 8601 with `Z`. Clock is the injected `TimeProvider`, truncated to microseconds | `Data/TimeProviderExtensions.cs` |
-| Names | Snake case tables and columns from `UseSnakeCaseNamingConvention`. Identity's own table and index names are renamed by hand (`asp_net_users`, ...) | `AppDbContext.OnConfiguring`, `AppDbContext.OnModelCreating` |
+| Names | Snake case tables and columns from `UseSnakeCaseNamingConvention`. Identity's own table and index names are renamed by hand (`asp_net_users`, ...) | `OnConfiguring` and `Configure` in `CatalogDbContext` and `TenantDbContext` |
 | Auth | See [Authentication](#authentication) | `Auth/` |
 
 The Angular app is the only client. A contract change updates the backend, the Angular service and its spec, and the e2e seeds (`Frontend/e2e/`) together.
@@ -116,7 +116,7 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 A tenant is an organisation (issue #21). The UI says "organisation". In the rest of this file, "the owner" of a row is its tenant, so any of the tenant's users.
 
 - A user belongs to exactly one tenant (`asp_net_users.tenant_id`). All users of a tenant have the same rights: they create, edit and delete its form types and battery types, and read every answer. There are no roles.
-- A new user without a tenant gets one, named after their email (`AppDbContext.StampTimes`, because Identity's register endpoint creates the user itself). Only `just net-create-user email colleague` adds a user to an existing tenant.
+- A new user without a tenant gets one, named after their email (`CatalogDbContext.StampTimes`, because Identity's register endpoint creates the user itself). Only `just net-create-user email colleague` adds a user to an existing tenant.
 - The tenant id is a claim in the session cookie (`Auth/TenantClaims.cs`), so an ownership check needs no query. A session without the claim, from before tenants, is refused with 401 (`AuthSetup`). If a user can ever change tenant, update their security stamp, or the old cookie keeps the old tenant.
 - `GET /api/tenant` returns `{ name, users }`, with the email addresses. `PATCH /api/tenant` takes `{ name }` (required, at most 256 characters). Neither takes a tenant id. `GET /api/auth/me` holds `tenantName` for the header.
 - The last save wins when two users edit one type at the same time. Nothing warns them.
@@ -139,6 +139,7 @@ A form type is public or private (`form_types.is_public`). This table says who m
 | Private | Yes | No. The type and its forms look missing, also with a share token |
 
 - The switch is on the type, not on a form, and is read at each request: it applies at once to the forms that exist already. `POST` and `PATCH /api/form-types` take `isPublic`. The migration `AddFormTypeIsPublic` made every existing type public, because they were open to everyone before.
+- Someone who has the form open when its type becomes private stores nothing more: the next write is a 404. What they sent before stays with the owner. An open live stream is not closed, but it only carries seq numbers, never answers.
 - A battery type or a battery is private as soon as one of its form types is. `isPublic` on batteries and on the type options is computed from this, not stored.
 - A respondent without an account cannot fill in a private form. To collect answers through a link, the type must be public.
 - Every rule is in `Api/Ownership.cs`: `UsableBy` for types to create from, `ReachableBy` for every endpoint that takes a share token, `VisibleTo` for lists. `PrivateFormTypeTests` checks them for a visitor and for another tenant.
@@ -179,7 +180,7 @@ Issue #15 records what a respondent does while they fill in a form, so the owner
 
 | Piece | What it is | Where |
 |---|---|---|
-| Table `form_events` | `id`, `form_id` (cascade delete), `seq` (0 or more, null on a [server event](#server-events)), `type` (max 32), `payload_json` (`jsonb`), `client_at`, `server_at`, `visitor_id` (null allowed, see [Visitor signature](#visitor-signature)). Unique `(form_id, seq)` | `Data/Entities.cs`, `AppDbContext` |
+| Table `form_events` | `id`, `form_id` (cascade delete), `seq` (0 or more, null on a [server event](#server-events)), `type` (max 32), `payload_json` (`jsonb`), `client_at`, `server_at`, `visitor_id` (null allowed, see [Visitor signature](#visitor-signature)). Unique `(form_id, seq)` | `Data/Entities.cs`, `TenantDbContext` |
 | `GET /api/forms/by-token/{token}/events` | The log in `seq` order, for a respondent to resume. `?after=seq` returns only later events. After the submit, only the owner gets the whole log; anyone else gets just `completed` | `Api/FormEventEndpoints.cs` |
 | `GET /api/forms/{id}/events` | The same log, for the owner's replay page | `Api/FormEventEndpoints.cs` |
 | `POST /api/forms/by-token/{token}/events` | Appends `{ events: [{ seq, type, at, payload }] }`, then 204. 404 for an unknown token, 409 after submit or when a `seq` already holds a different event | `Api/FormEventEndpoints.cs` |
@@ -282,11 +283,11 @@ The API writes two events itself, at most one of each per form. A partial unique
 
 | Type | Written when | Where |
 |---|---|---|
-| `created` | A form row is inserted: by an owner, a visitor or a battery | `AppDbContext.StampTimes`, so a new way to create a form needs no extra code |
+| `created` | A form row is inserted: by an owner, a visitor or a battery | `TenantDbContext.StampTimes`, so a new way to create a form needs no extra code |
 | `submitted` | The submit succeeds, with or without a browser log | The same SQL statement as the update in `SubmitForm` |
 
 - They have no `seq`, because the browser numbers its own events from 0. `ck_form_events_server_type` ties the two: `seq` is null exactly for these types.
-- Read the respondent log through `AppDbContext.RespondentEvents`, never `FormEvents`. The fold, the replay, the resume, the activity page, the event limit and `started_at` use respondent events only.
+- Read the respondent log through `TenantDbContext.RespondentEvents`, never `FormEvents`. The fold, the replay, the resume, the activity page, the event limit and `started_at` use respondent events only.
 - `completed` means the respondent pressed Complete. `submitted` means the server stored the answers. A `completed` without a `submitted` points to a failed submit.
 - A browser cannot send these types (400). The payload is `{}`, and `client_at` equals `server_at`.
 - The migration `AddServerFormEvents` backfilled both from `created_at` and `submitted_at`.
@@ -298,7 +299,7 @@ Every event, from a respondent or the server, stores `visitor_id`: a random id f
 | Piece | What it does | Where |
 |---|---|---|
 | Cookie `visitor` | A random UUID. Set by the first write that records an event, never by a read. `HttpOnly`, `SameSite=Strict`, `Secure` outside Development, 180 days without renewal | `Data/VisitorIdentity.cs` |
-| Column `form_events.visitor_id` | The UUID from the cookie. Null on events from before the migration `AddFormEventVisitor`, and on rows written outside a web request | `AppDbContext.StampTimes`, and the SQL in `AppendFormEvents` and `SubmitForm` |
+| Column `form_events.visitor_id` | The UUID from the cookie. Null on events from before the migration `AddFormEventVisitor`, and on rows written outside a web request | `TenantDbContext.StampTimes`, and the SQL in `AppendFormEvents` and `SubmitForm` |
 | Field `visitor` in the API | 8 hex characters of SHA-256 over a scope and the visitor id. The scope is the tenant id for the owner (`/forms/{id}/events` and `/forms/activity`) and the form id for a respondent (the share-token log), so codes from the two cannot be matched | `VisitorIdentity.Code`, `FormEventDto` |
 | Field `mine` in the API | True when this browser caused the event. The history panel names the users "You", "User 2" from it (`Frontend/src/app/lib/history-users.ts`) | `FormEventDto` |
 
@@ -324,11 +325,24 @@ Payload shapes are in [survey-json.instructions.md](../.github/instructions/surv
 
 `events_match` is null when the form has no log (it started before issue #15). `event_gaps` counts missing `seq` values, which means a lost batch. `just events-report` prints both as rates; the target is 0% for each. It also prints the events without a [visitor signature](#visitor-signature) and the forms with events from more than one browser.
 
+## Database contexts
+
+Issue #22 gives each tenant its own database. Phase 1 split the EF context in two. Both still connect to the same database.
+
+| Context | Tables | Used by |
+|---|---|---|
+| `CatalogDbContext` | `tenants`, `asp_net_*`, `data_protection_keys`, `processed_messages` | Identity, `/api/tenant`, `me`, `OwnerEmailWorker` |
+| `TenantDbContext` | `form_types`, `forms`, `form_events`, `battery_types`, `batteries`, `outbox_messages` | every other endpoint, `OutboxDispatcher` |
+| `AppDbContext` | all of them | migrations only (`just net-migrate`, `just net-migration`) |
+
+- Never join the two, and do not expect one transaction to cover both. PostgreSQL cannot do either across databases. Query one, then the other, as `OwnerEmailWorker` does.
+- Add a table to one of the two (`Configure`) and to `AppDbContext` (the `DbSet`, which gives it its name). `SchemaTests.The_catalog_and_tenant_models_split_the_schema` fails if you forget one.
+
 ## Migrations
 
 The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, `RenameQuestionnaireToForm` moved every name to `forms_*`, and `RenameTablesToDotNetNames` moved them to the snake case convention names. Every existing database has these applied, so they stay. `FormTypeIdsToUuidArray` changed `battery_types.form_type_ids` from a Django-style `jsonb` list to `uuid[]` (`List<Guid>` in the model) and dropped any non-UUID items. The code that adopted a Django-built database was removed in issue #12. `AddFormEvents` and `AddFormEventChecks` (issue #15) add the `form_events` table and the `events_match` and `event_gaps` columns on `forms`. `AddPublicForms` (issue #17) adds `is_public` and `is_public_response`, both false for existing rows. `RemovePublicForms` drops `is_public` and renames `is_public_response` to `created_by_visitor`; its undo makes every form private. `AddFormEventVisitor` (issue #19) adds `form_events.visitor_id`, null for existing rows. `AddOutbox` (issue #20) adds `outbox_messages` and `processed_messages`. `AddFormTypeIsPublic` adds `form_types.is_public`, true for existing rows. `Database.MigrateAsync` renames the history table columns (`MigrationId` to `migration_id`) once on databases migrated before the naming convention, because the convention applies to that table too.
 
-Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EFCore.NamingConventions`), set in `AppDbContext.OnConfiguring`: tables `form_types`, `forms`, `battery_types`, `batteries`, `form_events`, and names such as `pk_forms`, `ak_forms_share_token`, `fk_forms_form_types_form_type_id`, `ix_forms_form_type_id`. Rename migrations use raw SQL so no key is dropped and rebuilt; `SchemaTests.Migrated_constraint_and_index_names_match_the_model` checks that the database names still match the model.
+Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EFCore.NamingConventions`), set in `OnConfiguring` of every context: tables `form_types`, `forms`, `battery_types`, `batteries`, `form_events`, and names such as `pk_forms`, `ak_forms_share_token`, `fk_forms_form_types_form_type_id`, `ix_forms_form_type_id`. Rename migrations use raw SQL so no key is dropped and rebuilt; `SchemaTests.Migrated_constraint_and_index_names_match_the_model` checks that the database names still match the model.
 
 ## Tests
 
@@ -352,9 +366,9 @@ How the harness works (`Infrastructure.cs`):
 | `TenantTests.cs` | `TenantTests` | two users of one tenant: edit and delete each other's types, same answers everywhere, `create-user` with a colleague, tenant name and users, rename and its messages |
 | `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email to several users, one refused address, mail server down |
 | `SharedFormTests.cs` | `SharedFormTests` | a visitor opens and submits any form from the list, the token leaves the list at the submit, a known token shows submitted answers only to the owner, only the owner opens a form by id, only the owner receives prior answers |
-| `PrivateFormTypeTests.cs` | `PrivateFormTypeTests` | public and private types, for a visitor and a user of another tenant: the 9 share-token endpoints, creating, options, lists, batteries with a private form, switching a type with existing forms, the migration; colleagues fill in private forms |
+| `PrivateFormTypeTests.cs` | `PrivateFormTypeTests` | public and private types, for a visitor and a user of another tenant: the 9 share-token endpoints, creating, options, lists, batteries with a private form, switching a type with existing, open and submitted forms, moving a form to a private type, bad values, the migration; colleagues fill in private forms |
 | `VisitorWriteTests.cs` | `VisitorWriteTests` | visitors create, rename and complete forms and batteries; owner of the result, no prior answers, type options, no delete, no type writes, owner rows cannot be renamed by token, the shared limit that does not block login |
-| `PublicInstanceTests.cs` | `PublicInstanceTests` | the lists of every form and battery: all statuses, all owners, slot order, blank answers, only the tokens of open forms, the full rows for their owner, ownerless rows hidden |
+| `PublicInstanceTests.cs` | `PublicInstanceTests` | the lists of every public form and battery: all statuses, all owners, slot order, blank answers, only the tokens of open forms, the full rows for their owner, ownerless rows hidden |
 | `FormTypeTests.cs` | `FormTypeTests` | `/api/form-types` CRUD, field order, validation problems, no-op PATCH keeps `updatedAt`, CORS |
 | `FormTests.cs` | `FormTests` | `/api/forms` CRUD, by-token, submit (snapshot, 409 on resubmit, concurrent submits), prior answers, ISO 8601 datetime output |
 | `FormListTests.cs`, `BatteryListTests.cs`, `TypeListTests.cs` | the same names | paging, every sort in both directions, the tie-break, filters, special characters in `search`, bad values, rows of other owners never counted, visitors get no answers |
@@ -365,5 +379,5 @@ How the harness works (`Infrastructure.cs`):
 | `FormEventVisitorTests.cs` | `FormEventVisitorTests` | the visitor signature: every event type and way to create a form, one per browser, kept by a resend and a sign-in, cookie flags, invalid cookies, the owner's codes, raw id never returned |
 | `FormActivityTests.cs` | `FormActivityTests` | `GET /api/forms/activity`: grouping and order, exact fields, the 10-event cap, forms without events, `limit` and its validation message, owner scoping |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer formatting (Yes/No, lists, objects), choice matching, date format, file name, the PDF endpoint |
-| `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), database names match the model, old history columns renamed, idempotent migrate, `form_type_ids` jsonb to `uuid[]` conversion, `RemovePublicForms` keeps who created a form, `TimeProvider` timestamps, constraints |
+| `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), database names match the model, the catalog and tenant contexts split the schema, old history columns renamed, idempotent migrate, `form_type_ids` jsonb to `uuid[]` conversion, `RemovePublicForms` keeps who created a form, `TimeProvider` timestamps, constraints |
 | `UnitTests.cs` | `RequestTests`, `ApiJsonTests`, `BatteryDtoTests`, `FormEventFoldTests` | `[NotBlank]` and `RequestText`, datetime output, JSON round trip, `GetUtcNowMicros`, `BatteryDto` slot order, `FormEventFold` against the shared fixtures |

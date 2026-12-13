@@ -13,7 +13,7 @@ public static class FormTypeEndpoints
     {
         var g = app.MapGroup("/api/form-types").WithTags("Form types");
 
-        g.MapGet("", async ([AsParameters] TypeListQuery query, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapGet("", async ([AsParameters] TypeListQuery query, ClaimsPrincipal user, TenantDbContext db) =>
             await db.FormTypes.AsNoTracking().OwnedBy(user).Filter(query).Sort(query).ToPageAsync(query, FormTypeDto.From))
             .WithName("ListFormTypes")
             .ProducesValidationProblem();
@@ -21,7 +21,7 @@ public static class FormTypeEndpoints
         // Every type the caller may create from, for a dropdown, so it has no pages. "mine" is
         // for the owner pages: own types only, and a 401 that sends an owner whose session
         // ended to login. Without it, the public types of other tenants are included.
-        g.MapGet("options", async Task<Results<Ok<List<TypeOptionDto>>, ProblemHttpResult>> (ClaimsPrincipal user, AppDbContext db, bool mine = false) =>
+        g.MapGet("options", async Task<Results<Ok<List<TypeOptionDto>>, ProblemHttpResult>> (ClaimsPrincipal user, TenantDbContext db, bool mine = false) =>
             mine && user.IsVisitor()
                 ? ApiResults.SignInRequired()
                 : TypedResults.Ok(await (mine ? db.FormTypes.OwnedBy(user) : db.FormTypes.UsableBy(user)).OrderBy(x => x.Title)
@@ -30,7 +30,7 @@ public static class FormTypeEndpoints
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
-        g.MapPost("", async Task<Created<FormTypeDto>> (CreateFormTypeRequest req, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapPost("", async Task<Created<FormTypeDto>> (CreateFormTypeRequest req, ClaimsPrincipal user, TenantDbContext db) =>
         {
             var type = new FormType
             {
@@ -46,14 +46,14 @@ public static class FormTypeEndpoints
             .WithName("CreateFormType")
             .ProducesValidationProblem();
 
-        g.MapGet("{id:guid}", async Task<Results<Ok<FormTypeDto>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapGet("{id:guid}", async Task<Results<Ok<FormTypeDto>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, TenantDbContext db) =>
             await db.FormTypes.AsNoTracking().OwnedBy(user).FirstOrDefaultAsync(x => x.Id == id) is { } type
                 ? TypedResults.Ok(FormTypeDto.From(type))
                 : ApiResults.NotFound(Model))
             .WithName("GetFormType")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPatch("{id:guid}", async Task<Results<Ok<FormTypeDto>, ProblemHttpResult>> (Guid id, UpdateFormTypeRequest req, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapPatch("{id:guid}", async Task<Results<Ok<FormTypeDto>, ProblemHttpResult>> (Guid id, UpdateFormTypeRequest req, ClaimsPrincipal user, TenantDbContext db) =>
         {
             var type = await db.FormTypes.OwnedBy(user).FirstOrDefaultAsync(x => x.Id == id);
             if (type is null) return ApiResults.NotFound(Model);
@@ -68,7 +68,7 @@ public static class FormTypeEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapDelete("{id:guid}", async Task<Results<NoContent, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapDelete("{id:guid}", async Task<Results<NoContent, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, TenantDbContext db) =>
             await db.FormTypes.OwnedBy(user).Where(x => x.Id == id).ExecuteDeleteAsync() == 0
                 ? ApiResults.NotFound(Model)
                 : TypedResults.NoContent())

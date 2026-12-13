@@ -15,8 +15,10 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<VisitorIdentity>();
 builder.Services.AddLiveSignals(builder.Configuration);
-builder.Services.AddDbContext<AppDbContext>((sp, options) =>
-    options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>())));
+builder.Services.AddDbContext<CatalogDbContext>(UseDatabase);
+builder.Services.AddDbContext<TenantDbContext>(UseDatabase);
+// For the migrate command only.
+builder.Services.AddDbContext<AppDbContext>(UseDatabase);
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ApiJson.CamelCaseErrorKeys);
 builder.Services.AddValidation();
 builder.Services.AddOpenApi(o => o
@@ -61,5 +63,8 @@ app.MapBatteryEndpoints();
 app.MapBrokerEndpoints();
 
 app.Run();
+
+static void UseDatabase(IServiceProvider sp, DbContextOptionsBuilder options) =>
+    options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>()));
 
 public partial class Program;

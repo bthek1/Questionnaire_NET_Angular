@@ -20,6 +20,7 @@ Owners sign in with ASP.NET Core Identity and a cookie. The owner of a row is a 
 ## A query over owner data
 
 - A list that visitors may read filters with `.VisibleTo(user)`. Apply it before the query's `Filter`, so `total` never counts a hidden row.
+- Take `TenantDbContext` for forms, types, batteries and events, and `CatalogDbContext` for users and tenants. Never join them ([Database contexts](../../Backend/README.md#database-contexts)).
 - Take `ClaimsPrincipal user` as a handler parameter and filter with `.OwnedBy(user)` (`Api/Ownership.cs`). Forms go through their type, batteries through their battery type.
 - Another tenant's row must answer exactly like a missing one: `ApiResults.NotFound(...)` or "does not exist" validation. Never 403.
 - A request that names another row (a type id, a battery type id) must check that row with `OwnedBy` too. Creating a form or battery uses `UsableBy`, which also allows the public types of other tenants ([Visitor writes](../../Backend/README.md#visitor-writes)).
@@ -31,6 +32,8 @@ Owners sign in with ASP.NET Core Identity and a cookie. The owner of a row is a 
 
 - `ApiTest.Client` is signed in as `PostgresFixture.OwnerId`, a user of `PostgresFixture.TenantId`; `Anonymous` has no session. `Seed(...)` gives form types and battery types the fixture tenant.
 - A user of another tenant: `await SignedInClient("other@example.com")`. A second user of the fixture tenant: `await ColleagueClient()`. A derived host (`Fx.Factory.WithWebHostBuilder`): wrap it in `Fx.OwnerClient(host)`.
+- A private type: `NewType()` with `IsPublic = false`. A rule about who may reach a form needs both outsiders, a visitor and another tenant (`Outsiders()` in `PrivateFormTypeTests.cs`).
+- `Db()` is the `TenantDbContext`, `Catalog()` the `CatalogDbContext`. `Fx.NewDb()` has the whole schema, for migration tests.
 - Rows with no owner: add them with `Db()` directly, because `Seed` stamps the tenant.
 
 - Break each access rule once in a scratch copy and check that a test fails. The visitor rules were checked this way in issue #17.

@@ -242,7 +242,7 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
 
         var counter = new QueryCounter();
         using var client = Fx.OwnerClient(Fx.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
-            s.ConfigureDbContext<AppDbContext>(o => o.AddInterceptors(counter)))));
+            s.ConfigureDbContext<TenantDbContext>(o => o.AddInterceptors(counter)))));
         var body = await Rows(await client.GetAsync(List));
 
         Assert.Equal(5, body.Count);

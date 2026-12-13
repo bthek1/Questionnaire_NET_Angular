@@ -70,7 +70,7 @@ public static class FormEventFold
 /// </summary>
 public static class FormEventCheck
 {
-    public static async Task RecordAsync(AppDbContext db, Guid formId, string answersJson, ILogger logger)
+    public static async Task RecordAsync(TenantDbContext db, Guid formId, string answersJson, ILogger logger)
     {
         var events = await db.RespondentEvents.AsNoTracking()
             .Where(x => x.FormId == formId).OrderBy(x => x.Seq).ToListAsync();

@@ -18,7 +18,7 @@ public static class Database
         }.ConnectionString;
 
     // Rows from before accounts existed. Nobody sees them until create-user claims them.
-    public static async Task<string?> OwnerlessReportAsync(AppDbContext db, CancellationToken ct = default)
+    public static async Task<string?> OwnerlessReportAsync(TenantDbContext db, CancellationToken ct = default)
     {
         var types = await db.FormTypes.CountAsync(x => x.TenantId == null, ct);
         var batteryTypes = await db.BatteryTypes.CountAsync(x => x.TenantId == null, ct);

@@ -189,7 +189,7 @@
   <text x="567" y="1084" class="mono">Email: SMTP_URL or log; dev mailbox; user CLI</text>
   <rect x="555" y="1113" width="410" height="109" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
   <text x="567" y="1133" class="bt">EF Core 10 + Npgsql (Data/)</text>
-  <text x="567" y="1155" class="mono">AppDbContext, migrations (just net-migrate)</text>
+  <text x="567" y="1155" class="mono">CatalogDbContext (users), TenantDbContext (forms)</text>
   <text x="567" y="1172" class="mono">FormEventFold: fold, submit check</text>
   <text x="567" y="1189" class="mono">VisitorIdentity: random id per browser (cookie)</text>
   <text x="567" y="1206" class="mono dim">SurveyJS JSON stored as raw jsonb</text>

@@ -124,7 +124,7 @@ public class TenantTests(PostgresFixture fx) : ApiTest(fx)
 
         Assert.Equal(1, code);
         Assert.Equal("No user has the email nobody@example.com, so colleague@example.com has no tenant to join.", output.ToString().Trim());
-        await using var db = Db();
+        await using var db = Catalog();
         Assert.False(await db.Users.AnyAsync(x => x.Email == ColleagueEmail));
         Assert.Equal(1, await db.Tenants.CountAsync());
     }

@@ -104,7 +104,8 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         var (type, _, _, _) = await SeedOwnerRows();
         var other = await SignedInClient("other@example.com");
         await using var db = Db();
-        var tenant = (await db.Users.SingleAsync(u => u.Email == "other@example.com")).TenantId;
+        await using var catalog = Catalog();
+        var tenant = (await catalog.Users.SingleAsync(u => u.Email == "other@example.com")).TenantId;
         var mixed = await Seed(new BatteryType { Title = "Mixed", FormTypeIds = [type.Id], TenantId = tenant });
 
         foreach (var client in new[] { other, Anonymous })
@@ -122,7 +123,8 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         await other.PostAsJsonAsync("/api/battery-types", new { title = "Mine", tenantId = PostgresFixture.TenantId });
 
         await using var db = Db();
-        var otherId = (await db.Users.SingleAsync(u => u.Email == "other@example.com")).TenantId;
+        await using var catalog = Catalog();
+        var otherId = (await catalog.Users.SingleAsync(u => u.Email == "other@example.com")).TenantId;
         Assert.Equal(otherId, (await db.FormTypes.SingleAsync()).TenantId);
         Assert.Equal(otherId, (await db.BatteryTypes.SingleAsync()).TenantId);
     }

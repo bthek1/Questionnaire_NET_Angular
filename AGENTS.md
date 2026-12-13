@@ -34,7 +34,7 @@ just net-dev-second # second API on :8001 next to `just dev`, to see signals cro
 just mq-up          # RabbitMQ; management page on :15672. just mq-down stops it
 just mq-report      # queue depths, dead letters and unpublished outbox rows (target: 0 dead, 0 unpublished)
 just net-migrate    # EF migrations
-just net-migration Name   # add an EF migration
+just net-migration Name   # add an EF migration (AppDbContext holds the whole schema; the app uses CatalogDbContext and TenantDbContext)
 just net-create-user email [colleague]  # create a user (asks for the password), in the tenant of the colleague if given; needed when registration is off
 just net-secret SMTP_URL smtp://host:1025   # setting of this machine in .NET user secrets, never in a tracked file; here: send emails to Mailpit
 just net-test       # xUnit + Testcontainers Postgres and RabbitMQ, under the shared test lock
@@ -213,7 +213,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 564 frontend unit tests (51 files), 457 backend tests (`just net-test`), 52 Playwright tests plus the `setup` project.
+- **Counts**: 568 frontend unit tests (53 files), 462 backend tests (`just net-test`), 53 Playwright tests plus the `setup` project.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
@@ -233,7 +233,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
   - `broker.spec.ts`: the RabbitMQ page shows the connections, channels and queues of the running API and refreshes by itself. Skipped without `RABBITMQ_URL`.
   - To wait for a stored answer, use `answerStored(page, value)`. The first batch of a page holds only `started`.
   - `tenant.spec.ts`: a colleague edits a form type and a battery type of the owner, and a rename of the organisation reaches both. It needs the `e2e-colleague` account, made once ([auth.instructions.md](.github/instructions/auth.instructions.md#e2e)).
-  - `private-forms.spec.ts`: a private type from create to list, the access toggle there, its take link and list for a visitor and another organisation, switched to public; another organisation creates and completes a form of a public type; a battery with a private form type.
+  - `private-forms.spec.ts`: a private type from create to list, the access toggle there, its take link and list for a visitor and another organisation, switched to public; another organisation creates and completes a form of a public type; a visitor who has the form open when the type becomes private; a battery with a private form type.
   - `visitor-signature.spec.ts`: the recording notice, one `visitor` cookie until the submit and none from reading the list, two people who fill in one form at the same time, two browsers on one take link told apart in the owner's replay and activity pages.
   - `backend-flows.spec.ts`: respondent take, battery take, results, list pages, form status (Pending, In progress after the take link opens, Submitted) and where View points. `owner-flows.spec.ts`: create from template, visual and JSON editing (unknown properties survive), rename, theme, deploy, copy link, battery type build and reorder, battery deploy, redirects. `home.spec.ts`: root redirect. `showcase.spec.ts`: the Feature Showcase template from create to metric cards, a screenshot of all 15 pages, and the `fold(log) == answers` check with a signature. `shared-forms.spec.ts`: deploy without an access choice, two visitors fill in one form one after the other and only the owner reads the submitted answers, a visitor sees every form and battery with its status and opens only unsubmitted forms, a visitor creates, renames and completes a form (another visitor can open but not rename it), a visitor creates a battery and fills in its first form. `lists.spec.ts`: search, order, pages, reload and Back, filters, no matches, deleting the last row of the last page, visitor lists, and pickers that hold more than one page of types. `activity.spec.ts`: sidebar link, cards newest form first, timeline steps and gaps, Replay link; a 13-event form at 390 px opens at the newest step, and the oldest end links "3 more in the replay" (direct `page.screenshot`, because `shoot()` resizes and moves the scroll).
   - Screenshots at 1280 px and 390 px go to `Frontend/test-results/screenshots/`.
@@ -252,6 +252,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `lib/survey-patch.spec.ts` | `patchSurveyJson`, `spliceJsonArray`, `getNestedValue` |
 | `lib/metrics.spec.ts` | `evaluateMetrics`, `metricsFromStored`, `formatLabel` on the real Model |
 | `lib/utils.spec.ts` | `cn()` |
+| `lib/type-choices.spec.ts` | `typeChoices`: own types apart from the public ones of others, an ended session fails |
 | `lib/share-links.spec.ts` | `ShareLinks`: form and battery take URLs on the current origin |
 | `lib/element-props.spec.ts` | choices text conversion, other-property helpers |
 | `lib/form-events.spec.ts` | `fold` on the shared fixtures, `browserCodes`, `isEmpty`, `nextEvent`, `diffAnswers`, `formHash`, `formatValue`, `describeEvent` |
@@ -269,6 +270,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `lib/mutation.spec.ts` | `mutation()`: pending, success, error, empty 204 response, `reset()` |
 | `survey/edit-history-panel.spec.ts` | `EditHistoryPanel`: text rows for the current timeline, text-free past points and their tooltips, lane positions and line paths, room above the newest row for long branches, separate lanes for overlapping branches, highlight of hidden current events, one ring that moves to the point shown, clicks, read-only, hint |
 | `ui/ui.spec.ts` | `CopyButton` (Clipboard API, `execCommand` fallback, 2 s reset), `ConfirmDialog` |
+| `ui/not-found-hint.spec.ts` | `NotFoundHint`: sign-in link back to the share link, only when signed out |
 | `ui/list-controls.spec.ts` | `ListControls` (debounced search, status, order), `Pager` |
 | `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson`, change events, `restore`, `reveal`, read-only, SurveyJS event order findings |
 | `survey/shared-survey.spec.ts` | two browsers on one form: merged answers, user names, pages, submit by someone else, expressions logged before `completed`, randomized runs that lose no event, also with signals only |
@@ -280,15 +282,15 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 | `pages/auth/auth.spec.ts` | login (return URL, validation, failure message, register link only when on), register (12 characters, server message, off) |
 | `pages/auth/password.spec.ts` | forgot password, reset (email from the link, bad code), account (confirmed or resend, change password, wrong current password, load error) |
 | `pages/auth/organisation-section.spec.ts` | name and users, rename (also in the session), validation, failed rename, load error |
-| `pages/form-types/*.spec.ts` | list (access toggle: one save at a time, no refetch, old state after a failure), templates (each is valid SurveyJS JSON; the showcase uses every question type, its logic and its metric values), new (templates, validation), share, builder (unknown properties survive a visual edit, failed save, broken JSON never sent, preview theme remembered or storage blocked, rename and cancel) |
+| `pages/form-types/*.spec.ts` | list (access toggle: one save at a time, no refetch, old state after a failure), templates (each is valid SurveyJS JSON; the showcase uses every question type, its logic and its metric values), new (templates, validation), share, builder (unknown properties survive a visual edit, failed save, broken JSON never sent, preview theme remembered or storage blocked, rename and cancel, access switched at once without losing an edit) |
 | `pages/instances/instances.spec.ts` | the form and battery lists for a visitor: no owner actions, rows dropped at sign out, every status, a link to every form that is not submitted, submitted count, loading, empty, error and retry; Rename (and Open for a battery) only on rows created in this browser and not submitted; rename dialog; new page (form and battery) |
 | `pages/activity/activity.page.spec.ts` | loading, error, empty, cards (status, count, browser code or count, hidden jumps, links), timeline (event types, gaps, link to older events in the replay), Show more, Refresh |
 | `pages/architecture/architecture.page.spec.ts` | diagram and its link, fitted and full size, load error |
 | `pages/broker/broker.page.spec.ts` | loading, diagram and tables, empty tables, alarms, refused access, last state kept while RabbitMQ does not answer, refresh every 5 s only while visible |
-| `pages/forms/*.spec.ts` | list (filter, Pending/In progress/Submitted badges, View target, delete), view (live or snapshot, read-only, links), new (deploy, the notes on who can see and change a form), results (snapshot and stored metrics, Replay link), replay (snapshot vs live JSON, form changed warning, browser of each event, step, seek, play speeds) |
-| `pages/take/take.page.spec.ts` | respondent view, `started` and `completed` flushed before submit, submit with metrics, thank-you after refetch, link to the form list |
-| `pages/battery-types/battery-types.spec.ts` | list, new, edit (add, reorder, remove, save) |
-| `pages/batteries/batteries.spec.ts` | list and detail status badges (Pending, In progress, Complete), new (`batteryTypeId`) |
+| `pages/forms/*.spec.ts` | list (filter, Pending/In progress/Submitted badges, View target, delete), view (live or snapshot, read-only, links), new (deploy, the notes on who can see and change a form, private types, types of other organisations), results (snapshot and stored metrics, Replay link), replay (snapshot vs live JSON, form changed warning, browser of each event, step, seek, play speeds) |
+| `pages/take/take.page.spec.ts` | respondent view, `started` and `completed` flushed before submit, submit with metrics, thank-you after refetch, link to the form list, not found or private |
+| `pages/battery-types/battery-types.spec.ts` | list, new, edit (add, reorder, remove, save, private form types) |
+| `pages/batteries/batteries.spec.ts` | list and detail status badges (Pending, In progress, Complete), new (`batteryTypeId`, private types, types of other organisations), Private badge |
 | `pages/take-battery/take-battery.page.spec.ts` | progress, slot order, next slot after submit, "All done!" |
 
 ---

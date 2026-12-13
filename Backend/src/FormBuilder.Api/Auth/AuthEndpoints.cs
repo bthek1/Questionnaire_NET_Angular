@@ -34,7 +34,7 @@ public static class AuthEndpoints
             .WithName("GetAuthConfig");
 
         // Identity has no "who am I" and no logout endpoint.
-        g.MapGet("me", async Task<Results<Ok<UserDto>, UnauthorizedHttpResult>> (ClaimsPrincipal principal, UserManager<AppUser> users, AppDbContext db, BrokerInfo broker) =>
+        g.MapGet("me", async Task<Results<Ok<UserDto>, UnauthorizedHttpResult>> (ClaimsPrincipal principal, UserManager<AppUser> users, CatalogDbContext db, BrokerInfo broker) =>
             await users.GetUserAsync(principal) is { Email: { } email } user
                 ? TypedResults.Ok(new UserDto(user.Id, email,
                     await db.Tenants.Where(x => x.Id == user.TenantId).Select(x => x.Name).SingleAsync(),

@@ -180,7 +180,7 @@ sync-bench: mq-up
 # Add an EF migration: just net-migration AddSomething
 [group('dotnet')]
 net-migration name:
-    cd {{net_dir}} && dotnet tool restore -v q && dotnet ef migrations add {{name}} -p src/FormBuilder.Api -o Data/Migrations
+    cd {{net_dir}} && dotnet tool restore -v q && dotnet ef migrations add {{name}} --context AppDbContext -p src/FormBuilder.Api -o Data/Migrations
 
 # ── Database ──────────────────────────────────────────────────────────────────
 

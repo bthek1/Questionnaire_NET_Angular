@@ -15,11 +15,11 @@ public static class TenantEndpoints
     {
         var g = app.MapGroup("/api/tenant").WithTags("Tenant");
 
-        g.MapGet("", async Task<Ok<TenantDto>> (ClaimsPrincipal user, AppDbContext db) =>
+        g.MapGet("", async Task<Ok<TenantDto>> (ClaimsPrincipal user, CatalogDbContext db) =>
             TypedResults.Ok(await Load(db, user.TenantId())))
             .WithName("GetTenant");
 
-        g.MapPatch("", async Task<Results<Ok<TenantDto>, ValidationProblem>> (RenameTenantRequest req, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapPatch("", async Task<Results<Ok<TenantDto>, ValidationProblem>> (RenameTenantRequest req, ClaimsPrincipal user, CatalogDbContext db) =>
         {
             var id = user.TenantId();
             var tenant = await db.Tenants.SingleAsync(x => x.Id == id);
@@ -30,7 +30,7 @@ public static class TenantEndpoints
             .WithName("RenameTenant");
     }
 
-    private static Task<TenantDto> Load(AppDbContext db, Guid id) =>
+    private static Task<TenantDto> Load(CatalogDbContext db, Guid id) =>
         db.Tenants.Where(x => x.Id == id)
             .Select(x => new TenantDto(x.Name, db.Users.Where(u => u.TenantId == x.Id).OrderBy(u => u.Email).Select(u => u.Email!).ToList()))
             .SingleAsync();

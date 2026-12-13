@@ -44,7 +44,7 @@ public static class AuthSetup
                 o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddClaimsPrincipalFactory<TenantClaims>()
-            .AddEntityFrameworkStores<AppDbContext>();
+            .AddEntityFrameworkStores<CatalogDbContext>();
 
         services.ConfigureApplicationCookie(o =>
         {
@@ -69,7 +69,7 @@ public static class AuthSetup
 
         services.AddDataProtection()
             .SetApplicationName("FormBuilder")
-            .PersistKeysToDbContext<AppDbContext>();
+            .PersistKeysToDbContext<CatalogDbContext>();
 
         if (string.IsNullOrEmpty(config["SMTP_URL"]))
         {

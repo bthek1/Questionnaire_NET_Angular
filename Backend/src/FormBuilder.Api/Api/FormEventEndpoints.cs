@@ -23,7 +23,7 @@ public static class FormEventEndpoints
         // with it, after a signal from the stream (FormStreamEndpoints).
         // After the submit the answers are the owner's. Anyone else gets only the `completed`
         // event, which holds none, so a page that is still open learns that the form is closed.
-        g.MapGet("by-token/{token:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid token, int? after, ClaimsPrincipal user, AppDbContext db, VisitorIdentity visitor) =>
+        g.MapGet("by-token/{token:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid token, int? after, ClaimsPrincipal user, TenantDbContext db, VisitorIdentity visitor) =>
         {
             var form = await db.Forms.ReachableBy(user).Where(x => x.ShareToken == token)
                 .Select(x => new { x.Id, x.SubmittedAt }).FirstOrDefaultAsync();
@@ -39,14 +39,14 @@ public static class FormEventEndpoints
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapGet("{id:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db, VisitorIdentity visitor) =>
+        g.MapGet("{id:guid}/events", async Task<Results<Ok<List<FormEventDto>>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, TenantDbContext db, VisitorIdentity visitor) =>
             await db.Forms.OwnedBy(user).AnyAsync(x => x.Id == id)
                 ? TypedResults.Ok((await List(db, id)).ConvertAll(e => FormEventDto.ForOwner(e, user.TenantId(), visitor.Current)))
                 : ApiResults.NotFound(Model))
             .WithName("ListFormEvents")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPost("by-token/{token:guid}/events", async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> (Guid token, AppendFormEventsRequest req, ClaimsPrincipal user, AppDbContext db, TimeProvider time, VisitorIdentity visitor, IFormSignals signals) =>
+        g.MapPost("by-token/{token:guid}/events", async Task<Results<NoContent, ProblemHttpResult, ValidationProblem>> (Guid token, AppendFormEventsRequest req, ClaimsPrincipal user, TenantDbContext db, TimeProvider time, VisitorIdentity visitor, IFormSignals signals) =>
         {
             var events = req.Events!;
 
@@ -109,7 +109,7 @@ public static class FormEventEndpoints
         && (stored.ClientAt - sent.At!.Value.UtcDateTime).Duration() < TimeSpan.FromMilliseconds(1)
         && JsonNode.DeepEquals(JsonNode.Parse(stored.PayloadJson), JsonNode.Parse(sent.Payload.GetRawText()));
 
-    private static Task<List<FormEvent>> List(AppDbContext db, Guid formId, int after = -1) =>
+    private static Task<List<FormEvent>> List(TenantDbContext db, Guid formId, int after = -1) =>
         db.RespondentEvents.AsNoTracking().Where(x => x.FormId == formId && x.Seq > after).OrderBy(x => x.Seq).ToListAsync();
 
     // Checks AddValidation() cannot express: they span the batch or read the JSON.

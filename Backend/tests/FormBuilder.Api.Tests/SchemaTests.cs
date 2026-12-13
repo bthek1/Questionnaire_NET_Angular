@@ -38,7 +38,7 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Migrated_constraint_and_index_names_match_the_model()
     {
-        await using var db = Db();
+        await using var db = Fx.NewDb();
         Assert.False(db.Database.HasPendingModelChanges());
 
         var expected = new SortedSet<string>(StringComparer.Ordinal);
@@ -60,6 +60,38 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
 
         Assert.Equal(expected, new SortedSet<string>(actual, StringComparer.Ordinal));
     }
+
+    // The app's two contexts never share a table, so no query can join them, and together they
+    // are the migrated schema. Only the keys from the types to the tenant cross the line.
+    [Fact]
+    public void The_catalog_and_tenant_models_split_the_schema()
+    {
+        using var app = Fx.NewDb();
+        using var catalog = Catalog();
+        using var tenant = Db();
+
+        Assert.Empty(Schema(catalog).Keys.Intersect(Schema(tenant).Keys));
+        var split = Schema(catalog).Concat(Schema(tenant)).ToDictionary();
+        foreach (var table in new[] { "form_types", "battery_types" })
+        {
+            split[table].Add($"fk_{table}_tenants_tenant_id");
+            split[table].Add($"ix_{table}_tenant_id");
+        }
+        var whole = Schema(app);
+        Assert.Equal(whole.Keys.Order(), split.Keys.Order());
+        Assert.All(whole, t => Assert.Equal(t.Value, split[t.Key]));
+    }
+
+    // The columns, keys, indexes and check constraints of each table in the model.
+    private static Dictionary<string, SortedSet<string>> Schema(DbContext db) =>
+        db.GetService<IDesignTimeModel>().Model.GetRelationalModel().Tables.ToDictionary(t => t.Name, t => new SortedSet<string>(
+        [
+            .. t.Columns.Select(c => $"{c.Name} {c.StoreType} {(c.IsNullable ? "null" : "not null")}"),
+            .. t.UniqueConstraints.Select(c => c.Name),
+            .. t.ForeignKeyConstraints.Select(c => c.Name),
+            .. t.Indexes.Select(i => $"{i.Name}"),
+            .. t.CheckConstraints.Select(c => c.Name!),
+        ], StringComparer.Ordinal));
 
     // A database migrated before UseSnakeCaseNamingConvention has PascalCase
     // history columns. Migrate must rename them, not fail or re-run migrations.
@@ -191,7 +223,7 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Deleting_a_user_keeps_the_types_and_a_tenant_in_use_cannot_be_deleted()
     {
         await SignedInClient("leaver@example.com");
-        await using var db = Db();
+        await using var db = Fx.NewDb();
         var tenant = (await db.Users.SingleAsync(x => x.Email == "leaver@example.com")).TenantId;
         var type = NewType();
         type.TenantId = tenant;
@@ -231,8 +263,8 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Timestamps_come_from_the_injected_time_provider()
     {
         var at = new DateTimeOffset(2030, 5, 6, 7, 8, 9, TimeSpan.Zero);
-        await using var db = new AppDbContext(
-            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Fx.ConnectionString).Options, new FixedTime(at));
+        await using var db = new TenantDbContext(
+            new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(Fx.ConnectionString).Options, new FixedTime(at));
         var type = NewType();
         db.Add(type);
         await db.SaveChangesAsync();

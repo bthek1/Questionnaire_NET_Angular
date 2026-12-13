@@ -39,7 +39,7 @@ public sealed class OutboxDispatcher(
     private async Task<int> PublishBatchAsync(IChannel channel, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // SKIP LOCKED: another instance takes other rows instead of waiting for these.
         var batch = await db.OutboxMessages.FromSql($"""
@@ -66,9 +66,10 @@ public sealed class OutboxDispatcher(
         if (now < _nextCleanUp) return;
         var before = now.UtcDateTime - KeepPublished;
         await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
         await db.OutboxMessages.Where(x => x.PublishedAt < before).ExecuteDeleteAsync(ct);
-        await db.ProcessedMessages.Where(x => x.ProcessedAt < before).ExecuteDeleteAsync(ct);
+        var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        await catalog.ProcessedMessages.Where(x => x.ProcessedAt < before).ExecuteDeleteAsync(ct);
         _nextCleanUp = now + CleanUpInterval;
     }
 }

@@ -79,18 +79,18 @@ public sealed class OwnerEmailWorker(
     private async Task SendOnceAsync(Guid messageId, Guid formId, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var isNew = await db.Database.ExecuteSqlAsync($"""
+        var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        await using var tx = await catalog.Database.BeginTransactionAsync(ct);
+        var isNew = await catalog.Database.ExecuteSqlAsync($"""
             INSERT INTO processed_messages (message_id, processed_at) VALUES ({messageId}, {time.GetUtcNowMicros()})
             ON CONFLICT DO NOTHING
             """, ct);
         if (isNew == 0) return;
 
         // Nobody to tell when the form was deleted or its type has no tenant.
-        var users = await db.Forms.Where(x => x.Id == formId)
-            .Join(db.Users, f => f.FormType.TenantId, u => u.TenantId, (_, u) => u)
-            .ToListAsync(ct);
+        var tenantId = await scope.ServiceProvider.GetRequiredService<TenantDbContext>().Forms
+            .Where(x => x.Id == formId).Select(x => x.FormType.TenantId).FirstOrDefaultAsync(ct);
+        var users = await catalog.Users.Where(x => x.TenantId == tenantId).ToListAsync(ct);
         if (users.Count > 0)
             await scope.ServiceProvider.GetRequiredService<IOwnerMailer>()
                 .SendFormSubmittedAsync(users, $"{_frontend}/forms/{formId}/results", ct);

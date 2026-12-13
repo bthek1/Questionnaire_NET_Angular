@@ -35,7 +35,7 @@ public sealed class PostgresFixture : IAsyncLifetime
 
         using (var scope = Factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
             db.Add(new Tenant { Id = TenantId, Name = "Fixture tenant" });
             await db.SaveChangesAsync();
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
@@ -63,6 +63,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         await _pg.DisposeAsync();
     }
 
+    // The whole schema, for the migrations. Tests of the app use Db() and Catalog().
     public AppDbContext NewDb(string? connectionString = null) =>
         new(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(connectionString ?? ConnectionString).Options);
@@ -123,7 +124,11 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
     public Task InitializeAsync() => Fx.ResetAsync();
     public Task DisposeAsync() => Task.CompletedTask;
 
-    protected AppDbContext Db() => Fx.NewDb();
+    protected TenantDbContext Db() =>
+        new(new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(Fx.ConnectionString).Options);
+
+    protected CatalogDbContext Catalog() =>
+        new(new DbContextOptionsBuilder<CatalogDbContext>().UseNpgsql(Fx.ConnectionString).Options);
 
     // Form types and battery types belong to the fixture tenant unless the test says otherwise.
     protected async Task<T> Seed<T>(T entity) where T : class

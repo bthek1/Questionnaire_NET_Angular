@@ -20,7 +20,7 @@ public static class FormEndpoints
 
         // An owner gets their own forms. A visitor without an account gets the forms of every
         // public type: the share token until the form is submitted, never the answers (FormDto.ForVisitor).
-        g.MapGet("", async ([AsParameters] FormListQuery query, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapGet("", async ([AsParameters] FormListQuery query, ClaimsPrincipal user, TenantDbContext db) =>
             await WithType(db).VisibleTo(user).Filter(query).Sort(query)
                 .ToPageAsync(query, user.IsVisitor() ? FormDto.ForVisitor : (Func<Form, FormDto>)FormDto.From))
             .WithName("ListForms")
@@ -29,7 +29,7 @@ public static class FormEndpoints
 
         // Per type, including the types without forms: a page of forms cannot be counted by the client.
         // Covers the same forms as the list above, so a visitor gets the public types of every owner.
-        g.MapGet("counts", async (ClaimsPrincipal user, AppDbContext db) =>
+        g.MapGet("counts", async (ClaimsPrincipal user, TenantDbContext db) =>
             await db.FormTypes.VisibleTo(user).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
                 .Select(x => new FormCountDto(x.Id, x.Title, db.Forms.Count(f => f.FormTypeId == x.Id)))
                 .ToListAsync())
@@ -37,7 +37,7 @@ public static class FormEndpoints
             .AllowAnonymous();
 
         // Anyone may create a form of a public type. It belongs to the owner of the type.
-        g.MapPost("", async Task<Results<Created<FormDto>, ValidationProblem>> (CreateFormRequest req, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapPost("", async Task<Results<Created<FormDto>, ValidationProblem>> (CreateFormRequest req, ClaimsPrincipal user, TenantDbContext db) =>
         {
             if (await MissingType(req.FormTypeId, db.FormTypes.UsableBy(user)) is { } problem) return problem;
 
@@ -59,14 +59,14 @@ public static class FormEndpoints
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesValidationProblem();
 
-        g.MapGet("{id:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapGet("{id:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, TenantDbContext db) =>
             await WithType(db).OwnedBy(user).FirstOrDefaultAsync(x => x.Id == id) is { } q
                 ? TypedResults.Ok(FormDto.From(q))
                 : ApiResults.NotFound(Model))
             .WithName("GetForm")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPatch("{id:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult, ValidationProblem>> (Guid id, UpdateFormRequest req, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapPatch("{id:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult, ValidationProblem>> (Guid id, UpdateFormRequest req, ClaimsPrincipal user, TenantDbContext db) =>
         {
             var q = await db.Forms.OwnedBy(user).FirstOrDefaultAsync(x => x.Id == id);
             if (q is null) return ApiResults.NotFound(Model);
@@ -83,14 +83,14 @@ public static class FormEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapDelete("{id:guid}", async Task<Results<NoContent, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapDelete("{id:guid}", async Task<Results<NoContent, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, TenantDbContext db) =>
             await db.Forms.OwnedBy(user).Where(x => x.Id == id).ExecuteDeleteAsync() == 0
                 ? ApiResults.NotFound(Model)
                 : TypedResults.NoContent())
             .WithName("DeleteForm")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapGet("{id:guid}/pdf", async Task<Results<FileContentHttpResult, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, AppDbContext db, TimeProvider time) =>
+        g.MapGet("{id:guid}/pdf", async Task<Results<FileContentHttpResult, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, TenantDbContext db, TimeProvider time) =>
         {
             var q = await WithType(db).OwnedBy(user).FirstOrDefaultAsync(x => x.Id == id);
             if (q is null) return ApiResults.NotFound(Model);
@@ -112,7 +112,7 @@ public static class FormEndpoints
         // The share token of a form of a private type works only for its owner (ReachableBy).
         // Everyone could read the other tokens while the form was open, so after the submit it no
         // longer opens the answers for anyone but the owner.
-        g.MapGet("by-token/{token:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapGet("by-token/{token:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, TenantDbContext db) =>
             await WithType(db).ReachableBy(user).FirstOrDefaultAsync(x => x.ShareToken == token) is { } q
                 ? TypedResults.Ok(q.SubmittedAt is null || q.FormType.IsOwnedBy(user) ? FormDto.From(q) : FormDto.ForVisitor(q))
                 : ApiResults.NotFound(Model))
@@ -122,7 +122,7 @@ public static class FormEndpoints
 
         // Someone outside the tenant renames the form they created. The token of an owner's form cannot: its
         // respondent was asked to answer, not to change the owner's list.
-        g.MapPatch("by-token/{token:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, RenameRequest req, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapPatch("by-token/{token:guid}", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, RenameRequest req, ClaimsPrincipal user, TenantDbContext db) =>
         {
             var q = await db.Forms.Include(x => x.FormType).ReachableBy(user).FirstOrDefaultAsync(x => x.ShareToken == token && x.CreatedByVisitor);
             if (q is null) return ApiResults.NotFound(Model);
@@ -141,7 +141,7 @@ public static class FormEndpoints
         // Latest submitted answers for the same type, used to pre-fill repeat assessments.
         // Only for the owner: they are another person's answers, and everyone has the token of an
         // open form. Forms created by visitors never supply them.
-        g.MapGet("by-token/{token:guid}/prior-answers", async Task<Results<Ok<PriorAnswersDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, AppDbContext db) =>
+        g.MapGet("by-token/{token:guid}/prior-answers", async Task<Results<Ok<PriorAnswersDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, TenantDbContext db) =>
         {
             var current = await WithType(db).ReachableBy(user).FirstOrDefaultAsync(x => x.ShareToken == token);
             if (current is null) return ApiResults.NotFound(Model);
@@ -158,7 +158,7 @@ public static class FormEndpoints
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, ClaimsPrincipal user, AppDbContext db, TimeProvider time, VisitorIdentity visitor, Outbox outbox, IFormSignals signals, ILoggerFactory logs) =>
+        g.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, ClaimsPrincipal user, TenantDbContext db, TimeProvider time, VisitorIdentity visitor, Outbox outbox, IFormSignals signals, ILoggerFactory logs) =>
         {
             if (!await db.Forms.ReachableBy(user).AnyAsync(x => x.ShareToken == token)) return ApiResults.NotFound(Model);
 
@@ -204,7 +204,7 @@ public static class FormEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
     }
 
-    private static IQueryable<Form> WithType(AppDbContext db) =>
+    private static IQueryable<Form> WithType(TenantDbContext db) =>
         db.Forms.AsNoTracking().Include(x => x.FormType);
 
     // Null passes: [Required] rejects it on POST, and on PATCH it means unchanged.

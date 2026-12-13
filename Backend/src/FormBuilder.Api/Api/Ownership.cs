@@ -48,7 +48,7 @@ public static class Ownership
     public static IQueryable<FormType> VisibleTo(this IQueryable<FormType> q, ClaimsPrincipal user) =>
         user.IsVisitor() ? q.UsableBy(user) : q.OwnedBy(user);
 
-    public static IQueryable<BatteryType> UsableBy(this IQueryable<BatteryType> q, ClaimsPrincipal user, AppDbContext db)
+    public static IQueryable<BatteryType> UsableBy(this IQueryable<BatteryType> q, ClaimsPrincipal user, TenantDbContext db)
     {
         var id = user.TenantOrNone();
         return q.Where(x => x.TenantId != null

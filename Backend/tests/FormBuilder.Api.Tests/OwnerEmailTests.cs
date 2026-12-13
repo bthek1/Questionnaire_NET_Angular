@@ -74,7 +74,7 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
 
     private async Task<bool> Processed(Guid messageId)
     {
-        await using var db = Db();
+        await using var db = Catalog();
         return await db.ProcessedMessages.AnyAsync(x => x.MessageId == messageId);
     }
 
@@ -335,8 +335,12 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         var (gone, kept) = (Guid.NewGuid(), Guid.NewGuid());
         await Seed(new OutboxMessage { Id = gone, Type = Topology.SubmittedKey, CreatedAt = old, PublishedAt = old });
         await Seed(new OutboxMessage { Id = kept, Type = Topology.SubmittedKey, CreatedAt = old, PublishedAt = DateTime.UtcNow });
-        await Seed(new ProcessedMessage { MessageId = gone, ProcessedAt = old });
-        await Seed(new ProcessedMessage { MessageId = kept, ProcessedAt = DateTime.UtcNow });
+        await using (var catalog = Catalog())
+        {
+            catalog.Add(new ProcessedMessage { MessageId = gone, ProcessedAt = old });
+            catalog.Add(new ProcessedMessage { MessageId = kept, ProcessedAt = DateTime.UtcNow });
+            await catalog.SaveChangesAsync();
+        }
 
         await using var api = Instance(new FakeMailer());
         api.CreateClient();
