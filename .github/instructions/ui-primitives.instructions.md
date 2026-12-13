@@ -38,6 +38,8 @@ Use a component only when the primitive owns markup (`copy-button`, `confirm-dia
 
 `app-switch` is an on/off switch. It holds no state: pass `[checked]`, handle `(toggled)`, and ignore `toggled` while `[busy]`. Its `[label]` stays the same in both states.
 
+`private-badge` marks a form or battery that only the own organisation can open. Show it to owners only: a visitor never gets a private row. `not-found-hint` is the text under "not found" on the take pages. Both reasons stay in it, because the API answers the same 404 for a private form as for a missing one.
+
 ## Theming (Tailwind v4)
 
 Use the CSS variables from the `@theme` block in `Frontend/src/styles.css` for themed colours:

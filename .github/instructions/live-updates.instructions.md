@@ -15,6 +15,7 @@ Design, messages and failure cases: [Backend/README.md](../../Backend/README.md#
 - **A request never waits for the broker.** `RabbitMqFormSignals` publishes from one background loop. Do not publish from a handler: a RabbitMQ channel does not allow concurrent publishing.
 - **The app must work without `RABBITMQ_URL`.** Register broker code only in `LiveSetup.AddLiveSignals`.
 - **A new write to the respondent log must publish.** Otherwise other pages see it only after their 30 s load.
+- **A stream checks access only when it opens.** Making a form type private does not close its open streams. This is safe only while a signal holds no answers, and while `GET .../events` starts from `ReachableBy(user)`.
 - Do not hold a `DbContext` query or connection open in a stream.
 
 To add a message type, a queue or a consumer, follow [messaging.instructions.md](messaging.instructions.md).
