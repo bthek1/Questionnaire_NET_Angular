@@ -13,6 +13,13 @@ public static class ApiResults
     public static ProblemHttpResult SignInRequired() =>
         TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized);
 
+    // The app knows this type: it says "Setting up your organisation" and asks again (api/http.ts).
+    public const string SettingUpType = "/problems/setting-up";
+
+    public static ProblemHttpResult SettingUp() =>
+        TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, type: SettingUpType,
+            detail: "The organisation is being set up. Try again in a few seconds.");
+
     public static ProblemHttpResult Conflict(string detail) =>
         TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, detail: detail);
 

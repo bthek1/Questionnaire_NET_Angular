@@ -172,11 +172,7 @@ public class FormListTests(PostgresFixture fx) : ApiTest(fx)
         var other = await SignedInClient("other@example.com");
         var theirs = await Body(await other.PostAsJsonAsync("/api/form-types", new { title = "Mood" }));
         await other.PostAsJsonAsync(Url, new { formTypeId = (Guid)theirs["id"]!, name = "Theirs" });
-        await using (var db = Db())
-        {
-            db.Add(new Form { FormType = NewType("Mood"), Name = "Nobody's" });
-            await db.SaveChangesAsync();
-        }
+        await AddStray(new Form { FormType = NewType("Mood"), Name = "Nobody's" });
 
         Assert.Equal(2, (int)(await Get("?search=mood"))["total"]!);
         Assert.Equal(1, (int)(await Get("?search=mood", other))["total"]!);

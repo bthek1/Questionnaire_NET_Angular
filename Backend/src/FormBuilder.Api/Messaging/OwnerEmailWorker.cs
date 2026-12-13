@@ -39,7 +39,7 @@ public sealed class OwnerEmailWorker(
 
     private async Task ReceiveAsync(IChannel channel, BasicDeliverEventArgs message, CancellationToken lost)
     {
-        if (!Guid.TryParse(message.BasicProperties.MessageId, out var id) || FormId(message) is not { } formId)
+        if (!Guid.TryParse(message.BasicProperties.MessageId, out var id) || Read(message) is not { } signal)
         {
             log.LogWarning("Moved an unreadable message to {Queue}.", Topology.DeadQueue);
             await channel.BasicRejectAsync(message.DeliveryTag, requeue: false, lost);
@@ -47,11 +47,11 @@ public sealed class OwnerEmailWorker(
         }
         try
         {
-            await SendOnceAsync(id, formId, lost);
+            await SendOnceAsync(id, signal, lost);
         }
         catch (Exception e) when (!lost.IsCancellationRequested)
         {
-            log.LogWarning(e, "Could not email the owner of form {FormId}.", formId);
+            log.LogWarning(e, "Could not email the owner of form {FormId}.", signal.FormId);
             // Reject, not nack: since RabbitMQ 4.3 a nack does not count towards the delivery
             // limit, so a message that always fails would come back forever.
             await channel.BasicRejectAsync(message.DeliveryTag, requeue: true, lost);
@@ -60,12 +60,12 @@ public sealed class OwnerEmailWorker(
         await channel.BasicAckAsync(message.DeliveryTag, multiple: false, lost);
     }
 
-    private static Guid? FormId(BasicDeliverEventArgs message)
+    private static FormSignal? Read(BasicDeliverEventArgs message)
     {
         try
         {
-            var id = JsonSerializer.Deserialize<FormSignal>(message.Body.Span, JsonSerializerOptions.Web)?.FormId;
-            return id == Guid.Empty ? null : id;
+            var signal = JsonSerializer.Deserialize<FormSignal>(message.Body.Span, JsonSerializerOptions.Web);
+            return signal?.FormId == Guid.Empty ? null : signal;
         }
         catch (JsonException)
         {
@@ -76,7 +76,7 @@ public sealed class OwnerEmailWorker(
     // The row goes in before the email and is committed after it. A second worker with the same
     // message waits on the key, and a failed email takes the row with it. One gap is left: a
     // crash between the email and the commit sends the email again.
-    private async Task SendOnceAsync(Guid messageId, Guid formId, CancellationToken ct)
+    private async Task SendOnceAsync(Guid messageId, FormSignal signal, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
@@ -88,12 +88,26 @@ public sealed class OwnerEmailWorker(
         if (isNew == 0) return;
 
         // Nobody to tell when the form was deleted or its type has no tenant.
-        var tenantId = await scope.ServiceProvider.GetRequiredService<TenantDbContext>().Forms
-            .Where(x => x.Id == formId).Select(x => x.FormType.TenantId).FirstOrDefaultAsync(ct);
+        var tenantId = await TenantOfAsync(signal, ct);
         var users = await catalog.Users.Where(x => x.TenantId == tenantId).ToListAsync(ct);
         if (users.Count > 0)
             await scope.ServiceProvider.GetRequiredService<IOwnerMailer>()
-                .SendFormSubmittedAsync(users, $"{_frontend}/forms/{formId}/results", ct);
+                .SendFormSubmittedAsync(users, $"{_frontend}/forms/{signal.FormId}/results", ct);
         await tx.CommitAsync(CancellationToken.None);
+    }
+
+    private async Task<Guid?> TenantOfAsync(FormSignal signal, CancellationToken ct)
+    {
+        if (!Database.IsSplit(config))
+        {
+            // From the form: a message from before issue #22 does not name the tenant.
+            await using var scope = scopes.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Forms
+                .Where(x => x.Id == signal.FormId).Select(x => x.FormType.TenantId).FirstOrDefaultAsync(ct);
+        }
+        if (signal.TenantId == Guid.Empty) return null;
+        await using var tenantScope = scopes.CreateTenantScope(signal.TenantId);
+        return await tenantScope.ServiceProvider.GetRequiredService<TenantDbContext>().Forms
+            .Where(x => x.Id == signal.FormId).Select(x => x.FormType.TenantId).FirstOrDefaultAsync(ct);
     }
 }

@@ -30,15 +30,16 @@ public sealed class OutboxDispatcher(
         Ready();
         while (true)
         {
-            while (await PublishBatchAsync(channel, lost) == BatchSize) { }
+            foreach (var tenant in await Database.TenantIdsAsync(scopes, config, lost))
+                while (await PublishBatchAsync(channel, tenant, lost) == BatchSize) { }
             await CleanUpAsync(lost);
             await outbox.WaitAsync(PollInterval, lost);
         }
     }
 
-    private async Task<int> PublishBatchAsync(IChannel channel, CancellationToken ct)
+    private async Task<int> PublishBatchAsync(IChannel channel, Guid tenant, CancellationToken ct)
     {
-        await using var scope = scopes.CreateAsyncScope();
+        await using var scope = scopes.CreateTenantScope(tenant);
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // SKIP LOCKED: another instance takes other rows instead of waiting for these.
@@ -65,9 +66,13 @@ public sealed class OutboxDispatcher(
         var now = time.GetUtcNow();
         if (now < _nextCleanUp) return;
         var before = now.UtcDateTime - KeepPublished;
+        foreach (var tenant in await Database.TenantIdsAsync(scopes, config, ct))
+        {
+            await using var tenantScope = scopes.CreateTenantScope(tenant);
+            await tenantScope.ServiceProvider.GetRequiredService<TenantDbContext>().OutboxMessages
+                .Where(x => x.PublishedAt < before).ExecuteDeleteAsync(ct);
+        }
         await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
-        await db.OutboxMessages.Where(x => x.PublishedAt < before).ExecuteDeleteAsync(ct);
         var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
         await catalog.ProcessedMessages.Where(x => x.ProcessedAt < before).ExecuteDeleteAsync(ct);
         _nextCleanUp = now + CleanUpInterval;

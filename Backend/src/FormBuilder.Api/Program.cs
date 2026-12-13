@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using FormBuilder.Api;
 using FormBuilder.Api.Api;
 using FormBuilder.Api.Auth;
@@ -17,9 +18,18 @@ builder.Services.AddScoped<VisitorIdentity>();
 builder.Services.AddScoped<CurrentTenant>();
 builder.Services.AddLiveSignals(builder.Configuration);
 builder.Services.AddDbContext<CatalogDbContext>(UseDatabase);
-builder.Services.AddDbContext<TenantDbContext>(UseDatabase);
-// For the migrate command only.
+builder.Services.AddDbContext<TenantDbContext>((sp, options) =>
+{
+    var config = sp.GetRequiredService<IConfiguration>();
+    if (Database.IsSplit(config))
+        options.UseNpgsql(Database.TenantConnectionString(config, sp.GetRequiredService<CurrentTenant>().Id))
+            // EF logs an error when it finds that a new tenant has no database yet. A real failure also throws.
+            .ConfigureWarnings(w => w.Log((RelationalEventId.ConnectionError, LogLevel.Debug)));
+    else UseDatabase(sp, options);
+});
 builder.Services.AddDbContext<AppDbContext>(UseDatabase);
+builder.Services.AddSingleton<TenantProvisioner>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<TenantProvisioner>());
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ApiJson.CamelCaseErrorKeys);
 builder.Services.AddValidation();
 builder.Services.AddOpenApi(o => o

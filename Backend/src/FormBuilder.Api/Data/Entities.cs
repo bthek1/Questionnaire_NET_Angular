@@ -12,8 +12,21 @@ public class Tenant : ITimestamped
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
+    // Set when its own database is ready to use (TenantProvisioner).
+    public DateTime? ProvisionedAt { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+}
+
+// A share link from before the link named its tenant (/take/:token).
+public class OldShareLink
+{
+    public const string Form = "form";
+    public const string Battery = "battery";
+
+    public Guid Token { get; set; }
+    public Guid TenantId { get; set; }
+    public string Kind { get; set; } = "";
 }
 
 // JSON columns are held as raw jsonb text. The API passes SurveyJS documents

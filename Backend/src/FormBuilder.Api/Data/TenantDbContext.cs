@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
 
 namespace FormBuilder.Api.Data;
 
@@ -26,7 +27,13 @@ public class TenantDbContext(DbContextOptions<TenantDbContext> options, TimeProv
     protected override void OnConfiguring(DbContextOptionsBuilder options) =>
         options.UseSnakeCaseNamingConvention();
 
-    protected override void OnModelCreating(ModelBuilder b) => Configure(b);
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        Configure(b);
+        // No foreign key and no index: the tenants are in the catalog, and all rows here have the same one.
+        b.Entity<FormType>().Property(x => x.TenantId).IsRequired();
+        b.Entity<BatteryType>().Property(x => x.TenantId).IsRequired();
+    }
 
     internal static void Configure(ModelBuilder b)
     {
@@ -121,4 +128,11 @@ public class TenantDbContext(DbContextOptions<TenantDbContext> options, TimeProv
             });
         ChangeTracker.StampTimes(now);
     }
+}
+
+// For `dotnet ef`, which has no request to take the tenant from. It reads only the model.
+public class TenantDbContextDesignFactory : IDesignTimeDbContextFactory<TenantDbContext>
+{
+    public TenantDbContext CreateDbContext(string[] args) =>
+        new(new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql().Options);
 }

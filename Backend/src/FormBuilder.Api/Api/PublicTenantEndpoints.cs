@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.OpenApi;
@@ -40,8 +41,20 @@ public static class PublicTenantEndpoints
             tenant.Set(id);
         }
         else if (!http.User.IsVisitor()) tenant.Set(http.User.TenantId());
+
+        if (UsesTenantDatabase(http.GetEndpoint())
+            && !await http.RequestServices.GetRequiredService<TenantProvisioner>()
+                .IsReadyAsync(tenant.Id, http.RequestServices.GetRequiredService<CatalogDbContext>(), http.RequestAborted))
+        {
+            await ApiResults.SettingUp().ExecuteAsync(http);
+            return;
+        }
         await next(http);
     });
+
+    // A handler that takes a TenantDbContext. The others, such as `me`, work without the database.
+    private static bool UsesTenantDatabase(Endpoint? endpoint) =>
+        endpoint?.Metadata.GetMetadata<MethodInfo>()?.GetParameters().Any(p => p.ParameterType == typeof(TenantDbContext)) is true;
 
     // The OpenAPI generator describes only the route values that a handler binds.
     public static Task DescribeTenant(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken _)
@@ -74,14 +87,14 @@ public static class PublicTenantEndpoints
 
         // For /take/:token and /take-battery/:token. Answers only someone who may open the
         // form or battery, so it does not tell that a private one exists.
-        app.MapGet("/api/share-links/{token:guid}", async Task<Results<Ok<ShareLinkDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, TenantDbContext db) =>
+        app.MapGet("/api/share-links/{token:guid}", async Task<Results<Ok<ShareLinkDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, IServiceScopeFactory scopes, IConfiguration config) =>
         {
-            var id = await db.Forms.Where(x => x.ShareToken == token).Select(x => x.FormType.TenantId)
-                .Concat(db.Batteries.Where(x => x.ShareToken == token).Select(x => x.BatteryType.TenantId))
-                .FirstOrDefaultAsync();
-            return id is { } tenant
-                && (await db.Forms.ReachableIn(tenant, user).AnyAsync(x => x.ShareToken == token)
-                    || await db.Batteries.ReachableIn(tenant, user).AnyAsync(x => x.ShareToken == token))
+            if (await TenantOfOldLink(token, scopes, config) is not { } tenant) return ApiResults.NotFound("Share link");
+            // Its own scope: the session may be of another tenant.
+            await using var scope = scopes.CreateTenantScope(tenant);
+            var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+            return await db.Forms.ReachableIn(tenant, user).AnyAsync(x => x.ShareToken == token)
+                || await db.Batteries.ReachableIn(tenant, user).AnyAsync(x => x.ShareToken == token)
                 ? TypedResults.Ok(new ShareLinkDto(tenant))
                 : ApiResults.NotFound("Share link");
         })
@@ -89,5 +102,17 @@ public static class PublicTenantEndpoints
             .WithName("GetShareLink")
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
+    }
+
+    private static async Task<Guid?> TenantOfOldLink(Guid token, IServiceScopeFactory scopes, IConfiguration config)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        if (Database.IsSplit(config))
+            return await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().OldShareLinks
+                .Where(x => x.Token == token).Select(x => (Guid?)x.TenantId).FirstOrDefaultAsync();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Forms.Where(x => x.ShareToken == token).Select(x => x.FormType.TenantId)
+            .Concat(db.Batteries.Where(x => x.ShareToken == token).Select(x => x.BatteryType.TenantId))
+            .FirstOrDefaultAsync();
     }
 }

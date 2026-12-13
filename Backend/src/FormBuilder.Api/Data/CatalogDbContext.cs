@@ -15,6 +15,9 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options, TimePr
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
+    // Only in the catalog's own database, so do not query it while Tenancy:SplitDatabases is off.
+    public DbSet<OldShareLink> OldShareLinks => Set<OldShareLink>();
+
     // Here and not beside the outbox, because OwnerEmailWorker reads the users in the same transaction.
     public DbSet<ProcessedMessage> ProcessedMessages => Set<ProcessedMessage>();
 
@@ -29,6 +32,13 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options, TimePr
     {
         base.OnModelCreating(b);
         Configure(b);
+        b.Entity<OldShareLink>(e =>
+        {
+            e.HasKey(x => x.Token);
+            e.Property(x => x.Token).ValueGeneratedNever();
+            e.Property(x => x.Kind).HasMaxLength(16);
+            e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
     }
 
     internal static void Configure(ModelBuilder b)

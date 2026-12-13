@@ -38,7 +38,28 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Migrated_constraint_and_index_names_match_the_model()
     {
-        await using var db = Fx.NewDb();
+        var cs = await Fx.CreateDatabaseAsync("names_app");
+        await using (var db = Fx.NewDb(cs))
+        {
+            await Database.MigrateAsync(db);
+            await AssertNamesMatch(db, cs);
+        }
+        cs = await Fx.CreateDatabaseAsync("names_catalog");
+        await using (var db = new CatalogDbContext(new DbContextOptionsBuilder<CatalogDbContext>().UseNpgsql(cs).Options))
+        {
+            await db.Database.MigrateAsync();
+            await AssertNamesMatch(db, cs);
+        }
+        cs = await Fx.CreateDatabaseAsync("names_tenant");
+        await using (var db = new TenantDbContext(new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(cs).Options))
+        {
+            await db.Database.MigrateAsync();
+            await AssertNamesMatch(db, cs);
+        }
+    }
+
+    private static async Task AssertNamesMatch(DbContext db, string cs)
+    {
         Assert.False(db.Database.HasPendingModelChanges());
 
         var expected = new SortedSet<string>(StringComparer.Ordinal);
@@ -50,7 +71,7 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
             foreach (var check in entity.GetCheckConstraints()) expected.Add(check.Name!);
         }
 
-        var actual = await QueryAsync(Fx.ConnectionString, """
+        var actual = await QueryAsync(cs, """
             SELECT conname::text FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
             WHERE n.nspname = 'public' AND conrelid::regclass::text <> '"__EFMigrationsHistory"'
             UNION
@@ -62,7 +83,8 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     // The app's two contexts never share a table, so no query can join them, and together they
-    // are the migrated schema. Only the keys from the types to the tenant cross the line.
+    // are the one database of Tenancy:SplitDatabases=false. Only the keys from the types to the
+    // tenant cross the line, and old_share_links is of no use before the split.
     [Fact]
     public void The_catalog_and_tenant_models_split_the_schema()
     {
@@ -76,7 +98,10 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
         {
             split[table].Add($"fk_{table}_tenants_tenant_id");
             split[table].Add($"ix_{table}_tenant_id");
+            Assert.True(split[table].Remove("tenant_id uuid not null"));
+            split[table].Add("tenant_id uuid null");
         }
+        Assert.True(split.Remove("old_share_links"));
         var whole = Schema(app);
         Assert.Equal(whole.Keys.Order(), split.Keys.Order());
         Assert.All(whole, t => Assert.Equal(t.Value, split[t.Key]));
@@ -219,7 +244,7 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(["Ann 1", "Ann 2"], await QueryAsync(cs, $"SELECT title::text FROM form_types WHERE owner_id = '{ann}' ORDER BY 1"));
     }
 
-    [Fact]
+    [SingleDatabaseFact]
     public async Task Deleting_a_user_keeps_the_types_and_a_tenant_in_use_cannot_be_deleted()
     {
         await SignedInClient("leaver@example.com");
@@ -264,8 +289,9 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
     {
         var at = new DateTimeOffset(2030, 5, 6, 7, 8, 9, TimeSpan.Zero);
         await using var db = new TenantDbContext(
-            new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(Fx.ConnectionString).Options, new FixedTime(at));
+            new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(Fx.TenantConnectionString(PostgresFixture.TenantId)).Options, new FixedTime(at));
         var type = NewType();
+        type.TenantId = PostgresFixture.TenantId;
         db.Add(type);
         await db.SaveChangesAsync();
         Assert.Equal(at.UtcDateTime, type.CreatedAt);

@@ -4,6 +4,7 @@ import { Router } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
 import { AuthService } from './auth.service'
 import { isNotFound } from './http'
+import { OrganisationSetup } from './http'
 import { setupHttp } from './testing'
 
 describe('apiInterceptor', () => {
@@ -83,5 +84,57 @@ describe('apiInterceptor on 401', () => {
     const signedOut = await signedIn(false)
     await signedOut.call('/api/forms')
     expect(signedOut.navigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('apiInterceptor while an organisation is set up', () => {
+  const settingUp = { type: '/problems/setting-up', detail: 'The organisation is being set up.' }
+  const unavailable = { status: 503, statusText: 'Service Unavailable' }
+
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('sends the request again until the database is ready', async () => {
+    const http = setupHttp()
+    const setup = TestBed.inject(OrganisationSetup)
+    const result = firstValueFrom(TestBed.inject(HttpClient).post('/api/x', { title: 'a' }))
+    expect(setup.waiting()).toBe(false)
+
+    for (let i = 0; i < 2; i++) {
+      http.expectOne('/api/x').flush(settingUp, unavailable)
+      expect(setup.waiting()).toBe(true)
+      http.expectNone('/api/x')
+      vi.advanceTimersByTime(1000)
+    }
+    const last = http.expectOne('/api/x')
+    expect(last.request.body).toEqual({ title: 'a' })
+    last.flush({ id: 1 })
+
+    expect(await result).toEqual({ id: 1 })
+    expect(setup.waiting()).toBe(false)
+  })
+
+  it('gives up after 30 s with the message of the server', async () => {
+    const http = setupHttp()
+    const setup = TestBed.inject(OrganisationSetup)
+    const result = firstValueFrom(TestBed.inject(HttpClient).get('/api/x'))
+    const failed = expect(result).rejects.toThrow('The organisation is being set up.')
+
+    for (let i = 0; i < 30; i++) {
+      http.expectOne('/api/x').flush(settingUp, unavailable)
+      vi.advanceTimersByTime(1000)
+    }
+    http.expectOne('/api/x').flush(settingUp, unavailable)
+
+    await failed
+    expect(setup.waiting()).toBe(false)
+  })
+
+  it('does not repeat any other 503', async () => {
+    const http = setupHttp()
+    const result = firstValueFrom(TestBed.inject(HttpClient).get('/api/x'))
+    http.expectOne('/api/x').flush({ detail: 'RabbitMQ does not answer.' }, unavailable)
+    await expect(result).rejects.toThrow('RabbitMQ does not answer.')
+    expect(TestBed.inject(OrganisationSetup).waiting()).toBe(false)
   })
 })

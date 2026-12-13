@@ -11,9 +11,11 @@ public static class Cli
     {
         if (args.Contains("migrate"))
         {
+            if (Database.IsSplit(services.GetRequiredService<IConfiguration>()))
+                return await Database.MigrateSplitAsync(services, output) ? 0 : 1;
             using var scope = services.CreateScope();
             await Database.MigrateAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
-            if (await Database.OwnerlessReportAsync(scope.ServiceProvider.GetRequiredService<TenantDbContext>()) is { } report) output.WriteLine(report);
+            if (await Database.OwnerlessReportAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>()) is { } report) output.WriteLine(report);
             return 0;
         }
 

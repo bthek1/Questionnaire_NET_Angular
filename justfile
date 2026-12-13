@@ -148,6 +148,11 @@ net-dev-second: mq-up
 net-test:
     {{test_lock}} dotnet test {{net_dir}} --nologo -v q
 
+# The same tests with one database for every tenant (Tenancy:SplitDatabases off, the default until issue #22 is done)
+[group('dotnet')]
+net-test-single:
+    TEST_SPLIT_DATABASES=false {{test_lock}} dotnet test {{net_dir}} --nologo -v q
+
 # Run .NET tests with line coverage and print a per-file table
 [group('dotnet')]
 net-coverage:
@@ -177,10 +182,26 @@ list-bench:
 sync-bench: mq-up
     RABBITMQ_URL={{rabbitmq_url}} uv run --no-project --with rich {{net_dir}}/scripts/sync_bench.py
 
-# Add an EF migration: just net-migration AddSomething
+# Time from a registration to the first form type, with a database per tenant. Throwaway databases; needs `just db-up`
 [group('dotnet')]
-net-migration name:
-    cd {{net_dir}} && dotnet tool restore -v q && dotnet ef migrations add {{name}} --context AppDbContext -p src/FormBuilder.Api -o Data/Migrations
+register-bench:
+    uv run --no-project --with rich {{net_dir}}/scripts/register_bench.py
+
+# Add an EF migration: just net-migration tenant AddSomething. Contexts: catalog, tenant, and app
+# (the one database that is used while Tenancy:SplitDatabases is off; it needs every change too)
+[group('dotnet')]
+net-migration context name:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case {{quote(context)}} in
+        catalog) class=CatalogDbContext dir=Data/CatalogMigrations ;;
+        tenant) class=TenantDbContext dir=Data/TenantMigrations ;;
+        app) class=AppDbContext dir=Data/Migrations ;;
+        *) echo "The context is catalog, tenant or app, not '"{{quote(context)}}"'." >&2; exit 1 ;;
+    esac
+    cd {{net_dir}}
+    dotnet tool restore -v q
+    dotnet ef migrations add {{quote(name)}} --context "$class" -p src/FormBuilder.Api -o "$dir"
 
 # ── Database ──────────────────────────────────────────────────────────────────
 

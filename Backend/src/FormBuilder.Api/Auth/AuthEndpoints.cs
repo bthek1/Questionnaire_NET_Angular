@@ -92,6 +92,10 @@ public static class AuthEndpoints
         {
             case "/api/auth/register" when !http.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>(AuthSetup.AllowRegistration):
                 return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, detail: "Registration is turned off.");
+            case "/api/auth/register":
+                var registered = await next(ctx);
+                http.RequestServices.GetRequiredService<TenantProvisioner>().Wake();
+                return registered;
             case "/api/auth/login" when !IsTrue(http.Request.Query["useCookies"]) && !IsTrue(http.Request.Query["useSessionCookies"]):
                 return ApiResults.BadRequest("Log in with useCookies=true. Bearer tokens are turned off.");
             default:

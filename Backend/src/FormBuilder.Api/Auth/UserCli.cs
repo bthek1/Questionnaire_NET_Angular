@@ -44,11 +44,27 @@ public static class UserCli
             return 1;
         }
 
-        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+        var created = colleague is null ? $"Created {email}." : $"Created {email} in the tenant of {colleague}.";
+        if (Database.IsSplit(services.GetRequiredService<IConfiguration>()))
+        {
+            output.WriteLine(created);
+            try
+            {
+                await services.GetRequiredService<TenantProvisioner>().ProvisionAsync(user.TenantId);
+                return 0;
+            }
+            catch (Exception e)
+            {
+                output.WriteLine($"The database of the tenant is not ready: {e.Message} The API tries again while it runs, and so does `just net-migrate`.");
+                return 1;
+            }
+        }
+
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var types = await db.FormTypes.Where(x => x.TenantId == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.TenantId, user.TenantId));
         var batteryTypes = await db.BatteryTypes.Where(x => x.TenantId == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.TenantId, user.TenantId));
 
-        output.WriteLine(colleague is null ? $"Created {email}." : $"Created {email} in the tenant of {colleague}.");
+        output.WriteLine(created);
         if (types + batteryTypes > 0) output.WriteLine($"Claimed {types} form types and {batteryTypes} battery types that had no owner.");
         return 0;
     }

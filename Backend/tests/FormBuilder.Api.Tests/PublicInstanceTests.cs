@@ -35,11 +35,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         var mine = await Seed(NewType("Mine"));
         await Seed(new Form { FormTypeId = mine.Id });
         await Seed(new Form { FormTypeId = mine.Id, SubmittedAt = Time });
-        await using (var db = Db())
-        {
-            db.Add(new FormType { Title = "Ownerless", FormJson = "{}" });
-            await db.SaveChangesAsync();
-        }
+        await AddStray(new FormType { Title = "Ownerless", FormJson = "{}" });
 
         var counts = (await Body(await Anonymous.GetAsync($"{Forms}/counts"))).AsArray();
 
@@ -206,13 +202,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Rows_without_an_owner_stay_hidden()
     {
-        await using (var db = Db())
-        {
-            var type = NewType();
-            var batteryType = new BatteryType { Title = "Old" };
-            db.AddRange(type, batteryType, new Form { FormType = type }, new Battery { BatteryType = batteryType });
-            await db.SaveChangesAsync();
-        }
+        await AddStray(new Form { FormType = NewType() }, new Battery { BatteryType = new BatteryType { Title = "Old" } });
 
         Assert.Equal("[]", (await Rows(await Anonymous.GetAsync(Forms))).ToJsonString());
         Assert.Equal("[]", (await Rows(await Anonymous.GetAsync(Batteries))).ToJsonString());

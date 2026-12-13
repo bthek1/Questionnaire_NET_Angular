@@ -3,6 +3,7 @@ import { rxResource, toSignal } from '@angular/core/rxjs-interop'
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import { filter, firstValueFrom, map } from 'rxjs'
 import { AuthService } from '@/api/auth.service'
+import { OrganisationSetup } from '@/api/http'
 
 @Component({
   selector: 'app-root',
@@ -13,6 +14,7 @@ import { AuthService } from '@/api/auth.service'
 export class App {
   private router = inject(Router)
   protected readonly auth = inject(AuthService)
+  protected readonly setup = inject(OrganisationSetup)
   protected readonly year = new Date().getFullYear()
   private readonly ownerLinks = [
     { path: '/form-types', label: 'Form Types' },

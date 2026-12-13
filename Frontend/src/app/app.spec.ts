@@ -5,7 +5,7 @@ import { Component } from '@angular/core'
 import { provideRouter, Router } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
 import { AuthService } from './api/auth.service'
-import { apiInterceptor } from './api/http'
+import { apiInterceptor, OrganisationSetup } from './api/http'
 import { App } from './app'
 
 @Component({ template: '' })
@@ -157,5 +157,19 @@ describe('App header and sidebar', () => {
     fixture.detectChanges()
     expect(navigate).toHaveBeenCalledWith(['/login'])
     expect(header()).not.toContain('Sign out')
+  })
+
+  it('says that the organisation is being set up while a request waits for it', async () => {
+    const { fixture, el } = await render(true)
+    const message = () => el.querySelector('[data-testid=setting-up]')?.textContent?.trim()
+    expect(message()).toBeUndefined()
+
+    TestBed.inject(OrganisationSetup).change(1)
+    fixture.detectChanges()
+    expect(message()).toBe('Setting up your organisation. This takes a few seconds.')
+
+    TestBed.inject(OrganisationSetup).change(-1)
+    fixture.detectChanges()
+    expect(message()).toBeUndefined()
   })
 })

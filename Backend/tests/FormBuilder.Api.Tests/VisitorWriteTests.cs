@@ -84,11 +84,7 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
         var empty = await Seed(new BatteryType { Title = "Empty" });
         var type = NewType();
         var batteryType = new BatteryType { Title = "Old", FormTypeIds = [type.Id] };
-        await using (var db = Db())
-        {
-            db.AddRange(type, batteryType);
-            await db.SaveChangesAsync();
-        }
+        await AddStray(type, batteryType);
         async Task<string?> Error(string url, object body, string field) =>
             (string?)(await Errors(await Anonymous.PostAsJsonAsync(url, body)))[field]![0];
 

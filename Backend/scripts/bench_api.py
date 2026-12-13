@@ -32,18 +32,22 @@ def command(db: str, *args: str, **settings: str) -> tuple[list[str], dict]:
 
 
 @contextmanager
-def database(name: str) -> Iterator[None]:
-    """Builds the API, then creates and migrates the database with one owner. Drops it at the end."""
+def database(name: str, **settings: str) -> Iterator[None]:
+    """Builds the API, then creates and migrates the database with one owner. Drops it at the end,
+    with the tenant databases that its catalog names when Tenancy__SplitDatabases is on."""
     subprocess.run(["dotnet", "build", str(BACKEND / "src/FormBuilder.Api"), "-c", "Release", "-v", "q", "--nologo"],
                    check=True, stdout=subprocess.DEVNULL)
     psql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)", "postgres")
     psql(f"CREATE DATABASE {name}", "postgres")
     try:
         for args, stdin in ((["migrate"], None), (["create-user", EMAIL], PASSWORD + "\n")):
-            cmd, kwargs = command(name, *args)
+            cmd, kwargs = command(name, *args, **settings)
             subprocess.run(cmd, input=stdin, text=True, check=True, **kwargs)
         yield
     finally:
+        if settings.get("Tenancy__SplitDatabases") == "true":
+            for tenant_id in psql("SELECT id FROM tenants", name).split():
+                psql(f"DROP DATABASE IF EXISTS tenant_{tenant_id.replace('-', '')} WITH (FORCE)", "postgres")
         psql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)", "postgres")
 
 

@@ -15,3 +15,14 @@ public sealed class CurrentTenant
         _id = id;
     }
 }
+
+public static class TenantScopes
+{
+    // For work on a tenant outside its own requests. TenantDbContext needs the tenant when it is made.
+    public static AsyncServiceScope CreateTenantScope(this IServiceScopeFactory scopes, Guid tenant)
+    {
+        var scope = scopes.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<CurrentTenant>().Set(tenant);
+        return scope;
+    }
+}

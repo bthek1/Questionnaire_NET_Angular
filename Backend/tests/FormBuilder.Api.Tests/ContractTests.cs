@@ -227,6 +227,7 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Synchronous_save_changes_also_stamps_times()
     {
         var type = NewType();
+        type.TenantId = PostgresFixture.TenantId;
         await using (var db = Db())
         {
             db.Add(type);

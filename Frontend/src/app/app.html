@@ -94,6 +94,15 @@
     }
     <div class="flex min-w-0 flex-1 flex-col">
       <main class="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
+        @if (setup.waiting()) {
+          <p
+            role="status"
+            data-testid="setting-up"
+            class="mb-6 rounded border border-[var(--color-border)] bg-[var(--color-card)] px-4 py-3 text-sm text-[#333333]"
+          >
+            Setting up your organisation. This takes a few seconds.
+          </p>
+        }
         <router-outlet />
       </main>
       <footer class="border-t border-[var(--color-border)] bg-[var(--color-footer)]">

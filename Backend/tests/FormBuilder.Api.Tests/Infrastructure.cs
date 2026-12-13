@@ -13,8 +13,21 @@ using Testcontainers.PostgreSql;
 
 namespace FormBuilder.Api.Tests;
 
+// For what only the one database can hold: types without a tenant, and keys from a type to its tenant.
+public sealed class SingleDatabaseFactAttribute : FactAttribute
+{
+    public SingleDatabaseFactAttribute()
+    {
+        if (PostgresFixture.Split) Skip = "Runs with `just net-test-single`.";
+    }
+}
+
 public sealed class PostgresFixture : IAsyncLifetime
 {
+    // The suite runs with a database per tenant. TEST_SPLIT_DATABASES=false (`just net-test-single`)
+    // runs the same tests on the one database that is still the default (issue #22).
+    public static readonly bool Split = Environment.GetEnvironmentVariable("TEST_SPLIT_DATABASES") != "false";
+
     private readonly PostgreSqlContainer _pg = new PostgreSqlBuilder("postgres:16-alpine").Build();
 
     // One owner for the whole run. ResetAsync keeps this user, so the session
@@ -31,13 +44,15 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         await _pg.StartAsync();
         Factory = new ApiFactory(ConnectionString);
-        await using (var db = NewDb()) await Database.MigrateAsync(db);
+        var output = new StringWriter();
+        if (await Cli.RunAsync(["migrate"], Factory.Services, TextReader.Null, output) != 0) throw new InvalidOperationException(output.ToString());
 
         using (var scope = Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
             db.Add(new Tenant { Id = TenantId, Name = "Fixture tenant" });
             await db.SaveChangesAsync();
+            await ProvisionAsync(TenantId);
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             var created = await users.CreateAsync(
                 new AppUser { Id = OwnerId, TenantId = TenantId, UserName = OwnerEmail, Email = OwnerEmail, EmailConfirmed = true }, ApiTest.Password);
@@ -63,6 +78,13 @@ public sealed class PostgresFixture : IAsyncLifetime
         await _pg.DisposeAsync();
     }
 
+    // So that the first request after a registration does not get a 503.
+    public Task ProvisionAsync(Guid tenant) =>
+        Split ? Factory.Services.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant) : Task.CompletedTask;
+
+    public string TenantConnectionString(Guid tenant) =>
+        Split ? new NpgsqlConnectionStringBuilder(ConnectionString) { Database = Database.TenantName(tenant) }.ConnectionString : ConnectionString;
+
     // The whole schema, for the migrations. Tests of the app use Db() and Catalog().
     public AppDbContext NewDb(string? connectionString = null) =>
         new(new DbContextOptionsBuilder<AppDbContext>()
@@ -70,8 +92,13 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public async Task ResetAsync()
     {
-        await using var db = NewDb();
-        await db.Database.ExecuteSqlRawAsync("TRUNCATE outbox_messages, processed_messages, form_events, forms, batteries, battery_types, form_types CASCADE");
+        await using var tenant = new TenantDbContext(
+            new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(TenantConnectionString(TenantId)).Options);
+        await tenant.Database.ExecuteSqlRawAsync("TRUNCATE outbox_messages, form_events, forms, batteries, battery_types, form_types CASCADE");
+        await using var db = new CatalogDbContext(new DbContextOptionsBuilder<CatalogDbContext>().UseNpgsql(ConnectionString).Options);
+        await db.Database.ExecuteSqlRawAsync("TRUNCATE processed_messages");
+        if (Split) await db.Database.ExecuteSqlRawAsync("TRUNCATE old_share_links");
+        // The databases of the other tenants stay until the container goes. Nothing finds them without their row.
         await db.Database.ExecuteSqlAsync($"DELETE FROM asp_net_users WHERE id <> {OwnerId}");
         await db.Database.ExecuteSqlAsync($"DELETE FROM tenants WHERE id <> {TenantId}");
         await db.Database.ExecuteSqlAsync($"UPDATE tenants SET name = 'Fixture tenant'");
@@ -97,6 +124,7 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
     // raised here. AuthTests lowers it on its own host to test the limit.
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder
         .UseSetting("ConnectionStrings:Default", connectionString)
+        .UseSetting(Database.SplitDatabases, PostgresFixture.Split.ToString())
         // The user secrets of a developer must not make the tests send real email.
         .UseSetting("SMTP_URL", "")
         .UseSetting(AuthSetup.AllowRegistration, "true")
@@ -127,8 +155,9 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
     public Task InitializeAsync() => Fx.ResetAsync();
     public Task DisposeAsync() => Task.CompletedTask;
 
-    protected TenantDbContext Db() =>
-        new(new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(Fx.ConnectionString).Options);
+    // Of the fixture tenant, unless the test says otherwise.
+    protected TenantDbContext Db(Guid? tenant = null) =>
+        new(new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(Fx.TenantConnectionString(tenant ?? PostgresFixture.TenantId)).Options);
 
     protected CatalogDbContext Catalog() =>
         new(new DbContextOptionsBuilder<CatalogDbContext>().UseNpgsql(Fx.ConnectionString).Options);
@@ -138,10 +167,25 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
     {
         if (entity is FormType { TenantId: null } type) type.TenantId = PostgresFixture.TenantId;
         if (entity is BatteryType { TenantId: null } batteryType) batteryType.TenantId = PostgresFixture.TenantId;
-        await using var db = Db();
+        await using var db = Db((entity as FormType)?.TenantId ?? (entity as BatteryType)?.TenantId);
         db.Add(entity);
         await db.SaveChangesAsync();
         return entity;
+    }
+
+    // Rows that nobody may see: types of no tenant, from before accounts. A tenant's own database
+    // cannot hold those, so there they get a tenant that does not exist.
+    protected async Task AddStray(params object[] entities)
+    {
+        await using DbContext db = PostgresFixture.Split ? Db() : Fx.NewDb();
+        db.AddRange(entities);
+        if (PostgresFixture.Split)
+        {
+            foreach (var type in db.ChangeTracker.Entries<FormType>()) type.Entity.TenantId = Guid.NewGuid();
+            foreach (var type in db.ChangeTracker.Entries<BatteryType>()) type.Entity.TenantId = Guid.NewGuid();
+        }
+        db.ChangeTracker.StampTimes(DateTime.UtcNow);
+        await db.SaveChangesAsync();
     }
 
     protected static async Task<JsonNode> Body(HttpResponseMessage r) =>
@@ -182,6 +226,7 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
         var client = Fx.Factory.CreateClient();
         if (register) Assert.Equal(200, (int)(await Register(client, email)).StatusCode);
         Assert.Equal(200, (int)(await LogIn(client, email)).StatusCode);
+        await Fx.ProvisionAsync((Guid)(await Body(await client.GetAsync("/api/auth/me")))["tenantId"]!);
         return client;
     }
 

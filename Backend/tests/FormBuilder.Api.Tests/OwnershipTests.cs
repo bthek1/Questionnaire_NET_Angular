@@ -122,21 +122,15 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         await other.PostAsJsonAsync("/api/form-types", new { title = "Mine", tenantId = PostgresFixture.TenantId });
         await other.PostAsJsonAsync("/api/battery-types", new { title = "Mine", tenantId = PostgresFixture.TenantId });
 
-        await using var db = Db();
         await using var catalog = Catalog();
         var otherId = (await catalog.Users.SingleAsync(u => u.Email == "other@example.com")).TenantId;
+        await using var db = Db(otherId);
         Assert.Equal(otherId, (await db.FormTypes.SingleAsync()).TenantId);
         Assert.Equal(otherId, (await db.BatteryTypes.SingleAsync()).TenantId);
     }
 
     // Rows from before accounts existed. Seed would give them the fixture owner.
-    private async Task AddOwnerless()
-    {
-        await using var db = Db();
-        db.Add(NewType("Old type"));
-        db.Add(new BatteryType { Title = "Old battery type" });
-        await db.SaveChangesAsync();
-    }
+    private Task AddOwnerless() => AddStray(NewType("Old type"), new BatteryType { Title = "Old battery type" });
 
     [Fact]
     public async Task Rows_without_an_owner_are_hidden_from_everyone()
@@ -147,7 +141,7 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Empty((await Rows(await Client.GetAsync("/api/battery-types"))));
     }
 
-    [Fact]
+    [SingleDatabaseFact]
     public async Task Create_user_claims_the_rows_without_an_owner()
     {
         await AddOwnerless();
@@ -165,7 +159,7 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal("Owner type", (string?)(await Rows(await Client.GetAsync("/api/form-types"))).Single()!["title"]);
     }
 
-    [Fact]
+    [SingleDatabaseFact]
     public async Task Cli_runs_migrate_and_create_user_and_starts_the_server_otherwise()
     {
         await AddOwnerless();
@@ -179,10 +173,10 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Null(await Cli.RunAsync([], Fx.Factory.Services, new StringReader(""), output));
     }
 
-    [Fact]
+    [SingleDatabaseFact]
     public async Task Migrate_reports_rows_without_an_owner()
     {
-        await using var db = Db();
+        await using var db = Fx.NewDb();
         Assert.Null(await Database.OwnerlessReportAsync(db));
 
         await AddOwnerless();

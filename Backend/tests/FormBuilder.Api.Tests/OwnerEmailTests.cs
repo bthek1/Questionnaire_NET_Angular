@@ -155,13 +155,15 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         var mailer = new FakeMailer();
         await using var api = Instance(mailer);
         var (ownerless, last) = (await SeedForm(), await SeedForm());
-        await using (var db = Db())
-            await db.FormTypes.Where(x => x.Id == ownerless.FormTypeId).ExecuteUpdateAsync(x => x.SetProperty(t => t.TenantId, (Guid?)null));
+        // The database of a tenant has no types without one.
+        if (!PostgresFixture.Split)
+            await using (var db = Fx.NewDb())
+                await db.FormTypes.Where(x => x.Id == ownerless.FormTypeId).ExecuteUpdateAsync(x => x.SetProperty(t => t.TenantId, (Guid?)null));
         var client = api.CreateClient();
         await Connected<OwnerEmailWorker>(api);
 
         var deleted = Guid.NewGuid();
-        await PublishRaw($$"""{"formId": "{{Guid.NewGuid()}}"}""", deleted.ToString());
+        await PublishRaw($$"""{"tenantId": "{{PostgresFixture.TenantId}}", "formId": "{{Guid.NewGuid()}}"}""", deleted.ToString());
         await PublishRaw($$"""{"formId": "{{ownerless.Id}}"}""", Guid.NewGuid().ToString());
         await Submit(client, last);
 
