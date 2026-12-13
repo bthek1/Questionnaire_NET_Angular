@@ -1,8 +1,7 @@
 """Reports over every tenant of the development server: `just events-report` and `just mq-report`.
 
-Reads the catalog and the database of each tenant, or questionnaire_db while there is no catalog.
-Tenancy__SplitDatabases=true or false overrides that choice, and DB_NAME the name of the catalog or
-the one database. Both are settings of the API too.
+Reads the catalog and the database of each tenant. DB_NAME changes the name of the catalog, as it
+does for the API.
 Read only. Exits with 1 when a tenant database cannot be read.
 
 Usage: uv run --no-project --with rich Backend/scripts/reports.py events|outbox
@@ -19,7 +18,6 @@ from rich.markup import escape
 from rich.table import Table
 
 COMPOSE = Path(__file__).resolve().parent.parent / "docker-compose.yml"
-ONE = os.environ.get("DB_NAME", "questionnaire_db")
 CATALOG = os.environ.get("DB_NAME", "form_builder_catalog")
 console = Console()
 
@@ -66,11 +64,6 @@ def query(db: str, sql: str) -> list[dict]:
 
 def databases() -> tuple[str, list[tuple[str, str]]]:
     """The database with the accounts, and (label, database) for each one with forms."""
-    setting = os.environ.get("Tenancy__SplitDatabases", "").lower()
-    split = setting == "true" or not setting and bool(
-        query("postgres", f"SELECT 1 FROM pg_database WHERE datname = '{CATALOG}'"))
-    if not split:
-        return ONE, [("all tenants", ONE)]
     tenants = query(CATALOG, "SELECT id, name FROM tenants WHERE provisioned_at IS NOT NULL ORDER BY created_at")
     return CATALOG, [(t["name"], f"tenant_{t['id'].replace('-', '')}") for t in tenants]
 

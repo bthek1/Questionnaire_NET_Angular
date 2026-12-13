@@ -1,8 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Tests;
@@ -241,20 +239,5 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal("Ada", (string?)(await Body(await Client.GetAsync($"/api/forms/{form["id"]}")))["answers"]!["q1"]);
         await using var db = Db();
         Assert.Equal(2, await db.Forms.CountAsync(x => x.CreatedByVisitor));
-    }
-
-    [Fact]
-    public async Task The_migration_keeps_existing_types_public()
-    {
-        var conn = await Fx.CreateDatabaseAsync("public_types");
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(conn).Options);
-        var migrator = db.GetService<IMigrator>();
-        await migrator.MigrateAsync("AddTenants");
-        await db.Database.ExecuteSqlAsync(
-            $"INSERT INTO form_types (id, title, form_json, created_at, updated_at) VALUES ({Guid.NewGuid()}, 'Old', '{{}}', now(), now())");
-
-        await migrator.MigrateAsync();
-
-        Assert.True((await db.FormTypes.SingleAsync()).IsPublic);
     }
 }

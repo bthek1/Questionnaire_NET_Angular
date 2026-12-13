@@ -12,8 +12,6 @@ from contextlib import contextmanager
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
-# A database per tenant. `Tenancy__SplitDatabases=false just list-bench` measures the one database.
-SPLIT = os.environ.get("Tenancy__SplitDatabases", "true").lower() == "true"
 EMAIL, PASSWORD = "bench@example.com", "bench owner password"
 
 
@@ -28,7 +26,6 @@ def psql(sql: str, db: str) -> str:
 
 def command(db: str, *args: str, **settings: str) -> tuple[list[str], dict]:
     env = os.environ | {"DB_NAME": db, "ASPNETCORE_ENVIRONMENT": "Production",
-                        "Tenancy__SplitDatabases": str(SPLIT).lower(),
                         "Logging__LogLevel__Default": "Warning"} | settings
     dll = BACKEND / "src/FormBuilder.Api/bin/Release/net10.0/FormBuilder.Api.dll"
     return ["dotnet", str(dll), *args], {"env": env, "cwd": BACKEND, "stdout": subprocess.DEVNULL}
@@ -52,9 +49,8 @@ def database(name: str, **settings: str) -> Iterator[None]:
             subprocess.run(cmd, input=stdin, text=True, check=True, **kwargs)
         yield
     finally:
-        if SPLIT:
-            for tenant_id in psql("SELECT id FROM tenants", name).split():
-                psql(f"DROP DATABASE IF EXISTS {tenant_database(tenant_id)} WITH (FORCE)", "postgres")
+        for tenant_id in psql("SELECT id FROM tenants", name).split():
+            psql(f"DROP DATABASE IF EXISTS {tenant_database(tenant_id)} WITH (FORCE)", "postgres")
         psql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)", "postgres")
 
 

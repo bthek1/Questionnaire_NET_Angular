@@ -40,9 +40,9 @@ public sealed class OutboxDispatcher(
         {
             // Between two tenants of a sweep too, so a long one does not hold up a new submit.
             if (outbox.TryTake(out var woken))
-                await TryAsync(Name(woken), () => PublishAsync(channel, woken, false, lost), lost);
+                await TryAsync(Database.TenantName(woken), () => PublishAsync(channel, woken, false, lost), lost);
             else if (sweep.TryDequeue(out var tenant))
-                await TryAsync(Name(tenant), () => PublishAsync(channel, tenant, cleanUp, lost), lost);
+                await TryAsync(Database.TenantName(tenant), () => PublishAsync(channel, tenant, cleanUp, lost), lost);
             else if (time.GetUtcNow() is var now && now < nextSweep)
                 await outbox.WaitAsync(nextSweep - now, lost);
             else
@@ -50,14 +50,13 @@ public sealed class OutboxDispatcher(
                 (nextSweep, cleanUp) = (now + _sweepInterval, now >= _nextCleanUp);
                 await TryAsync("the catalog", async () =>
                 {
-                    sweep = new(await Database.TenantIdsAsync(scopes, config, lost));
+                    sweep = new(await Database.TenantIdsAsync(scopes, lost));
                     if (cleanUp) await CleanUpCatalogAsync(lost);
                 }, lost);
             }
         }
     }
 
-    private string Name(Guid tenant) => Database.IsSplit(config) ? Database.TenantName(tenant) : "the database";
 
     // A database that fails waits for the next sweep, and the others go on. A broker that fails ends
     // RunAsync, which starts again with a sweep.

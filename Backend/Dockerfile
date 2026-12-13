@@ -15,5 +15,5 @@ COPY --from=build /app .
 ENV ASPNETCORE_URLS=http://0.0.0.0:8000
 EXPOSE 8000
 USER $APP_UID
-# `migrate` applies EF migrations (and adopts a Django-built database) before the API starts.
+# `migrate` applies the EF migrations before the API starts. It fails, and the API does not start, when one database fails.
 ENTRYPOINT ["sh", "-c", "dotnet FormBuilder.Api.dll migrate && exec dotnet FormBuilder.Api.dll"]

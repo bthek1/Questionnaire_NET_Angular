@@ -129,61 +129,25 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(otherId, (await db.BatteryTypes.SingleAsync()).TenantId);
     }
 
-    // Rows from before accounts existed. Seed would give them the fixture owner.
-    private Task AddOwnerless() => AddStray(NewType("Old type"), new BatteryType { Title = "Old battery type" });
-
     [Fact]
-    public async Task Rows_without_an_owner_are_hidden_from_everyone()
+    public async Task Rows_of_another_tenant_in_the_same_database_are_hidden()
     {
-        await AddOwnerless();
+        await AddStray(NewType("Stray type"), new BatteryType { Title = "Stray battery type" });
 
         Assert.Empty((await Rows(await Client.GetAsync("/api/form-types"))));
         Assert.Empty((await Rows(await Client.GetAsync("/api/battery-types"))));
     }
 
-    [SingleDatabaseFact]
-    public async Task Create_user_claims_the_rows_without_an_owner()
-    {
-        await AddOwnerless();
-        await Seed(NewType("Owner type"));
-        var output = new StringWriter();
-
-        await UserCli.CreateUserAsync(Fx.Factory.Services, "admin@example.com", null, new StringReader(Password), output);
-
-        Assert.Equal(
-            "Created admin@example.com.\nClaimed 1 form types and 1 battery types that had no owner.",
-            output.ToString().Trim().ReplaceLineEndings("\n"));
-        var admin = await SignedInClient("admin@example.com", register: false);
-        Assert.Equal("Old type", (string?)(await Rows(await admin.GetAsync("/api/form-types"))).Single()!["title"]);
-        Assert.Single((await Rows(await admin.GetAsync("/api/battery-types"))));
-        Assert.Equal("Owner type", (string?)(await Rows(await Client.GetAsync("/api/form-types"))).Single()!["title"]);
-    }
-
-    [SingleDatabaseFact]
+    [Fact]
     public async Task Cli_runs_migrate_and_create_user_and_starts_the_server_otherwise()
     {
-        await AddOwnerless();
         var output = new StringWriter();
 
         Assert.Equal(0, await Cli.RunAsync(["migrate"], Fx.Factory.Services, new StringReader(""), output));
-        Assert.StartsWith("1 form types and 1 battery types have no owner", output.ToString());
+        Assert.StartsWith("catalog: up to date", output.ToString());
 
         Assert.Equal(0, await Cli.RunAsync(["create-user", "admin@example.com"], Fx.Factory.Services, new StringReader(Password), output));
         Assert.Equal(1, await Cli.RunAsync(["create-user", "not-an-email"], Fx.Factory.Services, new StringReader(Password), output));
         Assert.Null(await Cli.RunAsync([], Fx.Factory.Services, new StringReader(""), output));
-    }
-
-    [SingleDatabaseFact]
-    public async Task Migrate_reports_rows_without_an_owner()
-    {
-        await using var db = Fx.NewDb();
-        Assert.Null(await Database.OwnerlessReportAsync(db));
-
-        await AddOwnerless();
-
-        Assert.Equal(
-            "1 form types and 1 battery types have no owner, so nobody can see them. " +
-            "Run `just net-create-user <email>` to create a user who owns them.",
-            await Database.OwnerlessReportAsync(db));
     }
 }

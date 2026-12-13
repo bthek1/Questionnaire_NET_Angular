@@ -17,17 +17,12 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<VisitorIdentity>();
 builder.Services.AddScoped<CurrentTenant>();
 builder.Services.AddLiveSignals(builder.Configuration);
-builder.Services.AddDbContext<CatalogDbContext>(UseDatabase);
+builder.Services.AddDbContext<CatalogDbContext>((sp, options) =>
+    options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>())));
 builder.Services.AddDbContext<TenantDbContext>((sp, options) =>
-{
-    var config = sp.GetRequiredService<IConfiguration>();
-    if (Database.IsSplit(config))
-        options.UseNpgsql(Database.TenantConnectionString(config, sp.GetRequiredService<CurrentTenant>().Id))
-            // EF logs an error when it finds that a new tenant has no database yet. A real failure also throws.
-            .ConfigureWarnings(w => w.Log((RelationalEventId.ConnectionError, LogLevel.Debug)));
-    else UseDatabase(sp, options);
-});
-builder.Services.AddDbContext<AppDbContext>(UseDatabase);
+    options.UseNpgsql(Database.TenantConnectionString(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<CurrentTenant>().Id))
+        // EF logs an error when it finds that a new tenant has no database yet. A real failure also throws.
+        .ConfigureWarnings(w => w.Log((RelationalEventId.ConnectionError, LogLevel.Debug))));
 builder.Services.AddSingleton<TenantProvisioner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TenantProvisioner>());
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ApiJson.CamelCaseErrorKeys);
@@ -77,8 +72,5 @@ app.MapBatteryEndpoints();
 app.MapBrokerEndpoints();
 
 app.Run();
-
-static void UseDatabase(IServiceProvider sp, DbContextOptionsBuilder options) =>
-    options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>()));
 
 public partial class Program;

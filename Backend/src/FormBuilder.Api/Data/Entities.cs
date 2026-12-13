@@ -37,9 +37,8 @@ public class FormType : ITimestamped
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Title { get; set; } = "";
     public string FormJson { get; set; } = "{}";
-    // Null only for rows made before accounts existed. Nobody sees them until
-    // `create-user` claims them. Forms inherit the tenant of their type.
-    public Guid? TenantId { get; set; }
+    // Forms inherit the tenant of their type.
+    public Guid TenantId { get; set; }
     // Private: only the tenant's users reach the forms of this type, even with a share token.
     // Read at each request, so a change also applies to the forms that exist already.
     public bool IsPublic { get; set; } = true;
@@ -79,8 +78,8 @@ public class BatteryType : ITimestamped
     public string Title { get; set; } = "";
     public string? Description { get; set; }
     public List<Guid> FormTypeIds { get; set; } = [];
-    // As on FormType. Batteries inherit the tenant of their type.
-    public Guid? TenantId { get; set; }
+    // Batteries inherit the tenant of their type.
+    public Guid TenantId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

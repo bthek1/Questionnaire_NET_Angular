@@ -29,14 +29,7 @@ public class TenantDbContext(DbContextOptions<TenantDbContext> options, TimeProv
 
     protected override void OnModelCreating(ModelBuilder b)
     {
-        Configure(b);
-        // No foreign key and no index: the tenants are in the catalog, and all rows here have the same one.
-        b.Entity<FormType>().Property(x => x.TenantId).IsRequired();
-        b.Entity<BatteryType>().Property(x => x.TenantId).IsRequired();
-    }
-
-    internal static void Configure(ModelBuilder b)
-    {
+        // tenant_id has no foreign key and no index: the tenants are in the catalog, and all rows here have the same one.
         b.Entity<FormType>(e =>
         {
             e.Property(x => x.Id).ValueGeneratedNever();

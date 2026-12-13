@@ -35,7 +35,7 @@ public class PublicInstanceTests(PostgresFixture fx) : ApiTest(fx)
         var mine = await Seed(NewType("Mine"));
         await Seed(new Form { FormTypeId = mine.Id });
         await Seed(new Form { FormTypeId = mine.Id, SubmittedAt = Time });
-        await AddStray(new FormType { Title = "Ownerless", FormJson = "{}" });
+        await AddStray(new FormType { Title = "Stray", FormJson = "{}" });
 
         var counts = (await Body(await Anonymous.GetAsync($"{Forms}/counts"))).AsArray();
 

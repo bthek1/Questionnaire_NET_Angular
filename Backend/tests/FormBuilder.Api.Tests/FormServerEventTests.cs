@@ -1,7 +1,5 @@
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Tests;
@@ -113,36 +111,5 @@ public class FormServerEventTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(400, (int)(await Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{token}/events", new { events })).StatusCode);
 
         Assert.Single(await ServerEvents(id));
-    }
-
-    [Fact]
-    public async Task The_migration_backfills_existing_forms_and_can_be_undone()
-    {
-        const string before = "20261212020404_AddPublicForms";
-        await using var db = Fx.NewDb(await Fx.CreateDatabaseAsync("server_events"));
-        var migrator = db.GetService<IMigrator>();
-        await migrator.MigrateAsync(before);
-        // Raw SQL: the model already has the later columns.
-        await db.Database.ExecuteSqlRawAsync("""
-            INSERT INTO form_types (id, title, form_json, created_at, updated_at)
-            VALUES ('00000000-0000-0000-0000-000000000001', 'T', '{{}}', now(), now());
-            INSERT INTO forms (id, form_type_id, name, share_token, answers_json, form_json_snapshot, metrics_json,
-                               is_public, is_public_response, created_at, updated_at, submitted_at)
-            SELECT gen_random_uuid(), '00000000-0000-0000-0000-000000000001', name, gen_random_uuid(), '{{}}', '{{}}', '{{}}',
-                   false, false, '2026-01-01T00:00:00Z', now(), submitted_at
-            FROM (VALUES ('open', NULL::timestamptz), ('done', '2026-01-02T00:00:00Z')) AS v(name, submitted_at);
-            INSERT INTO form_events (form_id, seq, type, payload_json, client_at, server_at)
-            SELECT id, 0, 'started', '{{}}', now(), now() FROM forms;
-            """);
-
-        await migrator.MigrateAsync();
-        var rows = await db.FormEvents.Where(e => e.Seq == null)
-            .Join(db.Forms, e => e.FormId, f => f.Id, (e, f) => new { f.Name, e.Type, e.ServerAt })
-            .OrderBy(x => x.ServerAt).ThenBy(x => x.Name).ToListAsync();
-        Assert.Equal([("done", "created", 1), ("open", "created", 1), ("done", "submitted", 2)],
-            rows.Select(x => (x.Name, x.Type, x.ServerAt.Day)));
-
-        await migrator.MigrateAsync(before);
-        Assert.Equal([2], await db.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM form_events").ToListAsync());
     }
 }

@@ -148,17 +148,11 @@ net-dev-second: mq-up
 net-test:
     {{test_lock}} dotnet test {{net_dir}} --nologo -v q
 
-# The same tests with one database for every tenant (Tenancy:SplitDatabases off)
-[group('dotnet')]
-net-test-single:
-    TEST_SPLIT_DATABASES=false {{test_lock}} dotnet test {{net_dir}} --nologo -v q
-
-# Run .NET tests in both database modes with line coverage, and print one per-file table
+# Run .NET tests with line coverage, and print one per-file table
 [group('dotnet')]
 net-coverage:
     rm -rf {{net_dir}}/TestResults/coverage
     {{test_lock}} dotnet test {{net_dir}} --nologo -v q --collect:"XPlat Code Coverage" --results-directory {{net_dir}}/TestResults/coverage
-    TEST_SPLIT_DATABASES=false {{test_lock}} dotnet test {{net_dir}} --no-build --nologo -v q --collect:"XPlat Code Coverage" --results-directory {{net_dir}}/TestResults/coverage
     uv run --no-project --with rich {{net_dir}}/scripts/coverage.py {{net_dir}}/TestResults/coverage
 
 # Regenerate the OpenAPI document and the frontend API types. Run after any DTO or request change.
@@ -193,8 +187,7 @@ register-bench:
 connection-bench tenants="40":
     uv run --no-project --with rich {{net_dir}}/scripts/connection_bench.py {{tenants}}
 
-# Add an EF migration: just net-migration tenant AddSomething. Contexts: catalog, tenant, and app
-# (the one database that is used while Tenancy:SplitDatabases is off; it needs every change too)
+# Add an EF migration: just net-migration tenant AddSomething. Contexts: catalog, tenant
 [group('dotnet')]
 net-migration context name:
     #!/usr/bin/env bash
@@ -202,8 +195,7 @@ net-migration context name:
     case {{quote(context)}} in
         catalog) class=CatalogDbContext dir=Data/CatalogMigrations ;;
         tenant) class=TenantDbContext dir=Data/TenantMigrations ;;
-        app) class=AppDbContext dir=Data/Migrations ;;
-        *) echo "The context is catalog, tenant or app, not '"{{quote(context)}}"'." >&2; exit 1 ;;
+        *) echo "The context is catalog or tenant, not '"{{quote(context)}}"'." >&2; exit 1 ;;
     esac
     cd {{net_dir}}
     dotnet tool restore -v q
@@ -225,12 +217,6 @@ db-down:
 [group('database')]
 db-reset:
     docker compose -f {{net_dir}}/docker-compose.yml down -v
-
-# Copy questionnaire_db to the catalog and a database for each tenant, and compare every table (issue #22).
-# It only reads the source, and never writes to a target that has data. Stop the API first
-[group('database')]
-net-split-tenants:
-    Tenancy__SplitDatabases=true dotnet run --project {{net_api}} -- split-tenants
 
 # Back up one tenant to Backend/backups/ (not in git): its id, its name or the email of a user
 [group('database')]

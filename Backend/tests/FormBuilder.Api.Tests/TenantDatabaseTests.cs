@@ -10,8 +10,7 @@ using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Tests;
 
-// Creating, connecting to and migrating the database of each tenant. Every test has its own
-// catalog, and turns the setting on itself, so it also runs with `just net-test-single`.
+// Creating, connecting to and migrating the database of each tenant. Every test has its own catalog.
 public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
 {
     private async Task<string> NewCatalog(string name)
@@ -26,9 +25,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         new(new DbContextOptionsBuilder<CatalogDbContext>().UseNpgsql(cs).Options);
 
     private WebApplicationFactory<Program> Instance(string catalog) =>
-        Fx.Factory.WithWebHostBuilder(b => b
-            .UseSetting("ConnectionStrings:Default", catalog)
-            .UseSetting(Database.SplitDatabases, "true"));
+        Fx.Factory.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Default", catalog));
 
     private static async Task<Guid> AddTenant(string catalog, DateTime? provisionedAt = null)
     {

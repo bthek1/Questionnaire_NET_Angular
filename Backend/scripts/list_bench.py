@@ -13,7 +13,7 @@ import urllib.request
 from rich.console import Console
 from rich.table import Table
 
-from bench_api import SPLIT, api, database, login, percentile, psql, tenant, tenant_database
+from bench_api import api, database, login, percentile, psql, tenant, tenant_database
 
 DB = "list_bench"
 API = "http://localhost:8020"
@@ -88,13 +88,13 @@ def get(path: str, cookie: str) -> tuple[float, int]:
 def main() -> None:
     with database(DB):
         tenant_id = psql("SELECT id FROM tenants", DB).strip()
-        psql(f"\\set tenant {tenant_id}\n{SEED}", tenant_database(tenant_id) if SPLIT else DB)
+        psql(f"\\set tenant {tenant_id}\n{SEED}", tenant_database(tenant_id))
         with api(DB, API):
             measure(login(API))
 
 
 def measure(cookie: str) -> None:
-    table = Table(title=f"List endpoints, 10,000 forms, {RUNS} runs each, " + ("a database per tenant" if SPLIT else "one database"))
+    table = Table(title=f"List endpoints, 10,000 forms, {RUNS} runs each")
     for column in ("Caller", "Request", "p50 ms", "p95 ms", "kB"):
         table.add_column(column, justify="left" if column in ("Caller", "Request") else "right")
     slow = 0

@@ -15,7 +15,6 @@ DB = "backup_check"
 URL = "http://localhost:8024"
 # Before the imports: reports.py reads it for the name of the catalog.
 os.environ["DB_NAME"] = DB
-os.environ["Tenancy__SplitDatabases"] = "true"
 
 import tenant_backup  # noqa: E402
 from bench_api import PASSWORD, api, command, database, psql, tenant_database  # noqa: E402

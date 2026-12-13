@@ -59,7 +59,7 @@ The reference stack is described only at the level of public patterns and public
 | Events after commit | Message bus (pub/sub) | RabbitMQ topic exchange between API instances, then SSE to the browser ([diagram](realtime-sync.svg)) | Signals only: "form X has seq N". A lost one costs up to 30 s, so `form.changed` has no outbox. |
 | Work after commit | Outbox, work queue | `outbox_messages`, a durable RabbitMQ queue with a dead-letter queue, and a worker that emails the owner about a submit | [Backend/README.md](../Backend/README.md#owner-email). Webhooks to other systems: none. |
 | Data access | Dapper + EF Core, unit of work | EF Core 10 + Npgsql, snake case names | EF's `DbContext` is the unit of work. |
-| Multi-tenancy | Shards + row-level security | A tenant owns form types and battery types (`tenant_id`), filtered by `OwnedBy(user)`. A user belongs to one tenant | One shared database: a query that misses `OwnedBy` leaks rows. Row-level security or a database per tenant would stop that in PostgreSQL. |
+| Multi-tenancy | Shards + row-level security | A database per tenant on one PostgreSQL server, and a catalog with the users and the tenants. A user belongs to one tenant. Queries also filter on `tenant_id` (`OwnedBy(user)`) | The connection separates the tenants, and the filter is the second check. There is no shard map, because all databases are on one server. Each tenant in use needs its own connections, so many busy tenants need PgBouncer. |
 | DI | Autofac modules, name scanning | Built-in ASP.NET Core DI | |
 | JSON | Newtonsoft.Json | System.Text.Json | |
 | API description | Swashbuckle | `Microsoft.AspNetCore.OpenApi` + `openapi-typescript` | Types are generated into `schema.d.ts`; drift fails CI. |
@@ -76,7 +76,7 @@ The reference stack is described only at the level of public patterns and public
 
 ## What to borrow
 
-Recommendation: keep Form Builder's current shape. The command pipeline, sharding and the module scanner solve problems this app does not have: many clients, many tenant databases and a large team.
+Recommendation: keep Form Builder's current shape. The command pipeline, the shard map and the module scanner solve problems this app does not have: many clients, tenants on many servers and a large team.
 
 Borrow these if the need appears:
 

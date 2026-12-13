@@ -3,7 +3,7 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: questionnaire_db
+      POSTGRES_DB: form_builder_catalog
       POSTGRES_USER: questionnaire_user
       POSTGRES_PASSWORD: questionnaire_pass
     ports:

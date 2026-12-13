@@ -4,10 +4,10 @@ using Microsoft.EntityFrameworkCore;
 namespace FormBuilder.Api.Data;
 
 // Creates and migrates the database of each tenant that has none, and tries again after a failure.
-// Idle while Tenancy:SplitDatabases is off. Only this class and the migrate and split-tenants commands may call
-// MigrateAsync: it creates a missing database, so a request must never do it.
+// Only this class and the migrate command may call MigrateAsync: it creates a missing database, so a
+// request must never do it.
 public sealed class TenantProvisioner(
-    IServiceScopeFactory scopes, IConfiguration config, TimeProvider time, ILogger<TenantProvisioner> log) : BackgroundService
+    IServiceScopeFactory scopes, TimeProvider time, ILogger<TenantProvisioner> log) : BackgroundService
 {
     // Also finds the tenants of an instance that stopped halfway.
     private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(5);
@@ -25,7 +25,7 @@ public sealed class TenantProvisioner(
 
     public async Task<bool> IsReadyAsync(Guid tenant, CatalogDbContext catalog, CancellationToken ct)
     {
-        if (!Database.IsSplit(config) || _ready.ContainsKey(tenant)) return true;
+        if (_ready.ContainsKey(tenant)) return true;
         if (!await catalog.Tenants.AnyAsync(x => x.Id == tenant && x.ProvisionedAt != null, ct)) return false;
         return _ready[tenant] = true;
     }
@@ -50,7 +50,6 @@ public sealed class TenantProvisioner(
 
     protected override async Task ExecuteAsync(CancellationToken stopping)
     {
-        if (!Database.IsSplit(config)) return;
         while (!stopping.IsCancellationRequested)
         {
             try

@@ -87,9 +87,9 @@ public static class PublicTenantEndpoints
 
         // For /take/:token and /take-battery/:token. Answers only someone who may open the
         // form or battery, so it does not tell that a private one exists.
-        app.MapGet("/api/share-links/{token:guid}", async Task<Results<Ok<ShareLinkDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, IServiceScopeFactory scopes, IConfiguration config) =>
+        app.MapGet("/api/share-links/{token:guid}", async Task<Results<Ok<ShareLinkDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, CatalogDbContext catalog, IServiceScopeFactory scopes) =>
         {
-            if (await TenantOfOldLink(token, scopes, config) is not { } tenant) return ApiResults.NotFound("Share link");
+            if (await catalog.OldShareLinks.FindAsync(token) is not { TenantId: var tenant }) return ApiResults.NotFound("Share link");
             // Its own scope: the session may be of another tenant.
             await using var scope = scopes.CreateTenantScope(tenant);
             var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
@@ -102,17 +102,5 @@ public static class PublicTenantEndpoints
             .WithName("GetShareLink")
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
-    }
-
-    private static async Task<Guid?> TenantOfOldLink(Guid token, IServiceScopeFactory scopes, IConfiguration config)
-    {
-        await using var scope = scopes.CreateAsyncScope();
-        if (Database.IsSplit(config))
-            return await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().OldShareLinks
-                .Where(x => x.Token == token).Select(x => (Guid?)x.TenantId).FirstOrDefaultAsync();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        return await db.Forms.Where(x => x.ShareToken == token).Select(x => x.FormType.TenantId)
-            .Concat(db.Batteries.Where(x => x.ShareToken == token).Select(x => x.BatteryType.TenantId))
-            .FirstOrDefaultAsync();
     }
 }

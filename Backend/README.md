@@ -52,18 +52,16 @@ Run from the repo root.
 | `just mq-up`, `just mq-down` | Start and stop RabbitMQ. Management page: http://localhost:15672 (`form_builder` / `form_builder_pass`). To open it from other machines, set `RABBITMQ_UI_BIND=0.0.0.0` in `Backend/.env`, then run `just mq-up` |
 | `just mq-report` | Messages and consumers per queue, dead letters, and the outbox rows of each tenant that are not published yet. Target: 0 dead and 0 unpublished |
 | `just sync-bench` | Time a change until another client has loaded it, on one API and across two |
-| `just net-migrate` | Apply EF migrations: the catalog, then [every tenant](#a-database-per-tenant). With `Tenancy__SplitDatabases=false` it migrates the one database and warns when types have no owner |
+| `just net-migrate` | Apply EF migrations: the catalog, then [every tenant](#a-database-per-tenant) |
 | `just net-test` | Run all tests (starts a throwaway Postgres and RabbitMQ with Testcontainers; needs Docker) |
-| `just net-test-single` | The same tests on one database for all tenants. `just net-test` uses a database per tenant |
 | `just net-coverage` | Run all tests with line coverage and print a per-file table (`scripts/coverage.py`) |
 | `just net-secret KEY value` | Keep a setting of this machine, such as `SMTP_URL`, in .NET user secrets: outside the repo, loaded in Development only. Restart the API after a change |
-| `just net-migration context Name` | Add an EF migration. The context is `catalog`, `tenant` or `app` (see [Migrations](#migrations)) |
-| `just net-split-tenants` | Copy `questionnaire_db` to the catalog and the tenant databases, and compare every table ([how](#from-one-database-to-a-database-per-tenant)) |
+| `just net-migration context Name` | Add an EF migration. The context is `catalog` or `tenant` (see [Migrations](#migrations)) |
 | `just net-tenant-backup <tenant>`, `just net-tenant-restore <tenant> <file>` | [Back up and restore one tenant](#back-up-and-restore-one-tenant) |
 | `just net-tenant-backup-check` | Check both on three throwaway tenants, with an API running |
 | `just connection-bench [tenants]` | Count the database connections of two API instances with every tenant in use. Throwaway databases |
 | `just register-bench` | Time from a registration to the first form type, with a database per tenant. Throwaway databases |
-| `just net-create-user email [colleague]` | Create a user with a confirmed email (asks for the password without echoing it). With the email of a colleague, the user joins their [tenant](#tenants); without, they get their own. In the one database (`Tenancy__SplitDatabases=false`) the tenant also gets every form type and battery type that has no owner. Use it to add a colleague, when registration is off, and once on a database from before accounts |
+| `just net-create-user email [colleague]` | Create a user with a confirmed email (asks for the password without echoing it). With the email of a colleague, the user joins their [tenant](#tenants); without, they get their own. Use it to add a colleague, and when registration is off |
 | `just events-report` | Event log reliability of each tenant and in total: mismatch and gap rates over submitted forms with a log, then the latest 10 problem forms, then events without a visitor signature |
 | `docker compose -f Backend/docker-compose.yml --profile api up -d --build` | Run Postgres and the API image (`Dockerfile`) in Docker instead of `dotnet run` |
 
@@ -73,10 +71,10 @@ Environment variables:
 
 | Variable | Default |
 |---|---|
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | the local docker-compose database |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` | the local docker-compose server |
+| `DB_NAME` | `form_builder_catalog`, the [catalog](#a-database-per-tenant). The names of the tenant databases come from their ids |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` (comma separated) |
-| `ConnectionStrings__Default` | overrides all `DB_*` values |
-| `Tenancy__SplitDatabases` | `true`, set in `appsettings.json`: [a database per tenant](#a-database-per-tenant). `DB_NAME` is the catalog, by default `form_builder_catalog`. `false`: one database for everything, until Phase 6 of issue #22 |
+| `ConnectionStrings__Default` | overrides all `DB_*` values. Its database is the catalog |
 | `RABBITMQ_URL` | unset: signals stay in the memory of one API instance, and owners get no email about a submit. Set it on every instance when you run more than one |
 | `FRONTEND_URL` | `http://localhost:4200`. Start of the link in the [owner email](#owner-email) |
 | `SMTP_URL` | unset: emails go only to the log and the dev mailbox. For example `smtp://localhost:1025` for [Mailpit](https://mailpit.axllent.org). Plain SMTP, without a login or TLS |
@@ -91,7 +89,7 @@ Environment variables:
 | `Auth__VisitorWritesPerMinute` | `10` forms and batteries created per IP per minute on a public page without a session (120 in Development) |
 | `Auth__DevMailbox` | `false` (`true` in `appsettings.Development.json`). Development only: maps `GET /api/dev/mailbox/{email}` (the latest email to an address, in the memory of one instance) and `GET /api/dev/broker` (whether `RABBITMQ_URL` is set) |
 
-The default database name and credentials stay `questionnaire_db` / `questionnaire_user` / `questionnaire_pass`. Postgres creates them only when the Docker volume is first initialised, so renaming them would orphan the existing dev data.
+The local credentials stay `questionnaire_user` / `questionnaire_pass`. Postgres creates the user only when the Docker volume is first initialised, so a new name would not work with the existing dev data.
 
 ## Authentication
 
@@ -352,17 +350,16 @@ Payload shapes are in [survey-json.instructions.md](../.github/instructions/surv
 
 ## Database contexts
 
-Issue #22 gives each tenant its own database. The setting `Tenancy:SplitDatabases` is on by default since Phase 5. Phase 6 removes it, together with the one database. While it is off, every context connects to the one database.
+Each tenant has its own database, and one catalog holds the users and the tenants (issue #22).
 
 | Context | Tables | Used by |
 |---|---|---|
-| `CatalogDbContext` | `tenants`, `asp_net_*`, `data_protection_keys`, `processed_messages`, and `old_share_links` only when split | Identity, `/api/tenant`, `me`, `OwnerEmailWorker`, `TenantProvisioner` |
+| `CatalogDbContext` | `tenants`, `asp_net_*`, `data_protection_keys`, `processed_messages`, `old_share_links` | Identity, `/api/tenant`, `me`, `OwnerEmailWorker`, `TenantProvisioner` |
 | `TenantDbContext` | `form_types`, `forms`, `form_events`, `battery_types`, `batteries`, `outbox_messages` | every other endpoint, `OutboxDispatcher` |
-| `AppDbContext` | all of them, without `old_share_links` | the one database only: its migrations, and rows without a tenant. Phase 6 removes it |
 
 - Never join the two, and do not expect one transaction to cover both. PostgreSQL cannot do either across databases. Query one, then the other, as `OwnerEmailWorker` does.
-- Add a table to one of the two (`Configure`) and to `AppDbContext` (the `DbSet`, which gives it its name). `SchemaTests.The_catalog_and_tenant_models_split_the_schema` fails if you forget one.
-- `tenant_id` is required in `TenantDbContext`, so `x.TenantId == null` is always false there. Only `AppDbContext` can find the old rows without a tenant.
+- Add a table to one of the two (a `DbSet`, which gives it its name), then to the list in `SchemaTests`.
+- Every type in a tenant database has the same `tenant_id`. Filter on it all the same (`OwnedBy`, `PublicIn`, `ReachableIn`): if a request ever gets the wrong connection, the filter answers 404 instead of another tenant's data.
 
 ### A database per tenant
 
@@ -375,34 +372,23 @@ The catalog is `form_builder_catalog` (or `DB_NAME`), and each tenant has `tenan
 | New tenants | `TenantProvisioner` creates and migrates the database of each tenant with a null `tenants.provisioned_at`, right after a registration and every 5 s. After a failure it tries again. An advisory lock in the catalog makes a second API instance wait | `Data/TenantProvisioner.cs` |
 | Until it is ready | Every endpoint whose handler takes a `TenantDbContext` answers 503 with the type `/problems/setting-up`. The session, the account and health work. The app shows "Setting up your organisation" and asks again each second, for 30 s | `UseCurrentTenant`, `api/http.ts` |
 | `just net-create-user` | Creates the database before it returns | `Auth/UserCli.cs` |
-| `just net-migrate` | One line per database. A tenant that fails does not stop the others, and the command then exits with 1. A ready tenant whose database is gone is a failure: an empty new one would hide the loss | `Database.MigrateSplitAsync` |
+| `just net-migrate` | One line per database. A tenant that fails does not stop the others, and the command then exits with 1. A ready tenant whose database is gone is a failure: an empty new one would hide the loss | `Database.MigrateAsync` |
 
 - Never call `MigrateAsync` in a request: it creates a missing database.
 - Take `TenantDbContext` as a handler parameter, not through another service. The 503 check looks at the parameters.
-- `just events-report` and `just mq-report` read every tenant and print a total. They use the catalog when `form_builder_catalog` exists, else `questionnaire_db`. `Tenancy__SplitDatabases` and `DB_NAME` override that. They exit with 1 when a database cannot be read.
-- The benchmarks run with a database per tenant. `Tenancy__SplitDatabases=false just list-bench` measures the one database.
+- `just events-report` and `just mq-report` read every tenant and print a total. They exit with 1 when a database cannot be read.
 - A tenant database has no default for `form_types.is_public`. Raw SQL must name that column; the app always does.
-- `old_share_links` holds the forms and batteries from before the copy, and nothing adds to it. So `/take/<token>` without a tenant works only for those. Every newer link names its tenant.
+- `old_share_links` holds the forms and batteries from before issue #22, and nothing adds to it. So `/take/<token>` without a tenant works only for those. Every newer link names its tenant.
 - `just register-bench` (2026-12-13, 4 cores): p95 1.1 s from registration to the first form type, and 2.5 s with 20 registrations at once. About 1 s of each is the wait before the app asks again.
 - Connections: the server allows 100, and each tenant in use needs at least one on each API instance. `just connection-bench` (2026-12-13, two instances): 6 tenants use at most 16 at a normal pace and 49 under full load. 40 tenants that each send a request every 30 s use at most 50. 40 tenants that are all busy within the same 10 s use 85. Before there are more than that, add PgBouncer or raise `max_connections`.
 
-### From one database to a database per tenant
+### Data from before issue #22
 
-`just net-split-tenants` copies `questionnaire_db`. It only reads that database, so it stays as the way back.
+Before issue #22, every tenant was in `questionnaire_db`. The app no longer reads that database, and the command that copied it is gone. On a machine that still has data there, `just dev` starts with an empty catalog. To copy the data:
 
-1. Wait until `just mq-report` shows 0 unpublished rows and empty queues.
-2. Stop the API and every other client of the database, such as a database extension in the editor. The command refuses to start while one is connected.
-3. Back up: `(umask 077; mkdir -p Backend/backups; docker exec backend-db-1 pg_dump -Fc -U questionnaire_user questionnaire_db > Backend/backups/questionnaire_db.dump)`.
-4. Run `just net-split-tenants`. It must end with `0 differences.`
-5. Start the API. `Tenancy:SplitDatabases` is on in `appsettings.json`. Never change it while the API runs: the API reads that file again at once.
-
-- It copies and compares each database in one transaction: the row count and a checksum over all rows of each table. A difference is never committed.
-- The catalog goes last. Until then no tenant can be used, so a failure halfway cannot show half of the data. Fix the cause and run it again.
-- It compares a target that has data and never writes to it. After the switch, new data therefore shows as a difference and is safe.
-- It copies nothing while types have no tenant, outbox rows are not published, or a form is in a battery of another tenant. It says how to fix each.
-- `outbox_messages` is not copied. A published row has no reader any more.
-- `just net-migrate` stops while the catalog is empty and `questionnaire_db` still has tenants. Otherwise `just dev` would start without any user.
-- To go back, turn the setting off. What was written to the new databases is then lost.
+1. Go to commit `1420559`, the last one with the command.
+2. Follow "From one database to a database per tenant" in this file, as it is in that commit. `just net-split-tenants` must end with `0 differences.`
+3. Come back to the latest commit and run `just net-migrate`.
 
 ### Back up and restore one tenant
 
@@ -417,17 +403,12 @@ The catalog is `form_builder_catalog` (or `DB_NAME`), and each tenant has `tenan
 
 | Context | Folder | Database |
 |---|---|---|
-| `app` | `Data/Migrations` | the one database, until Phase 6 of issue #22 |
 | `catalog` | `Data/CatalogMigrations` | the catalog |
 | `tenant` | `Data/TenantMigrations` | each tenant |
 
-Until Phase 6, a schema change needs two migrations: one for `app`, and one for `catalog` or `tenant`. `SchemaTests` fails if a model has a change without a migration. Tenants migrate one after another, so for a time some have the new schema and others do not: add columns first, and remove old ones in a later release.
+`SchemaTests` fails if a model has a change without a migration. Tenants migrate one after another, so for a time some have the new schema and others do not: add columns first, and remove old ones in a later release.
 
-The rest of this section is about `app`.
-
-The first migrations come from the Django era. `Initial` created the Django table names, `NormalizeDjangoSchema` and `DropDjangoLeftovers` cleaned up a database that Django had built, `RenameQuestionnaireToForm` moved every name to `forms_*`, and `RenameTablesToDotNetNames` moved them to the snake case convention names. Every existing database has these applied, so they stay. `FormTypeIdsToUuidArray` changed `battery_types.form_type_ids` from a Django-style `jsonb` list to `uuid[]` (`List<Guid>` in the model) and dropped any non-UUID items. The code that adopted a Django-built database was removed in issue #12. `AddFormEvents` and `AddFormEventChecks` (issue #15) add the `form_events` table and the `events_match` and `event_gaps` columns on `forms`. `AddPublicForms` (issue #17) adds `is_public` and `is_public_response`, both false for existing rows. `RemovePublicForms` drops `is_public` and renames `is_public_response` to `created_by_visitor`; its undo makes every form private. `AddFormEventVisitor` (issue #19) adds `form_events.visitor_id`, null for existing rows. `AddOutbox` (issue #20) adds `outbox_messages` and `processed_messages`. `AddFormTypeIsPublic` adds `form_types.is_public`, true for existing rows. `AddTenantProvisionedAt` (issue #22) adds `tenants.provisioned_at`, which stays null in the one database. `Database.MigrateAsync` renames the history table columns (`MigrationId` to `migration_id`) once on databases migrated before the naming convention, because the convention applies to that table too.
-
-Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EFCore.NamingConventions`), set in `OnConfiguring` of every context: tables `form_types`, `forms`, `battery_types`, `batteries`, `form_events`, and names such as `pk_forms`, `ak_forms_share_token`, `fk_forms_form_types_form_type_id`, `ix_forms_form_type_id`. Rename migrations use raw SQL so no key is dropped and rebuilt; `SchemaTests.Migrated_constraint_and_index_names_match_the_model` checks that the database names still match the model.
+Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EFCore.NamingConventions`), set in `OnConfiguring` of every context: tables `form_types`, `forms`, `battery_types`, `batteries`, `form_events`, and names such as `pk_forms`, `ak_forms_share_token`, `fk_forms_form_types_form_type_id`, `ix_forms_form_type_id`. Write a rename migration as raw SQL, because EF would drop and rebuild the keys. `SchemaTests` checks that the names in a new catalog and a new tenant database match the models.
 
 ## Tests
 
@@ -435,8 +416,8 @@ Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EF
 
 How the harness works (`Infrastructure.cs`):
 
-- `PostgresFixture` starts one `postgres:16-alpine` container through Testcontainers and runs the `migrate` command. The suite runs with a database per tenant; `TEST_SPLIT_DATABASES=false` (`just net-test-single`) runs it on one. `[SingleDatabaseFact]` marks the 4 tests that only the one database can pass, and `[SplitDatabasesFact]` the 3 that need separate databases. CI and `just net-coverage` run both. Every class in the `db` collection shares it, so those classes run one after another.
-- `ApiTest` is the base class for API tests. `PostgresFixture` also creates one tenant with one owner (`TenantId` and `OwnerId`, fixed) and logs in once. `ApiTest.Client` is signed in as that owner and `Anonymous` has no session; `Fx.OwnerClient(host)` adds the owner's cookie on a derived host. Before each test it truncates the app tables and deletes every user but the owner, so the cookie stays valid. It provides `Register`, `LogIn`, `SignedInClient`, `Seed` (form types and battery types get the fixture owner), `Body`, `Patch`, `PostJson`, `NewType`, `JsonEquals`, `AddStray` (rows that nobody may see), and the problem assertions `Errors`, `AssertProblem` and `AssertUnreadableBody`. `FixedTime` is a `TimeProvider` for tests.
+- `PostgresFixture` starts one `postgres:16-alpine` container through Testcontainers and runs the `migrate` command. Every class in the `db` collection shares it, so those classes run one after another.
+- `ApiTest` is the base class for API tests. `PostgresFixture` also creates one tenant with one owner (`TenantId` and `OwnerId`, fixed) and logs in once. `ApiTest.Client` is signed in as that owner and `Anonymous` has no session; `Fx.OwnerClient(host)` adds the owner's cookie on a derived host. Before each test it truncates the app tables and deletes every user but the owner, so the cookie stays valid. It provides `Register`, `LogIn`, `SignedInClient`, `Seed` (form types and battery types get the fixture owner), `Body`, `Patch`, `PostJson`, `NewType`, `JsonEquals`, `AddStray` (types of another tenant in the same database, which the tenant filter must hide), and the problem assertions `Errors`, `AssertProblem` and `AssertUnreadableBody`. `FixedTime` is a `TimeProvider` for tests.
 - `Db(tenant)` is the database of a tenant, by default the fixture tenant. `SignedInClient` waits until the database of the new tenant is ready. A test that registers by hand must call `Fx.ProvisionAsync(tenant)` or expect a 503.
 - Pure unit test classes take no base class and need no database.
 
@@ -444,7 +425,7 @@ How the harness works (`Infrastructure.cs`):
 |---|---|---|
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
 | `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 28 owner endpoints answer 401 signed out, all 9 share-token endpoints reach their handler, every public endpoint about forms names its tenant, 401 is a problem, unknown routes |
-| `OwnershipTests.cs` | `OwnershipTests` | a user of another tenant gets 404 on each owner row and endpoint, lists show only own rows, no linking another tenant's types, tenant set from the session, ownerless rows hidden and claimed by `create-user`, `migrate` report, `Cli.RunAsync` |
+| `OwnershipTests.cs` | `OwnershipTests` | a user of another tenant gets 404 on each owner row and endpoint, lists show only own rows, no linking another tenant's types, tenant set from the session, rows of another tenant in the same database hidden, `Cli.RunAsync` |
 | `FormStreamTests.cs` | `FormStreamTests` | live stream: first seq, signals per form after an append and a submit, many writers at once, none for a resend or a 409, 204, 404, 503, pings, API shutdown, merged signals |
 | `RabbitMqTests.cs` | `RabbitMqTests` | two API instances on one broker: signals cross, also for two tenants and never into the stream of the other, the broker stops and comes back, no broker at start, full buffer, unreadable message |
 | `OwnerEmailTests.cs` | `OwnerEmailTests` | the email about a submit: outbox row only for a successful submit and only with a broker, repeated message, retry, 5 failures and unreadable messages to the dead-letter queue, a worker that stops before its ack, two workers, 100 submits through a crash, two tenants on two instances, the sweep, a submit wakes its own tenant only, a tenant database that is down or does not answer, cleanup of every tenant after 7 days, dev mailbox |
@@ -452,21 +433,20 @@ How the harness works (`Infrastructure.cs`):
 | `TenantTests.cs` | `TenantTests` | two users of one tenant: edit and delete each other's types, same answers everywhere, `create-user` with a colleague, tenant name and users, rename and its messages |
 | `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email to several users, one refused address, mail server down |
 | `TenantDatabaseTests.cs` | `TenantDatabaseTests` | a database per tenant, each test with its own catalog: two new tenants in two databases, 503 until ready on every endpoint that reads tenant data, trying again after a failure, two instances at once, `migrate` with a tenant that fails, `create-user` |
-| `TenantSplitTests.cs` | `TenantSplitTests` | `split-tenants` on a filled database with three tenants: all rows, sessions and old links work after it, a second run, new data is never overwritten, a row that changes on the way, a tenant that fails, every reason to refuse, the `migrate` guard |
 | `TenantUrlTests.cs` | `TenantUrlTests` | the 9 share-token endpoints answer 404 under the URL of another tenant, an unknown tenant, the public name is never an email address, old links find their tenant |
 | `SharedFormTests.cs` | `SharedFormTests` | a visitor opens and submits any form from the list, the token leaves the list at the submit, a known token shows submitted answers only to the owner, only the owner opens a form by id, only the owner receives prior answers |
-| `PrivateFormTypeTests.cs` | `PrivateFormTypeTests` | public and private types, for a visitor and a user of another tenant: the 9 share-token endpoints, creating, options, lists, batteries with a private form, switching a type with existing, open and submitted forms, moving a form to a private type, bad values, the migration; colleagues fill in private forms |
+| `PrivateFormTypeTests.cs` | `PrivateFormTypeTests` | public and private types, for a visitor and a user of another tenant: the 9 share-token endpoints, creating, options, lists, batteries with a private form, switching a type with existing, open and submitted forms, moving a form to a private type, bad values; colleagues fill in private forms |
 | `VisitorWriteTests.cs` | `VisitorWriteTests` | visitors create, rename and complete forms and batteries; owner of the result, no prior answers, type options, no delete, no type writes, owner rows cannot be renamed by token, the shared limit that does not block login |
-| `PublicInstanceTests.cs` | `PublicInstanceTests` | the public lists of one tenant: all statuses, no rows of other tenants, slot order, blank answers, only the tokens of open forms, the same for its own users, ownerless rows hidden |
+| `PublicInstanceTests.cs` | `PublicInstanceTests` | the public lists of one tenant: all statuses, no rows of other tenants, slot order, blank answers, only the tokens of open forms, the same for its own users, rows of another tenant in the same database hidden |
 | `FormTypeTests.cs` | `FormTypeTests` | `/api/form-types` CRUD, field order, validation problems, no-op PATCH keeps `updatedAt`, CORS |
 | `FormTests.cs` | `FormTests` | `/api/forms` CRUD, by-token, submit (snapshot, 409 on resubmit, concurrent submits), prior answers, ISO 8601 datetime output |
 | `FormListTests.cs`, `BatteryListTests.cs`, `TypeListTests.cs` | the same names | paging, every sort in both directions, the tie-break, filters, special characters in `search`, bad values, rows of other owners never counted, visitors get no answers |
 | `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, two SQL queries per list |
 | `ContractTests.cs` | `ContractTests` | contract edge cases: 404 problems on every resource, malformed JSON, OpenAPI document (typed schemas, matches the committed file), non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
 | `FormEventTests.cs` | `FormEventTests` | the three event endpoints (order, 404, 409, idempotent resend, validation problems, limits, cascade delete), `started_at` (set by the first stored event, not by empty or rejected batches) and the submit check (match, mismatch, gaps, no log) |
-| `FormServerEventTests.cs` | `FormServerEventTests` | the `created` and `submitted` events: every way to create a form, one per submit, kept out of the log and the activity, refused from a browser, the migration backfill and its undo |
+| `FormServerEventTests.cs` | `FormServerEventTests` | the `created` and `submitted` events: every way to create a form, one per submit, kept out of the log and the activity, refused from a browser |
 | `FormEventVisitorTests.cs` | `FormEventVisitorTests` | the visitor signature: every event type and way to create a form, one per browser, kept by a resend and a sign-in, cookie flags, invalid cookies, the owner's codes, raw id never returned |
 | `FormActivityTests.cs` | `FormActivityTests` | `GET /api/forms/activity`: grouping and order, exact fields, the 10-event cap, forms without events, `limit` and its validation message, owner scoping |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer formatting (Yes/No, lists, objects), choice matching, date format, file name, the PDF endpoint |
-| `SchemaTests.cs` | `SchemaTests` | fresh schema (tables, cascade rules), database names match the models of all three contexts, the catalog and tenant contexts split the schema, old history columns renamed, idempotent migrate, `form_type_ids` jsonb to `uuid[]` conversion, `RemovePublicForms` keeps who created a form, `TimeProvider` timestamps, constraints |
+| `SchemaTests.cs` | `SchemaTests` | a new catalog and a new tenant database have exactly the tables and names of their models, cascade rules, a tenant with users cannot be deleted, `TimeProvider` timestamps, constraints |
 | `UnitTests.cs` | `RequestTests`, `ApiJsonTests`, `BatteryDtoTests`, `FormEventFoldTests` | `[NotBlank]` and `RequestText`, datetime output, JSON round trip, `GetUtcNowMicros`, `BatteryDto` slot order, `FormEventFold` against the shared fixtures |

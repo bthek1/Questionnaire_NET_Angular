@@ -13,30 +13,8 @@ using Testcontainers.PostgreSql;
 
 namespace FormBuilder.Api.Tests;
 
-// For what only the one database can hold: types without a tenant, and keys from a type to its tenant.
-public sealed class SingleDatabaseFactAttribute : FactAttribute
-{
-    public SingleDatabaseFactAttribute()
-    {
-        if (PostgresFixture.Split) Skip = "Runs with `just net-test-single`.";
-    }
-}
-
-// For what only separate databases can show, such as one of them that is down.
-public sealed class SplitDatabasesFactAttribute : FactAttribute
-{
-    public SplitDatabasesFactAttribute()
-    {
-        if (!PostgresFixture.Split) Skip = "Runs with `just net-test`.";
-    }
-}
-
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    // The suite runs with a database per tenant. TEST_SPLIT_DATABASES=false (`just net-test-single`)
-    // runs the same tests on the one database that is still the default (issue #22).
-    public static readonly bool Split = Environment.GetEnvironmentVariable("TEST_SPLIT_DATABASES") != "false";
-
     private readonly PostgreSqlContainer _pg = new PostgreSqlBuilder("postgres:16-alpine").Build();
 
     // One owner for the whole run. ResetAsync keeps this user, so the session
@@ -89,15 +67,10 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     // So that the first request after a registration does not get a 503.
     public Task ProvisionAsync(Guid tenant) =>
-        Split ? Factory.Services.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant) : Task.CompletedTask;
+        Factory.Services.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant);
 
     public string TenantConnectionString(Guid tenant) =>
-        Split ? new NpgsqlConnectionStringBuilder(ConnectionString) { Database = Database.TenantName(tenant) }.ConnectionString : ConnectionString;
-
-    // The whole schema, for the migrations. Tests of the app use Db() and Catalog().
-    public AppDbContext NewDb(string? connectionString = null) =>
-        new(new DbContextOptionsBuilder<AppDbContext>()
-            .UseNpgsql(connectionString ?? ConnectionString).Options);
+        new NpgsqlConnectionStringBuilder(ConnectionString) { Database = Database.TenantName(tenant) }.ConnectionString;
 
     public async Task ResetAsync()
     {
@@ -105,8 +78,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(TenantConnectionString(TenantId)).Options);
         await tenant.Database.ExecuteSqlRawAsync("TRUNCATE outbox_messages, form_events, forms, batteries, battery_types, form_types CASCADE");
         await using var db = new CatalogDbContext(new DbContextOptionsBuilder<CatalogDbContext>().UseNpgsql(ConnectionString).Options);
-        await db.Database.ExecuteSqlRawAsync("TRUNCATE processed_messages");
-        if (Split) await db.Database.ExecuteSqlRawAsync("TRUNCATE old_share_links");
+        await db.Database.ExecuteSqlRawAsync("TRUNCATE processed_messages, old_share_links");
         // The databases of the other tenants stay until the container goes. Nothing finds them without their row.
         await db.Database.ExecuteSqlAsync($"DELETE FROM asp_net_users WHERE id <> {OwnerId}");
         await db.Database.ExecuteSqlAsync($"DELETE FROM tenants WHERE id <> {TenantId}");
@@ -133,7 +105,6 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
     // raised here. AuthTests lowers it on its own host to test the limit.
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder
         .UseSetting("ConnectionStrings:Default", connectionString)
-        .UseSetting(Database.SplitDatabases, PostgresFixture.Split.ToString())
         // The user secrets of a developer must not make the tests send real email.
         .UseSetting("SMTP_URL", "")
         .UseSetting(AuthSetup.AllowRegistration, "true")
@@ -174,26 +145,22 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
     // Form types and battery types belong to the fixture tenant unless the test says otherwise.
     protected async Task<T> Seed<T>(T entity) where T : class
     {
-        if (entity is FormType { TenantId: null } type) type.TenantId = PostgresFixture.TenantId;
-        if (entity is BatteryType { TenantId: null } batteryType) batteryType.TenantId = PostgresFixture.TenantId;
+        if (entity is FormType type && type.TenantId == Guid.Empty) type.TenantId = PostgresFixture.TenantId;
+        if (entity is BatteryType batteryType && batteryType.TenantId == Guid.Empty) batteryType.TenantId = PostgresFixture.TenantId;
         await using var db = Db((entity as FormType)?.TenantId ?? (entity as BatteryType)?.TenantId);
         db.Add(entity);
         await db.SaveChangesAsync();
         return entity;
     }
 
-    // Rows that nobody may see: types of no tenant, from before accounts. A tenant's own database
-    // cannot hold those, so there they get a tenant that does not exist.
+    // Types of another tenant in the database of the fixture tenant, as after a wrong connection.
+    // The tenant filter of each query must still hide them.
     protected async Task AddStray(params object[] entities)
     {
-        await using DbContext db = PostgresFixture.Split ? Db() : Fx.NewDb();
+        await using var db = Db();
         db.AddRange(entities);
-        if (PostgresFixture.Split)
-        {
-            foreach (var type in db.ChangeTracker.Entries<FormType>()) type.Entity.TenantId = Guid.NewGuid();
-            foreach (var type in db.ChangeTracker.Entries<BatteryType>()) type.Entity.TenantId = Guid.NewGuid();
-        }
-        db.ChangeTracker.StampTimes(DateTime.UtcNow);
+        foreach (var type in db.ChangeTracker.Entries<FormType>()) type.Entity.TenantId = Guid.NewGuid();
+        foreach (var type in db.ChangeTracker.Entries<BatteryType>()) type.Entity.TenantId = Guid.NewGuid();
         await db.SaveChangesAsync();
     }
 

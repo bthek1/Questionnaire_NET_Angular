@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FormBuilder.Api.Data;
 
 // What the app needs before it knows the tenant: users, tenants and keys. Never join it with
-// TenantDbContext: each tenant gets its own database (issue #22), and PostgreSQL cannot join two.
+// TenantDbContext: each tenant has its own database, and PostgreSQL cannot join two.
 // IdentityUserContext, not IdentityDbContext: users without role tables, because nothing uses roles yet.
 public class CatalogDbContext(DbContextOptions<CatalogDbContext> options, TimeProvider? time = null)
     : IdentityUserContext<AppUser, Guid>(options), IDataProtectionKeyContext
@@ -15,7 +15,7 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options, TimePr
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
-    // Only in the catalog's own database, so do not query it while Tenancy:SplitDatabases is off.
+    // Links from before issue #22, which do not name their tenant. Nothing adds rows.
     public DbSet<OldShareLink> OldShareLinks => Set<OldShareLink>();
 
     // Here and not beside the outbox, because OwnerEmailWorker reads the users in the same transaction.
@@ -31,7 +31,6 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options, TimePr
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
-        Configure(b);
         b.Entity<OldShareLink>(e =>
         {
             e.HasKey(x => x.Token);
@@ -39,10 +38,7 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options, TimePr
             e.Property(x => x.Kind).HasMaxLength(16);
             e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
-    }
 
-    internal static void Configure(ModelBuilder b)
-    {
         // Identity sets its table and index names explicitly (AspNetUsers, EmailIndex),
         // so the snake case convention does not reach them.
         b.Entity<AppUser>(e =>

@@ -186,23 +186,18 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
     }
 
     [Fact]
-    public async Task A_deleted_form_and_a_type_without_an_owner_send_nothing()
+    public async Task A_deleted_form_and_a_form_of_another_tenant_send_nothing()
     {
         var mailer = new FakeMailer();
         await using var api = Instance(mailer);
-        var (ownerless, last) = (await SeedForm(), await SeedForm());
-        // The database of a tenant has no types without one.
-        if (!PostgresFixture.Split)
-            await using (var db = Fx.NewDb())
-                await db.FormTypes.Where(x => x.Id == ownerless.FormTypeId).ExecuteUpdateAsync(x => x.SetProperty(t => t.TenantId, (Guid?)null));
+        var (foreign, last) = (await SeedForm(), await SeedForm());
         var client = api.CreateClient();
         await Connected<OwnerEmailWorker>(api);
 
         var deleted = Guid.NewGuid();
         await PublishRaw($$"""{"tenantId": "{{PostgresFixture.TenantId}}", "formId": "{{Guid.NewGuid()}}"}""", deleted.ToString());
-        // In a split setup its type has an owner, but not this one.
-        var other = PostgresFixture.Split ? await NewTenant("other@example.com") : PostgresFixture.TenantId;
-        await PublishRaw($$"""{"tenantId": "{{other}}", "formId": "{{ownerless.Id}}"}""", Guid.NewGuid().ToString());
+        var other = await NewTenant("other@example.com");
+        await PublishRaw($$"""{"tenantId": "{{other}}", "formId": "{{foreign.Id}}"}""", Guid.NewGuid().ToString());
         await Submit(client, last);
 
         await Until(() => !mailer.Sent.IsEmpty);
@@ -374,7 +369,7 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         Assert.Equal(new[] { (PostgresFixture.OwnerEmail, Link(mine)), ("other@example.com", Link(theirs)) }.Order(), mailer.Sent.Order());
     }
 
-    [SplitDatabasesFact]
+    [Fact]
     public async Task A_submit_wakes_the_dispatcher_for_its_own_tenant_only()
     {
         var other = await NewTenant("other@example.com");
@@ -393,7 +388,7 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         Assert.False(await Published(other, second));
     }
 
-    [SplitDatabasesFact]
+    [Fact]
     public async Task A_database_that_is_down_delays_only_its_own_tenant()
     {
         var other = await NewTenant("other@example.com");
@@ -428,7 +423,7 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         }
     }
 
-    [SplitDatabasesFact]
+    [Fact]
     public async Task A_database_that_does_not_answer_gives_way_to_the_others()
     {
         var other = await NewTenant("other@example.com");

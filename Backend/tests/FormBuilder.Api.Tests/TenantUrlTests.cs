@@ -18,15 +18,12 @@ public class TenantUrlTests(PostgresFixture fx) : ApiTest(fx)
         var batteryType = await Seed(new BatteryType { Title = "Intake", FormTypeIds = [type.Id] });
         var battery = await Seed(new Battery { BatteryTypeId = batteryType.Id, Name = "Own" });
         await Seed(new Form { FormTypeId = type.Id, BatteryId = battery.Id, BatteryOrder = 0, CreatedByVisitor = true });
-        // Phase 5 of issue #22 copies these from the one database.
-        if (PostgresFixture.Split)
-        {
-            await using var catalog = Catalog();
-            catalog.AddRange(
-                new OldShareLink { Token = form.ShareToken, TenantId = PostgresFixture.TenantId, Kind = OldShareLink.Form },
-                new OldShareLink { Token = battery.ShareToken, TenantId = PostgresFixture.TenantId, Kind = OldShareLink.Battery });
-            await catalog.SaveChangesAsync();
-        }
+        // As if both were made before the links named their tenant.
+        await using var catalog = Catalog();
+        catalog.AddRange(
+            new OldShareLink { Token = form.ShareToken, TenantId = PostgresFixture.TenantId, Kind = OldShareLink.Form },
+            new OldShareLink { Token = battery.ShareToken, TenantId = PostgresFixture.TenantId, Kind = OldShareLink.Battery });
+        await catalog.SaveChangesAsync();
         return (form, battery);
     }
 

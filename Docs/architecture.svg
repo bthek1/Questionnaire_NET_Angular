@@ -204,14 +204,14 @@
   <!-- ============ Database ============ -->
   <rect x="1060" y="80" width="600" height="1080" rx="10" fill="#111d2c" stroke="#4a86c5" stroke-width="1.5"/>
   <text x="1075" y="107" class="col" fill="#79b8ff">Database: PostgreSQL 16</text>
-  <text x="1075" y="124" class="colsub">questionnaire_db, Backend/docker-compose.yml</text>
+  <text x="1075" y="124" class="colsub">tenant_&lt;id&gt;: one database for each tenant</text>
   <rect x="1080" y="140" width="290" height="136" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,164 V145 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V164 z" fill="#2f5f8f"/>
   <text x="1090" y="157" class="tname">form_types</text>
   <text x="1090" y="180" class="mono">id</text>
   <text x="1230" y="180" class="mono dim">uuid PK</text>
   <text x="1090" y="197" class="mono">tenant_id</text>
-  <text x="1230" y="197" class="mono dim">uuid FK, null</text>
+  <text x="1230" y="197" class="mono dim">uuid</text>
   <text x="1090" y="214" class="mono">title</text>
   <text x="1230" y="214" class="mono dim">varchar(255)</text>
   <text x="1090" y="231" class="mono">form_json</text>
@@ -311,7 +311,7 @@
   <text x="1425" y="180" class="mono">id</text>
   <text x="1550" y="180" class="mono dim">uuid PK</text>
   <text x="1425" y="197" class="mono">tenant_id</text>
-  <text x="1550" y="197" class="mono dim">uuid FK, null</text>
+  <text x="1550" y="197" class="mono dim">uuid</text>
   <text x="1425" y="214" class="mono">title</text>
   <text x="1550" y="214" class="mono dim">varchar(255)</text>
   <text x="1425" y="231" class="mono">description</text>
@@ -342,11 +342,7 @@
   <text x="1538" y="300" class="lbl">cascade</text>
   <path d="M1370,367 H1392 V353 H1412" class="link" marker-end="url(#arrow)"/>
   <text x="1392" y="385" class="small" text-anchor="middle">set null</text>
-  <path d="M1080,193 H1068 V892 H1077" class="link" marker-end="url(#arrow)"/>
-  <text x="1090" y="843" class="lbl">restrict (tenant_id)</text>
   <path d="M1225,966 V959" class="link" marker-end="url(#arrow)"/>
-  <path d="M1645,193 H1653 V892 H1373" class="link" marker-end="url(#arrow)"/>
-  <text x="1440" y="886" class="lbl">restrict (tenant_id)</text>
   <rect x="1415" y="466" width="230" height="109" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
   <text x="1427" y="486" class="bt">Keys and checks</text>
   <text x="1427" y="508" class="mono">ck_forms_battery_order</text>
@@ -366,23 +362,35 @@
   <text x="1535" y="696" class="mono dim">timestamptz</text>
   <text x="1425" y="713" class="mono">published_at</text>
   <text x="1535" y="713" class="mono dim">timestamptz null</text>
-  <rect x="1415" y="756" width="230" height="68" rx="5" class="box" stroke="#4a86c5"/>
-  <path d="M1415,780 V761 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V780 z" fill="#2f5f8f"/>
-  <text x="1425" y="773" class="tname">processed_messages</text>
-  <text x="1425" y="796" class="mono">message_id</text>
-  <text x="1535" y="796" class="mono dim">uuid PK</text>
-  <text x="1425" y="813" class="mono">processed_at</text>
-  <text x="1535" y="813" class="mono dim">timestamptz</text>
-  <rect x="1415" y="921" width="230" height="109" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
-  <text x="1427" y="941" class="bt">Other Identity tables</text>
-  <text x="1427" y="963" class="mono">asp_net_user_claims</text>
-  <text x="1427" y="980" class="mono">asp_net_user_logins</text>
-  <text x="1427" y="997" class="mono">asp_net_user_tokens</text>
-  <text x="1427" y="1014" class="mono">data_protection_keys</text>
-  <path d="M1415,1110 H1455" class="link" marker-end="url(#arrow)"/>
-  <text x="1463" y="1114" class="lbl">FK; label = on delete</text>
-  <path d="M1415,1132 H1455" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
-  <text x="1463" y="1136" class="lbl">ordered id list, no FK</text>
+  <path d="M1415,755 H1455" class="link" marker-end="url(#arrow)"/>
+  <text x="1463" y="759" class="lbl">FK; label = on delete</text>
+  <path d="M1415,777 H1455" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <text x="1463" y="781" class="lbl">ordered id list, no FK</text>
+  <path d="M1061,836 H1659" stroke="#4a86c5" stroke-width="1" stroke-dasharray="6 5"/>
+  <text x="1075" y="851" class="colsub">Catalog: form_builder_catalog, one for the app</text>
+  <rect x="1415" y="866" width="230" height="85" rx="5" class="box" stroke="#4a86c5"/>
+  <path d="M1415,890 V871 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V890 z" fill="#2f5f8f"/>
+  <text x="1425" y="883" class="tname">old_share_links</text>
+  <text x="1425" y="906" class="mono">token</text>
+  <text x="1535" y="906" class="mono dim">uuid PK</text>
+  <text x="1425" y="923" class="mono">tenant_id</text>
+  <text x="1535" y="923" class="mono dim">uuid FK</text>
+  <text x="1425" y="940" class="mono">kind</text>
+  <text x="1535" y="940" class="mono dim">varchar(16)</text>
+  <path d="M1415,919 H1373" class="link" marker-end="url(#arrow)"/>
+  <rect x="1415" y="963" width="230" height="109" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
+  <text x="1427" y="983" class="bt">Other Identity tables</text>
+  <text x="1427" y="1005" class="mono">asp_net_user_claims</text>
+  <text x="1427" y="1022" class="mono">asp_net_user_logins</text>
+  <text x="1427" y="1039" class="mono">asp_net_user_tokens</text>
+  <text x="1427" y="1056" class="mono">data_protection_keys</text>
+  <rect x="1415" y="1084" width="230" height="68" rx="5" class="box" stroke="#4a86c5"/>
+  <path d="M1415,1108 V1089 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V1108 z" fill="#2f5f8f"/>
+  <text x="1425" y="1101" class="tname">processed_messages</text>
+  <text x="1425" y="1124" class="mono">message_id</text>
+  <text x="1535" y="1124" class="mono dim">uuid PK</text>
+  <text x="1425" y="1141" class="mono">processed_at</text>
+  <text x="1535" y="1141" class="mono dim">timestamptz</text>
 
   <!-- ============ Broker ============ -->
   <rect x="1060" y="1185" width="600" height="177" rx="10" fill="#2b1a0d" stroke="#f0883e" stroke-width="1.5"/>
