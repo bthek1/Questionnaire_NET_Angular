@@ -52,14 +52,18 @@ Run from the repo root.
 | `just mq-up`, `just mq-down` | Start and stop RabbitMQ. Management page: http://localhost:15672 (`form_builder` / `form_builder_pass`). To open it from other machines, set `RABBITMQ_UI_BIND=0.0.0.0` in `Backend/.env`, then run `just mq-up` |
 | `just mq-report` | Messages and consumers per queue, dead letters, and the outbox rows of each tenant that are not published yet. Target: 0 dead and 0 unpublished |
 | `just sync-bench` | Time a change until another client has loaded it, on one API and across two |
-| `just net-migrate` | Apply EF migrations. Prints a warning when form types or battery types have no owner. With `Tenancy__SplitDatabases`, it migrates the catalog, then [every tenant](#a-database-per-tenant) |
+| `just net-migrate` | Apply EF migrations: the catalog, then [every tenant](#a-database-per-tenant). With `Tenancy__SplitDatabases=false` it migrates the one database and warns when types have no owner |
 | `just net-test` | Run all tests (starts a throwaway Postgres and RabbitMQ with Testcontainers; needs Docker) |
 | `just net-test-single` | The same tests on one database for all tenants. `just net-test` uses a database per tenant |
 | `just net-coverage` | Run all tests with line coverage and print a per-file table (`scripts/coverage.py`) |
 | `just net-secret KEY value` | Keep a setting of this machine, such as `SMTP_URL`, in .NET user secrets: outside the repo, loaded in Development only. Restart the API after a change |
 | `just net-migration context Name` | Add an EF migration. The context is `catalog`, `tenant` or `app` (see [Migrations](#migrations)) |
+| `just net-split-tenants` | Copy `questionnaire_db` to the catalog and the tenant databases, and compare every table ([how](#from-one-database-to-a-database-per-tenant)) |
+| `just net-tenant-backup <tenant>`, `just net-tenant-restore <tenant> <file>` | [Back up and restore one tenant](#back-up-and-restore-one-tenant) |
+| `just net-tenant-backup-check` | Check both on three throwaway tenants, with an API running |
+| `just connection-bench [tenants]` | Count the database connections of two API instances with every tenant in use. Throwaway databases |
 | `just register-bench` | Time from a registration to the first form type, with a database per tenant. Throwaway databases |
-| `just net-create-user email [colleague]` | Create a user with a confirmed email (asks for the password without echoing it). With the email of a colleague, the user joins their [tenant](#tenants); without, they get their own. The tenant also gets every form type and battery type that has no owner. Use it to add a colleague, when registration is off, and once on a database from before accounts |
+| `just net-create-user email [colleague]` | Create a user with a confirmed email (asks for the password without echoing it). With the email of a colleague, the user joins their [tenant](#tenants); without, they get their own. In the one database (`Tenancy__SplitDatabases=false`) the tenant also gets every form type and battery type that has no owner. Use it to add a colleague, when registration is off, and once on a database from before accounts |
 | `just events-report` | Event log reliability of each tenant and in total: mismatch and gap rates over submitted forms with a log, then the latest 10 problem forms, then events without a visitor signature |
 | `docker compose -f Backend/docker-compose.yml --profile api up -d --build` | Run Postgres and the API image (`Dockerfile`) in Docker instead of `dotnet run` |
 
@@ -72,12 +76,13 @@ Environment variables:
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | the local docker-compose database |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` (comma separated) |
 | `ConnectionStrings__Default` | overrides all `DB_*` values |
-| `Tenancy__SplitDatabases` | `false`. `true`: [a database per tenant](#a-database-per-tenant). `DB_NAME` is then the catalog, by default `form_builder_catalog` |
+| `Tenancy__SplitDatabases` | `true`, set in `appsettings.json`: [a database per tenant](#a-database-per-tenant). `DB_NAME` is the catalog, by default `form_builder_catalog`. `false`: one database for everything, until Phase 6 of issue #22 |
 | `RABBITMQ_URL` | unset: signals stay in the memory of one API instance, and owners get no email about a submit. Set it on every instance when you run more than one |
 | `FRONTEND_URL` | `http://localhost:4200`. Start of the link in the [owner email](#owner-email) |
 | `SMTP_URL` | unset: emails go only to the log and the dev mailbox. For example `smtp://localhost:1025` for [Mailpit](https://mailpit.axllent.org). Plain SMTP, without a login or TLS |
 | `EMAIL_FROM` | `form-builder@localhost` |
 | `Email__RetryDelaySeconds` | `10` (see [Owner email](#owner-email)). It is an argument of the queue, so delete `owner-email` once after a change |
+| `Outbox__SweepSeconds` | `60`. Time between two sweeps of the [outbox](#owner-email) over all tenants |
 | `Live__StreamsPerForm`, `Live__HeartbeatSeconds` | `100`, `15` (see [Live updates](#live-updates)) |
 | `Broker__Admins` | Unset: nobody. Emails, separated by commas, that may see the [RabbitMQ page](#rabbitmq-page). `*` (in `appsettings.Development.json`) means every signed-in user |
 | `RABBITMQ_MANAGEMENT_URL` | The host and login of `RABBITMQ_URL`, on port 15672 (15671 for `amqps`) |
@@ -347,7 +352,7 @@ Payload shapes are in [survey-json.instructions.md](../.github/instructions/surv
 
 ## Database contexts
 
-Issue #22 gives each tenant its own database. The code for it is in place behind the setting `Tenancy:SplitDatabases`, which is off by default until the data is copied (Phase 5). While it is off, every context connects to the one database.
+Issue #22 gives each tenant its own database. The setting `Tenancy:SplitDatabases` is on by default since Phase 5. Phase 6 removes it, together with the one database. While it is off, every context connects to the one database.
 
 | Context | Tables | Used by |
 |---|---|---|
@@ -361,11 +366,11 @@ Issue #22 gives each tenant its own database. The code for it is in place behind
 
 ### A database per tenant
 
-With `Tenancy__SplitDatabases=true`, the catalog is `form_builder_catalog` (or `DB_NAME`), and each tenant has `tenant_<id>` on the same server. The database user needs the `CREATEDB` right.
+The catalog is `form_builder_catalog` (or `DB_NAME`), and each tenant has `tenant_<id>` on the same server. The database user needs the `CREATEDB` right.
 
 | Part | What it does | Where |
 |---|---|---|
-| Connection | `TenantDbContext` connects to the database of `CurrentTenant`, at most 5 connections per pool, closed after 60 s idle. The name comes only from the id | `Database.TenantConnectionString`, `Program.cs` |
+| Connection | `TenantDbContext` connects to the database of `CurrentTenant`, at most 5 connections per pool, closed after 10 s idle. The name comes only from the id | `Database.TenantConnectionString`, `Program.cs` |
 | Work outside a request | `scopes.CreateTenantScope(id)` makes a scope for one tenant. `TenantDbContext` throws in a scope without a tenant | `Data/CurrentTenant.cs` |
 | New tenants | `TenantProvisioner` creates and migrates the database of each tenant with a null `tenants.provisioned_at`, right after a registration and every 5 s. After a failure it tries again. An advisory lock in the catalog makes a second API instance wait | `Data/TenantProvisioner.cs` |
 | Until it is ready | Every endpoint whose handler takes a `TenantDbContext` answers 503 with the type `/problems/setting-up`. The session, the account and health work. The app shows "Setting up your organisation" and asks again each second, for 30 s | `UseCurrentTenant`, `api/http.ts` |
@@ -377,8 +382,36 @@ With `Tenancy__SplitDatabases=true`, the catalog is `form_builder_catalog` (or `
 - `just events-report` and `just mq-report` read every tenant and print a total. They use the catalog when `form_builder_catalog` exists, else `questionnaire_db`. `Tenancy__SplitDatabases` and `DB_NAME` override that. They exit with 1 when a database cannot be read.
 - The benchmarks run with a database per tenant. `Tenancy__SplitDatabases=false just list-bench` measures the one database.
 - A tenant database has no default for `form_types.is_public`. Raw SQL must name that column; the app always does.
-- Until Phase 5, an old share link (`/take/<token>`) finds nothing in a split setup, because `old_share_links` is empty.
-- `just register-bench` (2026-12-13, 4 cores): p95 1.1 s from registration to the first form type, and 2.5 s with 20 registrations at once. About 1 s of each is the wait before the app asks again. 41 tenants in use then held 60 connections on one instance. The server allows 100, so Phase 5 must look at this before it turns the setting on. Without requests, the same 41 tenants hold 6 connections on two instances. It was 88 while the outbox sweep went through the pools.
+- `old_share_links` holds the forms and batteries from before the copy, and nothing adds to it. So `/take/<token>` without a tenant works only for those. Every newer link names its tenant.
+- `just register-bench` (2026-12-13, 4 cores): p95 1.1 s from registration to the first form type, and 2.5 s with 20 registrations at once. About 1 s of each is the wait before the app asks again.
+- Connections: the server allows 100, and each tenant in use needs at least one on each API instance. `just connection-bench` (2026-12-13, two instances): 6 tenants use at most 16 at a normal pace and 49 under full load. 40 tenants that each send a request every 30 s use at most 50. 40 tenants that are all busy within the same 10 s use 85. Before there are more than that, add PgBouncer or raise `max_connections`.
+
+### From one database to a database per tenant
+
+`just net-split-tenants` copies `questionnaire_db`. It only reads that database, so it stays as the way back.
+
+1. Wait until `just mq-report` shows 0 unpublished rows and empty queues.
+2. Stop the API and every other client of the database, such as a database extension in the editor. The command refuses to start while one is connected.
+3. Back up: `(umask 077; mkdir -p Backend/backups; docker exec backend-db-1 pg_dump -Fc -U questionnaire_user questionnaire_db > Backend/backups/questionnaire_db.dump)`.
+4. Run `just net-split-tenants`. It must end with `0 differences.`
+5. Start the API. `Tenancy:SplitDatabases` is on in `appsettings.json`. Never change it while the API runs: the API reads that file again at once.
+
+- It copies and compares each database in one transaction: the row count and a checksum over all rows of each table. A difference is never committed.
+- The catalog goes last. Until then no tenant can be used, so a failure halfway cannot show half of the data. Fix the cause and run it again.
+- It compares a target that has data and never writes to it. After the switch, new data therefore shows as a difference and is safe.
+- It copies nothing while types have no tenant, outbox rows are not published, or a form is in a battery of another tenant. It says how to fix each.
+- `outbox_messages` is not copied. A published row has no reader any more.
+- `just net-migrate` stops while the catalog is empty and `questionnaire_db` still has tenants. Otherwise `just dev` would start without any user.
+- To go back, turn the setting off. What was written to the new databases is then lost.
+
+### Back up and restore one tenant
+
+`<tenant>` is its id, its name or the email of one of its users. A backup is a `pg_dump` file in `Backend/backups/`. It holds answers, so only you can read it, and git ignores the folder.
+
+- A restore fills a new database and then swaps the names. The old database stays as `tenant_<id>_<time>`. The command prints that name. Drop it when the restore is right.
+- It refuses the backup of another tenant. A broken file changes nothing.
+- The API can stay up. Each connection that it has open to the old database fails once with a 500, at most 5 per instance.
+- Users and the name of the tenant are in the catalog, so a backup does not hold them and a restore does not change them. Back up the catalog with `pg_dump` as well.
 
 ## Migrations
 
@@ -419,6 +452,7 @@ How the harness works (`Infrastructure.cs`):
 | `TenantTests.cs` | `TenantTests` | two users of one tenant: edit and delete each other's types, same answers everywhere, `create-user` with a colleague, tenant name and users, rename and its messages |
 | `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email to several users, one refused address, mail server down |
 | `TenantDatabaseTests.cs` | `TenantDatabaseTests` | a database per tenant, each test with its own catalog: two new tenants in two databases, 503 until ready on every endpoint that reads tenant data, trying again after a failure, two instances at once, `migrate` with a tenant that fails, `create-user` |
+| `TenantSplitTests.cs` | `TenantSplitTests` | `split-tenants` on a filled database with three tenants: all rows, sessions and old links work after it, a second run, new data is never overwritten, a row that changes on the way, a tenant that fails, every reason to refuse, the `migrate` guard |
 | `TenantUrlTests.cs` | `TenantUrlTests` | the 9 share-token endpoints answer 404 under the URL of another tenant, an unknown tenant, the public name is never an email address, old links find their tenant |
 | `SharedFormTests.cs` | `SharedFormTests` | a visitor opens and submits any form from the list, the token leaves the list at the submit, a known token shows submitted answers only to the owner, only the owner opens a form by id, only the owner receives prior answers |
 | `PrivateFormTypeTests.cs` | `PrivateFormTypeTests` | public and private types, for a visitor and a user of another tenant: the 9 share-token endpoints, creating, options, lists, batteries with a private form, switching a type with existing, open and submitted forms, moving a form to a private type, bad values, the migration; colleagues fill in private forms |

@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type Browser } from '@playwright/test'
 import {
+  answerOldLink,
   answerStored,
   API,
   BASE_URL,
@@ -110,6 +111,7 @@ test('visitors fill in one form together, and only the owner reads the answers',
   await expect(bobsRow).toContainText('Submitted')
   await expect(bobsRow.getByRole('link')).toHaveCount(0)
   // A link from before links named the organisation.
+  await answerOldLink(bob.page, form.shareToken)
   await bob.page.goto(`/take/${form.shareToken}`)
   await expect(bob.page).toHaveURL(new RegExp(publicPage(`/take/${form.shareToken}$`)))
   await expect(bob.page.getByRole('heading', { name: 'Already submitted' })).toBeVisible()

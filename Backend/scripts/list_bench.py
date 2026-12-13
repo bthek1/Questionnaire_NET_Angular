@@ -55,7 +55,7 @@ SELECT gen_random_uuid(), t.id, b.id, CASE WHEN b.id IS NULL THEN NULL ELSE (n -
 FROM generate_series(1, 10000) n
 JOIN (SELECT *, row_number() OVER () AS i FROM form_types) t ON t.i = 1 + n % 20
 LEFT JOIN (SELECT id, row_number() OVER () AS i FROM batteries) b ON n <= 5000 AND b.i = 1 + (n - 1) / 5;
-ANALYZE;
+VACUUM ANALYZE;
 """
 
 REQUESTS = [

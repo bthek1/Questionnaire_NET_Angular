@@ -89,7 +89,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         var cs = new NpgsqlConnectionStringBuilder(Database.TenantConnectionString(config, id));
 
         Assert.Equal("tenant_0b0e0000000070008000" + "00000000000f", cs.Database);
-        Assert.Equal(("db", "u", "p", 5, 60), (cs.Host, cs.Username, cs.Password, cs.MaxPoolSize, cs.ConnectionIdleLifetime));
+        Assert.Equal(("db", "u", "p", 5, 10), (cs.Host, cs.Username, cs.Password, cs.MaxPoolSize, cs.ConnectionIdleLifetime));
     }
 
     [Fact]

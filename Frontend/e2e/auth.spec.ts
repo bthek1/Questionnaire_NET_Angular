@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
 import {
+  answerOldLink,
   API,
   Cleanup,
   E2E_OWNER,
@@ -147,6 +148,7 @@ test('a respondent opens a take link without an account', async ({ page }) => {
   await shoot(page, 'auth-take-signed-out')
 
   // A link from before it named the organisation opens the same form.
+  await answerOldLink(page, form.shareToken)
   await page.goto(`/take/${form.shareToken}`)
   await expect(page).toHaveURL(new RegExp(`${publicPage(`/take/${form.shareToken}`)}$`))
   await expect(page.getByText('Your name')).toBeVisible()

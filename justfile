@@ -148,7 +148,7 @@ net-dev-second: mq-up
 net-test:
     {{test_lock}} dotnet test {{net_dir}} --nologo -v q
 
-# The same tests with one database for every tenant (Tenancy:SplitDatabases off, the default until issue #22 is done)
+# The same tests with one database for every tenant (Tenancy:SplitDatabases off)
 [group('dotnet')]
 net-test-single:
     TEST_SPLIT_DATABASES=false {{test_lock}} dotnet test {{net_dir}} --nologo -v q
@@ -188,6 +188,11 @@ sync-bench: mq-up
 register-bench:
     uv run --no-project --with rich {{net_dir}}/scripts/register_bench.py
 
+# Count the database connections of two API instances with every tenant in use. Throwaway databases; needs `just db-up`
+[group('dotnet')]
+connection-bench tenants="40":
+    uv run --no-project --with rich {{net_dir}}/scripts/connection_bench.py {{tenants}}
+
 # Add an EF migration: just net-migration tenant AddSomething. Contexts: catalog, tenant, and app
 # (the one database that is used while Tenancy:SplitDatabases is off; it needs every change too)
 [group('dotnet')]
@@ -220,6 +225,27 @@ db-down:
 [group('database')]
 db-reset:
     docker compose -f {{net_dir}}/docker-compose.yml down -v
+
+# Copy questionnaire_db to the catalog and a database for each tenant, and compare every table (issue #22).
+# It only reads the source, and never writes to a target that has data. Stop the API first
+[group('database')]
+net-split-tenants:
+    Tenancy__SplitDatabases=true dotnet run --project {{net_api}} -- split-tenants
+
+# Back up one tenant to Backend/backups/ (not in git): its id, its name or the email of a user
+[group('database')]
+net-tenant-backup tenant:
+    uv run --no-project --with rich {{net_dir}}/scripts/tenant_backup.py backup {{quote(tenant)}}
+
+# Put a backup in place of the tenant's database. The old database stays under another name
+[group('database')]
+net-tenant-restore tenant file:
+    uv run --no-project --with rich {{net_dir}}/scripts/tenant_backup.py restore {{quote(tenant)}} {{quote(absolute_path(file))}}
+
+# Check backup and restore on three throwaway tenants
+[group('database')]
+net-tenant-backup-check:
+    uv run --no-project --with rich {{net_dir}}/scripts/backup_check.py
 
 # Reliability of the form event log, per tenant and in total: submits whose stored log folds to the
 # submitted answers (events_match), submits with missing seqs (event_gaps), and events

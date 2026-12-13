@@ -147,4 +147,5 @@ def main() -> None:
         sys.exit(str(e))
 
 
-main()
+if __name__ == "__main__":
+    main()

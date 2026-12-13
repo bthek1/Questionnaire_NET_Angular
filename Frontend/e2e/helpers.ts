@@ -15,6 +15,12 @@ export const OWNER_STATE = 'test-results/.auth/owner.json'
 export const OWNER_TENANT = 'test-results/.auth/tenant.json'
 const tenantId = () => (JSON.parse(readFileSync(OWNER_TENANT, 'utf8')) as { id: string }).id
 export const publicPage = (path: string) => `/o/${tenantId()}${path}`
+// Only links from before issue #22 are in the catalog, and a test cannot make one of those. So the
+// lookup is answered here; TenantUrlTests and TenantSplitTests cover it on the server.
+export const answerOldLink = (page: Page, token: string) =>
+  page.route(`**/api/share-links/${token}`, (route) =>
+    route.fulfill({ json: { tenantId: tenantId() } }),
+  )
 export const publicApi = (path: string) => `/tenants/${tenantId()}${path}`
 
 // A second user in the owner's tenant. Registering always makes a new tenant, so create this

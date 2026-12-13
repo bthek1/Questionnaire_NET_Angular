@@ -13,6 +13,9 @@ public static class Database
 {
     public const string SplitDatabases = "Tenancy:SplitDatabases";
 
+    public const string CatalogName = "form_builder_catalog";
+    public const string OneName = "questionnaire_db";
+
     public static bool IsSplit(IConfiguration config) => config.GetValue<bool>(SplitDatabases);
 
     // The only place that makes this name. It comes from the id, never from text that a user typed.
@@ -24,7 +27,7 @@ public static class Database
         {
             Database = TenantName(tenant),
             MaxPoolSize = 5,
-            ConnectionIdleLifetime = 60,
+            ConnectionIdleLifetime = 10,
         }.ConnectionString;
 
     // For background work on every tenant. Without a pool, so a sweep leaves no connection open in
@@ -39,7 +42,7 @@ public static class Database
         {
             Host = config["DB_HOST"] ?? "localhost",
             Port = int.Parse(config["DB_PORT"] ?? "5432"),
-            Database = config["DB_NAME"] ?? (IsSplit(config) ? "form_builder_catalog" : "questionnaire_db"),
+            Database = config["DB_NAME"] ?? (IsSplit(config) ? CatalogName : OneName),
             Username = config["DB_USER"] ?? "questionnaire_user",
             Password = config["DB_PASSWORD"] ?? "questionnaire_pass",
         }.ConnectionString;
@@ -81,6 +84,11 @@ public static class Database
 
         var scopes = services.GetRequiredService<IServiceScopeFactory>();
         var tenants = await catalog.Tenants.OrderBy(x => x.CreatedAt).Select(x => new { x.Id, x.ProvisionedAt }).ToListAsync(ct);
+        if (tenants.Count == 0 && await TenantSplit.IsWaitingAsync(services.GetRequiredService<IConfiguration>(), ct))
+        {
+            output.WriteLine($"The data is still in {OneName}. Run `just net-split-tenants` to copy it, or drop that database to start empty.");
+            return false;
+        }
         var failed = 0;
         foreach (var tenant in tenants)
         {
@@ -112,6 +120,8 @@ public static class Database
     {
         await using var scope = scopes.CreateTenantScope(tenant);
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+        // Without a pool: the command visits every tenant, and each pool would keep a connection open.
+        db.Database.SetConnectionString(new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString()) { Pooling = false }.ConnectionString);
         // EF would create it, and an empty database would hide that the data is gone.
         if (!await db.GetService<IRelationalDatabaseCreator>().ExistsAsync(ct))
             throw new InvalidOperationException("The database does not exist. Restore it from a backup.");

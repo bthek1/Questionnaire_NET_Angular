@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FormBuilder.Api.Data;
 
 // Creates and migrates the database of each tenant that has none, and tries again after a failure.
-// Idle while Tenancy:SplitDatabases is off. Only this class and the migrate command may call
+// Idle while Tenancy:SplitDatabases is off. Only this class and the migrate and split-tenants commands may call
 // MigrateAsync: it creates a missing database, so a request must never do it.
 public sealed class TenantProvisioner(
     IServiceScopeFactory scopes, IConfiguration config, TimeProvider time, ILogger<TenantProvisioner> log) : BackgroundService
