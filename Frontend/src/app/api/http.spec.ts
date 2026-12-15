@@ -74,9 +74,20 @@ describe('apiInterceptor on 401', () => {
     expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/' } })
   })
 
-  it('leaves auth calls and signed-out pages alone', async () => {
+  it('goes to login when the session ended on the account page', async () => {
+    for (const url of ['/api/auth/manage/info', '/api/auth/tenant']) {
+      const { auth, navigate, call } = await signedIn(true)
+      await call(url)
+      expect(auth.user()).toBeNull()
+      expect(navigate).toHaveBeenCalledOnce()
+      TestBed.resetTestingModule()
+    }
+  })
+
+  it('leaves session calls and signed-out pages alone', async () => {
     const signedInCase = await signedIn(true)
-    await signedInCase.call('/api/auth/manage/info')
+    await signedInCase.call('/api/auth/login?useCookies=true')
+    await signedInCase.call('/api/auth/me')
     expect(signedInCase.auth.user()).not.toBeNull()
     expect(signedInCase.navigate).not.toHaveBeenCalled()
 

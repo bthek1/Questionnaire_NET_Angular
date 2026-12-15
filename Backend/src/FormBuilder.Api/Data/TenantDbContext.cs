@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Design;
 
 namespace FormBuilder.Api.Data;
 
-// The forms of a tenant and everything that belongs to them. See CatalogDbContext for the rest.
+// The forms of a tenant and everything that belongs to them. See RegistryDbContext for the list of tenants.
 // TimeProvider and VisitorIdentity come from DI in the app; tests that build the context directly
 // get the system clock and write events without a visitor.
 public class TenantDbContext(DbContextOptions<TenantDbContext> options, TimeProvider? time = null, VisitorIdentity? visitor = null)

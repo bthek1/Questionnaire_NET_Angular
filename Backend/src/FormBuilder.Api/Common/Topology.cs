@@ -1,18 +1,25 @@
 using RabbitMQ.Client;
 
-namespace FormBuilder.Api.Messaging;
+namespace FormBuilder.Common;
 
 // The names on the broker, and the queues that outlive an API instance.
 public static class Topology
 {
     public const string Exchange = "form-events";
     public const string ChangedKey = "form.changed";
-    public const string SubmittedKey = "form.submitted";
+    public const string NotifyKey = "tenant.notify";
     public const string OwnerEmailQueue = "owner-email";
     public const string DeadQueue = "owner-email.dead";
 
     // A message goes to the dead-letter queue when it fails this many times.
     public const int MaxAttempts = 5;
+
+    // Settings (configuration keys):
+    //   Email:RetryDelaySeconds   wait after the first failure; each later wait is one delay longer.
+    //                             Default 10. An argument of the queue, so every program that
+    //                             declares it needs the same value.
+    public static TimeSpan RetryDelay(IConfiguration config) =>
+        TimeSpan.FromSeconds(config.GetValue("Email:RetryDelaySeconds", 10.0));
 
     public static Task DeclareExchangeAsync(IChannel channel, CancellationToken ct) =>
         channel.ExchangeDeclareAsync(Exchange, ExchangeType.Topic, durable: true, cancellationToken: ct);
@@ -42,6 +49,6 @@ public static class Topology
                 ["x-dead-letter-strategy"] = "at-least-once",
                 ["x-overflow"] = "reject-publish",
             }, cancellationToken: ct);
-        await channel.QueueBindAsync(OwnerEmailQueue, Exchange, SubmittedKey, cancellationToken: ct);
+        await channel.QueueBindAsync(OwnerEmailQueue, Exchange, NotifyKey, cancellationToken: ct);
     }
 }

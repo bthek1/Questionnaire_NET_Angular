@@ -28,22 +28,15 @@ public static class Database
     public static string BackgroundConnectionString(string connectionString) =>
         new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, Timeout = 5, CommandTimeout = 5 }.ConnectionString;
 
-    // The catalog. Local defaults match docker-compose.yml, so the API finds it without extra setup.
+    // The catalog.
     public static string ConnectionString(IConfiguration config) =>
-        config.GetConnectionString("Default") ?? new NpgsqlConnectionStringBuilder
-        {
-            Host = config["DB_HOST"] ?? "localhost",
-            Port = int.Parse(config["DB_PORT"] ?? "5432"),
-            Database = config["DB_NAME"] ?? CatalogName,
-            Username = config["DB_USER"] ?? "questionnaire_user",
-            Password = config["DB_PASSWORD"] ?? "questionnaire_pass",
-        }.ConnectionString;
+        Postgres.ConnectionString(config, "Default", config["DB_NAME"] ?? CatalogName);
 
     // The databases to visit for work on every tenant.
     public static async Task<List<Guid>> TenantIdsAsync(IServiceScopeFactory scopes, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Tenants
+        return await scope.ServiceProvider.GetRequiredService<RegistryDbContext>().Tenants
             .Where(x => x.ProvisionedAt != null).Select(x => x.Id).ToListAsync(ct);
     }
 
@@ -52,8 +45,8 @@ public static class Database
     public static async Task<bool> MigrateAsync(IServiceProvider services, TextWriter output, CancellationToken ct = default)
     {
         await using var scope = services.CreateAsyncScope();
-        var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
-        output.WriteLine($"catalog: {await ApplyAsync(catalog, ct)}");
+        output.WriteLine($"catalog: {await ApplyAsync(scope.ServiceProvider.GetRequiredService<CatalogDbContext>(), ct)}");
+        var catalog = scope.ServiceProvider.GetRequiredService<RegistryDbContext>();
 
         var scopes = services.GetRequiredService<IServiceScopeFactory>();
         var tenants = await catalog.Tenants.OrderBy(x => x.CreatedAt).Select(x => new { x.Id, x.ProvisionedAt }).ToListAsync(ct);

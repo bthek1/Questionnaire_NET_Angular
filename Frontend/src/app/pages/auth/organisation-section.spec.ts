@@ -26,7 +26,7 @@ const ada = { name: 'ada@example.com', users: ['ada@example.com'] }
 describe('OrganisationSection', () => {
   it('links to the public page', async () => {
     const page = await renderPage(OrganisationSection, {}, [], true)
-    await page.respond('GET', '/tenant', ada)
+    await page.respond('GET', '/auth/tenant', ada)
     const url = `${location.origin}/o/org/forms`
     const link = page.fixture.nativeElement.querySelector('[data-testid=public-page]')
     expect([link.getAttribute('href'), link.textContent]).toEqual([url, url])
@@ -36,7 +36,7 @@ describe('OrganisationSection', () => {
   it('shows the name and every user', async () => {
     const page = await render()
     expect(page.el.querySelector('.animate-pulse')).not.toBeNull()
-    await page.respond('GET', '/tenant', { name: 'Acme', users: ['ada@x.com', 'ben@x.com'] })
+    await page.respond('GET', '/auth/tenant', { name: 'Acme', users: ['ada@x.com', 'ben@x.com'] })
     expect(page.input().value).toBe('Acme')
     const users = page.el.querySelectorAll('[data-testid=organisation-users] li')
     expect([...users].map((li) => li.textContent)).toEqual(['ada@x.com', 'ben@x.com'])
@@ -49,9 +49,9 @@ describe('OrganisationSection', () => {
     page.http
       .expectOne('/api/auth/me')
       .flush({ id: 'u1', email: 'ada@example.com', tenantName: 'ada@example.com' })
-    await page.respond('GET', '/tenant', ada)
+    await page.respond('GET', '/auth/tenant', ada)
     await page.rename(' Acme ')
-    const req = await page.respond('PATCH', '/tenant', { ...ada, name: 'Acme' })
+    const req = await page.respond('PATCH', '/auth/tenant', { ...ada, name: 'Acme' })
     expect(req.body).toEqual({ name: ' Acme ' })
     expect(page.input().value).toBe('Acme')
     expect(page.el.querySelector('[role=status]')!.textContent).toContain('Organisation renamed.')
@@ -60,7 +60,7 @@ describe('OrganisationSection', () => {
 
   it('checks the name before sending', async () => {
     const page = await render()
-    await page.respond('GET', '/tenant', ada)
+    await page.respond('GET', '/auth/tenant', ada)
     await page.rename('')
     expect(page.text()).toContain('Enter a name.')
     await page.rename('x'.repeat(257))
@@ -70,16 +70,16 @@ describe('OrganisationSection', () => {
 
   it('shows why a rename failed and keeps what was typed', async () => {
     const page = await render()
-    await page.respond('GET', '/tenant', ada)
+    await page.respond('GET', '/auth/tenant', ada)
     await page.rename('Acme')
-    await page.respond('PATCH', '/tenant', 500)
+    await page.respond('PATCH', '/auth/tenant', 500)
     expect(page.el.querySelector('[role=alert]')).not.toBeNull()
     expect(page.input().value).toBe('Acme')
   })
 
   it('says when the organisation cannot be loaded', async () => {
     const page = await render()
-    await page.respond('GET', '/tenant', 500)
+    await page.respond('GET', '/auth/tenant', 500)
     expect(page.text()).toContain('Could not load your organisation.')
   })
 })

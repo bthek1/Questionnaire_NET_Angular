@@ -1,5 +1,5 @@
 ---
-applyTo: "Backend/src/FormBuilder.Api/Messaging/**,Backend/src/FormBuilder.Api/Live/RabbitMqFormSignals.cs,Backend/src/FormBuilder.Api/Live/LiveSetup.cs,Backend/tests/FormBuilder.Api.Tests/OwnerEmailTests.cs,Backend/tests/FormBuilder.Api.Tests/RabbitMqTests.cs"
+applyTo: "Backend/src/FormBuilder.Api/Messaging/**,Backend/src/FormBuilder.Api/Live/RabbitMqFormSignals.cs,Backend/src/FormBuilder.Api/Live/LiveSetup.cs,Backend/src/FormBuilder.Api/Common/**,Backend/src/FormBuilder.Api/Auth/OwnerEmailWorker.cs,Backend/tests/FormBuilder.Api.Tests/OwnerEmailTests.cs,Backend/tests/FormBuilder.Api.Tests/RabbitMqTests.cs"
 description: "Use when adding or changing a RabbitMQ message, queue or consumer, the outbox, or an email that the server sends after a change."
 ---
 
@@ -15,8 +15,12 @@ Design and failure cases: [Backend/README.md](../../Backend/README.md#owner-emai
 - **A consumer must accept a message twice.** Insert the message id in `processed_messages` first, do the work, then commit, then ack. Two consumers of the same message need a key that also holds the consumer: today there is one.
 - **Reject, do not nack, a message that failed.** Since RabbitMQ 4.3 only a reject counts towards `x-delivery-limit`.
 - **Background work on tenants uses `scopes.CreateTenantScope(id)` and `scope.GetBackgroundDb()`** (no pool, 5 s limits), never the pooled context. Catch a failure per tenant, so one database that is down does not stop the others.
-- Request handlers never talk to the broker. Every service that does derives from `RabbitMqService`, and the app must work without `RABBITMQ_URL`: register it only in `LiveSetup`.
+- Request handlers never talk to the broker. Every service that does derives from `RabbitMqService`, and the app must work without `RABBITMQ_URL`: register it only in `LiveSetup` or, on the auth side, in `AuthSetup`.
 - Use `RabbitMQ.Client`. Do not add MassTransit: learning the broker is a goal of this code (issue #20).
+
+## Email the users of a tenant
+
+Write an outbox row with the type `Topology.NotifyKey` and a `TenantNotice`: subject, text and link. No new queue or worker is needed. The auth side finds the addresses; form code never sees one.
 
 ## Add a message type
 

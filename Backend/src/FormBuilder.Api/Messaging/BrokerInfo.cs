@@ -4,7 +4,6 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Nodes;
 using FormBuilder.Api.Api;
-using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Messaging;
 
@@ -14,23 +13,13 @@ public sealed class BrokerUnavailableException(string message, Exception inner) 
 // Reads the state of RabbitMQ from its management API for the RabbitMQ page. Read only.
 //
 // Settings (configuration keys, read per request):
-//   Broker:Admins             emails, separated by commas, that may see the page. "*" means every
-//                             signed-in user. Unset: nobody.
 //   RABBITMQ_MANAGEMENT_URL   for example http://user:password@host:15672. Unset: the host and
 //                             login of RABBITMQ_URL, on port 15672 (15671 for amqps).
 public sealed class BrokerInfo(HttpClient http, IConfiguration config, TimeProvider time)
 {
-    public const string Admins = "Broker:Admins";
     public const string ManagementUrl = "RABBITMQ_MANAGEMENT_URL";
 
     public bool Configured => Address() is not null;
-
-    // Anyone can register an address that is not theirs, so a listed email counts only once confirmed.
-    public bool Allows(AppUser user)
-    {
-        var admins = (config[Admins] ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        return admins.Contains("*") || (user.EmailConfirmed && admins.Contains(user.Email, StringComparer.OrdinalIgnoreCase));
-    }
 
     public async Task<BrokerDto> Read(CancellationToken ct)
     {

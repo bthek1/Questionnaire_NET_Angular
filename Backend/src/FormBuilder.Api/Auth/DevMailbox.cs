@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using FormBuilder.Api.Messaging;
 
 namespace FormBuilder.Api.Auth;
 
@@ -26,12 +25,8 @@ public sealed class DevMailbox
 
     public static void MapDevMailbox(IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/dev/mailbox/{email}", (string email, DevMailbox mailbox) =>
+        app.MapGet("/api/auth/dev/mailbox/{email}", (string email, DevMailbox mailbox) =>
             mailbox.Latest(email) is { } mail ? Results.Ok(mail) : Results.NotFound())
-            .AllowAnonymous()
-            .ExcludeFromDescription();
-        // The owner's email about a submit needs a broker; the e2e suite skips that test without one.
-        app.MapGet("/api/dev/broker", (Outbox outbox) => Results.Ok(new { outbox.Enabled }))
             .AllowAnonymous()
             .ExcludeFromDescription();
     }

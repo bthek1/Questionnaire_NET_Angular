@@ -1,6 +1,6 @@
 using RabbitMQ.Client;
 
-namespace FormBuilder.Api.Messaging;
+namespace FormBuilder.Common;
 
 // A background service with its own connection and channel. When either is lost, RunAsync is
 // cancelled and starts again on a new one. Own loop instead of the client's automatic
@@ -62,5 +62,14 @@ public abstract class RabbitMqService(string url, ILogger log) : BackgroundServi
             }
             await Task.Delay(RetryDelay, stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
+    }
+}
+
+public static class RabbitMqServices
+{
+    public static void AddRabbitMqService<T>(this IServiceCollection services, string url) where T : RabbitMqService
+    {
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<T>(sp, url));
+        services.AddHostedService(sp => sp.GetRequiredService<T>());
     }
 }

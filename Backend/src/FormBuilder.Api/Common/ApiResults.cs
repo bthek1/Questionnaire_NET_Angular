@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 
-namespace FormBuilder.Api.Api;
+namespace FormBuilder.Common;
 
 // Every error is an RFC 9457 problem (application/problem+json). The frontend
 // shows "detail", or the first message under "errors" for a validation problem.
@@ -8,10 +8,6 @@ public static class ApiResults
 {
     public static ProblemHttpResult NotFound(string resource) =>
         TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, detail: $"{resource} not found.");
-
-    // The same answer as the fallback policy gives, for a handler that lets visitors in.
-    public static ProblemHttpResult SignInRequired() =>
-        TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized);
 
     // The app knows this type: it says "Setting up your organisation" and asks again (api/http.ts).
     public const string SettingUpType = "/problems/setting-up";

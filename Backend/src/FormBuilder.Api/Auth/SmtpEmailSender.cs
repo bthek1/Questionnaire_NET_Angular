@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Mail;
 using Microsoft.AspNetCore.Identity;
-using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Auth;
 
@@ -25,19 +24,19 @@ public sealed class SmtpEmailSender(IConfiguration config, IHostEnvironment env,
         TrySendAsync(user, email, "Password reset code", "Your password reset code", "Enter this code on the reset page to choose a new password:", resetCode);
 
     // Throws when it fails: the worker then tries again.
-    public async Task SendFormSubmittedAsync(IReadOnlyCollection<AppUser> users, string resultsLink, CancellationToken ct)
+    public async Task SendNoticeAsync(IReadOnlyCollection<AppUser> users, TenantNotice notice, CancellationToken ct)
     {
         var to = users.Select(x => x.Email!).ToList();
         try
         {
-            await SendAsync(string.Join(", ", users.Select(x => x.Id)), to, "Form submitted", "A form was submitted",
-                "Someone submitted one of your forms. Open the results:", resultsLink, ct);
+            await SendAsync(string.Join(", ", users.Select(x => x.Id)), to, notice.Subject, notice.Subject,
+                notice.Text, notice.Link, ct);
         }
         // The server refused some addresses, and the others have the email. A retry would send
         // it to those again.
         catch (SmtpFailedRecipientException e) when (Refused(e) < to.Count)
         {
-            log.LogError("Form submitted: the mail server refused {Refused} of {Total} addresses.", Refused(e), to.Count);
+            log.LogError("{Kind}: the mail server refused {Refused} of {Total} addresses.", notice.Subject, Refused(e), to.Count);
         }
     }
 

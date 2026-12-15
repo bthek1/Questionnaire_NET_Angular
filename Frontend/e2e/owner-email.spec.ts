@@ -30,14 +30,14 @@ test('a visitor submits, and the link in the owner email opens the results', asy
 
   // Other specs submit forms of this owner too, and the mailbox keeps only the latest email.
   const latest = async () => {
-    const res = await request.get(`${API}/dev/mailbox/${E2E_OWNER.email}`)
+    const res = await request.get(`${API}/auth/dev/mailbox/${E2E_OWNER.email}`)
     return res.ok() ? ((await res.json()) as { kind: string; secret: string }) : null
   }
   await expect
     .poll(async () => (await latest())?.secret, { timeout: 15_000 })
     .toContain(`/forms/${form.id}/results`)
   const mail = (await latest())!
-  expect(mail.kind).toBe('Form submitted')
+  expect(mail.kind).toBe('A form was submitted')
 
   await page.goto(new URL(mail.secret).pathname)
   await expect(page.getByRole('heading', { name: title })).toBeVisible()

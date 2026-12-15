@@ -24,11 +24,11 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         public Func<string, bool> Fail { get; set; } = _ => false;
         public int Attempts;
 
-        public Task SendFormSubmittedAsync(IReadOnlyCollection<AppUser> users, string resultsLink, CancellationToken ct)
+        public Task SendNoticeAsync(IReadOnlyCollection<AppUser> users, TenantNotice notice, CancellationToken ct)
         {
             Interlocked.Increment(ref Attempts);
-            if (Fail(resultsLink)) throw new InvalidOperationException("The mail server is down.");
-            foreach (var user in users) Sent.Enqueue((user.Email!, resultsLink));
+            if (Fail(notice.Link)) throw new InvalidOperationException("The mail server is down.");
+            foreach (var user in users) Sent.Enqueue((user.Email!, notice.Link));
             return Task.CompletedTask;
         }
     }
@@ -81,8 +81,8 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
     {
         var row = new OutboxMessage
         {
-            Id = Guid.NewGuid(), Type = Topology.SubmittedKey, CreatedAt = publishedAt ?? DateTime.UtcNow, PublishedAt = publishedAt,
-            PayloadJson = $$"""{"tenantId": "{{tenant}}", "formId": "{{form.Id}}", "submitted": true}""",
+            Id = Guid.NewGuid(), Type = Topology.NotifyKey, CreatedAt = publishedAt ?? DateTime.UtcNow, PublishedAt = publishedAt,
+            PayloadJson = Notice(tenant, Link(form)),
         };
         await using var db = Db(tenant);
         db.Add(row);
@@ -95,6 +95,9 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         await using var db = Db(tenant);
         return await db.OutboxMessages.AnyAsync(x => x.Id == row && x.PublishedAt != null);
     }
+
+    private static string Notice(Guid tenant, string link) =>
+        $$"""{"tenantId": "{{tenant}}", "subject": "A form was submitted", "text": "Someone submitted one of your forms. Open the results:", "link": "{{link}}"}""";
 
     private static string Link(Form form) => $"https://forms.example/forms/{form.Id}/results";
 
@@ -152,8 +155,8 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         await Until(async () => (await Outbox()).All(x => x.PublishedAt is not null));
         // One row: the refused submit wrote none.
         var row = Assert.Single(await Outbox());
-        Assert.Equal("form.submitted", row.Type);
-        Assert.True(JsonEquals(row.PayloadJson, $$"""{"tenantId": "{{PostgresFixture.TenantId}}", "formId": "{{form.Id}}", "seq": null, "submitted": true}"""));
+        Assert.Equal("tenant.notify", row.Type);
+        Assert.True(JsonEquals(row.PayloadJson, Notice(PostgresFixture.TenantId, Link(form))));
     }
 
     [Fact]
@@ -186,22 +189,20 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
     }
 
     [Fact]
-    public async Task A_deleted_form_and_a_form_of_another_tenant_send_nothing()
+    public async Task A_notice_for_a_tenant_without_users_sends_nothing_and_does_not_come_back()
     {
         var mailer = new FakeMailer();
         await using var api = Instance(mailer);
-        var (foreign, last) = (await SeedForm(), await SeedForm());
+        var last = await SeedForm();
         var client = api.CreateClient();
         await Connected<OwnerEmailWorker>(api);
 
-        var deleted = Guid.NewGuid();
-        await PublishRaw($$"""{"tenantId": "{{PostgresFixture.TenantId}}", "formId": "{{Guid.NewGuid()}}"}""", deleted.ToString());
-        var other = await NewTenant("other@example.com");
-        await PublishRaw($$"""{"tenantId": "{{other}}", "formId": "{{foreign.Id}}"}""", Guid.NewGuid().ToString());
+        var nobody = Guid.NewGuid();
+        await PublishRaw(Notice(Guid.NewGuid(), "https://forms.example/nobody"), nobody.ToString());
         await Submit(client, last);
 
         await Until(() => !mailer.Sent.IsEmpty);
-        await Until(() => Processed(deleted));
+        await Until(() => Processed(nobody));
         Assert.Equal([Link(last)], mailer.Sent.Select(x => x.Link));
     }
 
@@ -263,9 +264,9 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
     [InlineData("not json", "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f01")]
     [InlineData("null", "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f02")]
     [InlineData("{}", "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f03")]
-    [InlineData("""{"formId": "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f04"}""", "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f05")]
+    [InlineData("""{"subject": "s", "text": "t", "link": "https://x"}""", "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f05")]
     [InlineData("""{"tenantId": "0b0e0000-0000-7000-8000-000000000002"}""", "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f06")]
-    [InlineData("""{"tenantId": "0b0e0000-0000-7000-8000-000000000002", "formId": "9b1f8a52-53c0-4b43-9a55-3f5a5f0f7f07"}""", null)]
+    [InlineData("""{"tenantId": "0b0e0000-0000-7000-8000-000000000002", "subject": "s", "text": "t", "link": "https://x"}""", null)]
     public async Task An_unreadable_message_goes_straight_to_the_dead_letter_queue(string body, string? messageId)
     {
         await using var api = Instance(new FakeMailer());
@@ -298,7 +299,7 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
 
     private sealed class HangingMailer(TaskCompletionSource started) : IOwnerMailer
     {
-        public Task SendFormSubmittedAsync(IReadOnlyCollection<AppUser> users, string resultsLink, CancellationToken ct)
+        public Task SendNoticeAsync(IReadOnlyCollection<AppUser> users, TenantNotice notice, CancellationToken ct)
         {
             started.TrySetResult();
             return Task.Delay(Timeout.Infinite, ct);
@@ -496,8 +497,8 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         var other = await NewTenant("other@example.com");
         var old = DateTime.UtcNow - OutboxDispatcher.KeepPublished - TimeSpan.FromMinutes(1);
         var (gone, kept) = (Guid.NewGuid(), Guid.NewGuid());
-        await Seed(new OutboxMessage { Id = gone, Type = Topology.SubmittedKey, CreatedAt = old, PublishedAt = old });
-        await Seed(new OutboxMessage { Id = kept, Type = Topology.SubmittedKey, CreatedAt = old, PublishedAt = DateTime.UtcNow });
+        await Seed(new OutboxMessage { Id = gone, Type = Topology.NotifyKey, CreatedAt = old, PublishedAt = old });
+        await Seed(new OutboxMessage { Id = kept, Type = Topology.NotifyKey, CreatedAt = old, PublishedAt = DateTime.UtcNow });
         var theirs = await LeaveBehind(other, await SeedForm(other), publishedAt: old);
         await using (var catalog = Catalog())
         {
@@ -526,10 +527,10 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
 
         await Submit(client, form);
 
-        var url = $"/api/dev/mailbox/{PostgresFixture.OwnerEmail}";
+        var url = $"/api/auth/dev/mailbox/{PostgresFixture.OwnerEmail}";
         await Until(async () => (int)(await client.GetAsync(url)).StatusCode == 200);
         var mail = await Body(await client.GetAsync(url));
-        Assert.Equal(("Form submitted", $"http://localhost:4200/forms/{form.Id}/results"),
+        Assert.Equal(("A form was submitted", $"http://localhost:4200/forms/{form.Id}/results"),
             ((string?)mail["kind"], (string?)mail["secret"]));
     }
 }

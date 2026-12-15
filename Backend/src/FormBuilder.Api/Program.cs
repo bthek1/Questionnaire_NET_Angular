@@ -4,7 +4,6 @@ using FormBuilder.Api;
 using FormBuilder.Api.Api;
 using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
-using FormBuilder.Api.Json;
 using FormBuilder.Api.Live;
 using FormBuilder.Api.Pdf;
 
@@ -18,6 +17,8 @@ builder.Services.AddScoped<VisitorIdentity>();
 builder.Services.AddScoped<CurrentTenant>();
 builder.Services.AddSingleton<EveryTenant>();
 builder.Services.AddLiveSignals(builder.Configuration);
+builder.Services.AddDbContext<RegistryDbContext>((sp, options) =>
+    options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>())));
 builder.Services.AddDbContext<CatalogDbContext>((sp, options) =>
     options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>())));
 builder.Services.AddDbContext<TenantDbContext>((sp, options) =>
@@ -37,6 +38,8 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins((builder.Configuration["CORS_ALLOWED_ORIGINS"] ?? "http://localhost:4200").Split(','))
     .AllowAnyHeader()
     .AllowAnyMethod()));
+builder.Services.AddRateLimitProblem();
+builder.Services.AddVisitorLimits();
 builder.Services.AddAppAuth(builder.Configuration, builder.Environment);
 
 var app = builder.Build();

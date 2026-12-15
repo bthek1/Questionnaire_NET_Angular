@@ -48,6 +48,8 @@ def main() -> None:
             for email in emails:
                 cmd, kwargs = command(DB, "create-user", email)
                 subprocess.run(cmd, input=PASSWORD + "\n", text=True, check=True, **kwargs)
+            cmd, kwargs = command(DB, "migrate")
+            subprocess.run(cmd, check=True, **kwargs)
             ids = dict(line.split("|") for line in psql("SELECT email, tenant_id FROM asp_net_users", DB).split())
             dbs = [tenant_database(ids[email]) for email in emails]
             titles = lambda: [psql(TITLES, db).strip() for db in dbs]  # noqa: E731

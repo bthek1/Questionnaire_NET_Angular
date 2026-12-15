@@ -2,31 +2,31 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
-using FormBuilder.Api.Api;
-using FormBuilder.Api.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace FormBuilder.Api.Auth;
 
 // Settings (configuration keys):
 //   Auth:AllowRegistration    true lets anyone call /api/auth/register. Off unless set.
 //   Auth:RateLimitPerMinute   requests per IP per minute to login, register and forgotPassword. Default 10.
-//   Auth:VisitorWritesPerMinute   forms and batteries one IP may create per minute without an account. Default 10.
 // All are read per request, so a test host can change them with UseSetting.
 public static class AuthSetup
 {
     public const string AllowRegistration = "Auth:AllowRegistration";
     public const string RateLimitPerMinute = "Auth:RateLimitPerMinute";
 
-    public const string VisitorWritesPerMinute = "Auth:VisitorWritesPerMinute";
-    public const string VisitorWritePolicy = "visitor-write";
-
-    public const string EveryTenantPolicy = "every-tenant";
-
     private static readonly string[] LimitedPaths =
         ["/api/auth/login", "/api/auth/register", "/api/auth/forgotPassword"];
 
+    // The catalog, until the users get their own database (issue #23).
+    public static string ConnectionString(IConfiguration config) =>
+        Postgres.ConnectionString(config, "Default", config["DB_NAME"] ?? "form_builder_catalog");
+
     public static void AddAppAuth(this IServiceCollection services, IConfiguration config, IHostEnvironment env)
     {
+        services.AddDbContext<AuthDbContext>((sp, options) =>
+            options.UseNpgsql(ConnectionString(sp.GetRequiredService<IConfiguration>())));
+
         // Secure by default: every endpoint needs a signed-in user unless it says
         // AllowAnonymous. A new endpoint cannot be public by accident.
         services.AddAuthorizationBuilder()
@@ -46,7 +46,7 @@ public static class AuthSetup
                 o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
             .AddClaimsPrincipalFactory<TenantClaims>()
-            .AddEntityFrameworkStores<CatalogDbContext>();
+            .AddEntityFrameworkStores<AuthDbContext>();
 
         services.ConfigureApplicationCookie(o =>
         {
@@ -65,13 +65,16 @@ public static class AuthSetup
             o.Events.OnValidatePrincipal = async ctx =>
             {
                 await validate(ctx);
-                if (ctx.Principal?.HasClaim(c => c.Type == TenantClaims.TenantId) is false) ctx.RejectPrincipal();
+                if (ctx.Principal?.HasClaim(c => c.Type == AppClaims.Tenant) is false) ctx.RejectPrincipal();
             };
         });
 
+        // The time that a changed password, email or permission needs to reach the other sessions.
+        services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(5));
+
         services.AddDataProtection()
             .SetApplicationName("FormBuilder")
-            .PersistKeysToDbContext<CatalogDbContext>();
+            .PersistKeysToDbContext<AuthDbContext>();
 
         if (string.IsNullOrEmpty(config["SMTP_URL"]))
         {
@@ -84,40 +87,16 @@ public static class AuthSetup
             services.AddTransient<IOwnerMailer, SmtpEmailSender>();
         }
         services.AddSingleton<DevMailbox>();
+        if (config["RABBITMQ_URL"] is { Length: > 0 } broker) services.AddRabbitMqService<OwnerEmailWorker>(broker);
 
         services.AddRateLimiter(o =>
         {
-            o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
                 IsLimited(ctx.Request.Path)
-                    ? PerAddress(ctx, RateLimitPerMinute)
+                    ? RateLimits.PerAddress(ctx, RateLimitPerMinute)
                     : RateLimitPartition.GetNoLimiter(""));
-            // Anonymous callers write rows. A separate count, so a visitor who creates many
-            // forms can still sign in. Signed-in users are not limited.
-            o.AddPolicy(VisitorWritePolicy, ctx =>
-                ctx.User.IsVisitor() ? PerAddress(ctx, VisitorWritesPerMinute) : RateLimitPartition.GetNoLimiter(""));
-            // Anyone can call these, and each run connects to every tenant's database in turn. So this
-            // is also the number of connections they use on the server.
-            o.AddPolicy(EveryTenantPolicy, _ => RateLimitPartition.GetConcurrencyLimiter("", _ =>
-                new ConcurrencyLimiterOptions { PermitLimit = 4, QueueLimit = 50 }));
-            o.OnRejected = (ctx, _) => ctx.HttpContext.RequestServices
-                .GetRequiredService<IProblemDetailsService>()
-                .WriteAsync(new ProblemDetailsContext
-                {
-                    HttpContext = ctx.HttpContext,
-                    ProblemDetails = { Status = StatusCodes.Status429TooManyRequests, Detail = "Too many attempts. Try again in a minute." },
-                });
         });
     }
-
-    private static RateLimitPartition<string> PerAddress(HttpContext ctx, string setting) =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = ctx.RequestServices.GetRequiredService<IConfiguration>().GetValue(setting, 10),
-                Window = TimeSpan.FromMinutes(1),
-            });
 
     private static bool IsLimited(PathString path) =>
         LimitedPaths.Any(p => path.Equals(p, StringComparison.OrdinalIgnoreCase));

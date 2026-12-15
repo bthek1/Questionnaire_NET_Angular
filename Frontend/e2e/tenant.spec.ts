@@ -136,7 +136,7 @@ test('the owner renames the organisation, and the colleague sees the new name', 
     await theirs.goto('/form-types')
     await expect(theirs.getByTestId('tenant-name')).toHaveText('Acme Research')
   } finally {
-    const res = await page.request.patch(`${API}/tenant`, { data: { name: before } })
+    const res = await page.request.patch(`${API}/auth/tenant`, { data: { name: before } })
     expect(res.status()).toBe(200)
   }
   expect(errors.flat()).toEqual([])

@@ -6,13 +6,27 @@ ASP.NET Core 10 Minimal API with EF Core 10 on PostgreSQL. It replaced the origi
 
 | Concern | How | Where |
 |---|---|---|
-| Errors | RFC 9457 `application/problem+json` for every error: `detail` for 404, 409 and the PDF 400, an `errors` map (camelCase keys) for validation | `Api/ApiResults.cs`, `AddProblemDetails` in `Program.cs` |
+| Errors | RFC 9457 `application/problem+json` for every error: `detail` for 404, 409 and the PDF 400, an `errors` map (camelCase keys) for validation | `Common/ApiResults.cs`, `AddProblemDetails` in `Program.cs` |
 | Request bodies | Records validated by `AddValidation()` (`[Required]`, `[MaxLength]`, `[NotBlank]`). On PATCH, null or missing means unchanged. Checks that need the database return `ApiResults.Invalid` | `Api/Requests.cs` |
 | Responses | `TypedResults` with `Results<...>` return types, `WithName`, and `ProducesProblem` for problem statuses | `Api/*Endpoints.cs` |
 | OpenAPI | Document at `/openapi/v1.json` in Development. `just api-types` also writes it to `Backend/openapi/FormBuilder.Api.json` at build time (`Microsoft.Extensions.ApiDescription.Server`); the frontend types are generated from that file ([openapi-types.instructions.md](../.github/instructions/openapi-types.instructions.md)) | `MapOpenApi()` in `Program.cs`, `ApiJson.DescribeJsonElement` |
-| Dates | `DateTime` with `Kind = Utc`, ISO 8601 with `Z`. Clock is the injected `TimeProvider`, truncated to microseconds | `Data/TimeProviderExtensions.cs` |
-| Names | Snake case tables and columns from `UseSnakeCaseNamingConvention`. Identity's own table and index names are renamed by hand (`asp_net_users`, ...) | `OnConfiguring` and `Configure` in `CatalogDbContext` and `TenantDbContext` |
-| Auth | See [Authentication](#authentication) | `Auth/` |
+| Dates | `DateTime` with `Kind = Utc`, ISO 8601 with `Z`. Clock is the injected `TimeProvider`, truncated to microseconds | `Common/TimeProviderExtensions.cs` |
+| Names | Snake case tables and columns from `UseSnakeCaseNamingConvention`. Identity's own table and index names are renamed by hand (`asp_net_users`, ...) | `OnConfiguring` and `Configure` in each `DbContext` |
+| Auth | See [Authentication](#authentication) and [Two sides](#two-sides) | `Auth/` |
+
+### Two sides
+
+Issue #23 splits this API into AuthApi and FormApi. Until then it is one program with two sides that do not use each other:
+
+| Side | Namespace | Holds |
+|---|---|---|
+| Auth | `FormBuilder.Api.Auth` | Sign-in, accounts, organisations and their users, permissions, every email |
+| Form | the rest of `FormBuilder.Api` | Forms, batteries, tenant databases, live updates, the outbox, `/api/broker` |
+| Common | `FormBuilder.Common` | What both need: problems, JSON settings, claim names, the RabbitMQ base class, the message contract. Never an entity, a `DbContext` or an endpoint |
+
+- The form side knows a user only by the claims of the session (`AppClaims`): the tenant id and the permissions. It asks the auth side for an email with a message (`TenantNotice`).
+- `BoundaryTests` reads the compiled code and fails when one side uses the other. Only `Program`, `Cli` and `CatalogDbContext` (the migrations) know both.
+- Auth endpoints are under `/api/auth/`. Everything else is on the form side.
 
 The Angular app is the only client. A contract change updates the backend, the Angular service and its spec, and the e2e seeds (`Frontend/e2e/`) together.
 
@@ -87,7 +101,7 @@ Environment variables:
 | `Auth__AllowRegistration` | `false` (`true` in `appsettings.Development.json`) |
 | `Auth__RateLimitPerMinute` | `10` requests per IP per minute to login, register and forgotPassword (`120` in `appsettings.Development.json`, because the e2e suite signs in more often than that from one address) |
 | `Auth__VisitorWritesPerMinute` | `10` forms and batteries created per IP per minute on a public page without a session (120 in Development) |
-| `Auth__DevMailbox` | `false` (`true` in `appsettings.Development.json`). Development only: maps `GET /api/dev/mailbox/{email}` (the latest email to an address, in the memory of one instance) and `GET /api/dev/broker` (whether `RABBITMQ_URL` is set) |
+| `Auth__DevMailbox` | `false` (`true` in `appsettings.Development.json`). Development only: maps `GET /api/auth/dev/mailbox/{email}` (the latest email to an address, in the memory of one instance). `GET /api/dev/broker` (whether `RABBITMQ_URL` is set) exists in every Development run |
 
 The local credentials stay `questionnaire_user` / `questionnaire_pass`. Postgres creates the user only when the Docker volume is first initialised, so a new name would not work with the existing dev data.
 
@@ -107,7 +121,8 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 - Passwords: at least 12 characters, no composition rules (NIST SP 800-63B). 5 failed logins lock the account for 15 minutes.
 - Sign-in keys (ASP.NET Core Data Protection) are stored in `data_protection_keys`, so a restart does not sign anyone out.
 - With `SMTP_URL` set, `SmtpEmailSender` sends the emails. A failed confirmation or reset email is logged and the request still succeeds; the user can ask again. Without it, `LoggingEmailSender` logs confirmation links and reset codes in Development only. Identity sends a reset code only to a confirmed email; `create-user` confirms it, and a self-registered user confirms through the link (the account page resends it).
-- `GET /api/dev/mailbox/{email}` returns the latest message for an address (`{ kind, secret }`), so the e2e suite can follow a reset. It exists only when the environment is Development and `Auth:DevMailbox` is true, is anonymous, and is left out of the OpenAPI document.
+- `GET /api/auth/dev/mailbox/{email}` returns the latest message for an address (`{ kind, secret }`), so the e2e suite can follow a reset. It exists only when the environment is Development and `Auth:DevMailbox` is true, is anonymous, and is left out of the OpenAPI document.
+- The session is checked against the user every 5 minutes (`SecurityStampValidatorOptions` in `AuthSetup`). So a changed password ends the other sessions, and a confirmed email or a new permission reaches them, within 5 minutes.
 - The rate limiter partitions by the connection IP. Behind a reverse proxy that is the proxy's IP until forwarded headers are configured.
 - `AuthEndpoints.IdentityNames` names Identity's endpoints for the OpenAPI document. A new Identity endpoint fails at startup until it has a name there.
 
@@ -123,9 +138,9 @@ ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) und
 A tenant is an organisation (issue #21). The UI says "organisation". In the rest of this file, "the owner" of a row is its tenant, so any of the tenant's users.
 
 - A user belongs to exactly one tenant (`asp_net_users.tenant_id`). All users of a tenant have the same rights: they create, edit and delete its form types and battery types, and read every answer. There are no roles.
-- A new user without a tenant gets one, named after their email (`CatalogDbContext.StampTimes`, because Identity's register endpoint creates the user itself). Only `just net-create-user email colleague` adds a user to an existing tenant.
+- A new user without a tenant gets one, named after their email (`AuthDbContext.StampTimes`, because Identity's register endpoint creates the user itself). Only `just net-create-user email colleague` adds a user to an existing tenant.
 - The tenant id is a claim in the session cookie (`Auth/TenantClaims.cs`), so an ownership check needs no query. A session without the claim, from before tenants, is refused with 401 (`AuthSetup`). If a user can ever change tenant, update their security stamp, or the old cookie keeps the old tenant.
-- `GET /api/tenant` returns `{ name, users }`, with the email addresses. `PATCH /api/tenant` takes `{ name }` (required, at most 256 characters). Neither takes a tenant id. `GET /api/auth/me` holds `tenantName` for the header and `tenantId` for the share links.
+- `GET /api/auth/tenant` returns `{ name, users }`, with the email addresses. `PATCH /api/auth/tenant` takes `{ name }` (required, at most 256 characters). Neither takes a tenant id. `GET /api/auth/me` holds `tenantName` for the header and `tenantId` for the share links.
 - The last save wins when two users edit one type at the same time. Nothing warns them.
 - The migration `AddTenants` made one tenant per existing user, with the id of that user. `owner_id` was renamed to `tenant_id` with its values unchanged.
 
@@ -242,15 +257,15 @@ With `RABBITMQ_URL` set, `Live/RabbitMqFormSignals.cs` carries each signal to ev
 | Part | Setting | Why |
 |---|---|---|
 | Exchange `form-events` | topic, durable | Copies each message to every queue with a matching binding |
-| Routing keys | `form.changed`, `form.submitted` | A queue can bind to one, or to both with `form.*` |
-| Queue `owner-email` | durable, bound to `form.submitted` | See [Owner email](#owner-email) |
+| Routing keys | `form.changed`, `tenant.notify` | Live signals, and emails to the users of a tenant. The live queues bind to `form.*`, so they get no `tenant.notify` |
+| Queue `owner-email` | durable, bound to `tenant.notify` | See [Owner email](#owner-email) |
 | Queue `live.<host>.<id>` | exclusive, auto-delete, no acks | Each instance holds different streams, so each needs its own copy. The queue goes away with the instance |
 | Message | `{ "tenantId", "formId", "seq", "submitted" }` | No answers |
 
 - Requests never wait for the broker. A background service publishes from a buffer of 1000 signals; a full buffer drops the oldest and logs it.
 - While the broker is down, writes succeed and browsers on the same instance still get their signals. Browsers on other instances catch up on their 30 s load, or at once when the broker is back: each instance then tells all its open pages to look.
-- `form.submitted` comes from the outbox, not from that buffer, because the owner email needs it too.
-- `Messaging/RabbitMqService.cs` is the base of every service that uses the broker. Each has its own connection, and reconnects every 2 s by its own loop. The client's automatic recovery does not cover a broker that is down when the API starts.
+- A submit sends two messages: a signal (`form.changed` with `submitted: true`) from that buffer, and a `tenant.notify` from the outbox for the [owner email](#owner-email). A lost signal costs at most 30 s, a lost email is never repaired.
+- `Common/RabbitMqService.cs` is the base of every service that uses the broker. Each has its own connection, and reconnects every 2 s by its own loop. The client's automatic recovery does not cover a broker that is down when the API starts.
 
 To watch a message move: run `just dev` and `just net-dev-second`, open http://localhost:15672, then Queues. There is one `live.*` queue per API. Change an answer in an open form and see the message rate of both queues.
 
@@ -262,10 +277,10 @@ Every user of the tenant that owns a form gets an email with a link to the resul
 
 | Step | Where |
 |---|---|
-| 1. The submit writes a `form.submitted` row to `outbox_messages` | `SubmitForm` in `Api/FormEndpoints.cs` |
+| 1. The submit writes a `tenant.notify` row to `outbox_messages`: `{ tenantId, subject, text, link }` | `SubmitForm` in `Api/FormEndpoints.cs` |
 | 2. The submit wakes the dispatcher for its tenant. It publishes the row, waits for the broker's confirm, then sets `published_at` | `Messaging/OutboxDispatcher.cs` |
-| 3. The exchange copies it to `owner-email` and to the live queues | `Messaging/Topology.cs` |
-| 4. A worker sends the email, commits its `processed_messages` row, then acks | `Messaging/OwnerEmailWorker.cs` |
+| 3. The exchange sends it to `owner-email` | `Common/Topology.cs` |
+| 4. A worker looks up the users of the tenant, sends the email, commits its `processed_messages` row, then acks. It knows nothing about forms | `Auth/OwnerEmailWorker.cs` |
 
 Every API instance runs a dispatcher and a worker. `FOR UPDATE SKIP LOCKED` gives each dispatcher other rows, and the workers share one queue.
 
@@ -278,9 +293,10 @@ Every API instance runs a dispatcher and a worker. `FOR UPDATE SKIP LOCKED` give
 | A worker stops before its ack | The broker gives the message to another worker |
 | Sending fails | The broker waits 10, 20, 30, then 40 s between attempts. After 5 failures the message moves to `owner-email.dead` |
 | A message cannot be read, or does not name its tenant | It moves to `owner-email.dead` at once |
-| The form was deleted, or its type has no owner | No email. The message is acked |
+| The tenant has no users | No email. The message is acked |
+| The form was deleted after the submit | The email still goes out, and its link shows "not found" |
 
-- A sweep visits every tenant, one after another, at the start, after a lost broker connection and every 60 s. A new submit goes first. Once an hour the sweep also deletes the old rows.
+- A sweep visits every tenant, one after another, at the start, after a lost broker connection and every 60 s. A new submit goes first. Once an hour the sweep also deletes the old outbox rows, and each worker the old `processed_messages` rows.
 - Background work on a tenant uses `scope.GetBackgroundDb()`: a connection without a pool and with limits of 5 s. A sweep through the pools would keep a connection open in every tenant database all the time. A database that does not answer holds up the others for at most these 5 s per step, because one dispatcher visits them in turn.
 - One gap is left: a crash between the email and the commit of its `processed_messages` row sends that email twice. A mail server cannot take part in a database transaction.
 - The email holds a link and never an answer.
@@ -297,7 +313,7 @@ Every API instance runs a dispatcher and a worker. `FOR UPDATE SKIP LOCKED` give
 `GET /api/broker` returns the state of RabbitMQ at one moment: nodes, connections, channels, queues with their arguments, exchanges with their bindings, and settings. The page `/broker` draws it as a diagram with tables below, and asks again every 5 s while it is visible.
 
 - `Messaging/BrokerInfo.cs` reads the management API of RabbitMQ. The browser never gets its address or login, and the answer holds no password.
-- The state belongs to no owner, so `OwnedBy` does not apply. `Broker:Admins` lists who may see it. A listed email counts only once it is confirmed, because anyone can register with another person's address.
+- The state belongs to no owner, so `OwnedBy` does not apply. It needs the permission `broker.read`, which the auth side puts in the session of everyone in `Broker:Admins`. A listed email counts only once it is confirmed, because anyone can register with another person's address. A change reaches an open session within 5 minutes.
 - `canSeeBroker` in `GET /api/auth/me` decides whether the sidebar shows the link.
 - 403 for anyone else, 404 without `RABBITMQ_URL`, 503 when RabbitMQ does not answer or refuses the login. Its user needs the `monitoring` tag.
 - RabbitMQ collects statistics every 5 s, so a new connection can lack its name for a moment.
@@ -357,10 +373,12 @@ Each tenant has its own database, and one catalog holds the users and the tenant
 
 | Context | Tables | Used by |
 |---|---|---|
-| `CatalogDbContext` | `tenants`, `asp_net_*`, `data_protection_keys`, `processed_messages`, `old_share_links` | Identity, `/api/tenant`, `me`, `OwnerEmailWorker`, `TenantProvisioner` |
+| `AuthDbContext` | `tenants` (names), `asp_net_*`, `data_protection_keys`, `processed_messages` | Identity, `/api/auth/tenant`, `me`, `OwnerEmailWorker` |
+| `RegistryDbContext` | `tenants` (ids and `provisioned_at`), `old_share_links` | `UseCurrentTenant`, `TenantProvisioner`, the public lists, old share links |
 | `TenantDbContext` | `form_types`, `forms`, `form_events`, `battery_types`, `batteries`, `outbox_messages` | every other endpoint, `OutboxDispatcher` |
 
-- Never join the two, and do not expect one transaction to cover both. PostgreSQL cannot do either across databases. Query one, then the other, as `OwnerEmailWorker` does.
+- `AuthDbContext` and `RegistryDbContext` are both on the catalog database until the users get their own (issue #23). `CatalogDbContext` only holds the migrations for both.
+- Never join two contexts, and do not expect one transaction to cover both. PostgreSQL cannot do either across databases. Query one, then the other, as `OwnerEmailWorker` does.
 - Add a table to one of the two (a `DbSet`, which gives it its name), then to the list in `SchemaTests`.
 - Every type in a tenant database has the same `tenant_id`. Filter on it all the same (`OwnedBy`, `PublicIn`, `ReachableIn`): if a request ever gets the wrong connection, the filter answers 404 instead of another tenant's data.
 
@@ -372,9 +390,8 @@ The catalog is `form_builder_catalog` (or `DB_NAME`), and each tenant has `tenan
 |---|---|---|
 | Connection | `TenantDbContext` connects to the database of `CurrentTenant`, at most 5 connections per pool, closed after 10 s idle. The name comes only from the id | `Database.TenantConnectionString`, `Program.cs` |
 | Work outside a request | `scopes.CreateTenantScope(id)` makes a scope for one tenant. `TenantDbContext` throws in a scope without a tenant | `Data/CurrentTenant.cs` |
-| New tenants | `TenantProvisioner` creates and migrates the database of each tenant with a null `tenants.provisioned_at`, right after a registration and every 5 s. After a failure it tries again. An advisory lock in the catalog makes a second API instance wait | `Data/TenantProvisioner.cs` |
+| New tenants | `TenantProvisioner` creates and migrates the database of each tenant with a null `tenants.provisioned_at`, at the first request that needs it and every 5 s. After a failure it tries again. An advisory lock in the catalog makes a second API instance wait | `Data/TenantProvisioner.cs` |
 | Until it is ready | Every endpoint whose handler takes a `TenantDbContext` answers 503 with the type `/problems/setting-up`. The session, the account and health work. The app shows "Setting up your organisation" and asks again each second, for 30 s | `UseCurrentTenant`, `api/http.ts` |
-| `just net-create-user` | Creates the database before it returns | `Auth/UserCli.cs` |
 | `just net-migrate` | One line per database. A tenant that fails does not stop the others, and the command then exits with 1. A ready tenant whose database is gone is a failure: an empty new one would hide the loss | `Database.MigrateAsync` |
 
 - Never call `MigrateAsync` in a request: it creates a missing database.
@@ -427,15 +444,16 @@ How the harness works (`Infrastructure.cs`):
 | File | Classes | Covers |
 |---|---|---|
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
-| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 28 owner endpoints answer 401 signed out, all 9 share-token endpoints reach their handler, every public endpoint about forms names its tenant, 401 is a problem, unknown routes |
+| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 26 endpoints about forms and every signed-in auth endpoint answer 401 signed out, all 9 share-token endpoints reach their handler, every public endpoint about forms names its tenant, 401 is a problem, unknown routes |
+| `BoundaryTests.cs` | `BoundaryTests` | the auth side and the form side do not use each other |
 | `OwnershipTests.cs` | `OwnershipTests` | a user of another tenant gets 404 on each owner row and endpoint, lists show only own rows, no linking another tenant's types, tenant set from the session, rows of another tenant in the same database hidden, `Cli.RunAsync` |
 | `FormStreamTests.cs` | `FormStreamTests` | live stream: first seq, signals per form after an append and a submit, many writers at once, none for a resend or a 409, 204, 404, 503, pings, API shutdown, merged signals |
 | `RabbitMqTests.cs` | `RabbitMqTests` | two API instances on one broker: signals cross, also for two tenants and never into the stream of the other, the broker stops and comes back, no broker at start, full buffer, unreadable message |
 | `OwnerEmailTests.cs` | `OwnerEmailTests` | the email about a submit: outbox row only for a successful submit and only with a broker, repeated message, retry, 5 failures and unreadable messages to the dead-letter queue, a worker that stops before its ack, two workers, 100 submits through a crash, two tenants on two instances, the sweep, a submit wakes its own tenant only, a tenant database that is down or does not answer, cleanup of every tenant after 7 days, dev mailbox |
-| `BrokerTests.cs` | `BrokerTests` | `GET /api/broker` on a real broker: connections, channels, queues, bindings and settings, who may see it, no broker, broker down, wrong login, the management address |
+| `BrokerTests.cs` | `BrokerTests` | `GET /api/broker` on a real broker: connections, channels, queues, bindings and settings, who may see it, a permission that reaches an open session, no broker, broker down, wrong login, the management address |
 | `TenantTests.cs` | `TenantTests` | two users of one tenant: edit and delete each other's types, same answers everywhere, `create-user` with a colleague, tenant name and users, rename and its messages |
 | `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email to several users, one refused address, mail server down |
-| `TenantDatabaseTests.cs` | `TenantDatabaseTests` | a database per tenant, each test with its own catalog: two new tenants in two databases, 503 until ready on every endpoint that reads tenant data, trying again after a failure, two instances at once, `migrate` with a tenant that fails, `create-user` |
+| `TenantDatabaseTests.cs` | `TenantDatabaseTests` | a database per tenant, each test with its own catalog: two new tenants in two databases, 503 until ready on every endpoint that reads tenant data, trying again after a failure, two instances at once, `migrate` with a tenant that fails, the first request of a user from `create-user` |
 | `TenantUrlTests.cs` | `TenantUrlTests` | the 9 share-token endpoints answer 404 under the URL of another tenant, an unknown tenant, the public name is never an email address, old links find their tenant |
 | `SharedFormTests.cs` | `SharedFormTests` | a visitor opens and submits any form from the list, the token leaves the list at the submit, a known token shows submitted answers only to the owner, only the owner opens a form by id, only the owner receives prior answers |
 | `PrivateFormTypeTests.cs` | `PrivateFormTypeTests` | public and private types, for a visitor and a user of another tenant: the 9 share-token endpoints, creating, options, lists, batteries with a private form, switching a type with existing, open and submitted forms, moving a form to a private type, bad values; colleagues fill in private forms |

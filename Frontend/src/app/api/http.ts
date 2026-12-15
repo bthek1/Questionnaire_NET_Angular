@@ -49,6 +49,9 @@ function isSettingUp(error: unknown) {
   )
 }
 
+// AuthService handles a 401 of these itself.
+const SESSION_CALLS = /\/auth\/(login|logout|me)(\?|$)/
+
 // Every failure surfaces as a plain Error with the backend's message and the response as cause.
 // A 401 while signed in means the session ended (expired, or signed out in
 // another tab): forget it and go to the login page, which brings the user back.
@@ -77,7 +80,7 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
         error instanceof HttpErrorResponse &&
         error.status === 401 &&
         auth.user() &&
-        !req.url.includes('/auth/')
+        !SESSION_CALLS.test(req.url)
       ) {
         auth.expire()
         void router.navigate(['/login'], { queryParams: { returnUrl: router.url } })

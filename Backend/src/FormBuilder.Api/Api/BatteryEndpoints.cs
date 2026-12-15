@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
-using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Api;
@@ -107,7 +106,7 @@ public static class BatteryEndpoints
             CreateAsync(req, db.BatteryTypes.PublicIn(tenant.Id, db), byVisitor: true, db))
             .WithName("CreatePublicBattery")
             .AllowAnonymous()
-            .RequireRateLimiting(AuthSetup.VisitorWritePolicy)
+            .RequireRateLimiting(VisitorLimits.WritePolicy)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesValidationProblem();

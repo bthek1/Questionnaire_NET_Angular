@@ -32,6 +32,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="FormBuilder.Common" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="Pdf/logo-mark.svg" LogicalName="logo-mark.svg" />
   </ItemGroup>
 

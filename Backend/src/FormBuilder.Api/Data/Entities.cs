@@ -1,21 +1,12 @@
 namespace FormBuilder.Api.Data;
 
-public interface ITimestamped
+// A tenant as the forms know it: an id and a database. Its name and its users are on the auth side.
+public class RegisteredTenant
 {
-    DateTime CreatedAt { get; set; }
-    DateTime UpdatedAt { get; set; }
-}
-
-// An organisation. Its users share its form types and battery types, and through them
-// every form, battery and answer.
-public class Tenant : ITimestamped
-{
-    public Guid Id { get; set; } = Guid.NewGuid();
-    public string Name { get; set; } = "";
+    public Guid Id { get; set; }
     // Set when its own database is ready to use (TenantProvisioner).
     public DateTime? ProvisionedAt { get; set; }
     public DateTime CreatedAt { get; set; }
-    public DateTime UpdatedAt { get; set; }
 }
 
 // A share link from before the link named its tenant (/take/:token).
@@ -131,11 +122,4 @@ public class OutboxMessage
     public string PayloadJson { get; set; } = "{}";
     public DateTime CreatedAt { get; set; }
     public DateTime? PublishedAt { get; set; }
-}
-
-// The broker may deliver a message twice. A row here means its email was sent.
-public class ProcessedMessage
-{
-    public Guid MessageId { get; set; }
-    public DateTime ProcessedAt { get; set; }
 }

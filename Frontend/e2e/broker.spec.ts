@@ -17,7 +17,7 @@ test('shows the connections, channels and queues of the running API', async ({ p
   await expect(diagram).toContainText('form.*')
   await expect(page.getByTestId('broker-connections')).toContainText('OwnerEmailWorker')
   await expect(page.getByTestId('broker-channels')).toContainText('OutboxDispatcher')
-  await expect(page.getByTestId('broker-exchanges')).toContainText('form.submitted')
+  await expect(page.getByTestId('broker-exchanges')).toContainText('tenant.notify')
   await expect(page.getByTestId('broker-settings')).toContainText('Default queue type')
 
   const queue = page

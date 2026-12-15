@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Tests;
@@ -30,7 +31,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
     private static async Task<Guid> AddTenant(string catalog, DateTime? provisionedAt = null)
     {
         await using var db = CatalogAt(catalog);
-        var tenant = new Tenant { Name = "Acme", ProvisionedAt = provisionedAt };
+        var tenant = new CatalogTenant { Name = "Acme", ProvisionedAt = provisionedAt };
         db.Add(tenant);
         await db.SaveChangesAsync();
         return tenant.Id;
@@ -130,7 +131,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         var client = api.CreateClient();
         Assert.Equal(200, (int)(await LogIn(client, "ann@example.com")).StatusCode);
 
-        foreach (var url in new[] { "/api/auth/me", "/api/tenant", "/api/health", "/api/public/forms" })
+        foreach (var url in new[] { "/api/auth/me", "/api/auth/tenant", "/api/health", "/api/public/forms" })
             Assert.Equal(200, (int)(await client.GetAsync(url)).StatusCode);
         Assert.Equal(404, (int)(await client.GetAsync("/api/nothing-here")).StatusCode);
         var refused = await client.PostAsJsonAsync("/api/form-types", new { title = "Early" });
@@ -248,7 +249,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Create_user_returns_when_the_database_is_ready()
+    public async Task The_first_request_of_a_user_from_create_user_makes_the_database()
     {
         var catalog = await NewCatalog("catalog_cli");
         await using var api = Instance(catalog);
@@ -260,27 +261,6 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal("Created ann@example.com.\nCreated bea@example.com in the tenant of ann@example.com.", output.ToString().Trim().ReplaceLineEndings("\n"));
         var client = api.CreateClient();
         await LogIn(client, "bea@example.com");
-        Assert.Equal(200, (int)(await client.GetAsync("/api/form-types")).StatusCode);
-    }
-
-    [Fact]
-    public async Task Create_user_says_when_the_database_could_not_be_created()
-    {
-        var catalog = await NewCatalog("catalog_cli_fails");
-        var id = await AddTenant(catalog);
-        await using var api = Instance(catalog);
-        using (var scope = api.Services.CreateScope())
-            Assert.True((await scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<AppUser>>()
-                .CreateAsync(new AppUser { TenantId = id, UserName = "ann@example.com", Email = "ann@example.com" }, Password)).Succeeded);
-        await api.Services.GetRequiredService<TenantProvisioner>().ProvisionAsync(id);
-        // Not ready any more, with the tables in the way and no history.
-        await Scalar<long>(catalog, "UPDATE tenants SET provisioned_at = NULL; SELECT 0::bigint");
-        await Scalar<long>(At(id), "TRUNCATE \"__EFMigrationsHistory\"; SELECT 0::bigint");
-        var output = new StringWriter();
-
-        Assert.Equal(1, await Cli.RunAsync(["create-user", "bea@example.com", "ann@example.com"], api.Services, new StringReader(Password), output));
-
-        Assert.Contains("The database of the tenant is not ready: ", output.ToString());
-        Assert.Contains("already exists", output.ToString());
+        Assert.Equal(200, (int)(await WhenReady(() => client.GetAsync("/api/form-types"))).StatusCode);
     }
 }

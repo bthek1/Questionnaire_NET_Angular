@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using FormBuilder.Api.Api;
 using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 using Testcontainers.PostgreSql;
@@ -37,7 +38,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         using (var scope = Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
-            db.Add(new Tenant { Id = TenantId, Name = "Fixture tenant" });
+            db.Add(new CatalogTenant { Id = TenantId, Name = "Fixture tenant" });
             await db.SaveChangesAsync();
             await ProvisionAsync(TenantId);
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
@@ -109,7 +110,7 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
         .UseSetting("SMTP_URL", "")
         .UseSetting(AuthSetup.AllowRegistration, "true")
         .UseSetting(AuthSetup.RateLimitPerMinute, "100000")
-        .UseSetting(AuthSetup.VisitorWritesPerMinute, "100000");
+        .UseSetting(VisitorLimits.WritesPerMinute, "100000");
 }
 
 public sealed class FixedTime(DateTimeOffset now) : TimeProvider

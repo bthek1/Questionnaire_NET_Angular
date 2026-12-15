@@ -30,7 +30,7 @@ public sealed class OutboxDispatcher(
 
     protected override async Task RunAsync(IChannel channel, CancellationToken lost)
     {
-        await Topology.DeclareOwnerEmailAsync(channel, OwnerEmailWorker.RetryDelay(config), lost);
+        await Topology.DeclareOwnerEmailAsync(channel, Topology.RetryDelay(config), lost);
         Ready();
         // Empty, so it starts with a sweep: for rows that an instance left behind when it stopped,
         // and for those that waited while the broker was away.
@@ -51,12 +51,11 @@ public sealed class OutboxDispatcher(
                 await TryAsync("the catalog", async () =>
                 {
                     sweep = new(await Database.TenantIdsAsync(scopes, lost));
-                    if (cleanUp) await CleanUpCatalogAsync(lost);
+                    if (cleanUp) _nextCleanUp = now + CleanUpInterval;
                 }, lost);
             }
         }
     }
-
 
     // A database that fails waits for the next sweep, and the others go on. A broker that fails ends
     // RunAsync, which starts again with a sweep.
@@ -106,15 +105,5 @@ public sealed class OutboxDispatcher(
         await db.SaveChangesAsync(CancellationToken.None);
         await tx.CommitAsync(CancellationToken.None);
         return batch.Count;
-    }
-
-    private async Task CleanUpCatalogAsync(CancellationToken ct)
-    {
-        var now = time.GetUtcNow();
-        var before = now.UtcDateTime - KeepPublished;
-        await using var scope = scopes.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().ProcessedMessages
-            .Where(x => x.ProcessedAt < before).ExecuteDeleteAsync(ct);
-        _nextCleanUp = now + CleanUpInterval;
     }
 }

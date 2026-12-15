@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using FormBuilder.Api.Api;
 using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 
@@ -214,7 +215,7 @@ public class VisitorWriteTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Visitor_writes_share_one_limit_and_owners_have_none()
     {
         var type = await SeedBatteryType();
-        await using var host = Fx.Factory.WithWebHostBuilder(b => b.UseSetting(AuthSetup.VisitorWritesPerMinute, "2"));
+        await using var host = Fx.Factory.WithWebHostBuilder(b => b.UseSetting(VisitorLimits.WritesPerMinute, "2"));
         var visitor = host.CreateClient();
         var body = new { formTypeId = type.FormTypeIds[0] };
 

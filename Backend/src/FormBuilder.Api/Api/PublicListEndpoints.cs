@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
-using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Api;
@@ -12,7 +11,7 @@ public static class PublicListEndpoints
     public static void MapPublicListEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/public").WithTags("Public").AllowAnonymous()
-            .RequireRateLimiting(AuthSetup.EveryTenantPolicy)
+            .RequireRateLimiting(VisitorLimits.EveryTenantPolicy)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         g.MapGet("forms", async ([AsParameters] FormListQuery query, EveryTenant tenants, CancellationToken ct) =>

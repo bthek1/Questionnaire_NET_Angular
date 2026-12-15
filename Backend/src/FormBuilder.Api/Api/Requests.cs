@@ -9,8 +9,6 @@ namespace FormBuilder.Api.Api;
 // The OpenAPI schema marks a parameter required when it has no default, so
 // only [Required] parameters go without "= null".
 
-public record RenameTenantRequest([Required, MaxLength(256)] string? Name);
-
 // Public when IsPublic is not sent.
 public record CreateFormTypeRequest(
     [Required, MaxLength(255)] string? Title,

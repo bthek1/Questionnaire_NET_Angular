@@ -11,16 +11,19 @@ Owners sign in with ASP.NET Core Identity and a cookie. The owner of a row is a 
 
 - It needs a signed-in user by default (fallback policy in `Auth/AuthSetup.cs`). Do nothing for an owner endpoint.
 - Make it public only with `.AllowAnonymous()`, and add its `"METHOD /route"` to the list in `EndpointAuthTests.cs`. That test fails for any anonymous endpoint not in the list.
-- If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (28) and add it to `OwnershipTests.A_user_of_another_tenant_gets_404_for_every_row_of_the_owner`.
+- If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (26) and add it to `OwnershipTests.A_user_of_another_tenant_gets_404_for_every_row_of_the_owner`.
 - A public endpoint is under `/api/tenants/{tenant}/`: map it with `app.MapTenantGroup(...)` and take `CurrentTenant tenant`. Raise the count (16) in `EndpointAuthTests.Every_endpoint_that_names_a_tenant_answers_404_for_an_unknown_one`. An owner endpoint never has a tenant in its URL. No public endpoint returns the name of a tenant, only its id. A public list over all tenants goes in `PublicListEndpoints.cs` with `EveryTenant`, and keeps its concurrency limit. A public list returns `FormDto.ForVisitor` or `BatteryDto.ForVisitor` to everyone, also to the tenant's own users. Never return `From` there: it holds the answers. The share token of an unsubmitted form is in the visitor list, so it is not a secret: an endpoint that takes a token returns no submitted answers to anyone but the owner (`user.IsIn(tenant.Id)`). A new secret field must be blanked in `ForVisitor`. An anonymous endpoint that writes needs `.RequireRateLimiting(...)`. See [Visitor access](../../Backend/README.md#visitor-access).
 - An endpoint that takes a share token starts from `.ReachableIn(tenant.Id, user)`, never from a bare `db.Forms` or `db.Batteries`: a token works only under the URL of its own tenant, and the token of a private type only for its users. Add the endpoint to `PrivateFormTypeTests.Every_share_token_endpoint_of_a_private_form_answers_404_to_outsiders` and to `TenantUrlTests.Every_share_token_endpoint_answers_404_under_another_tenant`.
 - A visitor or a user of another tenant changes answers only through a share token, never by id. A rename by token works only on rows that were created on the public page (`CreatedByVisitor`).
 - The `visitor` cookie is not a session. It only marks which browser caused a form event ([Visitor signature](../../Backend/README.md#visitor-signature)). Never use it to allow or refuse a request, and never return its value.
 
+- An endpoint about accounts or organisations goes in `Auth/`, under `/api/auth/`. Every other endpoint goes in `Api/`. `BoundaryTests` fails when one side uses the other.
+- A right that belongs to no tenant is a permission: add a name to `AppClaims`, give it in `TenantClaims`, and check it with `user.May(...)`.
+
 ## A query over owner data
 
 - A public list filters with `.PublicIn(tenant.Id)`. Apply it before the query's `Filter`, so `total` never counts a hidden row.
-- Take `TenantDbContext` for forms, types, batteries and events, and `CatalogDbContext` for users and tenants. Never join them ([Database contexts](../../Backend/README.md#database-contexts)). Take `TenantDbContext` as a handler parameter, not through another service: the 503 for a tenant without a database looks at the parameters.
+- Take `TenantDbContext` for forms, types, batteries and events, and `RegistryDbContext` for the list of tenants. Users and organisation names are on the auth side (`AuthDbContext`), which form code must not use ([Two sides](../../Backend/README.md#two-sides)). Never join them ([Database contexts](../../Backend/README.md#database-contexts)). Take `TenantDbContext` as a handler parameter, not through another service: the 503 for a tenant without a database looks at the parameters.
 - Take `ClaimsPrincipal user` as a handler parameter and filter with `.OwnedBy(user)` (`Api/Ownership.cs`). Forms go through their type, batteries through their battery type.
 - Another tenant's row must answer exactly like a missing one: `ApiResults.NotFound(...)` or "does not exist" validation. Never 403.
 - A request that names another row (a type id, a battery type id) must check that row with `OwnedBy` too, or with `PublicIn` on the public page ([Visitor writes](../../Backend/README.md#visitor-writes)).
@@ -31,9 +34,9 @@ Owners sign in with ASP.NET Core Identity and a cookie. The owner of a row is a 
 ## Backend tests
 
 - `ApiTest.Client` is signed in as `PostgresFixture.OwnerId`, a user of `PostgresFixture.TenantId`; `Anonymous` has no session. `Seed(...)` gives form types and battery types the fixture tenant.
-- A user of another tenant: `await SignedInClient("other@example.com")`. A second user of the fixture tenant: `await ColleagueClient()`. A derived host (`Fx.Factory.WithWebHostBuilder`): wrap it in `Fx.OwnerClient(host)`.
+- A user of another tenant: `await SignedInClient("other@example.com")`. A second user of the fixture tenant: `await ColleagueClient()`. A derived host (`Fx.Factory.WithWebHostBuilder`): wrap it in `Fx.OwnerClient(host)`. A host with other permissions (`Broker:Admins`) must start the session itself: `LogIn` on that host.
 - A private type: `NewType()` with `IsPublic = false`. A rule about who may reach a form needs both outsiders, a visitor and another tenant (`Outsiders()` in `PrivateFormTypeTests.cs`).
-- `Db()` is the `TenantDbContext` of the fixture tenant, `Db(id)` of another one, `Catalog()` the `CatalogDbContext`.
+- `Db()` is the `TenantDbContext` of the fixture tenant, `Db(id)` of another one, `Catalog()` the `CatalogDbContext`, with the tables of the users and of the registry.
 - Types of another tenant in the same database, as after a wrong connection: `AddStray(...)`. Every owner query must hide them.
 
 - Break each access rule once in a scratch copy and check that a test fails. The visitor rules were checked this way in issue #17.
@@ -51,4 +54,4 @@ Owners sign in with ASP.NET Core Identity and a cookie. The owner of a row is a 
 - A signed-out spec: `test.use({ storageState: { cookies: [], origins: [] } })`, and seed through `playwright.request.newContext({ storageState: OWNER_STATE })`. `publicPage()` and `publicApi()` in `e2e/helpers.ts` give the URLs of the owner's public page; `auth.setup.ts` saves the tenant id for them.
 - `tenant.spec.ts` needs a second user in the tenant of `e2e-owner`, and registering cannot join a tenant. Create it once per database, after the first run made `e2e-owner`: `just net-create-user e2e-colleague@example.com e2e-owner@example.com`, with the password from `e2e/helpers.ts`.
 - Use the fixed accounts (`e2e-owner`, `e2e-colleague`, `e2e-other`, `e2e-reset`), not new ones per run: there is no delete-user endpoint, and the suite runs against the dev database.
-- Reset and confirmation codes come from `GET /api/dev/mailbox/{email}` (Development with `Auth:DevMailbox`).
+- Reset and confirmation codes come from `GET /api/auth/dev/mailbox/{email}` (Development with `Auth:DevMailbox`).

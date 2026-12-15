@@ -28,7 +28,7 @@ public static class PublicTenantEndpoints
         if (http.GetRouteValue(RouteKey) is string route)
         {
             var id = Guid.Parse(route);
-            var catalog = http.RequestServices.GetRequiredService<CatalogDbContext>();
+            var catalog = http.RequestServices.GetRequiredService<RegistryDbContext>();
             if (!await catalog.Tenants.AnyAsync(x => x.Id == id, http.RequestAborted))
             {
                 await ApiResults.NotFound("Organisation").ExecuteAsync(http);
@@ -38,10 +38,11 @@ public static class PublicTenantEndpoints
         }
         else if (!http.User.IsVisitor()) tenant.Set(http.User.TenantId());
 
+        var provisioner = http.RequestServices.GetRequiredService<TenantProvisioner>();
         if (UsesTenantDatabase(http.GetEndpoint())
-            && !await http.RequestServices.GetRequiredService<TenantProvisioner>()
-                .IsReadyAsync(tenant.Id, http.RequestServices.GetRequiredService<CatalogDbContext>(), http.RequestAborted))
+            && !await provisioner.IsReadyAsync(tenant.Id, http.RequestServices.GetRequiredService<RegistryDbContext>(), http.RequestAborted))
         {
+            provisioner.Wake();
             await ApiResults.SettingUp().ExecuteAsync(http);
             return;
         }
@@ -73,7 +74,7 @@ public static class PublicTenantEndpoints
     {
         // For /take/:token and /take-battery/:token. Answers only someone who may open the
         // form or battery, so it does not tell that a private one exists.
-        app.MapGet("/api/share-links/{token:guid}", async Task<Results<Ok<ShareLinkDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, CatalogDbContext catalog, IServiceScopeFactory scopes) =>
+        app.MapGet("/api/share-links/{token:guid}", async Task<Results<Ok<ShareLinkDto>, ProblemHttpResult>> (Guid token, ClaimsPrincipal user, RegistryDbContext catalog, IServiceScopeFactory scopes) =>
         {
             if (await catalog.OldShareLinks.FindAsync(token) is not { TenantId: var tenant }) return ApiResults.NotFound("Share link");
             // Its own scope: the session may be of another tenant.

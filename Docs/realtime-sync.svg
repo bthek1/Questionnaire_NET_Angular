@@ -88,7 +88,7 @@
   <text x="934" y="644" class="t">Exclusive, auto-delete.</text>
   <text x="934" y="664" class="t">Goes away with the instance.</text>
   <text x="1214" y="180" class="t b">Queue: owner-email</text>
-  <text x="1214" y="202" class="mono">binding: form.submitted</text>
+  <text x="1214" y="202" class="mono">binding: tenant.notify</text>
   <text x="1214" y="224" class="t">Durable, shared by workers.</text>
   <text x="1214" y="246" class="t">5 failures: owner-email.dead</text>
 
@@ -159,7 +159,7 @@
     <text x="38" y="914"><tspan class="b">One shared queue for email.</tspan> Every API runs a worker. They split the messages, so each email has one sender.</text>
     <text x="38" y="942"><tspan class="b">RabbitMQ never talks to the browser.</tspan> The API passes the signal on through SSE.</text>
     <text x="38" y="970"><tspan class="b">Instance 1 also gets a copy.</tspan> It signals its own streams. Browser A already has seq 42, so it ignores the signal.</text>
-    <text x="38" y="998"><tspan class="b">A submit publishes form.submitted.</tspan> It matches form.* too, so open pages learn that the form is closed.</text>
+    <text x="38" y="998"><tspan class="b">A submit sends two messages.</tspan> form.changed closes open pages, tenant.notify asks for the email.</text>
   </g>
   <text x="858" y="828" class="bt">When something fails</text>
   <g class="t">

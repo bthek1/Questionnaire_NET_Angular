@@ -93,14 +93,14 @@ public class TenantTests(PostgresFixture fx) : ApiTest(fx)
         var colleague = await ColleagueClient();
         var other = await SignedInClient("other@example.com");
 
-        var renamed = await Client.PatchAsJsonAsync("/api/tenant", new { name = " Acme " });
+        var renamed = await Client.PatchAsJsonAsync("/api/auth/tenant", new { name = " Acme " });
 
         Assert.Equal(200, (int)renamed.StatusCode);
         var expected = $$"""{"name": "Acme", "users": ["{{ColleagueEmail}}", "{{PostgresFixture.OwnerEmail}}"]}""";
         Assert.True(JsonEquals(await Body(renamed), expected));
-        Assert.True(JsonEquals(await Body(await colleague.GetAsync("/api/tenant")), expected));
+        Assert.True(JsonEquals(await Body(await colleague.GetAsync("/api/auth/tenant")), expected));
         Assert.Equal("Acme", (string?)(await Body(await colleague.GetAsync("/api/auth/me")))["tenantName"]);
-        Assert.True(JsonEquals(await Body(await other.GetAsync("/api/tenant")),
+        Assert.True(JsonEquals(await Body(await other.GetAsync("/api/auth/tenant")),
             """{"name": "other@example.com", "users": ["other@example.com"]}"""));
     }
 
@@ -110,7 +110,7 @@ public class TenantTests(PostgresFixture fx) : ApiTest(fx)
     [InlineData("long", "The field Name must be a string or array type with a maximum length of '256'.")]
     public async Task A_tenant_name_must_not_be_blank_or_too_long(string? name, string message)
     {
-        var errors = await Errors(await Client.PatchAsJsonAsync("/api/tenant", new { name = name == "long" ? new string('x', 257) : name }));
+        var errors = await Errors(await Client.PatchAsJsonAsync("/api/auth/tenant", new { name = name == "long" ? new string('x', 257) : name }));
 
         Assert.Equal(message, (string?)errors["name"]![0]);
     }

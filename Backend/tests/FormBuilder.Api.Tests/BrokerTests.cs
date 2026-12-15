@@ -1,8 +1,12 @@
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using FormBuilder.Api.Auth;
 using FormBuilder.Api.Messaging;
 
 namespace FormBuilder.Api.Tests;
@@ -14,7 +18,15 @@ public class BrokerTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx), 
         Fx.Factory.WithWebHostBuilder(b => b
             .UseSetting("RABBITMQ_URL", url ?? mq.Url)
             .UseSetting(BrokerInfo.ManagementUrl, management ?? mq.ManagementUrl)
-            .UseSetting(BrokerInfo.Admins, admins));
+            .UseSetting(TenantClaims.BrokerAdmins, admins));
+
+    // The permission is in the session, so the host under test must start it.
+    private static async Task<HttpClient> Owner(WebApplicationFactory<Program> host)
+    {
+        var client = host.CreateClient();
+        Assert.Equal(200, (int)(await LogIn(client, PostgresFixture.OwnerEmail)).StatusCode);
+        return client;
+    }
 
     private static async Task<bool?> CanSeeBroker(HttpClient client) =>
         (bool?)(await Body(await client.GetAsync("/api/auth/me")))["canSeeBroker"];
@@ -23,7 +35,7 @@ public class BrokerTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx), 
     public async Task Shows_the_connections_channels_queues_and_settings_of_the_api()
     {
         await using var host = Instance();
-        var client = Fx.OwnerClient(host);
+        var client = await Owner(host);
 
         // The services connect in the background, and the broker collects statistics every 5 s.
         JsonNode body = null!;
@@ -60,7 +72,7 @@ public class BrokerTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx), 
 
         var exchange = Assert.Single(body["exchanges"]!.AsArray())!;
         Assert.Equal(Topology.Exchange, (string?)exchange["name"]);
-        Assert.Equal(["form.*", "form.submitted"], exchange["bindings"]!.AsArray().Select(b => (string?)b!["routingKey"]));
+        Assert.Equal(["form.*", "tenant.notify"], exchange["bindings"]!.AsArray().Select(b => (string?)b!["routingKey"]));
 
         var node = Assert.Single(body["nodes"]!.AsArray())!;
         Assert.True((long?)node["memoryUsed"] > 0);
@@ -77,8 +89,8 @@ public class BrokerTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx), 
     {
         // The fixture owner is confirmed. A registered account is not.
         await using var listed = Instance($"someone@example.com, {PostgresFixture.OwnerEmail.ToUpperInvariant()}");
-        Assert.Equal(200, (int)(await Fx.OwnerClient(listed).GetAsync("/api/broker")).StatusCode);
-        Assert.True(await CanSeeBroker(Fx.OwnerClient(listed)));
+        Assert.Equal(200, (int)(await (await Owner(listed)).GetAsync("/api/broker")).StatusCode);
+        Assert.True(await CanSeeBroker(await Owner(listed)));
 
         await using var unconfirmed = Instance("squatter@example.com");
         var client = unconfirmed.CreateClient();
@@ -92,27 +104,33 @@ public class BrokerTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx), 
     public async Task Without_the_setting_nobody_may_see_it()
     {
         await using var host = Instance(admins: "");
-        await AssertProblem(await Fx.OwnerClient(host).GetAsync("/api/broker"), 403, "Your account may not see RabbitMQ.");
-        Assert.False(await CanSeeBroker(Fx.OwnerClient(host)));
+        await AssertProblem(await (await Owner(host)).GetAsync("/api/broker"), 403, "Your account may not see RabbitMQ.");
+        Assert.False(await CanSeeBroker(await Owner(host)));
     }
 
-    // The cookie outlives the account.
+    // Until the session asks the users again, at most 5 minutes later, it keeps what it was given.
     [Fact]
-    public async Task The_session_of_a_deleted_account_is_401()
+    public async Task A_confirmed_address_gets_the_permission_when_the_session_is_checked_again()
     {
-        var client = await SignedInClient("gone@example.com");
-        await using (var db = Catalog())
-            Assert.Equal(1, await db.Users.Where(x => x.Email == "gone@example.com").ExecuteDeleteAsync());
+        await using var host = Instance("late@example.com").WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+            s.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero)));
+        var client = host.CreateClient();
+        await Register(client, "late@example.com");
+        await LogIn(client, "late@example.com");
+        Assert.Equal(403, (int)(await client.GetAsync("/api/broker")).StatusCode);
 
-        Assert.Equal(401, (int)(await client.GetAsync("/api/broker")).StatusCode);
+        await using (var db = Catalog())
+            await db.Users.Where(x => x.Email == "late@example.com").ExecuteUpdateAsync(x => x.SetProperty(u => u.EmailConfirmed, true));
+
+        Assert.Equal(200, (int)(await client.GetAsync("/api/broker")).StatusCode);
     }
 
     [Fact]
     public async Task Without_a_broker_it_is_404()
     {
         await using var host = Instance(url: "", management: "");
-        await AssertProblem(await Fx.OwnerClient(host).GetAsync("/api/broker"), 404, "This API runs without RabbitMQ.");
-        Assert.False(await CanSeeBroker(Fx.OwnerClient(host)));
+        await AssertProblem(await (await Owner(host)).GetAsync("/api/broker"), 404, "This API runs without RabbitMQ.");
+        Assert.False(await CanSeeBroker(await Owner(host)));
     }
 
     [Theory]
@@ -124,7 +142,7 @@ public class BrokerTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx), 
         if (management == "wrong login") management = new UriBuilder(mq.ManagementUrl) { Password = "wrong" }.ToString();
         await using var host = Instance(management: management);
 
-        await AssertProblem(await Fx.OwnerClient(host).GetAsync("/api/broker"), 503, detail);
+        await AssertProblem(await (await Owner(host)).GetAsync("/api/broker"), 503, detail);
     }
 
     [Theory]

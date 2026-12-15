@@ -336,9 +336,9 @@ describe('TenantService', () => {
 
   it('reads and renames the tenant of the session', async () => {
     const tenant = { name: 'Acme', users: ['a@example.com'] }
-    const { result } = await expectRequest(http, api().get(), 'GET', '/api/tenant', tenant)
+    const { result } = await expectRequest(http, api().get(), 'GET', '/api/auth/tenant', tenant)
     expect(result).toEqual(tenant)
-    const { req } = await expectRequest(http, api().rename('Acme'), 'PATCH', '/api/tenant', tenant)
+    const { req } = await expectRequest(http, api().rename('Acme'), 'PATCH', '/api/auth/tenant', tenant)
     expect(req.body).toEqual({ name: 'Acme' })
     // Signed out meanwhile: a late answer must not bring the session back.
     expect(TestBed.inject(AuthService).user()).toBeNull()

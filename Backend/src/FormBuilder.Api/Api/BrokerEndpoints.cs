@@ -1,20 +1,24 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Identity;
-using FormBuilder.Api.Data;
 using FormBuilder.Api.Messaging;
 
 namespace FormBuilder.Api.Api;
 
-// The state of RabbitMQ. It belongs to no owner, so access comes from Broker:Admins.
+// The state of RabbitMQ. It belongs to no owner, so access comes from a permission in the session.
 public static class BrokerEndpoints
 {
-    public static void MapBrokerEndpoints(this IEndpointRouteBuilder app) =>
+    public static void MapBrokerEndpoints(this IEndpointRouteBuilder app)
+    {
+        // The email about a submit needs a broker; the e2e suite skips that test without one.
+        if (app.ServiceProvider.GetRequiredService<IHostEnvironment>().IsDevelopment())
+            app.MapGet("/api/dev/broker", (Outbox outbox) => Results.Ok(new { outbox.Enabled }))
+                .AllowAnonymous()
+                .ExcludeFromDescription();
+
         app.MapGet("/api/broker", async Task<Results<Ok<BrokerDto>, ProblemHttpResult>> (
-                ClaimsPrincipal principal, UserManager<AppUser> users, BrokerInfo broker, ILogger<BrokerInfo> log, CancellationToken ct) =>
+                ClaimsPrincipal user, BrokerInfo broker, ILogger<BrokerInfo> log, CancellationToken ct) =>
             {
-                if (await users.GetUserAsync(principal) is not { } user) return ApiResults.SignInRequired();
-                if (!broker.Allows(user))
+                if (!user.May(AppClaims.ReadBroker))
                     return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, detail: "Your account may not see RabbitMQ.");
                 if (!broker.Configured)
                     return TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, detail: "This API runs without RabbitMQ.");
@@ -33,4 +37,5 @@ public static class BrokerEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+    }
 }

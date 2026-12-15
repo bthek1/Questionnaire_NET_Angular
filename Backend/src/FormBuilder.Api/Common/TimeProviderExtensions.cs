@@ -1,4 +1,4 @@
-namespace FormBuilder.Api.Data;
+namespace FormBuilder.Common;
 
 public static class TimeProviderExtensions
 {

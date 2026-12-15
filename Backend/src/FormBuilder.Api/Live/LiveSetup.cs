@@ -4,7 +4,7 @@ namespace FormBuilder.Api.Live;
 
 // Settings (configuration keys):
 //   RABBITMQ_URL   for example amqp://user:password@host:5672. Unset: one API instance, its
-//                  signals stay in its memory, and owners get no email about a submit.
+//                  signals stay in its memory, and a submit writes no message for the email to the owner.
 public static class LiveSetup
 {
     public static void AddLiveSignals(this IServiceCollection services, IConfiguration config)
@@ -22,12 +22,5 @@ public static class LiveSetup
         services.AddRabbitMqService<RabbitMqFormSignals>(url);
         services.AddSingleton<IFormSignals>(sp => sp.GetRequiredService<RabbitMqFormSignals>());
         services.AddRabbitMqService<OutboxDispatcher>(url);
-        services.AddRabbitMqService<OwnerEmailWorker>(url);
-    }
-
-    private static void AddRabbitMqService<T>(this IServiceCollection services, string url) where T : RabbitMqService
-    {
-        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<T>(sp, url));
-        services.AddHostedService(sp => sp.GetRequiredService<T>());
     }
 }

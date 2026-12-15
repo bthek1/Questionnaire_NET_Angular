@@ -4,9 +4,6 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
-using FormBuilder.Api.Api;
-using FormBuilder.Api.Data;
-using FormBuilder.Api.Messaging;
 
 namespace FormBuilder.Api.Auth;
 
@@ -34,11 +31,11 @@ public static class AuthEndpoints
             .WithName("GetAuthConfig");
 
         // Identity has no "who am I" and no logout endpoint.
-        g.MapGet("me", async Task<Results<Ok<UserDto>, UnauthorizedHttpResult>> (ClaimsPrincipal principal, UserManager<AppUser> users, CatalogDbContext db, BrokerInfo broker) =>
+        g.MapGet("me", async Task<Results<Ok<UserDto>, UnauthorizedHttpResult>> (ClaimsPrincipal principal, UserManager<AppUser> users, AuthDbContext db, IConfiguration config) =>
             await users.GetUserAsync(principal) is { Email: { } email } user
                 ? TypedResults.Ok(new UserDto(user.Id, email, user.TenantId,
                     await db.Tenants.Where(x => x.Id == user.TenantId).Select(x => x.Name).SingleAsync(),
-                    broker.Configured && broker.Allows(user)))
+                    !string.IsNullOrEmpty(config["RABBITMQ_URL"]) && principal.May(AppClaims.ReadBroker)))
                 : TypedResults.Unauthorized())
             .RequireAuthorization()
             .WithName("GetCurrentUser");
@@ -92,10 +89,6 @@ public static class AuthEndpoints
         {
             case "/api/auth/register" when !http.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>(AuthSetup.AllowRegistration):
                 return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, detail: "Registration is turned off.");
-            case "/api/auth/register":
-                var registered = await next(ctx);
-                http.RequestServices.GetRequiredService<TenantProvisioner>().Wake();
-                return registered;
             case "/api/auth/login" when !IsTrue(http.Request.Query["useCookies"]) && !IsTrue(http.Request.Query["useSessionCookies"]):
                 return ApiResults.BadRequest("Log in with useCookies=true. Bearer tokens are turned off.");
             default:

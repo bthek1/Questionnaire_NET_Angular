@@ -23,9 +23,9 @@ public sealed class RabbitMqFormSignals(string url, FormStreams streams, Outbox 
     {
         // The browsers of this instance do not need the broker.
         if (!Connected) streams.Publish(signal);
-        // The submit stored its message in the outbox, because the owner's email needs it too.
+        _outgoing.Writer.TryWrite(signal);
+        // The submit also stored a notice for the owner's email in the outbox.
         if (signal.Submitted) outbox.Wake(signal.TenantId);
-        else _outgoing.Writer.TryWrite(signal);
     }
 
     protected override async Task RunAsync(IChannel channel, CancellationToken lost)

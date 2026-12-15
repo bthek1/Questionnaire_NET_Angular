@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Api;
@@ -17,14 +16,6 @@ namespace FormBuilder.Api.Api;
 // A battery type or battery is public when all its form types are.
 public static class Ownership
 {
-    // AuthSetup refuses a session without this claim, so a signed-in user always has one.
-    public static Guid TenantId(this ClaimsPrincipal user) =>
-        Guid.Parse(user.FindFirstValue(TenantClaims.TenantId)!);
-
-    public static bool IsVisitor(this ClaimsPrincipal user) => user.Identity?.IsAuthenticated is not true;
-
-    public static bool IsIn(this ClaimsPrincipal user, Guid tenantId) => !user.IsVisitor() && user.TenantId() == tenantId;
-
     public static IQueryable<FormType> OwnedBy(this IQueryable<FormType> q, ClaimsPrincipal user)
     {
         var id = user.TenantId();

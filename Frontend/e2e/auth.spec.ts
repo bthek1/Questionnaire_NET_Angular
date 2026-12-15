@@ -175,7 +175,7 @@ test("another user cannot open the owner's results", async ({ page }) => {
 const RESET = { email: 'e2e-reset@example.com', password: 'e2e reset password zero' }
 
 async function mailbox(request: APIRequestContext, email: string) {
-  const res = await request.get(`${API}/dev/mailbox/${email}`)
+  const res = await request.get(`${API}/auth/dev/mailbox/${email}`)
   expect(res.status(), 'the API needs Auth:DevMailbox (on in Development)').toBe(200)
   return (await res.json()) as { kind: string; secret: string }
 }

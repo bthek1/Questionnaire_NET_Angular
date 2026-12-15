@@ -149,7 +149,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
         var user = (await scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>().FindByEmailAsync(PostgresFixture.OwnerEmail))!;
         var principal = await scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<AppUser>>().CreateAsync(user);
         var identity = (ClaimsIdentity)principal.Identity!;
-        if (!withTenant) identity.RemoveClaim(identity.FindFirst(TenantClaims.TenantId));
+        if (!withTenant) identity.RemoveClaim(identity.FindFirst(AppClaims.Tenant));
         var options = scope.ServiceProvider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(IdentityConstants.ApplicationScheme);
         var ticket = new AuthenticationTicket(principal, new AuthenticationProperties { IssuedUtc = DateTimeOffset.UtcNow }, IdentityConstants.ApplicationScheme);
         var client = Fx.Factory.CreateClient(new() { HandleCookies = false });
@@ -196,14 +196,14 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Confirm_then_reset_the_password_through_the_dev_mailbox()
     {
         await Register(Anonymous, Email);
-        var confirm = await Body(await Anonymous.GetAsync($"/api/dev/mailbox/{Email}"));
+        var confirm = await Body(await Anonymous.GetAsync($"/api/auth/dev/mailbox/{Email}"));
         Assert.Equal("Confirmation link", (string?)confirm["kind"]);
         var link = (string)confirm["secret"]!;
         Assert.DoesNotContain("&amp;", link);
 
         Assert.Equal(200, (int)(await Anonymous.GetAsync(new Uri(link).PathAndQuery)).StatusCode);
         Assert.Equal(200, (int)(await Anonymous.PostAsJsonAsync("/api/auth/forgotPassword", new { email = Email })).StatusCode);
-        var reset = await Body(await Anonymous.GetAsync($"/api/dev/mailbox/{Email}"));
+        var reset = await Body(await Anonymous.GetAsync($"/api/auth/dev/mailbox/{Email}"));
         Assert.Equal("Password reset code", (string?)reset["kind"]);
 
         var newPassword = "a brand new passphrase";
@@ -218,7 +218,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Dev_mailbox_is_404_for_an_address_with_no_mail()
     {
-        Assert.Equal(404, (int)(await Anonymous.GetAsync("/api/dev/mailbox/nobody@example.com")).StatusCode);
+        Assert.Equal(404, (int)(await Anonymous.GetAsync("/api/auth/dev/mailbox/nobody@example.com")).StatusCode);
     }
 
     [Theory]
@@ -229,7 +229,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
         var client = Host(b => b.UseEnvironment(environment).UseSetting(DevMailbox.Setting, setting)).CreateClient();
 
         // Signed out, a URL with no endpoint is 401 (the fallback policy).
-        Assert.Equal(401, (int)(await client.GetAsync("/api/dev/mailbox/nobody@example.com")).StatusCode);
+        Assert.Equal(401, (int)(await client.GetAsync("/api/auth/dev/mailbox/nobody@example.com")).StatusCode);
     }
 
     [Fact]

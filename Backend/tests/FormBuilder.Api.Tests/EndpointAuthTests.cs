@@ -55,7 +55,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
 
     // The dev endpoints are mapped only in Development with Auth:DevMailbox on, as in tests.
     private static readonly string[] Other =
-        ["GET /api/health", "GET /openapi/{documentName}.json", "GET /api/dev/mailbox/{email}", "GET /api/dev/broker"];
+        ["GET /api/health", "GET /openapi/{documentName}.json", "GET /api/auth/dev/mailbox/{email}", "GET /api/dev/broker"];
 
     [Fact]
     public void Only_the_listed_endpoints_allow_anonymous_callers()
@@ -68,9 +68,10 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Every_owner_endpoint_answers_401_without_a_session()
     {
-        var owner = Endpoints().Where(e => !e.Anonymous && !e.Key.Contains("/api/auth/")).ToList();
+        // Forms and batteries, and the account with its organisation.
+        var owner = Endpoints().Where(e => !e.Anonymous).ToList();
 
-        Assert.Equal(28, owner.Count);
+        Assert.Equal(26, owner.Count(e => !e.Key.Contains("/api/auth/")));
         foreach (var e in owner)
         {
             var r = await Send(Anonymous, e.Method, e.Url);

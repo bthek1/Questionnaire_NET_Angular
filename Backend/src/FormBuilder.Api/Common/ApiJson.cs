@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
-namespace FormBuilder.Api.Json;
+namespace FormBuilder.Common;
 
 public static class ApiJson
 {

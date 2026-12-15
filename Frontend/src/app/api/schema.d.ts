@@ -260,7 +260,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tenant": {
+    "/api/auth/tenant": {
         parameters: {
             query?: never;
             header?: never;

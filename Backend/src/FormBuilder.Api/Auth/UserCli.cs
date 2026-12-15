@@ -1,7 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
-using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Auth;
 
@@ -44,15 +42,6 @@ public static class UserCli
         }
 
         output.WriteLine(colleague is null ? $"Created {email}." : $"Created {email} in the tenant of {colleague}.");
-        try
-        {
-            await services.GetRequiredService<TenantProvisioner>().ProvisionAsync(user.TenantId);
-            return 0;
-        }
-        catch (Exception e)
-        {
-            output.WriteLine($"The database of the tenant is not ready: {e.Message} The API tries again while it runs, and so does `just net-migrate`.");
-            return 1;
-        }
+        return 0;
     }
 }

@@ -10,7 +10,7 @@ import { API_BASE_URL } from './http'
 export class TenantService {
   private http = inject(HttpClient)
   private auth = inject(AuthService)
-  private url = `${inject(API_BASE_URL)}/tenant`
+  private url = `${inject(API_BASE_URL)}/auth/tenant`
 
   get(): Observable<Tenant> {
     return this.http.get<Tenant>(this.url)

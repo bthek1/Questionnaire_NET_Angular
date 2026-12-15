@@ -1,10 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
-using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 using FormBuilder.Api.Live;
-using FormBuilder.Api.Json;
 using FormBuilder.Api.Messaging;
 using FormBuilder.Api.Pdf;
 
@@ -13,6 +11,10 @@ namespace FormBuilder.Api.Api;
 public static class FormEndpoints
 {
     private const string Model = "Form";
+
+    // The email to the owner about a submit.
+    private const string SubmittedSubject = "A form was submitted";
+    private const string SubmittedText = "Someone submitted one of your forms. Open the results:";
 
     public static void MapFormEndpoints(this IEndpointRouteBuilder app)
     {
@@ -55,7 +57,7 @@ public static class FormEndpoints
             CreateAsync(req, db.FormTypes.PublicIn(tenant.Id), byVisitor: true, db))
             .WithName("CreatePublicForm")
             .AllowAnonymous()
-            .RequireRateLimiting(AuthSetup.VisitorWritePolicy)
+            .RequireRateLimiting(VisitorLimits.WritePolicy)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesValidationProblem();
@@ -159,7 +161,7 @@ public static class FormEndpoints
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        open.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, CurrentTenant tenant, ClaimsPrincipal user, TenantDbContext db, TimeProvider time, VisitorIdentity visitor, Outbox outbox, IFormSignals signals, ILoggerFactory logs) =>
+        open.MapPatch("by-token/{token:guid}/submit", async Task<Results<Ok<FormDto>, ProblemHttpResult>> (Guid token, SubmitFormRequest? req, CurrentTenant tenant, IConfiguration config, ClaimsPrincipal user, TenantDbContext db, TimeProvider time, VisitorIdentity visitor, Outbox outbox, IFormSignals signals, ILoggerFactory logs) =>
         {
             if (!await db.Forms.ReachableIn(tenant.Id, user).AnyAsync(x => x.ShareToken == token)) return ApiResults.NotFound(Model);
 
@@ -167,10 +169,11 @@ public static class FormEndpoints
             var metrics = RequestText.Json(req?.Metrics, "{}");
             var now = time.GetUtcNowMicros();
             var visitorId = visitor.GetOrCreate();
+            var results = $"{(config["FRONTEND_URL"] ?? "http://localhost:4200").TrimEnd('/')}/forms/";
 
             // One conditional UPDATE, so two concurrent submits cannot both win. The submitted
             // event and the outbox message are in the same statement: they exist exactly when
-            // the submit did. The payload is a FormSignal.
+            // the submit did. The payload is a TenantNotice.
             // Raw SQL because EF 10 ExecuteUpdate cannot set a column from a navigation.
             var updated = await db.Database.ExecuteSqlInterpolatedAsync($"""
                 WITH submitted AS (
@@ -185,8 +188,8 @@ public static class FormEndpoints
                     RETURNING q.id),
                 message AS (
                     INSERT INTO outbox_messages (id, type, payload_json, created_at)
-                    SELECT {Guid.CreateVersion7()}, {Topology.SubmittedKey},
-                           jsonb_build_object('tenantId', {tenant.Id}, 'formId', id, 'seq', null, 'submitted', true), {now}
+                    SELECT {Guid.CreateVersion7()}, {Topology.NotifyKey},
+                           jsonb_build_object('tenantId', {tenant.Id}, 'subject', {SubmittedSubject}::text, 'text', {SubmittedText}::text, 'link', {results}::text || id || '/results'), {now}
                     FROM submitted WHERE {outbox.Enabled})
                 INSERT INTO form_events (form_id, type, payload_json, client_at, server_at, visitor_id)
                 SELECT id, {FormEvent.Submitted}, {"{}"}::jsonb, {now}, {now}, {visitorId}::uuid FROM submitted

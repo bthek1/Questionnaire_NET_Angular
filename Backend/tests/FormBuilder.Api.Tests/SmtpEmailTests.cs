@@ -30,6 +30,8 @@ public class SmtpEmailTests(PostgresFixture fx, MailpitFixture mailpit) : ApiTes
 {
     private WebApplicationFactory<Program> Instance(string url) => Fx.Factory.WithWebHostBuilder(b => b.UseSetting("SMTP_URL", url));
 
+    private static TenantNotice Notice(string link) => new(Guid.NewGuid(), "A form was submitted", "Open the results:", link);
+
     private async Task<(string From, string Subject, string Text)> MailTo(string email)
     {
         using var api = mailpit.Api;
@@ -52,7 +54,7 @@ public class SmtpEmailTests(PostgresFixture fx, MailpitFixture mailpit) : ApiTes
         var link = new Uri(mail.Text.Split('\n')[^1]);
         Assert.Equal(200, (int)(await client.GetAsync(link.PathAndQuery)).StatusCode);
         // The e2e suite still finds it here.
-        var box = await Body(await client.GetAsync("/api/dev/mailbox/confirm@example.com"));
+        var box = await Body(await client.GetAsync("/api/auth/dev/mailbox/confirm@example.com"));
         Assert.Equal(link.ToString(), new Uri((string)box["secret"]!).ToString());
     }
 
@@ -66,13 +68,13 @@ public class SmtpEmailTests(PostgresFixture fx, MailpitFixture mailpit) : ApiTes
         await sender.SendPasswordResetCodeAsync(new AppUser(), "code@example.com", "abc123");
         await sender.SendPasswordResetLinkAsync(new AppUser(), "link@example.com", "https://x/?a=1&amp;b=2");
         await scope.ServiceProvider.GetRequiredService<IOwnerMailer>()
-            .SendFormSubmittedAsync([new AppUser { Email = "owner-mail@example.com" }, new AppUser { Email = "colleague-mail@example.com" }], "https://x/forms/1/results", default);
+            .SendNoticeAsync([new AppUser { Email = "owner-mail@example.com" }, new AppUser { Email = "colleague-mail@example.com" }], Notice("https://x/forms/1/results"), default);
 
         Assert.EndsWith("\n\nabc123", (await MailTo("code@example.com")).Text);
         Assert.EndsWith("\n\nhttps://x/?a=1&b=2", (await MailTo("link@example.com")).Text);
         var owner = await MailTo("owner-mail@example.com");
         Assert.Equal("A form was submitted", owner.Subject);
-        Assert.EndsWith("\n\nhttps://x/forms/1/results", owner.Text);
+        Assert.Equal("Open the results:\n\nhttps://x/forms/1/results", owner.Text);
         Assert.Equal(owner.Text, (await MailTo("colleague-mail@example.com")).Text);
     }
 
@@ -85,7 +87,7 @@ public class SmtpEmailTests(PostgresFixture fx, MailpitFixture mailpit) : ApiTes
 
         using var scope = api.Services.CreateScope();
         await Assert.ThrowsAsync<System.Net.Mail.SmtpException>(() => scope.ServiceProvider.GetRequiredService<IOwnerMailer>()
-            .SendFormSubmittedAsync([new AppUser { Email = "down@example.com" }], "https://x", default));
+            .SendNoticeAsync([new AppUser { Email = "down@example.com" }], Notice("https://x"), default));
     }
 
     // Throwing would make the worker send the email again to those who have it.
@@ -97,13 +99,13 @@ public class SmtpEmailTests(PostgresFixture fx, MailpitFixture mailpit) : ApiTes
         var mailer = scope.ServiceProvider.GetRequiredService<IOwnerMailer>();
         AppUser[] gone = [new() { Email = "x-gone@example.com" }, new() { Email = "x-left@example.com" }];
 
-        await mailer.SendFormSubmittedAsync([gone[0], new AppUser { Email = "stays1@example.com" }], "https://x", default);
-        await mailer.SendFormSubmittedAsync([.. gone, new AppUser { Email = "stays2@example.com" }], "https://x", default);
+        await mailer.SendNoticeAsync([gone[0], new AppUser { Email = "stays1@example.com" }], Notice("https://x"), default);
+        await mailer.SendNoticeAsync([.. gone, new AppUser { Email = "stays2@example.com" }], Notice("https://x"), default);
 
         await MailTo("stays1@example.com");
         await MailTo("stays2@example.com");
         // Nobody got it: the worker must see the failure.
-        await Assert.ThrowsAnyAsync<System.Net.Mail.SmtpException>(() => mailer.SendFormSubmittedAsync(gone, "https://x", default));
-        await Assert.ThrowsAnyAsync<System.Net.Mail.SmtpException>(() => mailer.SendFormSubmittedAsync([gone[0]], "https://x", default));
+        await Assert.ThrowsAnyAsync<System.Net.Mail.SmtpException>(() => mailer.SendNoticeAsync(gone, Notice("https://x"), default));
+        await Assert.ThrowsAnyAsync<System.Net.Mail.SmtpException>(() => mailer.SendNoticeAsync([gone[0]], Notice("https://x"), default));
     }
 }

@@ -578,7 +578,7 @@
         }
       }
     },
-    "/api/tenant": {
+    "/api/auth/tenant": {
       "get": {
         "tags": [
           "Tenant"

@@ -17,13 +17,13 @@ public sealed class TenantProvisioner(
     private readonly ConcurrentDictionary<Guid, bool> _ready = new();
     private readonly HashSet<Guid> _warned = [];
 
-    // Call it after a user was created. It saves the wait for the next look.
+    // Call it when a request needs a database that is not there. It saves the wait for the next look.
     public void Wake()
     {
         if (_wake.CurrentCount == 0) _wake.Release();
     }
 
-    public async Task<bool> IsReadyAsync(Guid tenant, CatalogDbContext catalog, CancellationToken ct)
+    public async Task<bool> IsReadyAsync(Guid tenant, RegistryDbContext catalog, CancellationToken ct)
     {
         if (_ready.ContainsKey(tenant)) return true;
         if (!await catalog.Tenants.AnyAsync(x => x.Id == tenant && x.ProvisionedAt != null, ct)) return false;
@@ -34,7 +34,7 @@ public sealed class TenantProvisioner(
     public async Task ProvisionAsync(Guid tenant, CancellationToken ct = default)
     {
         await using var scope = scopes.CreateTenantScope(tenant);
-        var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        var catalog = scope.ServiceProvider.GetRequiredService<RegistryDbContext>();
         // The lock ends with the transaction. The database is created on another connection,
         // because CREATE DATABASE cannot run in a transaction.
         await using var tx = await catalog.Database.BeginTransactionAsync(ct);
@@ -69,7 +69,7 @@ public sealed class TenantProvisioner(
     {
         List<Guid> tenants;
         await using (var scope = scopes.CreateAsyncScope())
-            tenants = await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Tenants
+            tenants = await scope.ServiceProvider.GetRequiredService<RegistryDbContext>().Tenants
                 .Where(x => x.ProvisionedAt == null).OrderBy(x => x.CreatedAt).Select(x => x.Id).ToListAsync(ct);
         foreach (var tenant in tenants)
         {

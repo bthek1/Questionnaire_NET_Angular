@@ -37,14 +37,15 @@ def tenant_database(tenant_id: str) -> str:
 
 @contextmanager
 def database(name: str, **settings: str) -> Iterator[None]:
-    """Builds the API, then creates and migrates the database with one owner. Drops it at the end,
+    """Builds the API, then creates and migrates the database with one owner. The second
+    migrate makes the database of the owner's tenant. Drops it at the end,
     with the tenant databases that its catalog names."""
     subprocess.run(["dotnet", "build", str(BACKEND / "src/FormBuilder.Api"), "-c", "Release", "-v", "q", "--nologo"],
                    check=True, stdout=subprocess.DEVNULL)
     psql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)", "postgres")
     psql(f"CREATE DATABASE {name}", "postgres")
     try:
-        for args, stdin in ((["migrate"], None), (["create-user", EMAIL], PASSWORD + "\n")):
+        for args, stdin in ((["migrate"], None), (["create-user", EMAIL], PASSWORD + "\n"), (["migrate"], None)):
             cmd, kwargs = command(name, *args, **settings)
             subprocess.run(cmd, input=stdin, text=True, check=True, **kwargs)
         yield
