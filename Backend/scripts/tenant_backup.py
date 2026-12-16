@@ -2,7 +2,7 @@
 
 <tenant> is its id, its name or the email of one of its users. A backup holds the answers of real
 people: it is readable by you only, and backups/ is not in git. The users and the name of the
-tenant are in the catalog, so neither command touches them.
+tenant are in the auth database, so neither command touches them.
 
 A restore goes to a new database first, which then takes the place of the old one. The old one
 stays under another name, so a failure or a wrong file loses nothing. The API can stay up: each
@@ -22,7 +22,7 @@ from pathlib import Path
 from rich.console import Console
 from rich.markup import escape
 
-from reports import CATALOG, COMPOSE, DatabaseError, query
+from reports import AUTH, CATALOG, COMPOSE, DatabaseError, query
 
 BACKUPS = Path(__file__).resolve().parent.parent / "backups"
 TABLES = ("form_types", "forms", "form_events", "battery_types", "batteries")
@@ -44,9 +44,10 @@ def execute(sql: str) -> None:
 
 def find(wanted: str) -> str:
     """The database of the tenant."""
-    rows = query(CATALOG, "SELECT t.id, t.name, array_remove(array_agg(u.email), NULL) AS emails FROM tenants t"
-                          " LEFT JOIN asp_net_users u ON u.tenant_id = t.id WHERE t.provisioned_at IS NOT NULL GROUP BY t.id")
-    found = [r["id"] for r in rows
+    ready = {r["id"] for r in query(CATALOG, "SELECT id FROM tenants WHERE provisioned_at IS NOT NULL")}
+    rows = query(AUTH, "SELECT t.id, t.name, array_remove(array_agg(u.email), NULL) AS emails FROM tenants t"
+                       " LEFT JOIN asp_net_users u ON u.tenant_id = t.id GROUP BY t.id")
+    found = [r["id"] for r in rows if r["id"] in ready
              if wanted.lower() in (r["id"], r["id"].replace("-", ""), r["name"].lower(), *map(str.lower, r["emails"]))]
     if len(found) != 1:
         raise DatabaseError(f"{len(found)} tenants have the id, name or user '{wanted}'.")

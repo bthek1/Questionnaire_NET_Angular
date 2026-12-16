@@ -4,8 +4,8 @@ namespace FormBuilder.Api.Data;
 
 // Which tenants have a database. Never join it with TenantDbContext: each tenant has its own
 // database, and PostgreSQL cannot join two.
-// Until the users get their own database (issue #23), its tables are in the same one as theirs,
-// and CatalogDbContext holds the migrations.
+// CatalogDbContext holds the migrations of its tables. A tenant gets a row from the first request of
+// one of its users (TenantProvisioner.RegisterAsync).
 public class RegistryDbContext(DbContextOptions<RegistryDbContext> options) : DbContext(options)
 {
     public DbSet<RegisteredTenant> Tenants => Set<RegisteredTenant>();

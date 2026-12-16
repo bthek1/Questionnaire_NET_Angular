@@ -13,11 +13,12 @@ from pathlib import Path
 
 DB = "backup_check"
 URL = "http://localhost:8024"
-# Before the imports: reports.py reads it for the name of the catalog.
+# Before the imports: reports.py reads them for the names of the catalog and the auth database.
 os.environ["DB_NAME"] = DB
+os.environ["AUTH_DB_NAME"] = f"{DB}_auth"
 
 import tenant_backup  # noqa: E402
-from bench_api import PASSWORD, api, command, database, psql, tenant_database  # noqa: E402
+from bench_api import PASSWORD, api, auth_database, command, database, psql, register, tenant_database  # noqa: E402
 from reports import DatabaseError  # noqa: E402
 
 TITLES = "SELECT string_agg(title, ',' ORDER BY title) FROM form_types"
@@ -48,9 +49,8 @@ def main() -> None:
             for email in emails:
                 cmd, kwargs = command(DB, "create-user", email)
                 subprocess.run(cmd, input=PASSWORD + "\n", text=True, check=True, **kwargs)
-            cmd, kwargs = command(DB, "migrate")
-            subprocess.run(cmd, check=True, **kwargs)
-            ids = dict(line.split("|") for line in psql("SELECT email, tenant_id FROM asp_net_users", DB).split())
+            register(DB)
+            ids = dict(line.split("|") for line in psql("SELECT email, tenant_id FROM asp_net_users", auth_database(DB)).split())
             dbs = [tenant_database(ids[email]) for email in emails]
             titles = lambda: [psql(TITLES, db).strip() for db in dbs]  # noqa: E731
 

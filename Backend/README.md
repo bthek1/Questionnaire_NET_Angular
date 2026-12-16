@@ -25,7 +25,7 @@ Issue #23 splits this API into AuthApi and FormApi. Until then it is one program
 | Common | `FormBuilder.Common` | What both need: problems, JSON settings, claim names, the RabbitMQ base class, the message contract. Never an entity, a `DbContext` or an endpoint |
 
 - The form side knows a user only by the claims of the session (`AppClaims`): the tenant id and the permissions. It asks the auth side for an email with a message (`TenantNotice`).
-- `BoundaryTests` reads the compiled code and fails when one side uses the other. Only `Program`, `Cli` and `CatalogDbContext` (the migrations) know both.
+- `BoundaryTests` reads the compiled code and fails when one side uses the other. Only `Program`, `Cli` and `CatalogDbContext` (the migrations) know both. Each side has its own database: the auth side `form_builder_auth`, the form side the catalog and the tenant databases.
 - Auth endpoints are under `/api/auth/`. Everything else is on the form side.
 
 The Angular app is the only client. A contract change updates the backend, the Angular service and its spec, and the e2e seeds (`Frontend/e2e/`) together.
@@ -66,11 +66,12 @@ Run from the repo root.
 | `just mq-up`, `just mq-down` | Start and stop RabbitMQ. Management page: http://localhost:15672 (`form_builder` / `form_builder_pass`). To open it from other machines, set `RABBITMQ_UI_BIND=0.0.0.0` in `Backend/.env`, then run `just mq-up` |
 | `just mq-report` | Messages and consumers per queue, dead letters, and the outbox rows of each tenant that are not published yet. Target: 0 dead and 0 unpublished |
 | `just sync-bench` | Time a change until another client has loaded it, on one API and across two |
-| `just net-migrate` | Apply EF migrations: the catalog, then [every tenant](#a-database-per-tenant) |
+| `just net-migrate` | Apply EF migrations: the auth database, the catalog, then [every tenant](#a-database-per-tenant). Stops while the users are [only in the catalog](#users-from-before-the-auth-database) |
+| `just net-split-auth` | Copy the users, tenants and keys from the catalog to the auth database (issue #23). See [Users from before the auth database](#users-from-before-the-auth-database) |
 | `just net-test` | Run all tests (starts a throwaway Postgres and RabbitMQ with Testcontainers; needs Docker) |
 | `just net-coverage` | Run all tests with line coverage and print a per-file table (`scripts/coverage.py`) |
 | `just net-secret KEY value` | Keep a setting of this machine, such as `SMTP_URL`, in .NET user secrets: outside the repo, loaded in Development only. Restart the API after a change |
-| `just net-migration context Name` | Add an EF migration. The context is `catalog` or `tenant` (see [Migrations](#migrations)) |
+| `just net-migration context Name` | Add an EF migration. The context is `auth`, `registry` or `tenant` (see [Migrations](#migrations)) |
 | `just net-tenant-backup <tenant>`, `just net-tenant-restore <tenant> <file>` | [Back up and restore one tenant](#back-up-and-restore-one-tenant) |
 | `just net-tenant-backup-check` | Check both on three throwaway tenants, with an API running |
 | `just connection-bench [tenants]` | Count the database connections of two API instances with every tenant in use. Throwaway databases |
@@ -87,8 +88,10 @@ Environment variables:
 |---|---|
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` | the local docker-compose server |
 | `DB_NAME` | `form_builder_catalog`, the [catalog](#a-database-per-tenant). The names of the tenant databases come from their ids |
+| `AUTH_DB_NAME` | `form_builder_auth`, the [auth database](#database-contexts): users, organisation names and keys |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` (comma separated) |
 | `ConnectionStrings__Default` | overrides all `DB_*` values. Its database is the catalog |
+| `ConnectionStrings__Auth` | overrides all `DB_*` values and `AUTH_DB_NAME` for the auth database |
 | `RABBITMQ_URL` | unset: signals stay in the memory of one API instance, and owners get no email about a submit. Set it on every instance when you run more than one |
 | `FRONTEND_URL` | `http://localhost:4200`. Start of the link in the [owner email](#owner-email) |
 | `SMTP_URL` | unset: emails go only to the log and the dev mailbox. For example `smtp://localhost:1025` for [Mailpit](https://mailpit.axllent.org). Plain SMTP, without a login or TLS |
@@ -369,17 +372,18 @@ Payload shapes are in [survey-json.instructions.md](../.github/instructions/surv
 
 ## Database contexts
 
-Each tenant has its own database, and one catalog holds the users and the tenants (issue #22).
+Each tenant has its own database (issue #22). The auth database holds the users and the names of the tenants, and the catalog lists the tenant databases (issue #23).
 
 | Context | Tables | Used by |
 |---|---|---|
-| `AuthDbContext` | `tenants` (names), `asp_net_*`, `data_protection_keys`, `processed_messages` | Identity, `/api/auth/tenant`, `me`, `OwnerEmailWorker` |
-| `RegistryDbContext` | `tenants` (ids and `provisioned_at`), `old_share_links` | `UseCurrentTenant`, `TenantProvisioner`, the public lists, old share links |
+| `AuthDbContext` (auth database) | `tenants` (names), `asp_net_*`, `data_protection_keys`, `processed_messages` | Identity, `/api/auth/tenant`, `me`, `OwnerEmailWorker` |
+| `RegistryDbContext` (catalog) | `tenants` (ids and `provisioned_at`), `old_share_links` | `UseCurrentTenant`, `TenantProvisioner`, the public lists, old share links |
 | `TenantDbContext` | `form_types`, `forms`, `form_events`, `battery_types`, `batteries`, `outbox_messages` | every other endpoint, `OutboxDispatcher` |
 
-- `AuthDbContext` and `RegistryDbContext` are both on the catalog database until the users get their own (issue #23). `CatalogDbContext` only holds the migrations for both.
+- `AuthDbContext` is on `form_builder_auth` (or `AUTH_DB_NAME`), with at most 10 connections per pool. `CatalogDbContext` holds the migrations of the catalog. The catalog still has the auth tables from before the split: nothing reads them but `just net-split-auth`, and issue #23 phase 5 removes them.
+- Both have a `tenants` table with the same ids. The auth side adds a row at a registration. The form side adds one at the first signed-in request that needs the tenant database (`TenantProvisioner.RegisterAsync`, `ON CONFLICT DO NOTHING`): the session proves that the auth side made it. So the public page of a new organisation answers 404 until one of its users opens the app.
 - Never join two contexts, and do not expect one transaction to cover both. PostgreSQL cannot do either across databases. Query one, then the other, as `OwnerEmailWorker` does.
-- Add a table to one of the two (a `DbSet`, which gives it its name), then to the list in `SchemaTests`.
+- Add a table to one context (a `DbSet`, which gives it its name), then to the list in `SchemaTests`.
 - Every type in a tenant database has the same `tenant_id`. Filter on it all the same (`OwnedBy`, `PublicIn`, `ReachableIn`): if a request ever gets the wrong connection, the filter answers 404 instead of another tenant's data.
 
 ### A database per tenant
@@ -390,7 +394,7 @@ The catalog is `form_builder_catalog` (or `DB_NAME`), and each tenant has `tenan
 |---|---|---|
 | Connection | `TenantDbContext` connects to the database of `CurrentTenant`, at most 5 connections per pool, closed after 10 s idle. The name comes only from the id | `Database.TenantConnectionString`, `Program.cs` |
 | Work outside a request | `scopes.CreateTenantScope(id)` makes a scope for one tenant. `TenantDbContext` throws in a scope without a tenant | `Data/CurrentTenant.cs` |
-| New tenants | `TenantProvisioner` creates and migrates the database of each tenant with a null `tenants.provisioned_at`, at the first request that needs it and every 5 s. After a failure it tries again. An advisory lock in the catalog makes a second API instance wait | `Data/TenantProvisioner.cs` |
+| New tenants | The first signed-in request that needs the database adds the tenant to the catalog. `TenantProvisioner` creates and migrates the database of each tenant with a null `tenants.provisioned_at`, at the first request that needs it and every 5 s. After a failure it tries again. An advisory lock in the catalog makes a second API instance wait | `Data/TenantProvisioner.cs` |
 | Until it is ready | Every endpoint whose handler takes a `TenantDbContext` answers 503 with the type `/problems/setting-up`. The session, the account and health work. The app shows "Setting up your organisation" and asks again each second, for 30 s | `UseCurrentTenant`, `api/http.ts` |
 | `just net-migrate` | One line per database. A tenant that fails does not stop the others, and the command then exits with 1. A ready tenant whose database is gone is a failure: an empty new one would hide the loss | `Database.MigrateAsync` |
 
@@ -399,8 +403,8 @@ The catalog is `form_builder_catalog` (or `DB_NAME`), and each tenant has `tenan
 - `just events-report` and `just mq-report` read every tenant and print a total. They exit with 1 when a database cannot be read.
 - A tenant database has no default for `form_types.is_public`. Raw SQL must name that column; the app always does.
 - `old_share_links` holds the forms and batteries from before issue #22, and nothing adds to it. So `/take/<token>` without a tenant works only for those. Every newer link names its tenant.
-- `just register-bench` (2026-12-13, 4 cores): p95 1.1 s from registration to the first form type, and 2.5 s with 20 registrations at once. About 1 s of each is the wait before the app asks again.
-- Connections: the server allows 100, and each tenant in use needs at least one on each API instance. `just connection-bench` (2026-12-13, two instances): 6 tenants use at most 16 at a normal pace and 49 under full load. 40 tenants that each send a request every 30 s use at most 50. 40 tenants that are all busy within the same 10 s use 85. Before there are more than that, add PgBouncer or raise `max_connections`.
+- `just register-bench` (2026-12-15, 4 cores, with the auth database): p95 1.1 s from registration to the first form type, and 2.5 s with 20 registrations at once. About 1 s of each is the wait before the app asks again.
+- Connections: the server allows 100, and each tenant in use needs at least one on each API instance. `just connection-bench` (2026-12-13, two instances): 6 tenants use at most 16 at a normal pace and 49 under full load. 40 tenants that each send a request every 30 s use at most 50. 40 tenants that are all busy within the same 10 s use 85, and 92 with the auth database (2026-12-15; the target is at most 95). Before there are more than that, add PgBouncer or raise `max_connections`.
 
 ### Data from before issue #22
 
@@ -410,6 +414,17 @@ Before issue #22, every tenant was in `questionnaire_db`. The app no longer read
 2. Follow "From one database to a database per tenant" in this file, as it is in that commit. `just net-split-tenants` must end with `0 differences.`
 3. Come back to the latest commit and run `just net-migrate`.
 
+### Users from before the auth database
+
+Before issue #23 phase 2, the users, the names of the tenants and the keys were in the catalog. `just net-migrate`, and so `just dev`, stops with "The users are still only in the catalog" until they are copied:
+
+1. Stop the API. If it ran with RabbitMQ, first wait until `just mq-report` shows 0 unpublished.
+2. Back up the catalog: `docker compose -f Backend/docker-compose.yml exec -T db pg_dump -Fc -U questionnaire_user form_builder_catalog > Backend/backups/catalog.dump`.
+3. `just net-split-auth`. It must end with `0 differences.`
+4. `just dev`. Sessions from before still work, because the keys came along.
+
+The command copies with the ids and only reads the catalog. It never changes a row that the auth database has, so it can run again. A row that is in the auth database only, or that differs, is reported as a difference and left alone.
+
 ### Back up and restore one tenant
 
 `<tenant>` is its id, its name or the email of one of its users. A backup is a `pg_dump` file in `Backend/backups/`. It holds answers, so only you can read it, and git ignores the folder.
@@ -417,13 +432,14 @@ Before issue #22, every tenant was in `questionnaire_db`. The app no longer read
 - A restore fills a new database and then swaps the names. The old database stays as `tenant_<id>_<time>`. The command prints that name. Drop it when the restore is right.
 - It refuses the backup of another tenant. A broken file changes nothing.
 - The API can stay up. Each connection that it has open to the old database fails once with a 500, at most 5 per instance.
-- Users and the name of the tenant are in the catalog, so a backup does not hold them and a restore does not change them. Back up the catalog with `pg_dump` as well.
+- Users and the name of the tenant are in the auth database, so a backup does not hold them and a restore does not change them. Back up the auth database and the catalog with `pg_dump` as well.
 
 ## Migrations
 
 | Context | Folder | Database |
 |---|---|---|
-| `catalog` | `Data/CatalogMigrations` | the catalog |
+| `auth` | `Auth/Migrations` | the auth database |
+| `registry` | `Data/CatalogMigrations` (`CatalogDbContext`) | the catalog |
 | `tenant` | `Data/TenantMigrations` | each tenant |
 
 `SchemaTests` fails if a model has a change without a migration. Tenants migrate one after another, so for a time some have the new schema and others do not: add columns first, and remove old ones in a later release.
@@ -453,7 +469,7 @@ How the harness works (`Infrastructure.cs`):
 | `BrokerTests.cs` | `BrokerTests` | `GET /api/broker` on a real broker: connections, channels, queues, bindings and settings, who may see it, a permission that reaches an open session, no broker, broker down, wrong login, the management address |
 | `TenantTests.cs` | `TenantTests` | two users of one tenant: edit and delete each other's types, same answers everywhere, `create-user` with a colleague, tenant name and users, rename and its messages |
 | `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email to several users, one refused address, mail server down |
-| `TenantDatabaseTests.cs` | `TenantDatabaseTests` | a database per tenant, each test with its own catalog: two new tenants in two databases, 503 until ready on every endpoint that reads tenant data, trying again after a failure, two instances at once, `migrate` with a tenant that fails, the first request of a user from `create-user` |
+| `TenantDatabaseTests.cs` | `TenantDatabaseTests` | a database per tenant, each test with its own catalog: two new tenants in two databases, two first requests of a new tenant at once on two instances (one row, one database, no public page before), 503 until ready on every endpoint that reads tenant data, trying again after a failure, two instances at once, `migrate` with a tenant that fails, the first request of a user from `create-user` |
 | `TenantUrlTests.cs` | `TenantUrlTests` | the 9 share-token endpoints answer 404 under the URL of another tenant, an unknown tenant, the public name is never an email address, old links find their tenant |
 | `SharedFormTests.cs` | `SharedFormTests` | a visitor opens and submits any form from the list, the token leaves the list at the submit, a known token shows submitted answers only to the owner, only the owner opens a form by id, only the owner receives prior answers |
 | `PrivateFormTypeTests.cs` | `PrivateFormTypeTests` | public and private types, for a visitor and a user of another tenant: the 9 share-token endpoints, creating, options, lists, batteries with a private form, switching a type with existing, open and submitted forms, moving a form to a private type, bad values; colleagues fill in private forms |
@@ -469,5 +485,6 @@ How the harness works (`Infrastructure.cs`):
 | `FormEventVisitorTests.cs` | `FormEventVisitorTests` | the visitor signature: every event type and way to create a form, one per browser, kept by a resend and a sign-in, cookie flags, invalid cookies, the owner's codes, raw id never returned |
 | `FormActivityTests.cs` | `FormActivityTests` | `GET /api/forms/activity`: grouping and order, exact fields, the 10-event cap, forms without events, `limit` and its validation message, owner scoping |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer formatting (Yes/No, lists, objects), choice matching, date format, file name, the PDF endpoint |
-| `SchemaTests.cs` | `SchemaTests` | a new catalog and a new tenant database have exactly the tables and names of their models, cascade rules, a tenant with users cannot be deleted, `TimeProvider` timestamps, constraints |
+| `SplitAuthTests.cs` | `SplitAuthTests` | `split-auth`: every row with its id, a second run copies nothing, identity sequences moved on, a copied user signs in, a changed row is a difference and is not overwritten, `migrate` stops before the copy |
+| `SchemaTests.cs` | `SchemaTests` | a new auth database, catalog and tenant database have exactly the tables and names of their models, the name and pool of the auth database, cascade rules, a tenant with users cannot be deleted, `TimeProvider` timestamps, constraints |
 | `UnitTests.cs` | `RequestTests`, `ApiJsonTests`, `BatteryDtoTests`, `FormEventFoldTests` | `[NotBlank]` and `RequestText`, datetime output, JSON round trip, `GetUtcNowMicros`, `BatteryDto` slot order, `FormEventFold` against the shared fixtures |

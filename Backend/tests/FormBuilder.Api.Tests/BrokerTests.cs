@@ -119,7 +119,7 @@ public class BrokerTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx), 
         await LogIn(client, "late@example.com");
         Assert.Equal(403, (int)(await client.GetAsync("/api/broker")).StatusCode);
 
-        await using (var db = Catalog())
+        await using (var db = AuthDb())
             await db.Users.Where(x => x.Email == "late@example.com").ExecuteUpdateAsync(x => x.SetProperty(u => u.EmailConfirmed, true));
 
         Assert.Equal(200, (int)(await client.GetAsync("/api/broker")).StatusCode);

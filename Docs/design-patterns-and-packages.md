@@ -50,6 +50,8 @@ The reference stack is described only at the level of public patterns and public
 
 ## The same concern in Form Builder
 
+The endpoints are Minimal APIs. To compare, [Backend/samples/EndpointStyles](../Backend/samples/EndpointStyles/README.md) writes two battery type endpoints as a controller, with REPR (FastEndpoints), with CQRS through a mediator, and as vertical slices.
+
 | Concern | Reference stack | Form Builder | Note |
 |---|---|---|---|
 | Write path | Command, producer, handler, commander | Minimal API endpoint, EF Core `SaveChanges` | One database and one client, so a commander adds little. |
@@ -59,7 +61,7 @@ The reference stack is described only at the level of public patterns and public
 | Events after commit | Message bus (pub/sub) | RabbitMQ topic exchange between API instances, then SSE to the browser ([diagram](realtime-sync.svg)) | Signals only: "form X has seq N". A lost one costs up to 30 s, so `form.changed` has no outbox. |
 | Work after commit | Outbox, work queue | `outbox_messages`, a durable RabbitMQ queue with a dead-letter queue, and a worker that emails the owner about a submit | [Backend/README.md](../Backend/README.md#owner-email). Webhooks to other systems: none. |
 | Data access | Dapper + EF Core, unit of work | EF Core 10 + Npgsql, snake case names | EF's `DbContext` is the unit of work. |
-| Multi-tenancy | Shards + row-level security | A database per tenant on one PostgreSQL server, and a catalog with the users and the tenants. A user belongs to one tenant. Queries also filter on `tenant_id` (`OwnedBy(user)`) | The connection separates the tenants, and the filter is the second check. There is no shard map, because all databases are on one server. Each tenant in use needs its own connections, so many busy tenants need PgBouncer. |
+| Multi-tenancy | Shards + row-level security | A database per tenant on one PostgreSQL server, an auth database with the users and the names of the tenants, and a catalog that lists the tenant databases. A user belongs to one tenant. Queries also filter on `tenant_id` (`OwnedBy(user)`) | The connection separates the tenants, and the filter is the second check. There is no shard map, because all databases are on one server. Each tenant in use needs its own connections, so many busy tenants need PgBouncer. |
 | DI | Autofac modules, name scanning | Built-in ASP.NET Core DI | |
 | JSON | Newtonsoft.Json | System.Text.Json | |
 | API description | Swashbuckle | `Microsoft.AspNetCore.OpenApi` + `openapi-typescript` | Types are generated into `schema.d.ts`; drift fails CI. |

@@ -6,8 +6,9 @@ using FormBuilder.Api.Auth;
 
 namespace FormBuilder.Api.Data;
 
-// Only for the migrations of the catalog database, which AuthDbContext and RegistryDbContext share
-// until the users get their own (issue #23). The app reads and writes through those two.
+// Only for the migrations of the catalog database. The app reads and writes it through
+// RegistryDbContext. The users, tenant names and keys here are from before the auth database
+// (issue #23, phase 2): `split-auth` copies them, nothing else uses them, and phase 5 removes them.
 public class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     : IdentityUserContext<AppUser, Guid>(options), IDataProtectionKeyContext
 {

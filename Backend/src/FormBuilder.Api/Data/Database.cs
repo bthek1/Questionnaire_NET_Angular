@@ -45,7 +45,7 @@ public static class Database
     public static async Task<bool> MigrateAsync(IServiceProvider services, TextWriter output, CancellationToken ct = default)
     {
         await using var scope = services.CreateAsyncScope();
-        output.WriteLine($"catalog: {await ApplyAsync(scope.ServiceProvider.GetRequiredService<CatalogDbContext>(), ct)}");
+        output.WriteLine($"catalog: {await DbMigrations.ApplyAsync(scope.ServiceProvider.GetRequiredService<CatalogDbContext>(), ct)}");
         var catalog = scope.ServiceProvider.GetRequiredService<RegistryDbContext>();
 
         var scopes = services.GetRequiredService<IServiceScopeFactory>();
@@ -86,15 +86,6 @@ public static class Database
         // EF would create it, and an empty database would hide that the data is gone.
         if (!await db.GetService<IRelationalDatabaseCreator>().ExistsAsync(ct))
             throw new InvalidOperationException("The database does not exist. Restore it from a backup.");
-        return await ApplyAsync(db, ct);
-    }
-
-    private static async Task<string> ApplyAsync(DbContext db, CancellationToken ct)
-    {
-        // Asked of the history table, which a new database does not have.
-        var pending = (await db.Database.GetPendingMigrationsAsync(ct)).Count();
-        if (pending == 0) return "up to date";
-        await db.Database.MigrateAsync(ct);
-        return $"{pending} migration{(pending == 1 ? "" : "s")} applied";
+        return await DbMigrations.ApplyAsync(db, ct);
     }
 }

@@ -30,6 +30,17 @@ public sealed class TenantProvisioner(
         return _ready[tenant] = true;
     }
 
+    // A tenant that the form side has not seen yet. The session of its user proves that it exists
+    // (the auth side made it), so its first request adds it here. Safe to repeat and to run from
+    // several instances at once.
+    public async Task RegisterAsync(Guid tenant, RegistryDbContext catalog, CancellationToken ct)
+    {
+        var now = time.GetUtcNowMicros();
+        // The name stays empty: the auth side holds it. The column goes in issue #23, phase 5.
+        await catalog.Database.ExecuteSqlAsync(
+            $"INSERT INTO tenants (id, name, created_at, updated_at) VALUES ({tenant}, '', {now}, {now}) ON CONFLICT (id) DO NOTHING", ct);
+    }
+
     // Safe to repeat and to run from several instances at once. Returns when the database is ready.
     public async Task ProvisionAsync(Guid tenant, CancellationToken ct = default)
     {

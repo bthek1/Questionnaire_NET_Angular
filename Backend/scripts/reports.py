@@ -1,7 +1,7 @@
 """Reports over every tenant of the development server: `just events-report` and `just mq-report`.
 
-Reads the catalog and the database of each tenant. DB_NAME changes the name of the catalog, as it
-does for the API.
+Reads the catalog, the auth database (for the names of the tenants) and the database of each
+tenant. DB_NAME and AUTH_DB_NAME change the names of the first two, as they do for the API.
 Read only. Exits with 1 when a tenant database cannot be read.
 
 Usage: uv run --no-project --with rich Backend/scripts/reports.py events|outbox
@@ -19,6 +19,7 @@ from rich.table import Table
 
 COMPOSE = Path(__file__).resolve().parent.parent / "docker-compose.yml"
 CATALOG = os.environ.get("DB_NAME", "form_builder_catalog")
+AUTH = os.environ.get("AUTH_DB_NAME", "form_builder_auth")
 console = Console()
 
 EVENTS = """
@@ -62,10 +63,12 @@ def query(db: str, sql: str) -> list[dict]:
     return [json.loads(line) for line in done.stdout.splitlines()]
 
 
-def databases() -> tuple[str, list[tuple[str, str]]]:
-    """The database with the accounts, and (label, database) for each one with forms."""
-    tenants = query(CATALOG, "SELECT id, name FROM tenants WHERE provisioned_at IS NOT NULL ORDER BY created_at")
-    return CATALOG, [(t["name"], f"tenant_{t['id'].replace('-', '')}") for t in tenants]
+def databases() -> list[tuple[str, str]]:
+    """(label, database) for each tenant with forms. The label is its name, or its id when the auth
+    database does not know it."""
+    names = {t["id"]: t["name"] for t in query(AUTH, "SELECT id, name FROM tenants")}
+    tenants = query(CATALOG, "SELECT id FROM tenants WHERE provisioned_at IS NOT NULL ORDER BY created_at")
+    return [(names.get(t["id"], t["id"]), f"tenant_{t['id'].replace('-', '')}") for t in tenants]
 
 
 def read(sources: list[tuple[str, str]], sql: str) -> tuple[list[tuple[str, dict]], int]:
@@ -96,7 +99,7 @@ def show(title: str, rows: list[tuple[str, dict]], columns: dict[str, str], zero
     console.print(table)
 
 
-def events(sources: list[tuple[str, str]], _: str) -> int:
+def events(sources: list[tuple[str, str]]) -> int:
     rows, failed = read(sources, EVENTS)
     show("Event log of the submitted forms", rows,
          {"submitted": "Submitted", "with_log": "With a log", "mismatched": "Mismatched", "with_gaps": "With gaps"},
@@ -121,21 +124,21 @@ def events(sources: list[tuple[str, str]], _: str) -> int:
     return failed
 
 
-def outbox(sources: list[tuple[str, str]], accounts: str) -> int:
+def outbox(sources: list[tuple[str, str]]) -> int:
     rows, failed = read(sources, OUTBOX)
     show("Outbox", rows, {"unpublished": "Unpublished", "published": "Published, 7 days"}, {"unpublished"})
     if oldest := max((row["oldest_s"] for _, row in rows), default=0):
         console.print(f"The oldest unpublished row has waited {oldest} s.")
-    console.print(f"Processed messages, 7 days: {query(accounts, 'SELECT count(*) AS n FROM processed_messages')[0]['n']}")
+    console.print(f"Processed messages, 7 days: {query(AUTH, 'SELECT count(*) AS n FROM processed_messages')[0]['n']}")
     return failed
 
 
 def main() -> None:
     report = {"events": events, "outbox": outbox}[sys.argv[1]]
     try:
-        accounts, sources = databases()
-        console.print(f"Reading {accounts}" + (f" and {len(sources)} tenant databases" if accounts == CATALOG else ""))
-        sys.exit(1 if report(sources, accounts) else 0)
+        sources = databases()
+        console.print(f"Reading {CATALOG}, {AUTH} and {len(sources)} tenant databases")
+        sys.exit(1 if report(sources) else 0)
     except DatabaseError as e:
         sys.exit(str(e))
 

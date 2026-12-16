@@ -23,7 +23,7 @@ Owners sign in with ASP.NET Core Identity and a cookie. The owner of a row is a 
 ## A query over owner data
 
 - A public list filters with `.PublicIn(tenant.Id)`. Apply it before the query's `Filter`, so `total` never counts a hidden row.
-- Take `TenantDbContext` for forms, types, batteries and events, and `RegistryDbContext` for the list of tenants. Users and organisation names are on the auth side (`AuthDbContext`), which form code must not use ([Two sides](../../Backend/README.md#two-sides)). Never join them ([Database contexts](../../Backend/README.md#database-contexts)). Take `TenantDbContext` as a handler parameter, not through another service: the 503 for a tenant without a database looks at the parameters.
+- Take `TenantDbContext` for forms, types, batteries and events, and `RegistryDbContext` for the list of tenants. Users and organisation names are on the auth side (`AuthDbContext`, its own database), which form code must not use ([Two sides](../../Backend/README.md#two-sides)). Never join them ([Database contexts](../../Backend/README.md#database-contexts)). Take `TenantDbContext` as a handler parameter, not through another service: the 503 for a tenant without a database looks at the parameters.
 - Take `ClaimsPrincipal user` as a handler parameter and filter with `.OwnedBy(user)` (`Api/Ownership.cs`). Forms go through their type, batteries through their battery type.
 - Another tenant's row must answer exactly like a missing one: `ApiResults.NotFound(...)` or "does not exist" validation. Never 403.
 - A request that names another row (a type id, a battery type id) must check that row with `OwnedBy` too, or with `PublicIn` on the public page ([Visitor writes](../../Backend/README.md#visitor-writes)).

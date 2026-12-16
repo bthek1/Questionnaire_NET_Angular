@@ -28,8 +28,7 @@ public static class PublicTenantEndpoints
         if (http.GetRouteValue(RouteKey) is string route)
         {
             var id = Guid.Parse(route);
-            var catalog = http.RequestServices.GetRequiredService<RegistryDbContext>();
-            if (!await catalog.Tenants.AnyAsync(x => x.Id == id, http.RequestAborted))
+            if (!await http.RequestServices.GetRequiredService<RegistryDbContext>().Tenants.AnyAsync(x => x.Id == id, http.RequestAborted))
             {
                 await ApiResults.NotFound("Organisation").ExecuteAsync(http);
                 return;
@@ -39,9 +38,11 @@ public static class PublicTenantEndpoints
         else if (!http.User.IsVisitor()) tenant.Set(http.User.TenantId());
 
         var provisioner = http.RequestServices.GetRequiredService<TenantProvisioner>();
-        if (UsesTenantDatabase(http.GetEndpoint())
-            && !await provisioner.IsReadyAsync(tenant.Id, http.RequestServices.GetRequiredService<RegistryDbContext>(), http.RequestAborted))
+        var registry = http.RequestServices.GetRequiredService<RegistryDbContext>();
+        if (UsesTenantDatabase(http.GetEndpoint()) && !await provisioner.IsReadyAsync(tenant.Id, registry, http.RequestAborted))
         {
+            // A tenant in the URL is known already. One from the session may be new.
+            if (http.GetRouteValue(RouteKey) is null) await provisioner.RegisterAsync(tenant.Id, registry, http.RequestAborted);
             provisioner.Wake();
             await ApiResults.SettingUp().ExecuteAsync(http);
             return;

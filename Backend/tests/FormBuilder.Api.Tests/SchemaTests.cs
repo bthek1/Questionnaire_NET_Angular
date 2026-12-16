@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
+using FormBuilder.Api.Auth;
 using FormBuilder.Api.Data;
 
 namespace FormBuilder.Api.Tests;
@@ -29,6 +31,32 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
              "data_protection_keys", "old_share_links", "processed_messages", "tenants"],
             await TablesAsync(cs));
         await AssertNamesMatch(db, cs);
+    }
+
+    [Fact]
+    public async Task A_new_auth_database_matches_its_model()
+    {
+        var cs = await Fx.CreateDatabaseAsync("schema_auth");
+        await using var db = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>().UseNpgsql(cs).Options);
+        await db.Database.MigrateAsync();
+
+        Assert.Equal(
+            ["__EFMigrationsHistory", "asp_net_user_claims", "asp_net_user_logins", "asp_net_user_tokens", "asp_net_users",
+             "data_protection_keys", "processed_messages", "tenants"],
+            await TablesAsync(cs));
+        await AssertNamesMatch(db, cs);
+    }
+
+    [Fact]
+    public void The_auth_database_has_its_own_name_and_a_small_pool()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection([new("DB_HOST", "db"), new("AUTH_DB_NAME", "auth_two")]).Build();
+        var cs = new NpgsqlConnectionStringBuilder(AuthSetup.ConnectionString(config));
+        Assert.Equal(("db", "auth_two", 10), (cs.Host, cs.Database, cs.MaxPoolSize));
+
+        var standard = new ConfigurationBuilder().Build();
+        Assert.Equal("form_builder_auth", new NpgsqlConnectionStringBuilder(AuthSetup.ConnectionString(standard)).Database);
     }
 
     [Fact]
@@ -75,7 +103,7 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
     public async Task A_tenant_with_users_cannot_be_deleted()
     {
         await SignedInClient("leaver@example.com");
-        await using var db = Catalog();
+        await using var db = AuthDb();
         var tenant = (await db.Users.SingleAsync(x => x.Email == "leaver@example.com")).TenantId;
 
         await Assert.ThrowsAsync<PostgresException>(() => db.Tenants.Where(x => x.Id == tenant).ExecuteDeleteAsync());

@@ -22,7 +22,9 @@ builder.Services.AddDbContext<RegistryDbContext>((sp, options) =>
 builder.Services.AddDbContext<CatalogDbContext>((sp, options) =>
     options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>())));
 builder.Services.AddDbContext<TenantDbContext>((sp, options) =>
-    options.UseNpgsql(Database.TenantConnectionString(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<CurrentTenant>().Id))
+    // `dotnet ef` builds the options of every context, outside a request. It finds the tenant
+    // model through TenantDbContextDesignFactory.
+    options.UseNpgsql(Database.TenantConnectionString(sp.GetRequiredService<IConfiguration>(), EF.IsDesignTime ? Guid.Empty : sp.GetRequiredService<CurrentTenant>().Id))
         // EF logs an error when it finds that a new tenant has no database yet. A real failure also throws.
         .ConfigureWarnings(w => w.Log((RelationalEventId.ConnectionError, LogLevel.Debug))));
 builder.Services.AddSingleton<TenantProvisioner>();

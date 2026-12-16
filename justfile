@@ -114,10 +114,15 @@ test_lock := "flock -w 1800 -E 75 -o /tmp/agent-tests.lock timeout -k 30 1200"
 net-build:
     dotnet build {{net_dir}} -v q --nologo
 
-# Apply EF migrations
+# Apply EF migrations: the auth database, the catalog, then every tenant
 [group('dotnet')]
 net-migrate:
     dotnet run --project {{net_api}} -- migrate
+
+# Copy the users, tenants and keys from the catalog to the auth database (issue #23). Reads only the catalog; safe to run again
+[group('dotnet')]
+net-split-auth:
+    dotnet run --project {{net_api}} -- split-auth
 
 # Create a user with a confirmed email, in the tenant of a colleague if given. Asks for the password without echoing it.
 [group('dotnet')]
@@ -187,15 +192,16 @@ register-bench:
 connection-bench tenants="40":
     uv run --no-project --with rich {{net_dir}}/scripts/connection_bench.py {{tenants}}
 
-# Add an EF migration: just net-migration tenant AddSomething. Contexts: catalog, tenant
+# Add an EF migration: just net-migration tenant AddSomething. Contexts: auth, registry (the catalog), tenant
 [group('dotnet')]
 net-migration context name:
     #!/usr/bin/env bash
     set -euo pipefail
     case {{quote(context)}} in
-        catalog) class=CatalogDbContext dir=Data/CatalogMigrations ;;
+        auth) class=AuthDbContext dir=Auth/Migrations ;;
+        registry) class=CatalogDbContext dir=Data/CatalogMigrations ;;
         tenant) class=TenantDbContext dir=Data/TenantMigrations ;;
-        *) echo "The context is catalog or tenant, not '"{{quote(context)}}"'." >&2; exit 1 ;;
+        *) echo "The context is auth, registry or tenant, not '"{{quote(context)}}"'." >&2; exit 1 ;;
     esac
     cd {{net_dir}}
     dotnet tool restore -v q

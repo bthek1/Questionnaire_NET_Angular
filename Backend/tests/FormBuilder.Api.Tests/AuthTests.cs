@@ -36,7 +36,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(Email, (string?)body["email"]);
         Assert.Equal(Email, (string?)body["tenantName"]);
         Assert.NotEqual(Guid.Empty, (Guid)body["tenantId"]!);
-        await using var db = Catalog();
+        await using var db = AuthDb();
         Assert.Equal((await db.Users.SingleAsync(u => u.Email == Email)).Id, (Guid?)body["id"]);
     }
 
@@ -51,7 +51,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Me_for_a_deleted_user_is_401()
     {
         var client = await SignedInClient(Email);
-        await using (var db = Catalog()) await db.Users.Where(u => u.Email == Email).ExecuteDeleteAsync();
+        await using (var db = AuthDb()) await db.Users.Where(u => u.Email == Email).ExecuteDeleteAsync();
 
         Assert.Equal(401, (int)(await client.GetAsync("/api/auth/me")).StatusCode);
     }
@@ -133,7 +133,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
         // A refused registration leaves no tenant behind.
         await Register(Anonymous, Email);
 
-        await using var db = Catalog();
+        await using var db = AuthDb();
         var tenant = await db.Tenants.SingleAsync(x => x.Id != PostgresFixture.TenantId);
         Assert.Equal(Email, tenant.Name);
         Assert.Equal(tenant.Id, (await db.Users.SingleAsync(x => x.Email == Email)).TenantId);
@@ -175,7 +175,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
         var client = Host(b => b.UseSetting(AuthSetup.AllowRegistration, "false")).CreateClient();
 
         await AssertProblem(await Register(client, Email), 403, "Registration is turned off.");
-        await using var db = Catalog();
+        await using var db = AuthDb();
         Assert.False(await db.Users.AnyAsync(u => u.Id != PostgresFixture.OwnerId));
     }
 
@@ -255,7 +255,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         await SignedInClient(Email);
 
-        await using var db = Catalog();
+        await using var db = AuthDb();
         Assert.NotEmpty(db.DataProtectionKeys);
     }
 
@@ -269,7 +269,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(0, code);
         Assert.Equal($"Created {Email}.", output.ToString().Trim());
         Assert.Equal(200, (int)(await LogIn(Anonymous, Email)).StatusCode);
-        await using var db = Catalog();
+        await using var db = AuthDb();
         Assert.True((await db.Users.SingleAsync(u => u.Email == Email)).EmailConfirmed);
     }
 
@@ -285,7 +285,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
 
         Assert.Equal(1, code);
         Assert.Equal(message, output.ToString().Split(Environment.NewLine)[0]);
-        await using var db = Catalog();
+        await using var db = AuthDb();
         Assert.False(await db.Users.AnyAsync(u => u.Id != PostgresFixture.OwnerId));
     }
 
@@ -309,7 +309,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
         var client = Host(b => b.ConfigureServices(s => s.AddSingleton<ILogger<LoggingEmailSender>>(log))).CreateClient();
         await Register(client, Email);
         // Identity sends a reset code only to a confirmed address.
-        await using (var db = Catalog()) await db.Users.Where(u => u.Email == Email).ExecuteUpdateAsync(u => u.SetProperty(x => x.EmailConfirmed, true));
+        await using (var db = AuthDb()) await db.Users.Where(u => u.Email == Email).ExecuteUpdateAsync(u => u.SetProperty(x => x.EmailConfirmed, true));
         log.Lines.Clear();
 
         var r = await client.PostAsJsonAsync("/api/auth/forgotPassword", new { email = Email });

@@ -57,7 +57,7 @@ def main() -> None:
         rounds = {"one at a time": [register(f"one{i}") for i in range(TENANTS)]}
         with ThreadPoolExecutor(TENANTS) as pool:
             rounds["all at once"] = list(pool.map(register, [f"all{i}" for i in range(TENANTS)]))
-        connections = psql(f"SELECT count(*) FROM pg_stat_activity WHERE datname = '{DB}' OR datname LIKE 'tenant_%'", "postgres")
+        connections = psql(f"SELECT count(*) FROM pg_stat_activity WHERE datname IN ('{DB}', '{DB}_auth') OR datname LIKE 'tenant_%'", "postgres")
         for name, times in rounds.items():
             p95 = percentile(times, 0.95)
             table.add_row(name, f"{statistics.median(times):.0f}",

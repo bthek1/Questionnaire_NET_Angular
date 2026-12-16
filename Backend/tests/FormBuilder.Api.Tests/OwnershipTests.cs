@@ -104,7 +104,7 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         var (type, _, _, _) = await SeedOwnerRows();
         var other = await SignedInClient("other@example.com");
         await using var db = Db();
-        await using var catalog = Catalog();
+        await using var catalog = AuthDb();
         var tenant = (await catalog.Users.SingleAsync(u => u.Email == "other@example.com")).TenantId;
         var mixed = await Seed(new BatteryType { Title = "Mixed", FormTypeIds = [type.Id], TenantId = tenant });
 
@@ -122,7 +122,7 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         await other.PostAsJsonAsync("/api/form-types", new { title = "Mine", tenantId = PostgresFixture.TenantId });
         await other.PostAsJsonAsync("/api/battery-types", new { title = "Mine", tenantId = PostgresFixture.TenantId });
 
-        await using var catalog = Catalog();
+        await using var catalog = AuthDb();
         var otherId = (await catalog.Users.SingleAsync(u => u.Email == "other@example.com")).TenantId;
         await using var db = Db(otherId);
         Assert.Equal(otherId, (await db.FormTypes.SingleAsync()).TenantId);
@@ -144,7 +144,7 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
         var output = new StringWriter();
 
         Assert.Equal(0, await Cli.RunAsync(["migrate"], Fx.Factory.Services, new StringReader(""), output));
-        Assert.StartsWith("catalog: up to date", output.ToString());
+        Assert.StartsWith("auth: up to date\ncatalog: up to date", output.ToString().ReplaceLineEndings("\n"));
 
         Assert.Equal(0, await Cli.RunAsync(["create-user", "admin@example.com"], Fx.Factory.Services, new StringReader(Password), output));
         Assert.Equal(1, await Cli.RunAsync(["create-user", "not-an-email"], Fx.Factory.Services, new StringReader(Password), output));

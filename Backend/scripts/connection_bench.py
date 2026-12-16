@@ -24,8 +24,9 @@ DB = "connection_bench"
 URLS = ("http://localhost:8025", "http://localhost:8026")
 TENANTS = int(sys.argv[1]) if len(sys.argv) > 1 else 40
 SECONDS = 60
-TARGET = 80
-COUNT = f"SELECT count(*) FROM pg_stat_activity WHERE datname = '{DB}' OR datname LIKE 'tenant_%'"
+# Issue #23: at most 95 of the server's 100, the auth database included.
+TARGET = 95
+COUNT = f"SELECT count(*) FROM pg_stat_activity WHERE datname IN ('{DB}', '{DB}_auth') OR datname LIKE 'tenant_%'"
 
 
 def call(url: str, body: dict | None = None, cookie: str = "") -> str:
@@ -37,9 +38,18 @@ def call(url: str, body: dict | None = None, cookie: str = "") -> str:
 
 
 def session(i: int) -> str:
+    """A new tenant whose database is ready: its first request makes it."""
     account = {"email": f"c{i}@example.com", "password": PASSWORD}
     call(f"{URLS[0]}/api/auth/register", account)
-    return call(f"{URLS[0]}/api/auth/login?useCookies=true", account)
+    cookie = call(f"{URLS[0]}/api/auth/login?useCookies=true", account)
+    while True:
+        try:
+            call(f"{URLS[0]}/api/form-types", cookie=cookie)
+            return cookie
+        except urllib.error.HTTPError as e:
+            if e.code != 503:
+                raise
+            time.sleep(0.5)
 
 
 def use(cookies: list[str], workers: int, every: float) -> tuple[int, int, int]:
@@ -82,8 +92,6 @@ def main() -> None:
         table.add_column(column, justify="left" if column.startswith("Each") else "right")
     with database(DB), api(DB, URLS[0], **settings), api(DB, URLS[1], **settings):
         cookies = [session(i) for i in range(TENANTS)]
-        while int(psql("SELECT count(*) FROM tenants WHERE provisioned_at IS NULL", DB)):
-            time.sleep(1)
         for name, workers, every in (("once in 30 s", 4, 30), ("once in 5 s", 8, 5), ("all the time", 20, 0)):
             requests, failed, most = use(cookies, workers, every)
             table.add_row(name, str(requests), f"[red]{failed}[/]" if failed else "0",

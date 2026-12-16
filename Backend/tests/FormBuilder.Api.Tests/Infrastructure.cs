@@ -26,20 +26,21 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public ApiFactory Factory { get; private set; } = null!;
     public string ConnectionString => _pg.GetConnectionString();
+    public string AuthConnectionString => new NpgsqlConnectionStringBuilder(ConnectionString) { Database = AuthSetup.DatabaseName }.ConnectionString;
     public string OwnerCookie { get; private set; } = "";
 
     public async Task InitializeAsync()
     {
         await _pg.StartAsync();
-        Factory = new ApiFactory(ConnectionString);
+        Factory = new ApiFactory(ConnectionString, AuthConnectionString);
         var output = new StringWriter();
         if (await Cli.RunAsync(["migrate"], Factory.Services, TextReader.Null, output) != 0) throw new InvalidOperationException(output.ToString());
 
         using (var scope = Factory.Services.CreateScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
-            db.Add(new CatalogTenant { Id = TenantId, Name = "Fixture tenant" });
-            await db.SaveChangesAsync();
+            var auth = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+            auth.Add(new Tenant { Id = TenantId, Name = "Fixture tenant" });
+            await auth.SaveChangesAsync();
             await ProvisionAsync(TenantId);
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             var created = await users.CreateAsync(
@@ -66,9 +67,14 @@ public sealed class PostgresFixture : IAsyncLifetime
         await _pg.DisposeAsync();
     }
 
-    // So that the first request after a registration does not get a 503.
-    public Task ProvisionAsync(Guid tenant) =>
-        Factory.Services.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant);
+    // What the first request of a new tenant starts, done here so that it does not get a 503.
+    public async Task ProvisionAsync(Guid tenant)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var provisioner = Factory.Services.GetRequiredService<TenantProvisioner>();
+        await provisioner.RegisterAsync(tenant, scope.ServiceProvider.GetRequiredService<RegistryDbContext>(), default);
+        await provisioner.ProvisionAsync(tenant);
+    }
 
     public string TenantConnectionString(Guid tenant) =>
         new NpgsqlConnectionStringBuilder(ConnectionString) { Database = Database.TenantName(tenant) }.ConnectionString;
@@ -79,11 +85,14 @@ public sealed class PostgresFixture : IAsyncLifetime
             new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(TenantConnectionString(TenantId)).Options);
         await tenant.Database.ExecuteSqlRawAsync("TRUNCATE outbox_messages, form_events, forms, batteries, battery_types, form_types CASCADE");
         await using var db = new CatalogDbContext(new DbContextOptionsBuilder<CatalogDbContext>().UseNpgsql(ConnectionString).Options);
-        await db.Database.ExecuteSqlRawAsync("TRUNCATE processed_messages, old_share_links");
+        await db.Database.ExecuteSqlRawAsync("TRUNCATE old_share_links");
         // The databases of the other tenants stay until the container goes. Nothing finds them without their row.
-        await db.Database.ExecuteSqlAsync($"DELETE FROM asp_net_users WHERE id <> {OwnerId}");
         await db.Database.ExecuteSqlAsync($"DELETE FROM tenants WHERE id <> {TenantId}");
-        await db.Database.ExecuteSqlAsync($"UPDATE tenants SET name = 'Fixture tenant'");
+        await using var auth = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>().UseNpgsql(AuthConnectionString).Options);
+        await auth.Database.ExecuteSqlRawAsync("TRUNCATE processed_messages");
+        await auth.Database.ExecuteSqlAsync($"DELETE FROM asp_net_users WHERE id <> {OwnerId}");
+        await auth.Database.ExecuteSqlAsync($"DELETE FROM tenants WHERE id <> {TenantId}");
+        await auth.Database.ExecuteSqlAsync($"UPDATE tenants SET name = 'Fixture tenant'");
     }
 
     public async Task<string> CreateDatabaseAsync(string name)
@@ -100,12 +109,13 @@ public sealed class PostgresFixture : IAsyncLifetime
     }
 }
 
-public sealed class ApiFactory(string connectionString) : WebApplicationFactory<Program>
+public sealed class ApiFactory(string connectionString, string authConnectionString) : WebApplicationFactory<Program>
 {
     // Every test client comes from one address, so the per-IP login limit is
     // raised here. AuthTests lowers it on its own host to test the limit.
     protected override void ConfigureWebHost(IWebHostBuilder builder) => builder
         .UseSetting("ConnectionStrings:Default", connectionString)
+        .UseSetting("ConnectionStrings:Auth", authConnectionString)
         // The user secrets of a developer must not make the tests send real email.
         .UseSetting("SMTP_URL", "")
         .UseSetting(AuthSetup.AllowRegistration, "true")
@@ -142,6 +152,9 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
 
     protected CatalogDbContext Catalog() =>
         new(new DbContextOptionsBuilder<CatalogDbContext>().UseNpgsql(Fx.ConnectionString).Options);
+
+    protected AuthDbContext AuthDb() =>
+        new(new DbContextOptionsBuilder<AuthDbContext>().UseNpgsql(Fx.AuthConnectionString).Options);
 
     // Form types and battery types belong to the fixture tenant unless the test says otherwise.
     protected async Task<T> Seed<T>(T entity) where T : class

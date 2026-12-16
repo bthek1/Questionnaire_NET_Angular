@@ -274,38 +274,34 @@
   <text x="1090" y="795" class="mono">visitor_id</text>
   <text x="1230" y="795" class="mono dim">uuid null: browser</text>
   <text x="1090" y="824" class="small">unique (form_id, seq): a resent batch is skipped</text>
-  <rect x="1080" y="856" width="290" height="102" rx="5" class="box" stroke="#4a86c5"/>
+  <rect x="1080" y="856" width="290" height="85" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,880 V861 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V880 z" fill="#2f5f8f"/>
   <text x="1090" y="873" class="tname">tenants</text>
   <text x="1090" y="896" class="mono">id</text>
   <text x="1230" y="896" class="mono dim">uuid PK</text>
-  <text x="1090" y="913" class="mono">name</text>
-  <text x="1230" y="913" class="mono dim">varchar(256)</text>
-  <text x="1090" y="930" class="mono">provisioned_at</text>
-  <text x="1230" y="930" class="mono dim">timestamptz null</text>
-  <text x="1090" y="947" class="mono">created/updated_at</text>
-  <text x="1230" y="947" class="mono dim">timestamptz</text>
-  <rect x="1080" y="966" width="290" height="187" rx="5" class="box" stroke="#4a86c5"/>
-  <path d="M1080,990 V971 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V990 z" fill="#2f5f8f"/>
-  <text x="1090" y="983" class="tname">asp_net_users</text>
-  <text x="1090" y="1006" class="mono">id</text>
-  <text x="1230" y="1006" class="mono dim">uuid PK</text>
-  <text x="1090" y="1023" class="mono">tenant_id</text>
-  <text x="1230" y="1023" class="mono dim">uuid FK, restrict</text>
-  <text x="1090" y="1040" class="mono">email</text>
-  <text x="1230" y="1040" class="mono dim">varchar(256)</text>
-  <text x="1090" y="1057" class="mono">normalized_email</text>
-  <text x="1230" y="1057" class="mono dim">varchar(256)</text>
-  <text x="1090" y="1074" class="mono">password_hash</text>
-  <text x="1230" y="1074" class="mono dim">text null</text>
-  <text x="1090" y="1091" class="mono">security_stamp</text>
-  <text x="1230" y="1091" class="mono dim">text null</text>
-  <text x="1090" y="1108" class="mono">lockout_end</text>
-  <text x="1230" y="1108" class="mono dim">timestamptz null</text>
-  <text x="1090" y="1125" class="mono">access_failed_count</text>
-  <text x="1230" y="1125" class="mono dim">int</text>
-  <text x="1090" y="1142" class="mono">email_confirmed</text>
-  <text x="1230" y="1142" class="mono dim">bool</text>
+  <text x="1090" y="913" class="mono">provisioned_at</text>
+  <text x="1230" y="913" class="mono dim">timestamptz null</text>
+  <text x="1090" y="930" class="mono">created/updated_at</text>
+  <text x="1230" y="930" class="mono dim">timestamptz</text>
+  <rect x="1080" y="986" width="290" height="153" rx="5" class="box" stroke="#4a86c5"/>
+  <path d="M1080,1010 V991 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V1010 z" fill="#2f5f8f"/>
+  <text x="1090" y="1003" class="tname">asp_net_users</text>
+  <text x="1090" y="1026" class="mono">id</text>
+  <text x="1230" y="1026" class="mono dim">uuid PK</text>
+  <text x="1090" y="1043" class="mono">tenant_id</text>
+  <text x="1230" y="1043" class="mono dim">uuid FK, restrict</text>
+  <text x="1090" y="1060" class="mono">email</text>
+  <text x="1230" y="1060" class="mono dim">varchar(256)</text>
+  <text x="1090" y="1077" class="mono">password_hash</text>
+  <text x="1230" y="1077" class="mono dim">text null</text>
+  <text x="1090" y="1094" class="mono">security_stamp</text>
+  <text x="1230" y="1094" class="mono dim">text null</text>
+  <text x="1090" y="1111" class="mono">lockout_end</text>
+  <text x="1230" y="1111" class="mono dim">timestamptz null</text>
+  <text x="1090" y="1128" class="mono">email_confirmed</text>
+  <text x="1230" y="1128" class="mono dim">bool</text>
+  <text x="1090" y="1157" class="small">The first signed-in request adds a tenant to the catalog.</text>
+  <text x="1090" y="1173" class="small">just net-split-auth copied users and keys from it (#23).</text>
   <rect x="1415" y="140" width="230" height="136" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1415,164 V145 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V164 z" fill="#2f5f8f"/>
   <text x="1425" y="157" class="tname">battery_types</text>
@@ -343,7 +339,6 @@
   <text x="1538" y="300" class="lbl">cascade</text>
   <path d="M1370,367 H1392 V353 H1412" class="link" marker-end="url(#arrow)"/>
   <text x="1392" y="385" class="small" text-anchor="middle">set null</text>
-  <path d="M1225,966 V959" class="link" marker-end="url(#arrow)"/>
   <rect x="1415" y="466" width="230" height="109" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
   <text x="1427" y="486" class="bt">Keys and checks</text>
   <text x="1427" y="508" class="mono">ck_forms_battery_order</text>
@@ -368,7 +363,7 @@
   <path d="M1415,777 H1455" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
   <text x="1463" y="781" class="lbl">ordered id list, no FK</text>
   <path d="M1061,836 H1659" stroke="#4a86c5" stroke-width="1" stroke-dasharray="6 5"/>
-  <text x="1075" y="851" class="colsub">Catalog: form_builder_catalog, one for the app</text>
+  <text x="1075" y="851" class="colsub">Catalog: form_builder_catalog, the list of tenant databases (RegistryDbContext)</text>
   <rect x="1415" y="866" width="230" height="85" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1415,890 V871 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V890 z" fill="#2f5f8f"/>
   <text x="1425" y="883" class="tname">old_share_links</text>
@@ -379,19 +374,23 @@
   <text x="1425" y="940" class="mono">kind</text>
   <text x="1535" y="940" class="mono dim">varchar(16)</text>
   <path d="M1415,919 H1373" class="link" marker-end="url(#arrow)"/>
-  <rect x="1415" y="963" width="230" height="109" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
-  <text x="1427" y="983" class="bt">Other Identity tables</text>
-  <text x="1427" y="1005" class="mono">asp_net_user_claims</text>
-  <text x="1427" y="1022" class="mono">asp_net_user_logins</text>
-  <text x="1427" y="1039" class="mono">asp_net_user_tokens</text>
-  <text x="1427" y="1056" class="mono">data_protection_keys</text>
-  <rect x="1415" y="1084" width="230" height="68" rx="5" class="box" stroke="#4a86c5"/>
-  <path d="M1415,1108 V1089 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V1108 z" fill="#2f5f8f"/>
-  <text x="1425" y="1101" class="tname">processed_messages</text>
-  <text x="1425" y="1124" class="mono">message_id</text>
-  <text x="1535" y="1124" class="mono dim">uuid PK</text>
-  <text x="1425" y="1141" class="mono">processed_at</text>
-  <text x="1535" y="1141" class="mono dim">timestamptz</text>
+  <path d="M1061,966 H1659" stroke="#4a86c5" stroke-width="1" stroke-dasharray="6 5"/>
+  <text x="1075" y="981" class="colsub">Auth: form_builder_auth, users and names (AuthDbContext)</text>
+  <rect x="1415" y="986" width="230" height="85" rx="5" class="box" stroke="#4a86c5"/>
+  <path d="M1415,1010 V991 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V1010 z" fill="#2f5f8f"/>
+  <text x="1425" y="1003" class="tname">tenants</text>
+  <text x="1425" y="1026" class="mono">id</text>
+  <text x="1535" y="1026" class="mono dim">uuid PK</text>
+  <text x="1425" y="1043" class="mono">name</text>
+  <text x="1535" y="1043" class="mono dim">varchar(256)</text>
+  <text x="1425" y="1060" class="mono">created_at</text>
+  <text x="1535" y="1060" class="mono dim">timestamptz</text>
+  <rect x="1415" y="1079" width="230" height="97" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
+  <text x="1427" y="1098" class="bt">Other tables</text>
+  <text x="1427" y="1118" class="mono">asp_net_user_* (Identity)</text>
+  <text x="1427" y="1135" class="mono">data_protection_keys</text>
+  <text x="1427" y="1152" class="mono">processed_messages: sent once</text>
+  <path d="M1370,1039 H1412" class="link" marker-end="url(#arrow)"/>
 
   <!-- ============ Broker ============ -->
   <rect x="1060" y="1185" width="600" height="177" rx="10" fill="#2b1a0d" stroke="#f0883e" stroke-width="1.5"/>

@@ -39,7 +39,7 @@ public class BoundaryTests
     {
         var t = Outermost(type);
         if (Both.Contains(t.FullName) || t.Namespace == "FormBuilder.Api.Data.CatalogMigrations") return Side.Both;
-        if (t.Namespace == Auth) return Side.Auth;
+        if (t.Namespace == Auth || t.Namespace.StartsWith(Auth + ".")) return Side.Auth;
         if (t.Namespace == "FormBuilder.Common") return Side.Common;
         return t.Namespace.StartsWith("FormBuilder.Api") ? Side.Form : Side.Outside;
     }

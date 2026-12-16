@@ -24,8 +24,13 @@ def psql(sql: str, db: str) -> str:
     return done.stdout
 
 
+def auth_database(db: str) -> str:
+    """The auth database that goes with the throwaway catalog `db`."""
+    return f"{db}_auth"
+
+
 def command(db: str, *args: str, **settings: str) -> tuple[list[str], dict]:
-    env = os.environ | {"DB_NAME": db, "ASPNETCORE_ENVIRONMENT": "Production",
+    env = os.environ | {"DB_NAME": db, "AUTH_DB_NAME": auth_database(db), "ASPNETCORE_ENVIRONMENT": "Production",
                         "Logging__LogLevel__Default": "Warning"} | settings
     dll = BACKEND / "src/FormBuilder.Api/bin/Release/net10.0/FormBuilder.Api.dll"
     return ["dotnet", str(dll), *args], {"env": env, "cwd": BACKEND, "stdout": subprocess.DEVNULL}
@@ -37,22 +42,36 @@ def tenant_database(tenant_id: str) -> str:
 
 @contextmanager
 def database(name: str, **settings: str) -> Iterator[None]:
-    """Builds the API, then creates and migrates the database with one owner. The second
-    migrate makes the database of the owner's tenant. Drops it at the end,
-    with the tenant databases that its catalog names."""
+    """Builds the API, then creates and migrates the catalog and the auth database with one owner.
+    The owner's tenant goes into the catalog as its first request would put it, and the second
+    migrate makes its database. Drops them at the end, with the tenant databases that the catalog
+    names."""
     subprocess.run(["dotnet", "build", str(BACKEND / "src/FormBuilder.Api"), "-c", "Release", "-v", "q", "--nologo"],
                    check=True, stdout=subprocess.DEVNULL)
-    psql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)", "postgres")
-    psql(f"CREATE DATABASE {name}", "postgres")
+    for db in (name, auth_database(name)):
+        psql(f"DROP DATABASE IF EXISTS {db} WITH (FORCE)", "postgres")
+        psql(f"CREATE DATABASE {db}", "postgres")
     try:
-        for args, stdin in ((["migrate"], None), (["create-user", EMAIL], PASSWORD + "\n"), (["migrate"], None)):
+        for args, stdin in ((["migrate"], None), (["create-user", EMAIL], PASSWORD + "\n")):
             cmd, kwargs = command(name, *args, **settings)
             subprocess.run(cmd, input=stdin, text=True, check=True, **kwargs)
+        register(name)
         yield
     finally:
         for tenant_id in psql("SELECT id FROM tenants", name).split():
             psql(f"DROP DATABASE IF EXISTS {tenant_database(tenant_id)} WITH (FORCE)", "postgres")
-        psql(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)", "postgres")
+        for db in (name, auth_database(name)):
+            psql(f"DROP DATABASE IF EXISTS {db} WITH (FORCE)", "postgres")
+
+
+def register(db: str) -> None:
+    """Adds the tenants of the users to the catalog, as their first requests would, then makes their
+    databases with migrate."""
+    for tenant_id in psql("SELECT DISTINCT tenant_id FROM asp_net_users", auth_database(db)).split():
+        psql(f"INSERT INTO tenants (id, name, created_at, updated_at) VALUES ('{tenant_id}', '', now(), now())"
+             " ON CONFLICT DO NOTHING", db)
+    cmd, kwargs = command(db, "migrate")
+    subprocess.run(cmd, check=True, **kwargs)
 
 
 @contextmanager

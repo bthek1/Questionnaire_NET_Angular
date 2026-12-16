@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace FormBuilder.Api.Auth;
 
@@ -18,9 +19,21 @@ public static class AuthSetup
     private static readonly string[] LimitedPaths =
         ["/api/auth/login", "/api/auth/register", "/api/auth/forgotPassword"];
 
-    // The catalog, until the users get their own database (issue #23).
+    public const string DatabaseName = "form_builder_auth";
+
+    // ConnectionStrings:Auth, or else the DB_* settings with AUTH_DB_NAME. Only sign-in, the account
+    // page and the email worker use it, so a small pool keeps connections for the tenant databases.
     public static string ConnectionString(IConfiguration config) =>
-        Postgres.ConnectionString(config, "Default", config["DB_NAME"] ?? "form_builder_catalog");
+        new NpgsqlConnectionStringBuilder(Postgres.ConnectionString(config, "Auth", config["AUTH_DB_NAME"] ?? DatabaseName))
+        {
+            MaxPoolSize = 10,
+        }.ConnectionString;
+
+    public static async Task MigrateAsync(IServiceProvider services, TextWriter output, CancellationToken ct = default)
+    {
+        await using var scope = services.CreateAsyncScope();
+        output.WriteLine($"auth: {await DbMigrations.ApplyAsync(scope.ServiceProvider.GetRequiredService<AuthDbContext>(), ct)}");
+    }
 
     public static void AddAppAuth(this IServiceCollection services, IConfiguration config, IHostEnvironment env)
     {

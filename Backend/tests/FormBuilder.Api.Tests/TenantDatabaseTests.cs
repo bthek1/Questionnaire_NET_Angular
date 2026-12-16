@@ -28,12 +28,18 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
     private WebApplicationFactory<Program> Instance(string catalog) =>
         Fx.Factory.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Default", catalog));
 
-    private static async Task<Guid> AddTenant(string catalog, DateTime? provisionedAt = null)
+    // On both sides, as after a first request.
+    private async Task<Guid> AddTenant(string catalog, DateTime? provisionedAt = null)
     {
-        await using var db = CatalogAt(catalog);
-        var tenant = new CatalogTenant { Name = "Acme", ProvisionedAt = provisionedAt };
-        db.Add(tenant);
-        await db.SaveChangesAsync();
+        var tenant = new CatalogTenant { ProvisionedAt = provisionedAt };
+        await using (var db = CatalogAt(catalog))
+        {
+            db.Add(tenant);
+            await db.SaveChangesAsync();
+        }
+        await using var auth = AuthDb();
+        auth.Add(new Tenant { Id = tenant.Id, Name = "Acme" });
+        await auth.SaveChangesAsync();
         return tenant.Id;
     }
 
@@ -114,6 +120,43 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
             foreach (var reader in new[] { api.CreateClient(), tenants[0].Client, tenants[1].Client })
                 Assert.Equal([title], (await Body(await reader.GetAsync($"/api/tenants/{id}/form-types/options"))).AsArray().Select(x => (string?)x!["title"]));
         }
+    }
+
+    [Fact]
+    public async Task Two_first_requests_of_a_new_tenant_at_once_register_it_and_create_its_database_once()
+    {
+        var catalog = await NewCatalog("catalog_first");
+        await using var first = Instance(catalog);
+        await using var second = Instance(catalog);
+        var signUp = first.CreateClient(new() { HandleCookies = false });
+        Assert.Equal(200, (int)(await Register(signUp, "ann@example.com")).StatusCode);
+        var cookie = (await LogIn(signUp, "ann@example.com")).Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        var clients = new[] { first, second }.Select(api =>
+        {
+            var client = api.CreateClient(new() { HandleCookies = false });
+            client.DefaultRequestHeaders.Add("Cookie", cookie);
+            return client;
+        }).ToArray();
+        var id = await TenantOf(clients[0]);
+
+        // A registration alone tells the form side nothing, so the public page does not exist yet.
+        await using (var db = CatalogAt(catalog)) Assert.False(await db.Tenants.AnyAsync());
+        Assert.Equal(404, (int)(await first.CreateClient().GetAsync($"/api/tenants/{id}/forms")).StatusCode);
+
+        var answers = await Task.WhenAll(clients.SelectMany(c => new[] { c, c }).Select(c => c.GetAsync("/api/form-types")));
+        Assert.All(answers, r => Assert.True((int)r.StatusCode is 200 or 503, $"{(int)r.StatusCode}"));
+        foreach (var client in clients)
+            Assert.Equal(200, (int)(await WhenReady(() => client.GetAsync("/api/form-types"))).StatusCode);
+
+        await using (var db = CatalogAt(catalog))
+        {
+            var row = await db.Tenants.SingleAsync();
+            Assert.Equal((id, ""), (row.Id, row.Name));
+            Assert.NotNull(row.ProvisionedAt);
+        }
+        Assert.Equal(1, await Databases(id));
+        Assert.Equal(1, await Scalar<long>(At(id), "SELECT count(*) FROM \"__EFMigrationsHistory\""));
+        Assert.Equal(200, (int)(await first.CreateClient().GetAsync($"/api/tenants/{id}/forms")).StatusCode);
     }
 
     [Fact]
@@ -210,7 +253,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         await using var api = Instance(catalog);
         var output = new StringWriter();
         Assert.Equal(0, await Cli.RunAsync(["migrate"], api.Services, TextReader.Null, output));
-        Assert.Equal("catalog: 1 migration applied", output.ToString().Trim());
+        Assert.Equal("auth: up to date\ncatalog: 1 migration applied", output.ToString().Trim().ReplaceLineEndings("\n"));
 
         var ready = await AddTenant(catalog);
         await api.Services.GetRequiredService<TenantProvisioner>().ProvisionAsync(ready);
@@ -223,6 +266,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
 
         Assert.Equal(
             [
+                "auth: up to date",
                 "catalog: up to date",
                 $"{Database.TenantName(ready)}: up to date",
                 $"{Database.TenantName(lost)}: FAILED: The database does not exist. Restore it from a backup.",
