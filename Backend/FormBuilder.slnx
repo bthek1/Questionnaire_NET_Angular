@@ -1,8 +1,8 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/FormBuilder.Api/FormBuilder.Api.csproj" />
+    <Project Path="src/FormBuilder.FormApi/FormBuilder.FormApi.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/FormBuilder.Api.Tests/FormBuilder.Api.Tests.csproj" />
+    <Project Path="tests/FormBuilder.Tests/FormBuilder.Tests.csproj" />
   </Folder>
 </Solution>

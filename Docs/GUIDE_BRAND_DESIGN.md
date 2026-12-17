@@ -18,7 +18,7 @@ This repo holds the Inform form builder, an Angular SPA. Items marked **legacy**
 | `Frontend/public/logo.svg` | Mark plus "Inform" wordmark in Deep Navy - use on white or light backgrounds |
 | `Frontend/public/logo-dark.svg` | Mark plus wordmark in Warm White - use on dark navy or dark backgrounds |
 | `Frontend/public/favicon.svg` | Mark only (navy tile, teal checked box, form rows) - favicon, navbar, tight spaces |
-| `Backend/src/FormBuilder.Api/Pdf/logo-mark.svg` | Copy of `favicon.svg`, embedded in the PDF header. Keep the two in sync |
+| `Backend/src/FormBuilder.FormApi/Pdf/logo-mark.svg` | Copy of `favicon.svg`, embedded in the PDF header. Keep the two in sync |
 
 The wordmark is SVG `<text>` with a system sans-serif stack, so it renders in the viewer's font. The mark uses only Deep Navy `#002738`, Warm White `#FFF4E5` and the PDF accent teal `#20B2AA`.
 
@@ -302,7 +302,7 @@ The SPA has no charts. Results are metric cards (`text-3xl` value on a white car
 | Logo (light backgrounds) | `Frontend/public/logo.svg` |
 | Logo (dark backgrounds) | `Frontend/public/logo-dark.svg` |
 | Mark and favicon | `Frontend/public/favicon.svg` |
-| PDF header mark | `Backend/src/FormBuilder.Api/Pdf/logo-mark.svg` |
+| PDF header mark | `Backend/src/FormBuilder.FormApi/Pdf/logo-mark.svg` |
 | Base CSS (legacy, not in this repo) | `static/css/base.css` |
 | SPA design tokens | `Frontend/src/styles.css` |
 | SPA UI primitives | `Frontend/src/app/ui/` |

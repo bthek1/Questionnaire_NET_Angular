@@ -14,8 +14,8 @@
     "lint": "ng lint",
     "lint:fix": "ng lint --fix",
     "format": "prettier --write src e2e",
-    "api-types": "openapi-typescript ../Backend/openapi/FormBuilder.Api.json -o src/app/api/schema.d.ts --empty-objects-unknown",
-    "api-types:check": "openapi-typescript ../Backend/openapi/FormBuilder.Api.json -o src/app/api/schema.d.ts --empty-objects-unknown --check"
+    "api-types": "openapi-typescript ../Backend/openapi/FormBuilder.FormApi.json -o src/app/api/schema.d.ts --empty-objects-unknown",
+    "api-types:check": "openapi-typescript ../Backend/openapi/FormBuilder.FormApi.json -o src/app/api/schema.d.ts --empty-objects-unknown --check"
   },
   "private": true,
   "packageManager": "pnpm@10.33.2",

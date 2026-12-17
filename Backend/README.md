@@ -9,7 +9,7 @@ ASP.NET Core 10 Minimal API with EF Core 10 on PostgreSQL. It replaced the origi
 | Errors | RFC 9457 `application/problem+json` for every error: `detail` for 404, 409 and the PDF 400, an `errors` map (camelCase keys) for validation | `Common/ApiResults.cs`, `AddProblemDetails` in `Program.cs` |
 | Request bodies | Records validated by `AddValidation()` (`[Required]`, `[MaxLength]`, `[NotBlank]`). On PATCH, null or missing means unchanged. Checks that need the database return `ApiResults.Invalid` | `Api/Requests.cs` |
 | Responses | `TypedResults` with `Results<...>` return types, `WithName`, and `ProducesProblem` for problem statuses | `Api/*Endpoints.cs` |
-| OpenAPI | Document at `/openapi/v1.json` in Development. `just api-types` also writes it to `Backend/openapi/FormBuilder.Api.json` at build time (`Microsoft.Extensions.ApiDescription.Server`); the frontend types are generated from that file ([openapi-types.instructions.md](../.github/instructions/openapi-types.instructions.md)) | `MapOpenApi()` in `Program.cs`, `ApiJson.DescribeJsonElement` |
+| OpenAPI | Document at `/openapi/v1.json` in Development. `just api-types` also writes it to `Backend/openapi/FormBuilder.FormApi.json` at build time (`Microsoft.Extensions.ApiDescription.Server`); the frontend types are generated from that file ([openapi-types.instructions.md](../.github/instructions/openapi-types.instructions.md)) | `MapOpenApi()` in `Program.cs`, `ApiJson.DescribeJsonElement` |
 | Dates | `DateTime` with `Kind = Utc`, ISO 8601 with `Z`. Clock is the injected `TimeProvider`, truncated to microseconds | `Common/TimeProviderExtensions.cs` |
 | Names | Snake case tables and columns from `UseSnakeCaseNamingConvention`. Identity's own table and index names are renamed by hand (`asp_net_users`, ...) | `OnConfiguring` and `Configure` in each `DbContext` |
 | Auth | See [Authentication](#authentication) and [Two sides](#two-sides) | `Auth/` |
@@ -20,8 +20,8 @@ Issue #23 splits this API into AuthApi and FormApi. Until then it is one program
 
 | Side | Namespace | Holds |
 |---|---|---|
-| Auth | `FormBuilder.Api.Auth` | Sign-in, accounts, organisations and their users, permissions, every email |
-| Form | the rest of `FormBuilder.Api` | Forms, batteries, tenant databases, live updates, the outbox, `/api/broker` |
+| Auth | `FormBuilder.FormApi.Auth` | Sign-in, accounts, organisations and their users, permissions, every email |
+| Form | the rest of `FormBuilder.FormApi` | Forms, batteries, tenant databases, live updates, the outbox, `/api/broker` |
 | Common | `FormBuilder.Common` | What both need: problems, JSON settings, claim names, the RabbitMQ base class, the message contract. Never an entity, a `DbContext` or an endpoint |
 
 - The form side knows a user only by the claims of the [access token](#access-tokens) (`AppClaims`): the user id, the tenant id and the permissions. It never reads the session cookie. It asks the auth side for an email with a message (`TenantNotice`).
@@ -466,7 +466,7 @@ Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EF
 
 ## Tests
 
-`tests/FormBuilder.Api.Tests/` is one xUnit project. `just net-test` runs it, and `just net-coverage` adds a per-file line coverage table.
+`tests/FormBuilder.Tests/` is one xUnit project. `just net-test` runs it, and `just net-coverage` adds a per-file line coverage table.
 
 How the harness works (`Infrastructure.cs`):
 

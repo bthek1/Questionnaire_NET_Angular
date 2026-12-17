@@ -189,7 +189,7 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 
 - Definitions are stored as raw `jsonb` text in `form_types.form_json` (`FormType.FormJson`). Changing the question structure needs no migration.
 - Responses are stored in `forms.answers_json` (`Form.AnswersJson`). The definition is copied to `form_json_snapshot` at submit.
-- The API accepts any JSON value for `formJson` (`JsonElement?` in `Backend/src/FormBuilder.Api/Api/Requests.cs`). `null` or a missing value stores `{}` on create and leaves it unchanged on PATCH. It does not check the SurveyJS shape.
+- The API accepts any JSON value for `formJson` (`JsonElement?` in `Backend/src/FormBuilder.FormApi/Api/Requests.cs`). `null` or a missing value stores `{}` on create and leaves it unchanged on PATCH. It does not check the SurveyJS shape.
 
 ---
 
@@ -213,7 +213,7 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 - The first stored event sets `forms.started_at`. Form status is `formStatus()` in `Frontend/src/app/lib/form-status.ts`: Pending (no events), In progress (`startedAt`, no `submittedAt`), Submitted. Opening the share link records `started`, so an opened form is already In progress.
 - `fold(events).at(-1).data` must equal the submitted `answers`. The backend checks this at submit (`forms.events_match`, `forms.event_gaps`).
 - Event text for people comes from `describeEvent` in `Frontend/src/app/lib/form-events.ts`: the history panel and the activity page (`/activity`) both use it, and it hides `jumped` and `derived` events. Do not write a second label switch.
-- `fold` exists twice: `Frontend/src/app/lib/form-events.ts` and `Backend/src/FormBuilder.Api/Data/FormEventFold.cs`. Both run the cases in `testdata/form-events.json`. To add a type, follow [add-form-event-type.prompt.md](../prompts/add-form-event-type.prompt.md).
+- `fold` exists twice: `Frontend/src/app/lib/form-events.ts` and `Backend/src/FormBuilder.FormApi/Data/FormEventFold.cs`. Both run the cases in `testdata/form-events.json`. To add a type, follow [add-form-event-type.prompt.md](../prompts/add-form-event-type.prompt.md).
 
 ---
 

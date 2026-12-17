@@ -1,6 +1,6 @@
 # Endpoint styles
 
-The same two endpoints, `GET` and `PATCH /battery-types/{id}`, written in the four common .NET endpoint styles. The original is the Minimal API in [BatteryEndpoints.cs](../../src/FormBuilder.Api/Api/BatteryEndpoints.cs) (`GetBatteryType` and `UpdateBatteryType`). The context is in [design-patterns-and-packages.md](../../../Docs/design-patterns-and-packages.md).
+The same two endpoints, `GET` and `PATCH /battery-types/{id}`, written in the four common .NET endpoint styles. The original is the Minimal API in [BatteryEndpoints.cs](../../src/FormBuilder.FormApi/Api/BatteryEndpoints.cs) (`GetBatteryType` and `UpdateBatteryType`). The context is in [design-patterns-and-packages.md](../../../Docs/design-patterns-and-packages.md).
 
 This project is a teaching sample. It is not in `FormBuilder.slnx`, the API does not map it, and the test suite does not run it. It reuses the API's `TenantDbContext`, `OwnedBy`, `BatteryTypeDto` and `ApiResults`. Every sample keeps the API's contract: the same JSON, problem details, `errors` keys and 404 for another tenant's row.
 
@@ -33,7 +33,7 @@ These are the findings from writing the samples, not general claims.
 
 This project references the API, so the API cannot reference it back. To run a style, copy it into the API on a branch:
 
-1. Copy `Shared/`, `EndpointStyleSamples.cs` and the folders of the styles you want into `src/FormBuilder.Api/Samples/`. Delete the lines of the other styles from `EndpointStyleSamples.cs`. For REPR, also add the `FastEndpoints` 9.0.0 package to `FormBuilder.Api.csproj`.
+1. Copy `Shared/`, `EndpointStyleSamples.cs` and the folders of the styles you want into `src/FormBuilder.FormApi/Samples/`. Delete the lines of the other styles from `EndpointStyleSamples.cs`. For REPR, also add the `FastEndpoints` 9.0.0 package to `FormBuilder.FormApi.csproj`.
 2. In `Program.cs`, call `builder.Services.AddEndpointStyleSamples();` before `Build()`, and `app.MapEndpointStyleSamples();` after `app.UseCurrentTenant();`.
 3. Sign in on the app. With the same cookie, call `GET /api/samples/{controller|repr|cqrs|slices}/battery-types/{id}`, then the `PATCH`.
 

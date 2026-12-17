@@ -1,0 +1,125 @@
+namespace FormBuilder.FormApi.Data;
+
+// A tenant as the forms know it: an id and a database. Its name and its users are on the auth side.
+public class RegisteredTenant
+{
+    public Guid Id { get; set; }
+    // Set when its own database is ready to use (TenantProvisioner).
+    public DateTime? ProvisionedAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+// A share link from before the link named its tenant (/take/:token).
+public class OldShareLink
+{
+    public const string Form = "form";
+    public const string Battery = "battery";
+
+    public Guid Token { get; set; }
+    public Guid TenantId { get; set; }
+    public string Kind { get; set; } = "";
+}
+
+// JSON columns are held as raw jsonb text. The API passes SurveyJS documents
+// through untouched, so there is no reason to model their shape here.
+
+public class FormType : ITimestamped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Title { get; set; } = "";
+    public string FormJson { get; set; } = "{}";
+    // Forms inherit the tenant of their type.
+    public Guid TenantId { get; set; }
+    // Private: only the tenant's users reach the forms of this type, even with a share token.
+    // Read at each request, so a change also applies to the forms that exist already.
+    public bool IsPublic { get; set; } = true;
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+public class Form : ITimestamped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid FormTypeId { get; set; }
+    public FormType FormType { get; set; } = null!;
+    public Guid? BatteryId { get; set; }
+    public Battery? Battery { get; set; }
+    public int? BatteryOrder { get; set; }
+    public string Name { get; set; } = "";
+    public Guid ShareToken { get; set; } = Guid.NewGuid();
+    public string AnswersJson { get; set; } = "{}";
+    public string FormJsonSnapshot { get; set; } = "{}";
+    public string MetricsJson { get; set; } = "{}";
+    // Set when the first event is stored: the form is in progress until SubmittedAt.
+    public DateTime? StartedAt { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    // Set at submit when the form has an event log (FormEventCheck); null otherwise.
+    public bool? EventsMatch { get; set; }
+    public int? EventGaps { get; set; }
+    // Made on the tenant's public page, directly or as a slot of a battery. Such a form can be renamed by its share token, and
+    // its answers never pre-fill another form.
+    public bool CreatedByVisitor { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+public class BatteryType : ITimestamped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Title { get; set; } = "";
+    public string? Description { get; set; }
+    public List<Guid> FormTypeIds { get; set; } = [];
+    // Batteries inherit the tenant of their type.
+    public Guid TenantId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+public class Battery : ITimestamped
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid BatteryTypeId { get; set; }
+    public BatteryType BatteryType { get; set; } = null!;
+    public string Name { get; set; } = "";
+    public Guid ShareToken { get; set; } = Guid.NewGuid();
+    public List<Form> Forms { get; set; } = [];
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+// Append-only: rows are never updated. Two writers share the table:
+// - The respondent's browser (Frontend/src/app/lib/form-events.ts) numbers its events with
+//   Seq, unique per form, so a retried batch stores nothing twice. This is the log that
+//   fold and the replay read: TenantDbContext.RespondentEvents.
+// - The server writes one Created and one Submitted event per form, in the transaction
+//   that makes the change. They have no Seq, so they cannot take a number from the browser.
+public class FormEvent
+{
+    public const string Created = "created";
+    public const string Submitted = "submitted";
+
+    public long Id { get; set; }
+    public Guid FormId { get; set; }
+    public int? Seq { get; set; }
+    public string Type { get; set; } = "";
+    public string PayloadJson { get; set; } = "{}";
+    // On a server event, the same as ServerAt.
+    public DateTime ClientAt { get; set; }
+    public DateTime ServerAt { get; set; }
+    // The browser that caused the event (VisitorIdentity). Null when the event is older than
+    // the column or was written outside a web request.
+    public Guid? VisitorId { get; set; }
+}
+
+// A message for RabbitMQ, stored in the transaction of the change it reports, so a crash
+// between the commit and the publish cannot lose it. OutboxDispatcher publishes it.
+public class OutboxMessage
+{
+    // Also the message id on the broker.
+    public Guid Id { get; set; }
+    // The routing key.
+    public string Type { get; set; } = "";
+    public string PayloadJson { get; set; } = "{}";
+    public DateTime CreatedAt { get; set; }
+    public DateTime? PublishedAt { get; set; }
+}

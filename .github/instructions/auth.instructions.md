@@ -1,5 +1,5 @@
 ---
-applyTo: 'Backend/src/FormBuilder.Api/Api/**,Backend/src/FormBuilder.Api/Auth/**,Backend/src/FormBuilder.Api/Program.cs,Backend/tests/FormBuilder.Api.Tests/**,Frontend/src/app/app.routes.ts,Frontend/src/app/api/**,Frontend/src/app/lib/auth-guard.ts,Frontend/src/app/pages/auth/**,Frontend/src/app/pages/instances/**,Frontend/e2e/**'
+applyTo: 'Backend/src/FormBuilder.FormApi/Api/**,Backend/src/FormBuilder.FormApi/Auth/**,Backend/src/FormBuilder.FormApi/Program.cs,Backend/tests/FormBuilder.Tests/**,Frontend/src/app/app.routes.ts,Frontend/src/app/api/**,Frontend/src/app/lib/auth-guard.ts,Frontend/src/app/pages/auth/**,Frontend/src/app/pages/instances/**,Frontend/e2e/**'
 description: 'Use when adding or changing an endpoint, a query over owner data, a route, or a test that needs a session.'
 ---
 

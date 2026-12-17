@@ -104,7 +104,7 @@ test-e2e *args:
 # ── .NET backend ──────────────────────────────────────────────────────────────
 
 net_dir := "Backend"
-net_api := net_dir / "src/FormBuilder.Api"
+net_api := net_dir / "src/FormBuilder.FormApi"
 # The development broker in Backend/docker-compose.yml.
 rabbitmq_url := "amqp://form_builder:form_builder_pass@localhost:5672"
 test_lock := "flock -w 1800 -E 75 -o /tmp/agent-tests.lock timeout -k 30 1200"
@@ -205,7 +205,7 @@ net-migration context name:
     esac
     cd {{net_dir}}
     dotnet tool restore -v q
-    dotnet ef migrations add {{quote(name)}} --context "$class" -p src/FormBuilder.Api -o "$dir"
+    dotnet ef migrations add {{quote(name)}} --context "$class" -p src/FormBuilder.FormApi -o "$dir"
 
 # ── Database ──────────────────────────────────────────────────────────────────
 

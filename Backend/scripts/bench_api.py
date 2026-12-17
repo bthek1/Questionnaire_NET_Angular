@@ -32,7 +32,7 @@ def auth_database(db: str) -> str:
 def command(db: str, *args: str, **settings: str) -> tuple[list[str], dict]:
     env = os.environ | {"DB_NAME": db, "AUTH_DB_NAME": auth_database(db), "ASPNETCORE_ENVIRONMENT": "Production",
                         "Logging__LogLevel__Default": "Warning"} | settings
-    dll = BACKEND / "src/FormBuilder.Api/bin/Release/net10.0/FormBuilder.Api.dll"
+    dll = BACKEND / "src/FormBuilder.FormApi/bin/Release/net10.0/FormBuilder.FormApi.dll"
     return ["dotnet", str(dll), *args], {"env": env, "cwd": BACKEND, "stdout": subprocess.DEVNULL}
 
 
@@ -46,7 +46,7 @@ def database(name: str, **settings: str) -> Iterator[None]:
     The owner's tenant goes into the catalog as its first request would put it, and the second
     migrate makes its database. Drops them at the end, with the tenant databases that the catalog
     names."""
-    subprocess.run(["dotnet", "build", str(BACKEND / "src/FormBuilder.Api"), "-c", "Release", "-v", "q", "--nologo"],
+    subprocess.run(["dotnet", "build", str(BACKEND / "src/FormBuilder.FormApi"), "-c", "Release", "-v", "q", "--nologo"],
                    check=True, stdout=subprocess.DEVNULL)
     for db in (name, auth_database(name)):
         psql(f"DROP DATABASE IF EXISTS {db} WITH (FORCE)", "postgres")

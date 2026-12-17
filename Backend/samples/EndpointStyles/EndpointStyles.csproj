@@ -18,7 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\FormBuilder.Api\FormBuilder.Api.csproj" />
+    <ProjectReference Include="..\..\src\FormBuilder.FormApi\FormBuilder.FormApi.csproj" />
   </ItemGroup>
 
 </Project>
