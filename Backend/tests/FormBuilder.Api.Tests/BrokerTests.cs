@@ -110,10 +110,9 @@ public class BrokerTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx), 
 
     // Until the session asks the users again, at most 5 minutes later, it keeps what it was given.
     [Fact]
-    public async Task A_confirmed_address_gets_the_permission_when_the_session_is_checked_again()
+    public async Task A_confirmed_address_gets_the_permission_with_the_next_token()
     {
-        await using var host = Instance("late@example.com").WithWebHostBuilder(b => b.ConfigureTestServices(s =>
-            s.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero)));
+        await using var host = Instance("late@example.com");
         var client = host.CreateClient();
         await Register(client, "late@example.com");
         await LogIn(client, "late@example.com");
@@ -121,6 +120,8 @@ public class BrokerTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx), 
 
         await using (var db = AuthDb())
             await db.Users.Where(x => x.Email == "late@example.com").ExecuteUpdateAsync(x => x.SetProperty(u => u.EmailConfirmed, true));
+        Assert.Equal(403, (int)(await client.GetAsync("/api/broker")).StatusCode);
+        await client.PostAsync("/api/auth/token", null);
 
         Assert.Equal(200, (int)(await client.GetAsync("/api/broker")).StatusCode);
     }

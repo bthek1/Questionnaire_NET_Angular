@@ -21,6 +21,9 @@ public class AuthDbContext(DbContextOptions<AuthDbContext> options, TimeProvider
     // container does not sign everyone out.
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
+    // Keys for the access tokens (SigningKeys).
+    public DbSet<SigningKey> SigningKeys => Set<SigningKey>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder options) =>
         options.UseSnakeCaseNamingConvention();
 
@@ -46,6 +49,11 @@ public class AuthDbContext(DbContextOptions<AuthDbContext> options, TimeProvider
             e.Property(x => x.Id).ValueGeneratedNever();
             // As long as an email, which is the first name of a tenant.
             e.Property(x => x.Name).HasMaxLength(256);
+        });
+
+        b.Entity<SigningKey>(e =>
+        {
+            e.Property(x => x.Id).HasMaxLength(32).ValueGeneratedNever();
         });
 
         b.Entity<ProcessedMessage>(e =>

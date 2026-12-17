@@ -338,7 +338,13 @@ describe('TenantService', () => {
     const tenant = { name: 'Acme', users: ['a@example.com'] }
     const { result } = await expectRequest(http, api().get(), 'GET', '/api/auth/tenant', tenant)
     expect(result).toEqual(tenant)
-    const { req } = await expectRequest(http, api().rename('Acme'), 'PATCH', '/api/auth/tenant', tenant)
+    const { req } = await expectRequest(
+      http,
+      api().rename('Acme'),
+      'PATCH',
+      '/api/auth/tenant',
+      tenant,
+    )
     expect(req.body).toEqual({ name: 'Acme' })
     // Signed out meanwhile: a late answer must not bring the session back.
     expect(TestBed.inject(AuthService).user()).toBeNull()
@@ -351,25 +357,31 @@ describe('AuthService', () => {
   const user = { id: 'u1', email: 'a@example.com' }
   const credentials = { email: 'a@example.com', password: 'twelve chars!' }
 
-  it('loads the signed-in user', async () => {
-    const { result } = await expectRequest(http, api().load(), 'GET', `${base}/me`, user)
+  it('loads the signed-in user with a new access token', async () => {
+    const { req, result } = await expectRequest(http, api().load(), 'POST', `${base}/token`, {
+      user,
+      expiresAt: '2026-01-01T00:05:00Z',
+    })
+    expect(req.body).toBeNull()
     expect(result).toEqual(user)
     expect(api().user()).toEqual(user)
   })
 
-  it('treats a failed me as signed out', async () => {
-    const result = firstValueFrom(api().load())
-    http.expectOne(`${base}/me`).flush(null, { status: 401, statusText: 'Unauthorized' })
-    expect(await result).toBeNull()
-    expect(api().user()).toBeNull()
+  it('treats any failed renewal at startup as signed out', async () => {
+    for (const status of [401, 502]) {
+      const result = firstValueFrom(api().load())
+      http.expectOne(`${base}/token`).flush(null, { status, statusText: 'Failed' })
+      expect(await result).toBeNull()
+      expect(api().user()).toBeNull()
+    }
   })
 
-  it('logs in with the cookie, then loads the user', async () => {
+  it('logs in with the cookie, then gets a token', async () => {
     const result = firstValueFrom(api().login(credentials))
     const login = http.expectOne({ method: 'POST', url: `${base}/login?useCookies=true` })
     expect(login.request.body).toEqual(credentials)
     login.flush(null)
-    http.expectOne(`${base}/me`).flush(user)
+    http.expectOne(`${base}/token`).flush({ user })
     expect(await result).toEqual(user)
     expect(api().user()).toEqual(user)
   })
@@ -398,15 +410,92 @@ describe('AuthService', () => {
   })
 
   it('logs out and forgets the user, even when the session had already ended', async () => {
-    await expectRequest(http, api().load(), 'GET', `${base}/me`, user)
+    await expectRequest(http, api().load(), 'POST', `${base}/token`, { user })
     await expectRequest(http, api().logout(), 'POST', `${base}/logout`)
     expect(api().user()).toBeNull()
 
-    await expectRequest(http, api().load(), 'GET', `${base}/me`, user)
+    await expectRequest(http, api().load(), 'POST', `${base}/token`, { user })
     const result = firstValueFrom(api().logout(), { defaultValue: undefined })
     http.expectOne(`${base}/logout`).flush(null, { status: 401, statusText: 'Unauthorized' })
     await result
     expect(api().user()).toBeNull()
+  })
+
+  describe('renewal', () => {
+    const minutes = (n: number) => n * 60_000
+    let hidden = false
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date('2026-01-01T00:00:00Z') })
+      hidden = false
+      vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() =>
+        hidden ? 'hidden' : 'visible',
+      )
+    })
+    afterEach(() => vi.useRealTimers())
+
+    const signIn = async () => {
+      const loaded = firstValueFrom(api().load())
+      http.expectOne(`${base}/token`).flush({ user, expiresAt: '2026-01-01T00:05:00Z' })
+      await loaded
+    }
+
+    it('renews a minute before the token expires', async () => {
+      await signIn()
+      vi.advanceTimersByTime(minutes(4) - 1)
+      http.expectNone(`${base}/token`)
+      vi.advanceTimersByTime(1)
+      http.expectOne(`${base}/token`).flush({ user, expiresAt: '2026-01-01T00:09:00Z' })
+      vi.advanceTimersByTime(minutes(4) - 1)
+      http.expectNone(`${base}/token`)
+      vi.advanceTimersByTime(1)
+      http.expectOne(`${base}/token`).flush({ user, expiresAt: '2026-01-01T00:13:00Z' })
+    })
+
+    it('waits while the page is hidden, and renews when it is shown', async () => {
+      await signIn()
+      hidden = true
+      vi.advanceTimersByTime(minutes(10))
+      http.expectNone(`${base}/token`)
+      hidden = false
+      document.dispatchEvent(new Event('visibilitychange'))
+      http.expectOne(`${base}/token`).flush({ user, expiresAt: '2026-01-01T00:15:00Z' })
+      expect(api().user()).toEqual(user)
+    })
+
+    it('does not renew when the page is shown with a fresh token', async () => {
+      await signIn()
+      document.dispatchEvent(new Event('visibilitychange'))
+      http.expectNone(`${base}/token`)
+    })
+
+    it('shares one request between calls made while it runs', async () => {
+      await signIn()
+      const results = Array.from({ length: 3 }, () => firstValueFrom(api().renew()))
+      http.expectOne(`${base}/token`).flush({ user, expiresAt: '2026-01-01T00:05:00Z' })
+      expect(await Promise.all(results)).toEqual([user, user, user])
+      api().renew().subscribe()
+      http.expectOne(`${base}/token`).flush({ user, expiresAt: '2026-01-01T00:05:00Z' })
+    })
+
+    it('ends the session on a 401 and stops renewing', async () => {
+      await signIn()
+      const result = firstValueFrom(api().renew())
+      http.expectOne(`${base}/token`).flush(null, { status: 401, statusText: 'Unauthorized' })
+      expect(await result).toBeNull()
+      expect(api().user()).toBeNull()
+      vi.advanceTimersByTime(minutes(10))
+      http.expectNone(`${base}/token`)
+    })
+
+    it('keeps the session when the auth side does not answer, and tries again in 30 s', async () => {
+      await signIn()
+      const result = firstValueFrom(api().renew())
+      http.expectOne(`${base}/token`).flush(null, { status: 502, statusText: 'Bad Gateway' })
+      await expect(result).rejects.toThrow(/502/)
+      expect(api().user()).toEqual(user)
+      vi.advanceTimersByTime(30_000)
+      http.expectOne(`${base}/token`).flush({ user, expiresAt: '2026-01-01T00:05:30Z' })
+    })
   })
 
   it('asks for a reset code', async () => {

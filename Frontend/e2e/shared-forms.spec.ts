@@ -45,7 +45,7 @@ async function visitor(browser: Browser) {
   return { page, errors: trackConsoleErrors(page) }
 }
 
-// The 401 from /auth/me at startup is the expected signed-out answer.
+// The 401 from /auth/token at startup is the expected signed-out answer.
 const unexpected = (errors: string[]) => errors.filter((e) => !e.includes('401'))
 
 async function seed(request: APIRequestContext, label: string) {

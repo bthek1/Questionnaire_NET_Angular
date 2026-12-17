@@ -88,13 +88,24 @@ export const answerStored = (page: Page, value: string) =>
       !!r.request().postData()?.includes(value),
   )
 
+// The access token lasts 5 minutes and the suite longer, so the API helpers renew it, as the app
+// does. Without a session the renewal answers 401, which changes nothing.
+const renewedAt = new WeakMap<APIRequestContext, number>()
+export async function renewToken(request: APIRequestContext) {
+  if (Date.now() - (renewedAt.get(request) ?? 0) < 4 * 60_000) return
+  await request.post(`${API}/auth/token`)
+  renewedAt.set(request, Date.now())
+}
+
 export async function post<T>(request: APIRequestContext, path: string, data: object): Promise<T> {
+  await renewToken(request)
   const res = await request.post(`${API}${path}`, { data })
   expect(res.status(), await res.text()).toBe(201)
   return (await res.json()) as T
 }
 
 export async function get<T>(request: APIRequestContext, path: string): Promise<T> {
+  await renewToken(request)
   const res = await request.get(`${API}${path}`)
   expect(res.ok(), await res.text()).toBeTruthy()
   return (await res.json()) as T
@@ -113,6 +124,7 @@ export class Cleanup {
   }
 
   async run(request: APIRequestContext) {
+    await renewToken(request)
     for (const collection of CLEANUP_ORDER) {
       for (const [c, id] of this.created) {
         if (c !== collection) continue

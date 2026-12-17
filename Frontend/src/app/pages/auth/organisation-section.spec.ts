@@ -47,8 +47,8 @@ describe('OrganisationSection', () => {
     const auth = TestBed.inject(AuthService)
     auth.load().subscribe()
     page.http
-      .expectOne('/api/auth/me')
-      .flush({ id: 'u1', email: 'ada@example.com', tenantName: 'ada@example.com' })
+      .expectOne('/api/auth/token')
+      .flush({ user: { id: 'u1', email: 'ada@example.com', tenantName: 'ada@example.com' } })
     await page.respond('GET', '/auth/tenant', ada)
     await page.rename(' Acme ')
     const req = await page.respond('PATCH', '/auth/tenant', { ...ada, name: 'Acme' })

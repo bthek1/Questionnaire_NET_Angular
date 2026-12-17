@@ -43,6 +43,13 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
 builder.Services.AddRateLimitProblem();
 builder.Services.AddVisitorLimits();
 builder.Services.AddAppAuth(builder.Configuration, builder.Environment);
+// The session reaches only /api/auth. Every other endpoint knows the user from the access token,
+// so no form endpoint accepts the session cookie, even from a client that sends it everywhere.
+// "Identity.BearerAndApplication" is the default scheme of AddIdentityApiEndpoints; its constant is internal.
+builder.Services.AddAuthentication(o => o.DefaultScheme = "ByPath")
+    .AddPolicyScheme("ByPath", null, o => o.ForwardDefaultSelector = http =>
+        AccessToken.IsAuthPath(http.Request.Path) ? "Identity.BearerAndApplication" : AccessTokenAuth.Scheme)
+    .AddAccessTokens(sp => new LocalKeyDocuments(sp.GetRequiredService<IServiceScopeFactory>()));
 
 var app = builder.Build();
 
@@ -60,6 +67,7 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
 app.UseStatusCodePages();
 app.UseCors();
 app.UseAuthentication();
+app.UseAccessTokenCheck();
 app.UseAuthorization();
 app.UseRateLimiter();
 app.UseCurrentTenant();

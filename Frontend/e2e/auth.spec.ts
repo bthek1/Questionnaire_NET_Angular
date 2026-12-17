@@ -76,7 +76,7 @@ test('an owner page sends a signed-out visitor to login, then back', async ({ pa
   await sidebar.getByRole('link', { name: 'Forms', exact: true }).click()
   await expect(page).toHaveURL(/\/forms$/)
   await expect(sidebar).toHaveCount(0)
-  // The 401 from /auth/me at startup is the expected signed-out answer.
+  // The 401 from /auth/token at startup is the expected signed-out answer.
   expect(errors.filter((e) => !e.includes('401'))).toEqual([])
 })
 

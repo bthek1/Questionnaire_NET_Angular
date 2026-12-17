@@ -39,6 +39,7 @@ public static class AuthSetup
     {
         services.AddDbContext<AuthDbContext>((sp, options) =>
             options.UseNpgsql(ConnectionString(sp.GetRequiredService<IConfiguration>())));
+        services.AddScoped<SigningKeys>();
 
         // Secure by default: every endpoint needs a signed-in user unless it says
         // AllowAnonymous. A new endpoint cannot be public by accident.
@@ -63,6 +64,9 @@ public static class AuthSetup
 
         services.ConfigureApplicationCookie(o =>
         {
+            // Only the auth side receives the session. The form side gets the access token (TokenEndpoints).
+            o.Cookie.Name = "session";
+            o.Cookie.Path = AccessToken.AuthPrefix;
             o.Cookie.HttpOnly = true;
             o.Cookie.SameSite = SameSiteMode.Strict;
             // Development serves the API and the dev proxy over plain http://localhost.

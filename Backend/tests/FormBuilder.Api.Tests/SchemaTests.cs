@@ -42,7 +42,7 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
 
         Assert.Equal(
             ["__EFMigrationsHistory", "asp_net_user_claims", "asp_net_user_logins", "asp_net_user_tokens", "asp_net_users",
-             "data_protection_keys", "processed_messages", "tenants"],
+             "data_protection_keys", "processed_messages", "signing_keys", "tenants"],
             await TablesAsync(cs));
         await AssertNamesMatch(db, cs);
     }

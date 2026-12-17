@@ -51,6 +51,12 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
         "POST /api/auth/forgotPassword",
         "POST /api/auth/resetPassword",
         "GET /api/auth/config",
+        // Reads the session cookie itself, so that it can remove the access cookie when there is none.
+        "POST /api/auth/token",
+        "POST /api/auth/logout",
+        // The public keys of the access tokens.
+        "GET /api/auth/.well-known/openid-configuration",
+        "GET /api/auth/.well-known/jwks",
     ];
 
     // The dev endpoints are mapped only in Development with Auth:DevMailbox on, as in tests.

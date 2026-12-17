@@ -5,11 +5,12 @@ description: 'Use when adding or changing an endpoint, a query over owner data, 
 
 # Auth and ownership
 
-Owners sign in with ASP.NET Core Identity and a cookie. The owner of a row is a tenant (an organisation), and every user of the tenant has the same rights ([Tenants](../../Backend/README.md#tenants), issue #21). Respondents have no account; the share token is their key. Each tenant has a public page, and its lists hold only the blanked `ForVisitor` DTOs ([Public pages](../../Backend/README.md#public-pages), issue #22). Background: [Backend/README.md](../../Backend/README.md#authentication). History: issue #16.
+Owners sign in with ASP.NET Core Identity and the cookie `session`, which reaches only `/api/auth`. Every other endpoint knows the user from a 5-minute access token in the cookie `access` ([Access tokens](../../Backend/README.md#access-tokens), issue #23). The owner of a row is a tenant (an organisation), and every user of the tenant has the same rights ([Tenants](../../Backend/README.md#tenants), issue #21). Respondents have no account; the share token is their key. Each tenant has a public page, and its lists hold only the blanked `ForVisitor` DTOs ([Public pages](../../Backend/README.md#public-pages), issue #22). Background: [Backend/README.md](../../Backend/README.md#authentication). History: issue #16.
 
 ## A new endpoint
 
 - It needs a signed-in user by default (fallback policy in `Auth/AuthSetup.cs`). Do nothing for an owner endpoint.
+- Its URL decides how the user is known: under `/api/auth/` the session (auth side), anywhere else the access token (form side). Never read the session cookie, a token header or `UserManager` on the form side; use the claims (`user.TenantId()`, `user.May(...)`).
 - Make it public only with `.AllowAnonymous()`, and add its `"METHOD /route"` to the list in `EndpointAuthTests.cs`. That test fails for any anonymous endpoint not in the list.
 - If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (26) and add it to `OwnershipTests.A_user_of_another_tenant_gets_404_for_every_row_of_the_owner`.
 - A public endpoint is under `/api/tenants/{tenant}/`: map it with `app.MapTenantGroup(...)` and take `CurrentTenant tenant`. Raise the count (16) in `EndpointAuthTests.Every_endpoint_that_names_a_tenant_answers_404_for_an_unknown_one`. An owner endpoint never has a tenant in its URL. No public endpoint returns the name of a tenant, only its id. A public list over all tenants goes in `PublicListEndpoints.cs` with `EveryTenant`, and keeps its concurrency limit. A public list returns `FormDto.ForVisitor` or `BatteryDto.ForVisitor` to everyone, also to the tenant's own users. Never return `From` there: it holds the answers. The share token of an unsubmitted form is in the visitor list, so it is not a secret: an endpoint that takes a token returns no submitted answers to anyone but the owner (`user.IsIn(tenant.Id)`). A new secret field must be blanked in `ForVisitor`. An anonymous endpoint that writes needs `.RequireRateLimiting(...)`. See [Visitor access](../../Backend/README.md#visitor-access).
@@ -44,13 +45,14 @@ Owners sign in with ASP.NET Core Identity and a cookie. The owner of a row is a 
 ## Frontend
 
 - Owner routes get `canActivate: [authGuard]` (`lib/auth-guard.ts`). Public routes (`forms`, `batteries`, `o/:tenant/*`, old share links, reset) get none and go on the public list in `app.routes.spec.ts`; `login` and `register` get `guestGuard`. A list page that serves both `/forms` and `/o/:tenant/forms` looks at `visitor()`: true with a `tenant` input, also for a signed-in user, and without a session. `/forms/new` and `/batteries/new` have two routes each; `canMatch: [signedOut]` picks the one of the visitor. Public calls go through `PublicService`. Add a case to `app.routes.spec.ts`.
-- `AuthService.user()` is the session. Do not read cookies; the session cookie is HttpOnly.
+- `AuthService.user()` is the session. Do not read cookies; both are HttpOnly. `AuthService.renew()` gets a new access token; `apiInterceptor` calls it on a 401 with the type `/problems/session-expired`, so a page never handles that itself.
 - Any `returnUrl` goes through `safeReturnUrl`.
-- Specs that render guarded routes load a user first: flush `/api/auth/me` (see `landOn` in `app.routes.spec.ts`).
+- Specs that render guarded routes load a user first: flush `POST /api/auth/token` with `{ user }` (see `landOn` in `app.routes.spec.ts`). Leave out `expiresAt`, or the service starts its renewal timer.
 
 ## E2E
 
 - The `setup` project (`e2e/auth.setup.ts`) signs in `E2E_OWNER` and saves `test-results/.auth/owner.json`. Every spec starts signed in, in the browser and in `request`.
+- The access token in that file expires after 5 minutes, and the suite runs longer. The browser renews it by itself. For `request`, seed through `post`, `get` and `Cleanup` from `e2e/helpers.ts`, which call `renewToken`; a direct `request.patch(...)` must come after one of them in the same test.
 - A signed-out spec: `test.use({ storageState: { cookies: [], origins: [] } })`, and seed through `playwright.request.newContext({ storageState: OWNER_STATE })`. `publicPage()` and `publicApi()` in `e2e/helpers.ts` give the URLs of the owner's public page; `auth.setup.ts` saves the tenant id for them.
 - `tenant.spec.ts` needs a second user in the tenant of `e2e-owner`, and registering cannot join a tenant. Create it once per database, after the first run made `e2e-owner`: `just net-create-user e2e-colleague@example.com e2e-owner@example.com`, with the password from `e2e/helpers.ts`.
 - Use the fixed accounts (`e2e-owner`, `e2e-colleague`, `e2e-other`, `e2e-reset`), not new ones per run: there is no delete-user endpoint, and the suite runs against the dev database.

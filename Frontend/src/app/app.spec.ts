@@ -27,8 +27,8 @@ async function render(
   })
   const http = TestBed.inject(HttpTestingController)
   const loaded = firstValueFrom(TestBed.inject(AuthService).load())
-  const me = http.expectOne('/api/auth/me')
-  if (signedIn) me.flush({ id: 'u1', email: 'ada@example.com', tenantName, canSeeBroker })
+  const me = http.expectOne('/api/auth/token')
+  if (signedIn) me.flush({ user: { id: 'u1', email: 'ada@example.com', tenantName, canSeeBroker } })
   else me.flush(null, { status: 401, statusText: 'Unauthorized' })
   await loaded
   const fixture = TestBed.createComponent(App)

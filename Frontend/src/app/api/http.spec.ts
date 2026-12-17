@@ -1,10 +1,12 @@
-import { HttpClient } from '@angular/common/http'
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http'
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing'
+import { Component } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
-import { Router } from '@angular/router'
+import { provideRouter, Router } from '@angular/router'
+import { authGuard } from '@/lib/auth-guard'
 import { firstValueFrom } from 'rxjs'
 import { AuthService } from './auth.service'
-import { isNotFound } from './http'
-import { OrganisationSetup } from './http'
+import { apiInterceptor, isNotFound, OrganisationSetup } from './http'
 import { setupHttp } from './testing'
 
 describe('apiInterceptor', () => {
@@ -55,8 +57,9 @@ describe('apiInterceptor on 401', () => {
     const http = setupHttp()
     const auth = TestBed.inject(AuthService)
     const loaded = firstValueFrom(auth.load())
-    if (signed) http.expectOne('/api/auth/me').flush({ id: 'u1', email: 'a@example.com' })
-    else http.expectOne('/api/auth/me').flush(null, { status: 401, statusText: 'Unauthorized' })
+    if (signed)
+      http.expectOne('/api/auth/token').flush({ user: { id: 'u1', email: 'a@example.com' } })
+    else http.expectOne('/api/auth/token').flush(null, { status: 401, statusText: 'Unauthorized' })
     await loaded
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true)
     const call = (url: string) => {
@@ -88,6 +91,7 @@ describe('apiInterceptor on 401', () => {
     const signedInCase = await signedIn(true)
     await signedInCase.call('/api/auth/login?useCookies=true')
     await signedInCase.call('/api/auth/me')
+    await signedInCase.call('/api/auth/token')
     expect(signedInCase.auth.user()).not.toBeNull()
     expect(signedInCase.navigate).not.toHaveBeenCalled()
 
@@ -95,6 +99,104 @@ describe('apiInterceptor on 401', () => {
     const signedOut = await signedIn(false)
     await signedOut.call('/api/forms')
     expect(signedOut.navigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('apiInterceptor when the access token expired', () => {
+  @Component({ template: '' })
+  class Blank {}
+
+  const expired = { type: '/problems/session-expired', detail: 'Your session has expired.' }
+  const unauthorized = { status: 401, statusText: 'Unauthorized' }
+  const user = { id: 'u1', email: 'a@example.com' }
+
+  async function setup(url = '/forms/f1/results') {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'forms/:id/results', canActivate: [authGuard], component: Blank },
+          { path: 'o/:tenant/forms', component: Blank },
+        ]),
+        provideHttpClient(withInterceptors([apiInterceptor])),
+        provideHttpClientTesting(),
+      ],
+    })
+    const http = TestBed.inject(HttpTestingController)
+    const auth = TestBed.inject(AuthService)
+    const loaded = firstValueFrom(auth.load())
+    http.expectOne('/api/auth/token').flush({ user })
+    await loaded
+    const router = TestBed.inject(Router)
+    await router.navigateByUrl(url)
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true)
+    const get = (path: string) =>
+      firstValueFrom(TestBed.inject(HttpClient).get(path)).catch((e: Error) => e)
+    return { http, auth, navigate, get }
+  }
+
+  it('renews once for every request that failed at the same time, and sends them again', async () => {
+    const { http, auth, navigate, get } = await setup()
+    const urls = Array.from({ length: 10 }, (_, i) => `/api/x/${i}`)
+    const results = urls.map(get)
+    for (const url of urls) http.expectOne(url).flush(expired, unauthorized)
+
+    http.expectOne('/api/auth/token').flush({ user })
+    for (const url of urls) http.expectOne(url).flush({ url })
+
+    expect(await Promise.all(results)).toEqual(urls.map((url) => ({ url })))
+    expect(auth.user()).toEqual(user)
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('goes to login from an owner page when the session has ended', async () => {
+    const { http, auth, navigate, get } = await setup()
+    const result = get('/api/forms/f1')
+    http.expectOne('/api/forms/f1').flush(expired, unauthorized)
+    http.expectOne('/api/auth/token').flush({ detail: 'Your session has ended.' }, unauthorized)
+
+    expect(await result).toHaveProperty('message', 'Your session has expired.')
+    http.expectNone('/api/forms/f1')
+    expect(auth.user()).toBeNull()
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/login'], {
+      queryParams: { returnUrl: '/forms/f1/results' },
+    })
+  })
+
+  it('goes on as a visitor on a public page when the session has ended', async () => {
+    const { http, auth, navigate, get } = await setup('/o/org/forms')
+    const result = get('/api/tenants/org/forms')
+    http.expectOne('/api/tenants/org/forms').flush(expired, unauthorized)
+    http.expectOne('/api/auth/token').flush({ detail: 'Your session has ended.' }, unauthorized)
+    http.expectOne('/api/tenants/org/forms').flush({ items: [] })
+
+    expect(await result).toEqual({ items: [] })
+    expect(auth.user()).toBeNull()
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('keeps the session and shows the error when the auth side does not answer', async () => {
+    const { http, auth, navigate, get } = await setup()
+    const result = get('/api/forms/f1')
+    http.expectOne('/api/forms/f1').flush(expired, unauthorized)
+    http
+      .expectOne('/api/auth/token')
+      .flush({ detail: 'Bad gateway.' }, { status: 502, statusText: 'Bad Gateway' })
+
+    expect(await result).toHaveProperty('message', 'Bad gateway.')
+    http.expectNone('/api/forms/f1')
+    expect(auth.user()).toEqual(user)
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('renews only once for one request', async () => {
+    const { http, get } = await setup()
+    const result = get('/api/forms/f1')
+    http.expectOne('/api/forms/f1').flush(expired, unauthorized)
+    http.expectOne('/api/auth/token').flush({ user })
+    http.expectOne('/api/forms/f1').flush(expired, unauthorized)
+
+    expect(await result).toHaveProperty('message', 'Your session has expired.')
+    http.expectNone('/api/auth/token')
   })
 })
 

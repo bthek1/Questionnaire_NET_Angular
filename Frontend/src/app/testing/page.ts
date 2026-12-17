@@ -64,7 +64,9 @@ export async function renderPage<T>(
   const navigateByUrl = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true)
   if (signedIn) {
     TestBed.inject(AuthService).load().subscribe()
-    http.expectOne('/api/auth/me').flush({ id: 'u1', email: 'a@example.com', tenantId: 'org' })
+    http
+      .expectOne('/api/auth/token')
+      .flush({ user: { id: 'u1', email: 'a@example.com', tenantId: 'org' } })
   }
   if (Object.keys(queryParams).length) {
     const map = convertToParamMap(queryParams)

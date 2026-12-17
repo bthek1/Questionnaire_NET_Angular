@@ -111,8 +111,13 @@ test('the showcase template is created, answered and scored', async ({ page, req
 
   await next(page, 'Summary')
   await expect(page.getByText('Moderate (2 points)')).toBeVisible()
+  // SurveyJS shows its thank-you text before the app has stored the answers.
+  const submitted = page.waitForResponse(
+    (r) => r.url().endsWith('/submit') && r.request().method() === 'PATCH',
+  )
   await page.getByRole('button', { name: 'Complete' }).click()
   await expect(page.getByText(/thank you/i)).toBeVisible()
+  expect((await submitted).ok()).toBe(true)
 
   const saved = await get<{ answers: Record<string, unknown> }>(request, `/forms/${form.id}`)
   const log = await get<FormEvent[]>(request, `/forms/${form.id}/events`)

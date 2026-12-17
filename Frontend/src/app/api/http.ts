@@ -1,7 +1,8 @@
 import { HttpErrorResponse, type HttpInterceptorFn } from '@angular/common/http'
 import { computed, Injectable, InjectionToken, inject, signal } from '@angular/core'
-import { Router } from '@angular/router'
-import { catchError, finalize, retry, throwError, timer } from 'rxjs'
+import { type ActivatedRouteSnapshot, Router } from '@angular/router'
+import { catchError, finalize, retry, switchMap, throwError, timer } from 'rxjs'
+import { authGuard } from '@/lib/auth-guard'
 import { AuthService } from './auth.service'
 
 export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL', {
@@ -50,32 +51,72 @@ function isSettingUp(error: unknown) {
 }
 
 // AuthService handles a 401 of these itself.
-const SESSION_CALLS = /\/auth\/(login|logout|me)(\?|$)/
+const SESSION_CALLS = /\/auth\/(login|logout|me|token)(\?|$)/
+
+// The access token expired or was refused. The session behind it may still be valid.
+function isTokenExpired(error: unknown) {
+  return (
+    error instanceof HttpErrorResponse &&
+    error.status === 401 &&
+    (error.error as ProblemDetails | null)?.type === '/problems/session-expired'
+  )
+}
+
+// Owner pages go to login when the session ends. Public pages go on with the visitor's view.
+function onOwnerPage(router: Router) {
+  for (
+    let route: ActivatedRouteSnapshot | null = router.routerState.snapshot.root;
+    route;
+    route = route.firstChild
+  )
+    if (route.routeConfig?.canActivate?.includes(authGuard)) return true
+  return false
+}
 
 // Every failure surfaces as a plain Error with the backend's message and the response as cause.
-// A 401 while signed in means the session ended (expired, or signed out in
-// another tab): forget it and go to the login page, which brings the user back.
+// An expired access token is renewed once, shared by every request that failed at the same time,
+// and the request is sent again. If the session has ended, an owner page goes to login, and a
+// public page sends the request again as a visitor's (the server removed the token). If the auth
+// side does not answer, the session stays and the error shows.
+// Any other 401 while signed in means the session ended (expired, or signed out in another tab):
+// forget it and go to the login page, which brings the user back.
 // While a new organisation is set up, the API refuses a request before it does anything, so any
 // method is safe to send again.
 export const apiInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService)
   const router = inject(Router)
   const setup = inject(OrganisationSetup)
-  let waiting = false
-  return next(req).pipe(
-    retry({
-      count: SETUP_RETRIES,
-      delay: (error: unknown) => {
-        if (!isSettingUp(error)) return throwError(() => error)
-        if (!waiting) setup.change(1)
-        waiting = true
-        return timer(SETUP_RETRY_MS)
-      },
-    }),
-    finalize(() => {
-      if (waiting) setup.change(-1)
+  const send = () => {
+    let waiting = false
+    return next(req).pipe(
+      retry({
+        count: SETUP_RETRIES,
+        delay: (error: unknown) => {
+          if (!isSettingUp(error)) return throwError(() => error)
+          if (!waiting) setup.change(1)
+          waiting = true
+          return timer(SETUP_RETRY_MS)
+        },
+      }),
+      finalize(() => {
+        if (waiting) setup.change(-1)
+      }),
+    )
+  }
+  return send().pipe(
+    catchError((error: unknown) => {
+      if (!isTokenExpired(error) || SESSION_CALLS.test(req.url)) return throwError(() => error)
+      return auth.renew().pipe(
+        switchMap((user) => {
+          if (user || !onOwnerPage(router)) return send()
+          void router.navigate(['/login'], { queryParams: { returnUrl: router.url } })
+          return throwError(() => error)
+        }),
+      )
     }),
     catchError((error: unknown) => {
+      // Already mapped, by the renewal's own pass through this interceptor.
+      if (error instanceof Error) return throwError(() => error)
       if (
         error instanceof HttpErrorResponse &&
         error.status === 401 &&
@@ -88,9 +129,7 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
       const message =
         error instanceof HttpErrorResponse
           ? (problemMessage(error.error) ?? error.message)
-          : error instanceof Error
-            ? error.message
-            : 'An error occurred'
+          : 'An error occurred'
       return throwError(() => new Error(message || 'An error occurred', { cause: error }))
     }),
   )

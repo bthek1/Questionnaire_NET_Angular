@@ -24,7 +24,7 @@ Issue #23 splits this API into AuthApi and FormApi. Until then it is one program
 | Form | the rest of `FormBuilder.Api` | Forms, batteries, tenant databases, live updates, the outbox, `/api/broker` |
 | Common | `FormBuilder.Common` | What both need: problems, JSON settings, claim names, the RabbitMQ base class, the message contract. Never an entity, a `DbContext` or an endpoint |
 
-- The form side knows a user only by the claims of the session (`AppClaims`): the tenant id and the permissions. It asks the auth side for an email with a message (`TenantNotice`).
+- The form side knows a user only by the claims of the [access token](#access-tokens) (`AppClaims`): the user id, the tenant id and the permissions. It never reads the session cookie. It asks the auth side for an email with a message (`TenantNotice`).
 - `BoundaryTests` reads the compiled code and fails when one side uses the other. Only `Program`, `Cli` and `CatalogDbContext` (the migrations) know both. Each side has its own database: the auth side `form_builder_auth`, the form side the catalog and the tenant databases.
 - Auth endpoints are under `/api/auth/`. Everything else is on the form side.
 
@@ -110,30 +110,48 @@ The local credentials stay `questionnaire_user` / `questionnaire_pass`. Postgres
 
 ## Authentication
 
-ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) under `/api/auth`, with a cookie session. History: issue #16.
+ASP.NET Core Identity (`AddIdentityApiEndpoints<AppUser>`, `MapIdentityApi`) under `/api/auth`, with a cookie session. The rest of the API reads a short [access token](#access-tokens) instead. History: issues #16 and #23.
 
 | Endpoint | Notes |
 |---|---|
 | `POST /api/auth/register` | `{ email, password }`. 403 when `Auth:AllowRegistration` is off |
-| `POST /api/auth/login?useCookies=true` | Sets the `HttpOnly`, `SameSite=Strict` cookie (`Secure` outside Development), 14 days sliding. Without `useCookies` or `useSessionCookies` it answers 400: bearer tokens are off. 401 `detail` is `Failed` or `LockedOut` |
+| `POST /api/auth/login?useCookies=true` | Sets the cookie `session`: path `/api/auth`, `HttpOnly`, `SameSite=Strict` (`Secure` outside Development), 14 days sliding. The app then calls `token`. Without `useCookies` or `useSessionCookies` it answers 400: bearer tokens are off. 401 `detail` is `Failed` or `LockedOut` |
+| `POST /api/auth/token` | Sets the cookie `access` and returns `{ user, expiresAt }`. 401 when the session has ended, and then it removes `access`. See [Access tokens](#access-tokens) |
 | `GET /api/auth/me` | `{ id, email }`, or 401 |
 | `GET /api/auth/config` | `{ allowRegistration }`, public. The login page uses it to offer registration |
-| `POST /api/auth/logout` | 204 |
+| `POST /api/auth/logout` | 204. Removes both cookies, also without a session |
 | `forgotPassword`, `resetPassword`, `manage/info`, `confirmEmail`, `resendConfirmationEmail`, `refresh`, `manage/2fa` | Identity's own. The app uses all but `refresh` and `manage/2fa` |
 
 - Passwords: at least 12 characters, no composition rules (NIST SP 800-63B). 5 failed logins lock the account for 15 minutes.
 - Sign-in keys (ASP.NET Core Data Protection) are stored in `data_protection_keys`, so a restart does not sign anyone out.
 - With `SMTP_URL` set, `SmtpEmailSender` sends the emails. A failed confirmation or reset email is logged and the request still succeeds; the user can ask again. Without it, `LoggingEmailSender` logs confirmation links and reset codes in Development only. Identity sends a reset code only to a confirmed email; `create-user` confirms it, and a self-registered user confirms through the link (the account page resends it).
 - `GET /api/auth/dev/mailbox/{email}` returns the latest message for an address (`{ kind, secret }`), so the e2e suite can follow a reset. It exists only when the environment is Development and `Auth:DevMailbox` is true, is anonymous, and is left out of the OpenAPI document.
-- The session is checked against the user every 5 minutes (`SecurityStampValidatorOptions` in `AuthSetup`). So a changed password ends the other sessions, and a confirmed email or a new permission reaches them, within 5 minutes.
+- Every `token` call checks the security stamp. So a changed password ends the other sessions, and a confirmed email or a new permission reaches them, within one token lifetime (5 minutes). A password change keeps the session that made it (`RestrictIdentityApi` refreshes its cookie). The session itself is also checked every 5 minutes (`SecurityStampValidatorOptions` in `AuthSetup`).
 - The rate limiter partitions by the connection IP. Behind a reverse proxy that is the proxy's IP until forwarded headers are configured.
 - `AuthEndpoints.IdentityNames` names Identity's endpoints for the OpenAPI document. A new Identity endpoint fails at startup until it has a name there.
+
+### Access tokens
+
+Issue #23, Phase 3. The auth side signs a JWT (JSON Web Token) with ES256, and the form side checks it with the public key. So the form side can check a user without the auth database, and cannot make a session.
+
+| Cookie | Path | Holds | Lifetime |
+|---|---|---|---|
+| `session` | `/api/auth` | The Identity session. The form side never receives it | 14 days, sliding |
+| `access` | `/api` | The JWT: `sub` (user id), `tenant_id`, `permission`. No email, no name | The token 5 minutes, the cookie 14 days |
+
+- **The cookie outlives its token on purpose.** An expired token still arrives, and the form side answers 401 with the type `/problems/session-expired` on every endpoint, public ones included (`UseAccessTokenCheck`). Read as a visitor instead, an owner would get 404 for their own private forms. No `access` cookie at all is a visitor.
+- **Which scheme reads a request:** the default scheme `ByPath` (`Program.cs`) sends `/api/auth/*` to Identity and the rest to `AccessToken` (`Api/AccessTokenAuth.cs`). So no form endpoint accepts the session cookie, and none accepts a token in a header.
+- **Checks:** issuer `form-builder-auth`, audience `form-builder-forms`, algorithm ES256 only, signature, and the lifetime with no clock skew, on `TimeProvider`.
+- **Keys** (`Auth/SigningKeys.cs`, table `signing_keys`): P-256, the private key encrypted with Data Protection. A key is made on demand, at the first token or key request that needs one. Every 30 days a new key is published 1 hour before it signs; validators reload the keys every 30 minutes. The old key stays published until its last token has expired, and is deleted a day later.
+- **Published** at `/api/auth/.well-known/openid-configuration` and `/api/auth/.well-known/jwks`, for a form API in another process (Phase 4). While both sides are one process, `LocalKeyDocuments` hands the same documents to the JwtBearer handler without HTTP.
+- **The app** (`AuthService`) calls `token` at startup and a minute before expiry while the page is visible, because a beacon and an event stream cannot send a refused request again. `apiInterceptor` renews once on `/problems/session-expired`, shared by every request that failed at the same time, then sends them again. If `token` answers 401, an owner page goes to login and a public page goes on as a visitor. If the auth side does not answer, the session stays and the error shows.
+- A copied token works until it expires. Logout removes the cookie but cannot recall a token.
 
 ### Who can call what
 
 - **Secure by default.** A fallback policy requires a signed-in user on every endpoint, including URLs that match no endpoint (401 signed out, 404 signed in). An endpoint is public only with `.AllowAnonymous()`.
-- **Public**: health, the OpenAPI document, `GET /api/auth/config`, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the five lists under `/api/public/`, everything under `/api/tenants/{tenant}/` ([public pages](#public-pages), 16 endpoints, 9 of them with a share token), and `GET /api/share-links/{token}`. Respondents have no account; the token is their key.
-- **Owner endpoints have no tenant in the URL.** They take it from the session, and answer 401 signed out.
+- **Public**: health, the OpenAPI document, `GET /api/auth/config`, `token`, `logout`, the two key documents, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the five lists under `/api/public/`, everything under `/api/tenants/{tenant}/` ([public pages](#public-pages), 16 endpoints, 9 of them with a share token), and `GET /api/share-links/{token}`. Respondents have no account; the token is their key.
+- **Owner endpoints have no tenant in the URL.** They take it from the access token, and answer 401 signed out.
 - `EndpointAuthTests` reads the live route table. A new public endpoint must be added to its list, and every other endpoint must answer 401 signed out.
 
 ### Tenants
@@ -376,7 +394,7 @@ Each tenant has its own database (issue #22). The auth database holds the users 
 
 | Context | Tables | Used by |
 |---|---|---|
-| `AuthDbContext` (auth database) | `tenants` (names), `asp_net_*`, `data_protection_keys`, `processed_messages` | Identity, `/api/auth/tenant`, `me`, `OwnerEmailWorker` |
+| `AuthDbContext` (auth database) | `tenants` (names), `asp_net_*`, `data_protection_keys`, `processed_messages`, `signing_keys` | Identity, `/api/auth/tenant`, `me`, `token`, `OwnerEmailWorker` |
 | `RegistryDbContext` (catalog) | `tenants` (ids and `provisioned_at`), `old_share_links` | `UseCurrentTenant`, `TenantProvisioner`, the public lists, old share links |
 | `TenantDbContext` | `form_types`, `forms`, `form_events`, `battery_types`, `batteries`, `outbox_messages` | every other endpoint, `OutboxDispatcher` |
 
@@ -453,12 +471,13 @@ Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EF
 How the harness works (`Infrastructure.cs`):
 
 - `PostgresFixture` starts one `postgres:16-alpine` container through Testcontainers and runs the `migrate` command. Every class in the `db` collection shares it, so those classes run one after another.
-- `ApiTest` is the base class for API tests. `PostgresFixture` also creates one tenant with one owner (`TenantId` and `OwnerId`, fixed) and logs in once. `ApiTest.Client` is signed in as that owner and `Anonymous` has no session; `Fx.OwnerClient(host)` adds the owner's cookie on a derived host. Before each test it truncates the app tables and deletes every user but the owner, so the cookie stays valid. It provides `Register`, `LogIn`, `SignedInClient`, `Seed` (form types and battery types get the fixture owner), `Body`, `Patch`, `PostJson`, `NewType`, `JsonEquals`, `AddStray` (types of another tenant in the same database, which the tenant filter must hide), and the problem assertions `Errors`, `AssertProblem` and `AssertUnreadableBody`. `FixedTime` is a `TimeProvider` for tests.
+- `ApiTest` is the base class for API tests. `PostgresFixture` also creates one tenant with one owner (`TenantId` and `OwnerId`, fixed) and logs in once. `ApiTest.Client` is signed in as that owner and `Anonymous` has no session; `Fx.OwnerClient(host)` does the same on a derived host. These clients send the session cookie to every URL and an access token that they renew through the same host every 4 minutes (`PostgresFixture.SessionClient`), as the app does. `LogIn` also asks for a token after a successful login. Before each test it truncates the app tables and deletes every user but the owner, so the cookie stays valid. It provides `Register`, `LogIn`, `SignedInClient`, `Seed` (form types and battery types get the fixture owner), `Body`, `Patch`, `PostJson`, `NewType`, `JsonEquals`, `AddStray` (types of another tenant in the same database, which the tenant filter must hide), and the problem assertions `Errors`, `AssertProblem` and `AssertUnreadableBody`. `FixedTime` and `MovableTime` are `TimeProvider`s for tests.
 - `Db(tenant)` is the database of a tenant, by default the fixture tenant. `SignedInClient` waits until the database of the new tenant is ready. A test that registers by hand must call `Fx.ProvisionAsync(tenant)` or expect a 503.
 - Pure unit test classes take no base class and need no database.
 
 | File | Classes | Covers |
 |---|---|---|
+| `AccessTokenTests.cs` | `AccessTokenTests` | access tokens: a valid one signs in; expired, not yet valid, wrong key, wrong audience or issuer, `alg: none`, HMAC and garbage are 401 `session-expired` on owner and public endpoints; an owner with an expired token gets 401, not 404, for a private form; the session cookie and a bearer header are refused on the form side; cookie flags and token claims (no email); `token` without a session; logout removes both cookies; a changed password ends another session within one token lifetime; a standard validator reads the published keys; key rotation; the private key is encrypted |
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
 | `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 26 endpoints about forms and every signed-in auth endpoint answer 401 signed out, all 9 share-token endpoints reach their handler, every public endpoint about forms names its tenant, 401 is a problem, unknown routes |
 | `BoundaryTests.cs` | `BoundaryTests` | the auth side and the form side do not use each other |

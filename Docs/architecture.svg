@@ -171,7 +171,7 @@
   <text x="580" y="816" class="mono">GET</text>
   <text x="700" y="816" class="mono"><tspan class="pub">config, confirmEmail</tspan>, me</text>
   <text x="580" y="833" class="mono">POST</text>
-  <text x="700" y="833" class="mono">logout</text>
+  <text x="700" y="833" class="mono pub">token (sets the access cookie), logout</text>
   <text x="580" y="850" class="mono">GET POST</text>
   <text x="700" y="850" class="mono">manage/info, manage/2fa (POST)</text>
   <text x="567" y="871" class="mono dim">owner endpoints are scoped with OwnedBy(user):</text>
@@ -186,7 +186,7 @@
   <text x="777" y="977" class="mono dim">+ QuestionResolver</text>
   <rect x="555" y="1008" width="410" height="90" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
   <text x="567" y="1028" class="bt">Auth (Auth/)</text>
-  <text x="567" y="1050" class="mono">Identity + cookie (HttpOnly, SameSite=Strict)</text>
+  <text x="567" y="1050" class="mono">cookies: session (/api/auth), access JWT (/api)</text>
   <text x="567" y="1067" class="mono">Data Protection keys in Postgres</text>
   <text x="567" y="1084" class="mono">Email: SMTP_URL or log; dev mailbox; user CLI</text>
   <rect x="555" y="1113" width="410" height="109" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
@@ -386,10 +386,11 @@
   <text x="1425" y="1060" class="mono">created_at</text>
   <text x="1535" y="1060" class="mono dim">timestamptz</text>
   <rect x="1415" y="1079" width="230" height="97" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
-  <text x="1427" y="1098" class="bt">Other tables</text>
-  <text x="1427" y="1118" class="mono">asp_net_user_* (Identity)</text>
-  <text x="1427" y="1135" class="mono">data_protection_keys</text>
-  <text x="1427" y="1152" class="mono">processed_messages: sent once</text>
+  <text x="1427" y="1096" class="bt">Other tables</text>
+  <text x="1427" y="1114" class="mono">asp_net_user_* (Identity)</text>
+  <text x="1427" y="1130" class="mono">data_protection_keys</text>
+  <text x="1427" y="1146" class="mono">signing_keys: access tokens</text>
+  <text x="1427" y="1162" class="mono">processed_messages: sent once</text>
   <path d="M1370,1039 H1412" class="link" marker-end="url(#arrow)"/>
 
   <!-- ============ Broker ============ -->

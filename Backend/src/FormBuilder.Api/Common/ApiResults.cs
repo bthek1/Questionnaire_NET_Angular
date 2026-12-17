@@ -16,6 +16,10 @@ public static class ApiResults
         TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, type: SettingUpType,
             detail: "The organisation is being set up. Try again in a few seconds.");
 
+    public static ProblemHttpResult SessionExpired() =>
+        TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized, type: AccessToken.ExpiredType,
+            detail: "Your session has expired. Sign in again.");
+
     public static ProblemHttpResult Conflict(string detail) =>
         TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, detail: detail);
 

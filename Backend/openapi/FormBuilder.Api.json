@@ -578,6 +578,26 @@
         }
       }
     },
+    "/api/auth/token": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "RenewToken",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/tenant": {
       "get": {
         "tags": [
@@ -4437,6 +4457,22 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "TokenDto": {
+        "required": [
+          "user",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserDto"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

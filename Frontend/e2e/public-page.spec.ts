@@ -79,6 +79,6 @@ test('the owner finds the link to the public page, and a visitor opens it', asyn
   await context.close()
 
   expect(errors).toEqual([])
-  // The 401 from /auth/me, and the 404 of the unknown organisation.
+  // The 401 from /auth/token, and the 404 of the unknown organisation.
   expect(visitorErrors.filter((e) => !/401|404/.test(e))).toEqual([])
 })

@@ -33,21 +33,26 @@ public static class AuthEndpoints
         // Identity has no "who am I" and no logout endpoint.
         g.MapGet("me", async Task<Results<Ok<UserDto>, UnauthorizedHttpResult>> (ClaimsPrincipal principal, UserManager<AppUser> users, AuthDbContext db, IConfiguration config) =>
             await users.GetUserAsync(principal) is { Email: { } email } user
-                ? TypedResults.Ok(new UserDto(user.Id, email, user.TenantId,
-                    await db.Tenants.Where(x => x.Id == user.TenantId).Select(x => x.Name).SingleAsync(),
-                    !string.IsNullOrEmpty(config["RABBITMQ_URL"]) && principal.May(AppClaims.ReadBroker)))
+                ? TypedResults.Ok(ToDto(user, email, await db.Tenants.Where(x => x.Id == user.TenantId).Select(x => x.Name).SingleAsync(), principal, config))
                 : TypedResults.Unauthorized())
             .RequireAuthorization()
             .WithName("GetCurrentUser");
 
-        g.MapPost("logout", async Task<NoContent> (SignInManager<AppUser> signIn) =>
+        // Open to everyone, so that a browser whose session already ended still loses its access cookie.
+        g.MapPost("logout", async Task<NoContent> (HttpContext http, SignInManager<AppUser> signIn, IHostEnvironment env) =>
         {
             await signIn.SignOutAsync();
+            http.Response.Cookies.Delete(AccessToken.Cookie, TokenEndpoints.CookieOptions(http, env));
             return TypedResults.NoContent();
         })
-            .RequireAuthorization()
+            .AllowAnonymous()
             .WithName("Logout");
+
+        app.MapTokenEndpoints();
     }
+
+    public static UserDto ToDto(AppUser user, string email, string tenantName, ClaimsPrincipal principal, IConfiguration config) =>
+        new(user.Id, email, user.TenantId, tenantName, !string.IsNullOrEmpty(config["RABBITMQ_URL"]) && principal.May(AppClaims.ReadBroker));
 
     // Identity names only confirmEmail, and its link generator looks the endpoint
     // up by that name, so it keeps it. The rest get operation ids here, because
@@ -91,6 +96,14 @@ public static class AuthEndpoints
                 return TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, detail: "Registration is turned off.");
             case "/api/auth/login" when !IsTrue(http.Request.Query["useCookies"]) && !IsTrue(http.Request.Query["useSessionCookies"]):
                 return ApiResults.BadRequest("Log in with useCookies=true. Bearer tokens are turned off.");
+            // A new password changes the security stamp, which would end this session at its next
+            // token renewal too. Only the other sessions should end.
+            case "/api/auth/manage/info" when HttpMethods.IsPost(http.Request.Method):
+                var result = await next(ctx);
+                if ((result is INestedHttpResult nested ? nested.Result : result) is IStatusCodeHttpResult { StatusCode: StatusCodes.Status200OK }
+                    && await http.RequestServices.GetRequiredService<UserManager<AppUser>>().GetUserAsync(http.User) is { } user)
+                    await http.RequestServices.GetRequiredService<SignInManager<AppUser>>().RefreshSignInAsync(user);
+                return result;
             default:
                 return await next(ctx);
         }

@@ -131,12 +131,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         var signUp = first.CreateClient(new() { HandleCookies = false });
         Assert.Equal(200, (int)(await Register(signUp, "ann@example.com")).StatusCode);
         var cookie = (await LogIn(signUp, "ann@example.com")).Headers.GetValues("Set-Cookie").Single().Split(';')[0];
-        var clients = new[] { first, second }.Select(api =>
-        {
-            var client = api.CreateClient(new() { HandleCookies = false });
-            client.DefaultRequestHeaders.Add("Cookie", cookie);
-            return client;
-        }).ToArray();
+        var clients = new[] { first, second }.Select(api => PostgresFixture.SessionClient(api, cookie)).ToArray();
         var id = await TenantOf(clients[0]);
 
         // A registration alone tells the form side nothing, so the public page does not exist yet.

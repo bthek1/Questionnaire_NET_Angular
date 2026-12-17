@@ -54,8 +54,8 @@ async function landOn(
     ],
   })
   const loaded = firstValueFrom(TestBed.inject(AuthService).load())
-  const me = TestBed.inject(HttpTestingController).expectOne('/api/auth/me')
-  if (signedIn) me.flush({ id: 'u1', email: 'a@example.com' })
+  const me = TestBed.inject(HttpTestingController).expectOne('/api/auth/token')
+  if (signedIn) me.flush({ user: { id: 'u1', email: 'a@example.com' } })
   else me.flush(null, { status: 401, statusText: 'Unauthorized' })
   await loaded
   const harness = await RouterTestingHarness.create()

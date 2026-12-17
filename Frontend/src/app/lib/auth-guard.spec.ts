@@ -17,8 +17,8 @@ async function setup(signedIn: boolean) {
   })
   const auth = TestBed.inject(AuthService)
   const loaded = firstValueFrom(auth.load())
-  const req = TestBed.inject(HttpTestingController).expectOne('/api/auth/me')
-  if (signedIn) req.flush({ id: 'u1', email: 'a@example.com' })
+  const req = TestBed.inject(HttpTestingController).expectOne('/api/auth/token')
+  if (signedIn) req.flush({ user: { id: 'u1', email: 'a@example.com' } })
   else req.flush(null, { status: 401, statusText: 'Unauthorized' })
   await loaded
   const run = (guard: typeof authGuard, url = '/forms?x=1') =>

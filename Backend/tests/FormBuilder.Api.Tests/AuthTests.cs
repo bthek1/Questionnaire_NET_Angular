@@ -67,12 +67,6 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Logout_without_a_session_is_401()
-    {
-        Assert.Equal(401, (int)(await Anonymous.PostAsync("/api/auth/logout", null)).StatusCode);
-    }
-
-    [Fact]
     public async Task Wrong_password_is_401_and_sets_no_cookie()
     {
         await Register(Anonymous, Email);
@@ -155,7 +149,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
         var client = Fx.Factory.CreateClient(new() { HandleCookies = false });
         client.DefaultRequestHeaders.Add("Cookie", $"{options.Cookie.Name}={options.TicketDataFormat.Protect(ticket)}");
 
-        Assert.Equal(status, (int)(await client.GetAsync("/api/form-types")).StatusCode);
+        Assert.Equal(status, (int)(await client.PostAsync("/api/auth/token", null)).StatusCode);
         Assert.Equal(status, (int)(await client.GetAsync("/api/auth/me")).StatusCode);
     }
 

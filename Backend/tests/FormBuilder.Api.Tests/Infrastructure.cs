@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -54,11 +56,34 @@ public sealed class PostgresFixture : IAsyncLifetime
     }
 
     // A client signed in as the fixture owner, on the main host or one derived from it.
-    public HttpClient OwnerClient(WebApplicationFactory<Program>? host = null)
+    public HttpClient OwnerClient(WebApplicationFactory<Program>? host = null) => SessionClient(host ?? Factory, OwnerCookie);
+
+    // Sends a session cookie to every URL, as a careless client would, and an access token that it
+    // renews through the same host, as the app does. A run takes longer than one token lifetime.
+    public static HttpClient SessionClient(WebApplicationFactory<Program> host, string session) =>
+        host.CreateDefaultClient(new RedirectHandler(), new SessionCookies(session));
+
+    private sealed class SessionCookies(string session) : DelegatingHandler
     {
-        var client = (host ?? Factory).CreateClient(new() { HandleCookies = false });
-        client.DefaultRequestHeaders.Add("Cookie", OwnerCookie);
-        return client;
+        private string? _access;
+        private long _renewed;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (_access is null || Stopwatch.GetElapsedTime(_renewed) > TimeSpan.FromMinutes(4))
+            {
+                using var renew = new HttpRequestMessage(HttpMethod.Post, new Uri(request.RequestUri!, "/api/auth/token"));
+                renew.Headers.Add("Cookie", session);
+                using var renewed = await base.SendAsync(renew, ct);
+                renewed.EnsureSuccessStatusCode();
+                _access = renewed.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith(AccessToken.Cookie + "=")).Split(';')[0];
+                _renewed = Stopwatch.GetTimestamp();
+            }
+            var cookies = request.Headers.TryGetValues("Cookie", out var own) ? own.Append(session) : [session];
+            request.Headers.Remove("Cookie");
+            request.Headers.Add("Cookie", string.Join("; ", cookies.Append(_access)));
+            return await base.SendAsync(request, ct);
+        }
     }
 
     public async Task DisposeAsync()
@@ -126,6 +151,12 @@ public sealed class ApiFactory(string connectionString, string authConnectionStr
 public sealed class FixedTime(DateTimeOffset now) : TimeProvider
 {
     public override DateTimeOffset GetUtcNow() => now;
+}
+
+public sealed class MovableTime(DateTimeOffset now) : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = now;
+    public override DateTimeOffset GetUtcNow() => Now;
 }
 
 [CollectionDefinition("db")]
@@ -207,8 +238,13 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
     protected static Task<HttpResponseMessage> Register(HttpClient client, string email, string password = Password) =>
         client.PostAsJsonAsync("/api/auth/register", new { email, password });
 
-    protected static Task<HttpResponseMessage> LogIn(HttpClient client, string email, string password = Password) =>
-        client.PostAsJsonAsync("/api/auth/login?useCookies=true", new { email, password });
+    // Then asks for an access token, as the app does. A client without a cookie jar gets none.
+    protected static async Task<HttpResponseMessage> LogIn(HttpClient client, string email, string password = Password)
+    {
+        var login = await client.PostAsJsonAsync("/api/auth/login?useCookies=true", new { email, password });
+        if (login.IsSuccessStatusCode) await client.PostAsync("/api/auth/token", null);
+        return login;
+    }
 
     // A client holding the session cookie of a new user.
     protected async Task<HttpClient> SignedInClient(string email = "owner@example.com", bool register = true)

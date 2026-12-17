@@ -38,7 +38,7 @@ describe('LoginPage', () => {
     await submit()
     const login = await respond('POST', '/auth/login?useCookies=true')
     expect(login.body).toEqual({ email: 'ada@example.com', password: 'correct horse battery' })
-    await respond('GET', '/auth/me', user)
+    await respond('POST', '/auth/token', { user })
     expect(navigateByUrl).toHaveBeenCalledWith('/forms/f1/results')
   })
 
@@ -52,7 +52,7 @@ describe('LoginPage', () => {
     await type('password', 'x')
     await submit()
     await respond('POST', '/auth/login?useCookies=true')
-    await respond('GET', '/auth/me', user)
+    await respond('POST', '/auth/token', { user })
     expect(navigateByUrl).toHaveBeenCalledWith('/form-types')
   })
 
@@ -97,7 +97,7 @@ describe('RegisterPage', () => {
     const register = await respond('POST', '/auth/register')
     expect(register.body).toEqual({ email: 'ada@example.com', password: 'only lower case words' })
     await respond('POST', '/auth/login?useCookies=true')
-    await respond('GET', '/auth/me', user)
+    await respond('POST', '/auth/token', { user })
     expect(navigateByUrl).toHaveBeenCalledWith('/batteries')
   })
 

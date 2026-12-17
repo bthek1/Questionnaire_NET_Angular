@@ -37,6 +37,7 @@ export type Broker = Schemas['BrokerDto']
 export type ShareLinkTenant = Schemas['ShareLinkDto']
 export type Tenant = Schemas['TenantDto']
 export type User = Schemas['UserDto']
+export type Token = Schemas['TokenDto']
 export type AuthConfig = Schemas['AuthConfigDto']
 // Register and login take the same body; login's two-factor fields stay unused.
 export type Credentials = Schemas['RegisterRequest']
