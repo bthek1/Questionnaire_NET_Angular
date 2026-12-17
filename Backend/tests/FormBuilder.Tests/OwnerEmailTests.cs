@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using RabbitMQ.Client;
-using FormBuilder.FormApi.Auth;
+using FormBuilder.AuthApi;
 using FormBuilder.FormApi.Data;
 using FormBuilder.FormApi.Messaging;
 
@@ -33,8 +33,8 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         }
     }
 
-    private WebApplicationFactory<Program> Instance(IOwnerMailer mailer, double sweepSeconds = 60) =>
-        Fx.Factory.WithWebHostBuilder(b => b
+    private ApiHosts Instance(IOwnerMailer mailer, double sweepSeconds = 60) =>
+        Fx.Hosts.WithWebHostBuilder(b => b
             .UseSetting("RABBITMQ_URL", mq.Url)
             .UseSetting("FRONTEND_URL", "https://forms.example/")
             .UseSetting("Email:RetryDelaySeconds", "0.05")
@@ -54,11 +54,11 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
 
     private static Task Until(Func<bool> done) => Until(() => Task.FromResult(done()));
 
-    private static Task Connected<T>(WebApplicationFactory<Program> instance) where T : RabbitMqService =>
-        Until(() => instance.Services.GetRequiredService<T>().Connected);
+    private static Task Connected<T>(ApiHosts instance) where T : RabbitMqService =>
+        Until(() => (instance.Form.Services.GetService<T>() ?? instance.Auth.Services.GetRequiredService<T>()).Connected);
 
-    private static Task StopWorker(WebApplicationFactory<Program> instance) =>
-        instance.Services.GetRequiredService<OwnerEmailWorker>().StopAsync(default);
+    private static Task StopWorker(ApiHosts instance) =>
+        instance.Auth.Services.GetRequiredService<OwnerEmailWorker>().StopAsync(default);
 
     private async Task<Form> SeedForm() => await Seed(new Form { FormTypeId = (await Seed(NewType())).Id });
 
@@ -179,6 +179,30 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
         await Until(() => mailer.Sent.Count(x => x.Link == Link(last)) == 2);
         Assert.Equal([ColleagueEmail, PostgresFixture.OwnerEmail], mailer.Sent.Where(x => x.Link == Link(form)).Select(x => x.To).Order());
         Assert.DoesNotContain(mailer.Sent, x => x.To == "other@example.com");
+    }
+
+    // AuthApi has the addresses. While it is stopped, the message waits in the queue (issue #23).
+    [Fact]
+    public async Task A_submit_while_AuthApi_is_stopped_is_emailed_when_it_is_back()
+    {
+        var mailer = new FakeMailer();
+        // The queue arguments must match those of Instance, or the broker refuses the queue.
+        await using var forms = Fx.Hosts.WithForm(b => b
+            .UseSetting("RABBITMQ_URL", mq.Url)
+            .UseSetting("FRONTEND_URL", "https://forms.example/")
+            .UseSetting("Email:RetryDelaySeconds", "0.05"));
+        forms.AuthStopped = true;
+        await Connected<OutboxDispatcher>(forms);
+        var form = await SeedForm();
+
+        await Submit(forms.CreateClient(), form);
+        await Until(async () => (await Outbox()).Single().PublishedAt is not null);
+        Assert.Empty(mailer.Sent);
+
+        await using var back = Instance(mailer);
+        await Connected<OwnerEmailWorker>(back);
+        await Until(() => !mailer.Sent.IsEmpty);
+        Assert.Equal([(PostgresFixture.OwnerEmail, Link(form))], mailer.Sent);
     }
 
     [Fact]
@@ -412,7 +436,7 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
             await Until(() => mailer.Sent.Count == 2);
             Assert.Equal([Link(mine), Link(late)], mailer.Sent.Select(x => x.Link));
             // It goes on, instead of starting again on a new connection after each failure.
-            Assert.True(api.Services.GetRequiredService<OutboxDispatcher>().Connected);
+            Assert.True(api.Form.Services.GetRequiredService<OutboxDispatcher>().Connected);
 
             await Sql($"ALTER DATABASE {name} ALLOW_CONNECTIONS true");
             await Until(() => mailer.Sent.Count == 3);
@@ -518,7 +542,7 @@ public class OwnerEmailTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(f
     [Fact]
     public async Task The_development_mailbox_gets_the_link()
     {
-        await using var api = Fx.Factory.WithWebHostBuilder(b => b.UseSetting("RABBITMQ_URL", mq.Url)
+        await using var api = Fx.Hosts.WithWebHostBuilder(b => b.UseSetting("RABBITMQ_URL", mq.Url)
             .UseSetting("Email:RetryDelaySeconds", "0.05"));
         var form = await SeedForm();
         var client = api.CreateClient();

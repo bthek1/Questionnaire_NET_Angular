@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace FormBuilder.FormApi.Auth;
+namespace FormBuilder.AuthApi;
 
 // Settings (configuration keys):
 //   Auth:AllowRegistration    true lets anyone call /api/auth/register. Off unless set.

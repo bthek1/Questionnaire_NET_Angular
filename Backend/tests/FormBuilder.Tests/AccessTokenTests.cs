@@ -10,7 +10,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
-using FormBuilder.FormApi.Auth;
+using FormBuilder.AuthApi;
 using FormBuilder.FormApi.Data;
 
 namespace FormBuilder.Tests;
@@ -26,7 +26,7 @@ public class AccessTokenTests(PostgresFixture fx) : ApiTest(fx)
 
     private async Task<SigningCredentials> Signer()
     {
-        using var scope = Fx.Factory.Services.CreateScope();
+        using var scope = Fx.Hosts.Auth.Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<SigningKeys>().SignerAsync();
     }
 
@@ -49,9 +49,9 @@ public class AccessTokenTests(PostgresFixture fx) : ApiTest(fx)
         });
     }
 
-    private HttpClient WithCookies(string cookies, WebApplicationFactory<Program>? host = null)
+    private HttpClient WithCookies(string cookies, ApiHosts? host = null)
     {
-        var client = (host ?? Fx.Factory).CreateClient(new() { HandleCookies = false });
+        var client = (host ?? Fx.Hosts).CreateClient(new() { HandleCookies = false });
         client.DefaultRequestHeaders.Add("Cookie", cookies);
         return client;
     }
@@ -119,7 +119,7 @@ public class AccessTokenTests(PostgresFixture fx) : ApiTest(fx)
     public async Task No_form_endpoint_accepts_the_session_cookie_or_a_bearer_header()
     {
         var session = WithCookies(Fx.OwnerCookie);
-        var bearer = Fx.Factory.CreateClient();
+        var bearer = Fx.Hosts.CreateClient();
         bearer.DefaultRequestHeaders.Authorization = new("Bearer", Token(await Signer()));
 
         foreach (var client in new[] { session, bearer })
@@ -139,7 +139,7 @@ public class AccessTokenTests(PostgresFixture fx) : ApiTest(fx)
     public async Task The_session_cookie_is_only_for_the_auth_side()
     {
         Assert.StartsWith("session=", Fx.OwnerCookie);
-        var login = await LogIn(Fx.Factory.CreateClient(new() { HandleCookies = false }), PostgresFixture.OwnerEmail);
+        var login = await LogIn(Fx.Hosts.CreateClient(new() { HandleCookies = false }), PostgresFixture.OwnerEmail);
 
         var cookie = SetCookie(login, "session")!.ToLowerInvariant();
         Assert.Contains("path=/api/auth", cookie);
@@ -205,7 +205,7 @@ public class AccessTokenTests(PostgresFixture fx) : ApiTest(fx)
     public async Task A_changed_password_ends_the_other_sessions_within_one_token_lifetime()
     {
         var time = new MovableTime(DateTimeOffset.UtcNow);
-        await using var host = Fx.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(time)));
+        await using var host = Fx.Hosts.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(time)));
         var laptop = host.CreateClient();
         Assert.Equal(200, (int)(await Register(laptop, "pat@example.com")).StatusCode);
         Assert.Equal(200, (int)(await LogIn(laptop, "pat@example.com")).StatusCode);
@@ -234,7 +234,7 @@ public class AccessTokenTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task The_published_documents_let_a_standard_validator_check_a_token()
     {
-        var documents = new HttpDocumentRetriever(Fx.Factory.CreateClient()) { RequireHttps = false };
+        var documents = new HttpDocumentRetriever(Fx.Hosts.CreateClient()) { RequireHttps = false };
         var manager = new ConfigurationManager<OpenIdConnectConfiguration>(
             "http://localhost" + AccessToken.DiscoveryPath, new OpenIdConnectConfigurationRetriever(), documents);
         var config = await manager.GetConfigurationAsync(default);
@@ -258,15 +258,15 @@ public class AccessTokenTests(PostgresFixture fx) : ApiTest(fx)
         var start = DateTimeOffset.UtcNow;
         var time = new MovableTime(start);
         var auth = await Fx.CreateDatabaseAsync("auth_rotation");
-        await using var host = Fx.Factory.WithWebHostBuilder(b => b
+        await using var host = Fx.Hosts.WithWebHostBuilder(b => b
             .UseSetting("ConnectionStrings:Auth", auth)
             .ConfigureTestServices(s => s.AddSingleton<TimeProvider>(time)));
-        await AuthSetup.MigrateAsync(host.Services, TextWriter.Null);
+        await AuthSetup.MigrateAsync(host.Auth.Services, TextWriter.Null);
         var anonymous = host.CreateClient();
         async Task<SigningCredentials> SignerAt(DateTimeOffset at)
         {
             time.Now = at;
-            await using var scope = host.Services.CreateAsyncScope();
+            await using var scope = host.Auth.Services.CreateAsyncScope();
             return await scope.ServiceProvider.GetRequiredService<SigningKeys>().SignerAsync();
         }
         async Task<string[]> Published(DateTimeOffset at)

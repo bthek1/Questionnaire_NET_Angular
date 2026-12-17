@@ -12,7 +12,7 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
         ["started", "value_changed", "page_changed", "jumped", "completed", "opened", "closed"];
 
     // Each client keeps its own cookies, like a separate browser.
-    private HttpClient Browser() => Fx.Factory.CreateClient();
+    private HttpClient Browser() => Fx.Hosts.CreateClient();
 
     private async Task<FormType> PublicType() => await Seed(NewType());
 
@@ -150,7 +150,7 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
     public async Task The_cookie_is_secure_outside_development()
     {
         var type = await PublicType();
-        using var host = Fx.Factory.WithWebHostBuilder(b => b.UseEnvironment("Production"));
+        await using var host = Fx.Hosts.WithWebHostBuilder(b => b.UseEnvironment("Production"));
 
         var r = await host.CreateClient().PostAsJsonAsync($"{Public}/forms", new { formTypeId = type.Id });
 
@@ -165,7 +165,7 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
     public async Task An_invalid_cookie_is_replaced(string value)
     {
         var (_, token) = await Create(Browser(), (await PublicType()).Id);
-        var browser = Fx.Factory.CreateClient(new() { HandleCookies = false });
+        var browser = Fx.Hosts.CreateClient(new() { HandleCookies = false });
         browser.DefaultRequestHeaders.Add("Cookie", $"visitor={value}");
 
         var cookie = VisitorCookie(await Append(browser, token, (0, "started")))!;

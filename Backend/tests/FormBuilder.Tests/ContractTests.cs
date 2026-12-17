@@ -271,27 +271,35 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Contains("application/problem+json", submit["responses"]!["409"]!["content"]!.AsObject().Select(c => c.Key));
     }
 
-    // `just api-types` writes Backend/openapi/FormBuilder.FormApi.json. This fails when
-    // a contract change was made without regenerating it.
-    [Fact]
-    public async Task Openapi_document_matches_the_committed_file()
+    // `just api-types` writes one document per API to Backend/openapi/. This fails when a contract
+    // change was made without regenerating it.
+    [Theory]
+    [InlineData("FormBuilder.FormApi")]
+    [InlineData("FormBuilder.AuthApi")]
+    public async Task Openapi_document_matches_the_committed_file(string api)
     {
-        var live = (await Body(await Client.GetAsync("/openapi/v1.json"))).AsObject();
+        var live = (await Body(await Document(api))).AsObject();
         live.Remove("servers");
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(dir.FullName, "openapi", "FormBuilder.FormApi.json"))) dir = dir.Parent!;
-        var committed = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(dir.FullName, "openapi", "FormBuilder.FormApi.json")));
+        while (!File.Exists(Path.Combine(dir.FullName, "openapi", $"{api}.json"))) dir = dir.Parent!;
+        var committed = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(dir.FullName, "openapi", $"{api}.json")));
 
         Assert.True(JsonNode.DeepEquals(live, committed),
-            "Backend/openapi/FormBuilder.FormApi.json is out of date. Run `just api-types` and commit the result.");
+            $"Backend/openapi/{api}.json is out of date. Run `just api-types` and commit the result.");
     }
+
+    // Both APIs serve /openapi/v1.json on their own address; the proxy shows neither.
+    private Task<HttpResponseMessage> Document(string api) =>
+        (api == "FormBuilder.AuthApi" ? Fx.Hosts.Auth.CreateClient() : Fx.Hosts.Form.CreateClient()).GetAsync("/openapi/v1.json");
 
     // The frontend types are generated from this document, so every schema must
     // say what it holds.
-    [Fact]
-    public async Task Openapi_document_schemas_are_typed_for_generated_clients()
+    [Theory]
+    [InlineData("FormBuilder.FormApi")]
+    [InlineData("FormBuilder.AuthApi")]
+    public async Task Openapi_document_schemas_are_typed_for_generated_clients(string api)
     {
-        var schemas = (await Body(await Client.GetAsync("/openapi/v1.json")))["components"]!["schemas"]!;
+        var schemas = (await Body(await Document(api)))["components"]!["schemas"]!;
 
         var untyped = new List<string>();
         var unions = new List<string>();
@@ -308,6 +316,12 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Empty(untyped);
         Assert.Empty(unions);
         Assert.DoesNotContain(schemas.AsObject(), s => s.Key.StartsWith("AnonymousType"));
+    }
+
+    [Fact]
+    public async Task Openapi_document_types_id_lists_and_optional_fields()
+    {
+        var schemas = (await Body(await Document("FormBuilder.FormApi")))["components"]!["schemas"]!;
 
         var ids = schemas["BatteryTypeDto"]!["properties"]!["formTypeIds"]!;
         Assert.Equal("array", (string?)ids["type"]);

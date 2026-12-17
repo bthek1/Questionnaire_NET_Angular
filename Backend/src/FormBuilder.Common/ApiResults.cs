@@ -20,6 +20,11 @@ public static class ApiResults
         TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized, type: AccessToken.ExpiredType,
             detail: "Your session has expired. Sign in again.");
 
+    // FormApi has not loaded the keys of AuthApi yet. Visitors are not affected.
+    public static ProblemHttpResult KeysMissing() =>
+        TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+            detail: "Sign-in cannot be checked right now. Try again in a minute.");
+
     public static ProblemHttpResult Conflict(string detail) =>
         TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, detail: detail);
 

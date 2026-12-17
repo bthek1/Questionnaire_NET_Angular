@@ -27,7 +27,7 @@
   <!-- ============ Frontend ============ -->
   <rect x="20" y="80" width="440" height="1282" rx="10" fill="#2a1218" stroke="#e8435f" stroke-width="1.5"/>
   <text x="35" y="107" class="col" fill="#ff7b8f">Frontend: Angular 22 SPA</text>
-  <text x="35" y="124" class="colsub">Frontend/src/app, ng serve :4200 (proxies /api to :8000)</text>
+  <text x="35" y="124" class="colsub">Frontend/src/app, ng serve :4200 (/api/auth to :8100, /api to :8000)</text>
   <rect x="35" y="140" width="410" height="194" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="160" class="bt">Owner pages (lazy routes, pages/)</text>
   <text x="47" y="182" class="mono">/form-types</text>
@@ -106,15 +106,15 @@
 
   <!-- ============ Backend ============ -->
   <rect x="540" y="80" width="440" height="1282" rx="10" fill="#1d1630" stroke="#8b6cf0" stroke-width="1.5"/>
-  <text x="555" y="107" class="col" fill="#a78bfa">Backend: ASP.NET Core 10 API</text>
-  <text x="555" y="124" class="colsub">Backend/src/FormBuilder.FormApi, :8000</text>
+  <text x="555" y="107" class="col" fill="#a78bfa">Backend: AuthApi and FormApi (ASP.NET Core 10)</text>
+  <text x="555" y="124" class="colsub">Backend/src: FormBuilder.FormApi :8000, FormBuilder.AuthApi :8100</text>
   <rect x="555" y="140" width="410" height="126" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
-  <text x="567" y="160" class="bt">Pipeline (Program.cs)</text>
+  <text x="567" y="160" class="bt">Pipeline (each Program.cs)</text>
   <text x="567" y="182" class="mono">ProblemDetails (RFC 9457), AddValidation()</text>
   <text x="567" y="199" class="mono">UseAuthentication, UseAuthorization, UseRateLimiter</text>
   <text x="567" y="216" class="mono">fallback policy: signed-in user required</text>
   <text x="567" y="233" class="mono dim">  unless the endpoint has .AllowAnonymous()</text>
-  <text x="567" y="250" class="mono dim">CORS, TimeProvider, camelCase JSON</text>
+  <text x="567" y="250" class="mono dim">CORS, TimeProvider, camelCase JSON (ApiDefaults)</text>
   <rect x="555" y="281" width="410" height="622" rx="6" class="box" stroke="#8b6cf0" stroke-width="2"/>
   <text x="567" y="301" class="bt">Minimal API endpoints (Api/)</text>
   <text x="953" y="323" class="small" text-anchor="end" style="fill: #3fb950">green = public (no account needed)</text>
@@ -158,10 +158,10 @@
   <text x="580" y="680" class="mono">GET</text>
   <text x="700" y="680" class="mono pub">tenant of an old link</text>
   <text x="580" y="697" class="mono dim">public lists: no answers, no tokens of submitted forms</text>
-  <text x="567" y="714" class="mono grp">/api/health, /api/broker, /api/auth/tenant</text>
+  <text x="567" y="714" class="mono grp">/api/health, /api/broker</text>
   <text x="580" y="731" class="mono">GET</text>
-  <text x="700" y="731" class="mono"><tspan class="pub">liveness</tspan>; RabbitMQ; tenant (+ PATCH)</text>
-  <text x="567" y="748" class="mono grp">/api/auth</text>
+  <text x="700" y="731" class="mono"><tspan class="pub">liveness</tspan>; RabbitMQ</text>
+  <text x="567" y="748" class="mono grp">/api/auth: AuthApi (:8100)</text>
   <text x="580" y="765" class="mono">POST</text>
   <text x="700" y="765" class="mono pub">register, login (?useCookies=true)</text>
   <text x="580" y="782" class="mono">POST</text>
@@ -173,7 +173,7 @@
   <text x="580" y="833" class="mono">POST</text>
   <text x="700" y="833" class="mono pub">token (sets the access cookie), logout</text>
   <text x="580" y="850" class="mono">GET POST</text>
-  <text x="700" y="850" class="mono">manage/info, manage/2fa (POST)</text>
+  <text x="700" y="850" class="mono">manage/*; tenant (GET PATCH)</text>
   <text x="567" y="871" class="mono dim">owner endpoints are scoped with OwnedBy(user):</text>
   <text x="567" y="888" class="mono dim">another tenant's row is 404</text>
   <rect x="555" y="918" width="200" height="75" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
@@ -185,13 +185,13 @@
   <text x="777" y="960" class="mono">QuestPDF: ResponsePdf</text>
   <text x="777" y="977" class="mono dim">+ QuestionResolver</text>
   <rect x="555" y="1008" width="410" height="90" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
-  <text x="567" y="1028" class="bt">Auth (Auth/)</text>
+  <text x="567" y="1028" class="bt">AuthApi (src/FormBuilder.AuthApi)</text>
   <text x="567" y="1050" class="mono">cookies: session (/api/auth), access JWT (/api)</text>
-  <text x="567" y="1067" class="mono">Data Protection keys in Postgres</text>
+  <text x="567" y="1067" class="mono">signs the JWT; FormApi reads /.well-known/jwks</text>
   <text x="567" y="1084" class="mono">Email: SMTP_URL or log; dev mailbox; user CLI</text>
   <rect x="555" y="1113" width="410" height="109" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
   <text x="567" y="1133" class="bt">EF Core 10 + Npgsql (Data/)</text>
-  <text x="567" y="1155" class="mono">AuthDbContext, RegistryDbContext, TenantDbContext</text>
+  <text x="567" y="1155" class="mono">Registry-, TenantDbContext; AuthApi: AuthDbContext</text>
   <text x="567" y="1172" class="mono">FormEventFold: fold, submit check</text>
   <text x="567" y="1189" class="mono">VisitorIdentity (cookie), CurrentTenant (URL)</text>
   <text x="567" y="1206" class="mono dim">SurveyJS JSON stored as raw jsonb</text>

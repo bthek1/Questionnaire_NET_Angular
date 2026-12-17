@@ -30,6 +30,4 @@ public static class AccessToken
 
     public static string? From(HttpRequest request) =>
         request.Cookies[Cookie] is { Length: > 0 } token ? token : null;
-
-    public static bool IsAuthPath(PathString path) => path.StartsWithSegments(AuthPrefix);
 }

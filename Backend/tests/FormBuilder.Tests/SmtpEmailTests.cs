@@ -5,7 +5,7 @@ using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using FormBuilder.FormApi.Auth;
+using FormBuilder.AuthApi;
 using FormBuilder.FormApi.Data;
 
 namespace FormBuilder.Tests;
@@ -28,7 +28,7 @@ public sealed class MailpitFixture : IAsyncLifetime
 
 public class SmtpEmailTests(PostgresFixture fx, MailpitFixture mailpit) : ApiTest(fx), IClassFixture<MailpitFixture>
 {
-    private WebApplicationFactory<Program> Instance(string url) => Fx.Factory.WithWebHostBuilder(b => b.UseSetting("SMTP_URL", url));
+    private ApiHosts Instance(string url) => Fx.Hosts.WithWebHostBuilder(b => b.UseSetting("SMTP_URL", url));
 
     private static TenantNotice Notice(string link) => new(Guid.NewGuid(), "A form was submitted", "Open the results:", link);
 
@@ -62,7 +62,7 @@ public class SmtpEmailTests(PostgresFixture fx, MailpitFixture mailpit) : ApiTes
     public async Task Reset_and_owner_emails_hold_their_code_or_link()
     {
         await using var api = Instance(mailpit.SmtpUrl);
-        using var scope = api.Services.CreateScope();
+        using var scope = api.Auth.Services.CreateScope();
         var sender = ActivatorUtilities.CreateInstance<SmtpEmailSender>(scope.ServiceProvider);
 
         await sender.SendPasswordResetCodeAsync(new AppUser(), "code@example.com", "abc123");
@@ -85,7 +85,7 @@ public class SmtpEmailTests(PostgresFixture fx, MailpitFixture mailpit) : ApiTes
 
         Assert.Equal(200, (int)(await Register(api.CreateClient(), "down@example.com")).StatusCode);
 
-        using var scope = api.Services.CreateScope();
+        using var scope = api.Auth.Services.CreateScope();
         await Assert.ThrowsAsync<System.Net.Mail.SmtpException>(() => scope.ServiceProvider.GetRequiredService<IOwnerMailer>()
             .SendNoticeAsync([new AppUser { Email = "down@example.com" }], Notice("https://x"), default));
     }
@@ -95,7 +95,7 @@ public class SmtpEmailTests(PostgresFixture fx, MailpitFixture mailpit) : ApiTes
     public async Task One_refused_address_does_not_fail_the_email_of_the_others()
     {
         await using var api = Instance(mailpit.SmtpUrl);
-        using var scope = api.Services.CreateScope();
+        using var scope = api.Auth.Services.CreateScope();
         var mailer = scope.ServiceProvider.GetRequiredService<IOwnerMailer>();
         AppUser[] gone = [new() { Email = "x-gone@example.com" }, new() { Email = "x-left@example.com" }];
 

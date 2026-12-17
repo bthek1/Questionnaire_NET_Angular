@@ -10,15 +10,15 @@ Run everything through `just`. The frontend recipes call `nvm use` (Node 24 from
 
 ```bash
 just install        # pnpm install for the workspace
-just dev            # Postgres and RabbitMQ (docker compose) + EF migrations + API on :8000 (dotnet watch) + Angular on :4200
-just fe-dev         # Angular dev server only; proxies /api to :8000 (proxy.conf.json)
+just dev            # Postgres and RabbitMQ (docker compose) + EF migrations + AuthApi on :8100 and FormApi on :8000 (dotnet watch) + Angular on :4200
+just fe-dev         # Angular dev server only; proxies /api/auth to :8100 and the rest of /api to :8000 (proxy.conf.json)
 just build          # ng build (checks templates strictly)
 just lint           # ng lint
 just lint-fix       # ng lint --fix
 just format         # Prettier on src/ and e2e/
 just test           # unit tests (Vitest through ng test), under the shared test lock
 just coverage       # unit tests in two batches + merged TypeScript line coverage table (99.9% at last run)
-just test-e2e       # Playwright, under the lock; needs an API on :8000
+just test-e2e       # Playwright, under the lock; needs both APIs (:8100 and :8000)
 just fe <script> [args]   # any pnpm script in Frontend/, arguments passed quoted
 ```
 
@@ -26,11 +26,11 @@ To add a dependency: `just fe add <pkg>` (or `just fe add -D <pkg>`).
 
 ### Backend
 
-`Backend/` is an ASP.NET Core 10 + EF Core 10 API on PostgreSQL. It replaced a Django backend (milestone "Backend: Django to .NET"). Issue #11 renamed "questionnaire" to "form" across the stack, and issue #12 replaced the DRF compatibility layer with .NET conventions. See [Backend/README.md](Backend/README.md).
+`Backend/` holds two ASP.NET Core 10 + EF Core 10 APIs on PostgreSQL (issue #23): `src/FormBuilder.AuthApi` (:8100, everything under `/api/auth`) and `src/FormBuilder.FormApi` (:8000, the rest), with shared code in `src/FormBuilder.Common`. They replaced a Django backend (milestone "Backend: Django to .NET"). Issue #11 renamed "questionnaire" to "form" across the stack, and issue #12 replaced the DRF compatibility layer with .NET conventions. See [Backend/README.md](Backend/README.md).
 
 ```bash
-just net-dev        # API only, on :8000, without RabbitMQ
-just net-dev-second # second API on :8001 next to `just dev`, to see signals cross RabbitMQ
+just net-dev        # AuthApi on :8100 and FormApi on :8000, without RabbitMQ
+just net-dev-second # second FormApi on :8001 next to `just dev`, to see signals cross RabbitMQ
 just mq-up          # RabbitMQ; management page on :15672. just mq-down stops it
 just mq-report      # queue depths, dead letters and unpublished outbox rows per tenant (target: 0 dead, 0 unpublished)
 just net-migrate    # EF migrations: the auth database, the catalog, then every tenant; stops while the users are only in the catalog
@@ -43,16 +43,16 @@ just register-bench # p50 and p95 from a registration to the first form type, wi
 just net-tenant-backup <tenant>   # one tenant to Backend/backups/ (holds answers: never commit it); just net-tenant-restore <tenant> <file>
 just net-tenant-backup-check      # backup and restore on throwaway tenants
 just connection-bench [tenants]   # database connections of two instances with every tenant in use
-just net-coverage   # the tests plus a per-file line coverage table (99.5% at last run)
-just api-types      # regenerate Backend/openapi/FormBuilder.FormApi.json and Frontend/src/app/api/schema.d.ts
-just api-types-check  # fail if schema.d.ts differs from the committed document (also the api-types workflow)
+just net-coverage   # the tests plus a per-file line coverage table (98.7% at last run)
+just api-types      # regenerate Backend/openapi/FormBuilder.{FormApi,AuthApi}.json and Frontend/src/app/api/{schema,auth-schema}.d.ts
+just api-types-check  # fail if a type file differs from its committed document (also the api-types workflow)
 just sync-bench     # p50 and p95 of a change until another client has loaded it, on one API and across two (throwaway database)
 just list-bench     # p50, p95 and size of the list endpoints on 10,000 forms (throwaway database)
 just events-report  # event log reliability per tenant and in total: mismatch and gap rates, latest problem forms, unsigned events
 ```
 
 - EF SQL logging (`Microsoft.EntityFrameworkCore.Database.Command`) is at `Warning` in `appsettings*.json`. Set it to `Information` to see the SQL. Development logs are single-line with a timestamp.
-- `just dev` frees ports 8000 and 4200 when it exits. Do not run it while other agents use servers on those ports.
+- `just dev` frees ports 8000, 8100 and 4200 when it exits. Do not run it while other agents use servers on those ports.
 - `Backend/docker-compose.yml` holds Postgres, an opt-in `rabbitmq` service (`--profile mq`) and an opt-in `api` service (`--profile api`, built from `Backend/Dockerfile`). The compose project name `backend` comes from the folder name and owns the dev DB volume, so do not move the file.
 - API conventions (problem+json errors, typed requests with `AddValidation()`, `TypedResults`, OpenAPI at `/openapi/v1.json`, `TimeProvider`, snake case names) are in [Backend/README.md](Backend/README.md#api-conventions). The Angular app is the only client: change the API, run `just api-types`, then change the Angular service and spec and the e2e seeds in the same step. See [openapi-types.instructions.md](.github/instructions/openapi-types.instructions.md).
 - API routes have no trailing slash (DRF needed one; ASP.NET routing does not). Write URLs without it in services, specs and e2e seeds.
@@ -78,7 +78,7 @@ Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/archit
 | Forms | Signal Forms (`form()`, `[formRoot]`, `[formField]`) on pages; template references in the builder | `Frontend/src/app/pages/**/new.page.ts` |
 | HTTP | `HttpClient` + `apiInterceptor` (error mapping; a 401 `/problems/session-expired` renews the access token once and sends the request again; any other 401 while signed in goes to `/login`) | `Frontend/src/app/api/http.ts` |
 | Styling | Tailwind CSS v4, CVA variants on attribute directives | `Frontend/src/styles.css`, `Frontend/src/app/ui/` |
-| Types | Generated from the backend OpenAPI document (`openapi-typescript`); `types/index.ts` holds aliases only | `Frontend/src/app/api/schema.d.ts`, `Frontend/src/app/types/index.ts` |
+| Types | Generated from the OpenAPI documents of the two APIs (`openapi-typescript`); `types/index.ts` holds aliases only | `Frontend/src/app/api/schema.d.ts` (FormApi), `Frontend/src/app/api/auth-schema.d.ts` (AuthApi), `Frontend/src/app/types/index.ts` |
 | Builder | `TypeEditor`: visual or raw JSON mode, live preview, theme, rename | `Frontend/src/app/builder/` |
 | JSON patch helpers | Pure functions | `Frontend/src/app/lib/survey-patch.ts` |
 | Survey renderer | `survey-angular-ui` (patched) | `Frontend/src/app/survey/survey-renderer.ts` |
@@ -94,7 +94,7 @@ Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/archit
 | Auth | ASP.NET Core Identity. Two HttpOnly cookies: `session` (path `/api/auth`, 14 days) and `access`, a 5-minute ES256 JWT that the form side checks with the public key (issue #23, [Access tokens](Backend/README.md#access-tokens)). `AuthService.user()` is the session, loaded with `POST /api/auth/token` before the first navigation and renewed a minute before expiry while the page is visible; `authGuard` on owner routes; owner rows scoped by `OwnedBy(user)` ([auth.instructions.md](.github/instructions/auth.instructions.md), [Backend/README.md](Backend/README.md#authentication)) | `Frontend/src/app/api/auth.service.ts`, `Frontend/src/app/lib/auth-guard.ts`, `Backend/src/FormBuilder.FormApi/Auth/`, `Backend/src/FormBuilder.FormApi/Api/AccessTokenAuth.cs`, `Backend/src/FormBuilder.FormApi/Api/Ownership.cs` |
 | Public pages | Each tenant has one, under `/o/:tenant/` (API: `/api/tenants/{tenant}/`). The tenant in the URL says where to look and gives no rights. `CurrentTenant` holds the tenant of the request, set once by the middleware from the URL or else the session. Owner endpoints never have a tenant in the URL. Without a session, `/forms` and `/batteries` list the public rows of all tenants (`/api/public/*`, `EveryTenant` in `PublicListEndpoints.cs`), each with its `tenantId`. Never return the name of a tenant from a public endpoint ([Backend/README.md](Backend/README.md#public-pages)) | `Backend/src/FormBuilder.FormApi/Data/CurrentTenant.cs`, `Backend/src/FormBuilder.FormApi/Api/PublicTenantEndpoints.cs`, `Frontend/src/app/api/public.service.ts` |
 | Tenants | A tenant (an "organisation" in the UI) has many users and owns the form types and battery types. Its users all have the same rights. "Owner" in code and docs means the tenant. The tenant id is a claim in the cookie (`user.TenantId()`); nothing belongs to one user. Name and users are on `/account` ([Backend/README.md](Backend/README.md#tenants)) | `Backend/src/FormBuilder.FormApi/Api/Ownership.cs`, `Backend/src/FormBuilder.FormApi/Auth/TenantClaims.cs`, `Frontend/src/app/pages/auth/organisation-section.ts` |
-| Auth side and form side | Issue #23 splits the API into AuthApi and FormApi. `FormBuilder.FormApi.Auth` (accounts, organisations, permissions, emails; URLs under `/api/auth/`) and the rest do not use each other; shared code is in `FormBuilder.Common`. `BoundaryTests` checks it ([Backend/README.md](Backend/README.md#two-sides)) | `Backend/src/FormBuilder.FormApi/Auth/`, `Backend/src/FormBuilder.FormApi/Common/` |
+| AuthApi and FormApi | Two programs (issue #23). AuthApi: accounts, organisations, permissions, signing keys, emails; URLs under `/api/auth/`. FormApi: the rest; it has no Identity package and reads the public keys from `AUTH_URL`. A proxy sends `/api/auth` to AuthApi first, then `/api` to FormApi (`Frontend/proxy.conf.json`). Shared code is in `FormBuilder.Common`. `BoundaryTests` checks the project references. A new endpoint about accounts or addresses goes to AuthApi, every other one to FormApi ([Backend/README.md](Backend/README.md#two-apis)) | `Backend/src/FormBuilder.AuthApi/`, `Backend/src/FormBuilder.FormApi/Api/AccessTokenAuth.cs`, `Backend/src/FormBuilder.Common/` |
 | A database per tenant | Issue #22. The auth database (`form_builder_auth`, `AuthDbContext`) holds the users and the names of the tenants; the catalog (`form_builder_catalog`, `RegistryDbContext`) lists the tenant databases; `TenantDbContext` connects to `tenant_<id>` of `CurrentTenant`. The first signed-in request that needs the tenant database adds the tenant to the catalog (`TenantProvisioner.RegisterAsync`). Outside a request, use `scopes.CreateTenantScope(id)`, and `scope.GetBackgroundDb()` for work that visits many tenants. `TenantProvisioner` creates the database of a new tenant; until then, handlers that take a `TenantDbContext` answer 503 and `apiInterceptor` sends the request again. Never call `MigrateAsync` in a request ([Backend/README.md](Backend/README.md#a-database-per-tenant)) | `Backend/src/FormBuilder.FormApi/Data/TenantProvisioner.cs`, `Backend/src/FormBuilder.FormApi/Data/Database.cs`, `OrganisationSetup` in `Frontend/src/app/api/http.ts` |
 | Visitor access | `form_types.is_public` (default true; chosen on `/form-types/new`, switched in the builder or with the toggle in the form type list). Private: only the users of the tenant create or open its forms, also with a share token; everyone else gets 404. A battery is private when one of its form types is. Start every share-token endpoint from `ReachableIn(tenant.Id, user)`: a token works only under the URL of its own tenant. Public: anyone can open every form and change its answers until it is submitted; several visitors share one form. The public list returns the share token of each unsubmitted form, so a token is not a secret: an endpoint that takes one must not return submitted answers to anyone but the owner ([Backend/README.md](Backend/README.md#visitor-access)) | `Backend/src/FormBuilder.FormApi/Api/FormEndpoints.cs`, `FormDto.ForVisitor` in `Backend/src/FormBuilder.FormApi/Api/Dtos.cs` |
 | Form and battery lists | One page component each, for the owner (`/forms`, `/batteries` with a session), for a visitor (the same URLs without one) and for the public page (`/o/:tenant/forms`, `/o/:tenant/batteries`). Both get the same layout (type list with counts, columns, controls); `visitor()` (a `tenant` input, or no session) decides the rows and the row actions. Give a new column or control to all. The public lists return `ForVisitor` rows to everyone, also to the tenant's own users: it blanks answers, metrics, questions and the share tokens of submitted forms and of batteries. Never return the full DTO there | `Frontend/src/app/pages/forms/list.page.ts`, `Frontend/src/app/pages/batteries/list.page.ts`, `Backend/src/FormBuilder.FormApi/Api/Dtos.cs` |
@@ -226,17 +226,17 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 607 frontend unit tests (52 files), 505 backend tests, 56 Playwright tests plus the `setup` project.
+- **Counts**: 607 frontend unit tests (52 files), 514 backend tests, 56 Playwright tests plus the `setup` project.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
   - Coverage: `just coverage` runs the same two batches with `@vitest/coverage-v8`, keeps one Istanbul JSON report per batch in `Frontend/coverage/batches/`, and merges them with `Frontend/scripts/coverage.py`. The table counts TypeScript lines only. V8 does not map compiled templates back to inline `template:` lines, so they always read as missed; the script skips them.
 - **VS Code Test Explorer**: `Frontend/vitest.config.ts` (Analog plugin, `.vscode/settings.json` points the Vitest extension at it) runs the same specs with plain `vitest`. `ng test` ignores it, and `just test` stays the source of truth. If a spec passes in one runner and fails in the other, fix the config. Keep its options in line with `ng test`. It aliases `survey-angular-ui` to the patched `fesm2015` build.
-- **E2E**: `Frontend/e2e/`, run with `just test-e2e`. It needs an API on :8000 (`just net-dev`); Playwright starts the Angular dev server if none is running.
+- **E2E**: `Frontend/e2e/`, run with `just test-e2e`. It needs both APIs (`just net-dev`: AuthApi on :8100, FormApi on :8000); Playwright starts the Angular dev server if none is running.
   - Use only URLs, roles, visible text and `data-testid`s.
   - Fill Signal Forms fields with `fill(locator, value)` from `e2e/helpers.ts`, not `locator.fill`. After an in-app navigation the first update pass can trail the visible page; a fill before it throws NG0950 and is overwritten.
-  - `E2E_BASE_URL` targets a running frontend; `E2E_API_URL` targets a backend directly. Helpers are in `e2e/helpers.ts`. To test a backend change while a stale `just dev` holds :8000 and :4200, run your own API (`ASPNETCORE_URLS=http://localhost:8010`) and `ng serve --port 4210 --proxy-config <file pointing /api at :8010>`, then `E2E_BASE_URL=http://localhost:4210 just test-e2e`. When memory is short, a second `ng serve` makes the suite slow enough to time out (5 minutes, 3 false failures); serving the `just build` output with `/api` proxied runs it in 35 s.
-  - `just dev` hot reloads the API through `dotnet watch` and restarts it when an edit needs that. A change to a route's metadata, such as `.AllowAnonymous()`, is hot reloaded but has no effect until you restart `just dev`. It applies migrations only at startup, so run `just net-migrate` after adding one. `just net-dev` does not reload. If a new endpoint answers 401 signed in or fails in e2e, compare `curl localhost:8000/openapi/v1.json` with the committed document: the running API may be older than the code.
+  - `E2E_BASE_URL` targets a running frontend; `E2E_API_URL` targets something that routes like the proxy (both APIs behind one origin). Helpers are in `e2e/helpers.ts`. To test a backend change while a stale `just dev` holds :8000, :8100 and :4200, run your own APIs (AuthApi with `ASPNETCORE_URLS=http://localhost:8110`, FormApi with `ASPNETCORE_URLS=http://localhost:8010 AUTH_URL=http://localhost:8110`) and `ng serve --port 4210 --proxy-config <file pointing /api/auth at :8110, then /api at :8010>`, then `E2E_BASE_URL=http://localhost:4210 just test-e2e`. When memory is short, a second `ng serve` makes the suite slow enough to time out (5 minutes, 3 false failures); serving the `just build` output with `/api` proxied runs it in 35 s.
+  - `just dev` hot reloads both APIs through `dotnet watch` and restarts it when an edit needs that. A change to a route's metadata, such as `.AllowAnonymous()`, is hot reloaded but has no effect until you restart `just dev`. It applies migrations only at startup, so run `just net-migrate` after adding one. `just net-dev` does not reload. If a new endpoint answers 401 signed in or fails in e2e, compare `curl localhost:8000/openapi/v1.json` (AuthApi: `:8100`) with the committed document: the running API may be older than the code.
   - The `setup` project (`e2e/auth.setup.ts`) registers or reuses `e2e-owner@example.com` and saves its session to `test-results/.auth/owner.json`; every spec starts signed in. With registration off, create that account once with `just net-create-user`. Signed-out specs and accounts: [auth.instructions.md](.github/instructions/auth.instructions.md#e2e).
   - `access-token.spec.ts`: an owner whose access token is refused keeps working (one renewal); with the session gone, an owner page goes to login and a public page loads as a visitor's.
   - The access token in `owner.json` expires after 5 minutes. `post`, `get` and `Cleanup` in `e2e/helpers.ts` renew it for `request` (`renewToken`); a direct `request.*` call must follow one of them.

@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from rich.console import Console
 from rich.table import Table
 
-from bench_api import PASSWORD, api, database, psql
+from bench_api import Session, api, database, psql, sign_up
 
 DB = "connection_bench"
 URLS = ("http://localhost:8025", "http://localhost:8026")
@@ -29,30 +29,27 @@ TARGET = 95
 COUNT = f"SELECT count(*) FROM pg_stat_activity WHERE datname IN ('{DB}', '{DB}_auth') OR datname LIKE 'tenant_%'"
 
 
-def call(url: str, body: dict | None = None, cookie: str = "") -> str:
-    request = urllib.request.Request(url, None if body is None else json.dumps(body).encode(),
-                                     {"Content-Type": "application/json", "Cookie": cookie})
+def call(url: str, cookie: str) -> None:
+    request = urllib.request.Request(url, headers={"Content-Type": "application/json", "Cookie": cookie})
     with urllib.request.urlopen(request, timeout=30) as response:
         response.read()
-        return response.headers.get("Set-Cookie", "").split(";")[0]
 
 
-def session(i: int) -> str:
+def session(i: int) -> Session:
     """A new tenant whose database is ready: its first request makes it."""
-    account = {"email": f"c{i}@example.com", "password": PASSWORD}
-    call(f"{URLS[0]}/api/auth/register", account)
-    cookie = call(f"{URLS[0]}/api/auth/login?useCookies=true", account)
+    sign_up(f"c{i}@example.com")
+    user = Session(f"c{i}@example.com")
     while True:
         try:
-            call(f"{URLS[0]}/api/form-types", cookie=cookie)
-            return cookie
+            call(f"{URLS[0]}/api/form-types", user.cookie)
+            return user
         except urllib.error.HTTPError as e:
             if e.code != 503:
                 raise
             time.sleep(0.5)
 
 
-def use(cookies: list[str], workers: int, every: float) -> tuple[int, int, int]:
+def use(sessions: list[Session], workers: int, every: float) -> tuple[int, int, int]:
     """(requests, failed, most connections) of each tenant on each instance, once per `every` seconds."""
     failed, requests, most = [], 0, 0
     stop = threading.Event()
@@ -62,15 +59,15 @@ def use(cookies: list[str], workers: int, every: float) -> tuple[int, int, int]:
         while not stop.wait(1):
             most = max(most, int(psql(COUNT, "postgres")))
 
-    def read(target: tuple[str, str]) -> None:
+    def read(target: tuple[str, Session]) -> None:
         try:
-            call(f"{target[0]}/api/form-types", cookie=target[1])
+            call(f"{target[0]}/api/form-types", target[1].cookie)
         except (urllib.error.URLError, OSError) as e:
             failed.append(e)
 
     sampler = threading.Thread(target=sample)
     sampler.start()
-    targets = [(url, cookie) for cookie in cookies for url in URLS]
+    targets = [(url, user) for user in sessions for url in URLS]
     end = time.monotonic() + SECONDS
     with ThreadPoolExecutor(workers) as pool:
         while time.monotonic() < end:
@@ -87,13 +84,13 @@ def use(cookies: list[str], workers: int, every: float) -> tuple[int, int, int]:
 
 def main() -> None:
     settings = {"Auth__AllowRegistration": "true", "Auth__RateLimitPerMinute": "10000"}
-    table = Table(title=f"Connections of 2 API instances, {TENANTS} tenants in use")
+    table = Table(title=f"Connections of AuthApi and 2 FormApi instances, {TENANTS} tenants in use")
     for column in ("Each tenant, on each instance", "Requests", "Failed", "Most connections"):
         table.add_column(column, justify="left" if column.startswith("Each") else "right")
-    with database(DB), api(DB, URLS[0], **settings), api(DB, URLS[1], **settings):
-        cookies = [session(i) for i in range(TENANTS)]
+    with database(DB, **settings), api(DB, URLS[0]), api(DB, URLS[1]):
+        sessions = [session(i) for i in range(TENANTS)]
         for name, workers, every in (("once in 30 s", 4, 30), ("once in 5 s", 8, 5), ("all the time", 20, 0)):
-            requests, failed, most = use(cookies, workers, every)
+            requests, failed, most = use(sessions, workers, every)
             table.add_row(name, str(requests), f"[red]{failed}[/]" if failed else "0",
                           f"[red]{most}[/]" if most >= TARGET else str(most))
     Console().print(table)

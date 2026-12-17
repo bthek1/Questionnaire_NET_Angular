@@ -14,7 +14,7 @@ public static class AppClaims
 
     // AuthSetup refuses a session without this claim, so a signed-in user always has one.
     public static Guid TenantId(this ClaimsPrincipal user) =>
-        Guid.Parse(user.FindFirstValue(Tenant)!);
+        Guid.Parse(user.FindFirst(Tenant)!.Value);
 
     public static bool IsVisitor(this ClaimsPrincipal user) => user.Identity?.IsAuthenticated is not true;
 

@@ -38,11 +38,11 @@ public sealed class RabbitMqFixture : IAsyncLifetime
 // Two API instances on one database and one broker.
 public class RabbitMqTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx), IClassFixture<RabbitMqFixture>
 {
-    private WebApplicationFactory<Program> Instance(string? url = null) =>
-        Fx.Factory.WithWebHostBuilder(b => b.UseSetting("RABBITMQ_URL", url ?? mq.Url));
+    private ApiHosts Instance(string? url = null) =>
+        Fx.Hosts.WithWebHostBuilder(b => b.UseSetting("RABBITMQ_URL", url ?? mq.Url));
 
-    private static Task Connected(WebApplicationFactory<Program> instance, bool expected = true) =>
-        Until(() => instance.Services.GetRequiredService<RabbitMqFormSignals>().Connected == expected);
+    private static Task Connected(ApiHosts instance, bool expected = true) =>
+        Until(() => instance.Form.Services.GetRequiredService<RabbitMqFormSignals>().Connected == expected);
 
     private static async Task Until(Func<bool> done)
     {
@@ -192,7 +192,7 @@ public class RabbitMqTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx)
     {
         var log = new FakeLogger();
         using var streams = new RabbitMqFormSignals("amqp://localhost:1",
-            Fx.Factory.Services.GetRequiredService<FormStreams>(), new Outbox(enabled: true), log);
+            Fx.Hosts.Form.Services.GetRequiredService<FormStreams>(), new Outbox(enabled: true), log);
 
         for (var seq = 0; seq < 1003; seq++) streams.Publish(new(Guid.NewGuid(), Guid.NewGuid(), seq));
 

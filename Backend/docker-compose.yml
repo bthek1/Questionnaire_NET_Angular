@@ -35,13 +35,30 @@ services:
       timeout: 10s
       retries: 20
 
-  # Opt-in (`--profile api`): `just dev` runs the API with `dotnet run` on the same port.
-  api:
+  # Opt-in (`--profile api`): `just dev` runs both APIs with `dotnet watch` on the same ports.
+  # The Angular dev server proxies /api/auth to auth-api and the rest of /api to api.
+  auth-api:
     profiles: [api]
-    build: .
+    build:
+      context: .
+      target: auth
     depends_on: [db]
     environment:
       DB_HOST: db
+      CORS_ALLOWED_ORIGINS: http://localhost:4200
+    ports:
+      - "8100:8100"
+
+  api:
+    profiles: [api]
+    build:
+      context: .
+      target: form
+    depends_on: [db, auth-api]
+    environment:
+      DB_HOST: db
+      # FormApi reads the public keys of the access tokens here, not through the proxy.
+      AUTH_URL: http://auth-api:8100
       CORS_ALLOWED_ORIGINS: http://localhost:4200
     ports:
       - "8000:8000"

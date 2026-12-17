@@ -124,7 +124,6 @@ public record FormEventDto(int Seq, string Type, DateTime At, JsonElement Payloa
 // closed, and the stream ends.
 public record FormSignalDto(int? Seq, bool Submitted);
 
-public record HealthDto(string Status);
 
 // One form on the activity page: the form, when it last changed, and its newest events.
 public record FormActivityDto(

@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/FormBuilder.AuthApi/FormBuilder.AuthApi.csproj" />
+    <Project Path="src/FormBuilder.Common/FormBuilder.Common.csproj" />
     <Project Path="src/FormBuilder.FormApi/FormBuilder.FormApi.csproj" />
   </Folder>
   <Folder Name="/tests/">

@@ -1,7 +1,7 @@
 using System.Data;
 using Npgsql;
 
-namespace FormBuilder.FormApi;
+namespace FormBuilder.AuthApi;
 
 // `dotnet run -- split-auth` (just net-split-auth): copies the users, their tenants and the keys from
 // the catalog to the auth database, with their ids (issue #23, phase 2). It only reads the catalog and
@@ -53,6 +53,11 @@ public static class SplitAuth
             "or one that changed after it was copied. Nothing was overwritten.");
         return 1;
     }
+
+    // The catalog of FormApi, which still holds the users from before the auth database. The only
+    // place where AuthApi reads it; Phase 5 removes both.
+    public static string CatalogConnectionString(IConfiguration config) =>
+        Postgres.ConnectionString(config, "Default", config["DB_NAME"] ?? "form_builder_catalog");
 
     // True when the catalog has users and the auth database none: the copy has not run yet, and
     // nobody could sign in. A new installation has no catalog yet.

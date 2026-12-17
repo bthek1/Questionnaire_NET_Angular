@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Mail;
 using Microsoft.AspNetCore.Identity;
 
-namespace FormBuilder.FormApi.Auth;
+namespace FormBuilder.AuthApi;
 
 // Used instead of LoggingEmailSender when SMTP_URL is set.
 // Settings (configuration keys):

@@ -120,7 +120,7 @@ public class TenantTests(PostgresFixture fx) : ApiTest(fx)
     {
         var output = new StringWriter();
 
-        var code = await Cli.RunAsync(["create-user", ColleagueEmail, "nobody@example.com"], Fx.Factory.Services, new StringReader(Password), output);
+        var code = await AuthApi.Cli.RunAsync(["create-user", ColleagueEmail, "nobody@example.com"], Fx.Hosts.Auth.Services, new StringReader(Password), output);
 
         Assert.Equal(1, code);
         Assert.Equal("No user has the email nobody@example.com, so colleague@example.com has no tenant to join.", output.ToString().Trim());

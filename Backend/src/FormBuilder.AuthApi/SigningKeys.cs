@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
-namespace FormBuilder.FormApi.Auth;
+namespace FormBuilder.AuthApi;
 
 // A P-256 key that signs access tokens. Id is the `kid` of its tokens.
 public class SigningKey

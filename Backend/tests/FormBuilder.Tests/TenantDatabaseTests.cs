@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using FormBuilder.FormApi.Auth;
+using FormBuilder.AuthApi;
 using FormBuilder.FormApi.Data;
 
 namespace FormBuilder.Tests;
@@ -25,8 +25,8 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
     private static CatalogDbContext CatalogAt(string cs) =>
         new(new DbContextOptionsBuilder<CatalogDbContext>().UseNpgsql(cs).Options);
 
-    private WebApplicationFactory<Program> Instance(string catalog) =>
-        Fx.Factory.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Default", catalog));
+    private ApiHosts Instance(string catalog) =>
+        Fx.Hosts.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Default", catalog));
 
     // On both sides, as after a first request.
     private async Task<Guid> AddTenant(string catalog, DateTime? provisionedAt = null)
@@ -161,7 +161,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         var id = await AddTenant(catalog);
         await using var other = await Lock(catalog, id);
         await using var api = Instance(catalog);
-        using (var scope = api.Services.CreateScope())
+        using (var scope = api.Auth.Services.CreateScope())
         {
             var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<AppUser>>();
             Assert.True((await users.CreateAsync(new AppUser { TenantId = id, UserName = "ann@example.com", Email = "ann@example.com" }, Password)).Succeeded);
@@ -178,7 +178,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
 
         // Every endpoint that reads the tenant's data, in the app and on the public page.
         var checkedEndpoints = 0;
-        foreach (var e in api.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>())
+        foreach (var e in api.Form.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>())
         {
             var path = e.RoutePattern.RawText!;
             if (!new[] { "/api/form", "/api/batter", "/api/tenants/{tenant:guid}/" }.Any(path.StartsWith)) continue;
@@ -205,7 +205,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         var cs = await Fx.CreateDatabaseAsync(Database.TenantName(id));
         await Scalar<long>(cs, "CREATE TABLE forms (id int); SELECT 0::bigint");
         await using var api = Instance(catalog);
-        var provisioner = api.Services.GetRequiredService<TenantProvisioner>();
+        var provisioner = api.Form.Services.GetRequiredService<TenantProvisioner>();
         var client = api.CreateClient();
 
         await Assert.ThrowsAsync<PostgresException>(() => provisioner.ProvisionAsync(id));
@@ -226,7 +226,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         await using var first = Instance(catalog);
         await using var second = Instance(catalog);
         TenantProvisioner[] provisioners =
-            [first.Services.GetRequiredService<TenantProvisioner>(), second.Services.GetRequiredService<TenantProvisioner>()];
+            [first.Form.Services.GetRequiredService<TenantProvisioner>(), second.Form.Services.GetRequiredService<TenantProvisioner>()];
 
         // Beside the background loop of each instance.
         await Task.WhenAll(ids.SelectMany(id => provisioners.Select(p => p.ProvisionAsync(id))));
@@ -247,21 +247,20 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         // The command creates the catalog too.
         await using var api = Instance(catalog);
         var output = new StringWriter();
-        Assert.Equal(0, await Cli.RunAsync(["migrate"], api.Services, TextReader.Null, output));
-        Assert.Equal("auth: up to date\ncatalog: 1 migration applied", output.ToString().Trim().ReplaceLineEndings("\n"));
+        Assert.Equal(0, await FormApi.Cli.RunAsync(["migrate"], api.Form.Services, TextReader.Null, output));
+        Assert.Equal("catalog: 1 migration applied", output.ToString().Trim().ReplaceLineEndings("\n"));
 
         var ready = await AddTenant(catalog);
-        await api.Services.GetRequiredService<TenantProvisioner>().ProvisionAsync(ready);
+        await api.Form.Services.GetRequiredService<TenantProvisioner>().ProvisionAsync(ready);
         var lost = await AddTenant(catalog, DateTime.UtcNow);
         var behind = await AddTenant(catalog, DateTime.UtcNow);
         await Fx.CreateDatabaseAsync(Database.TenantName(behind));
         output.GetStringBuilder().Clear();
 
-        Assert.Equal(1, await Cli.RunAsync(["migrate"], api.Services, TextReader.Null, output));
+        Assert.Equal(1, await FormApi.Cli.RunAsync(["migrate"], api.Form.Services, TextReader.Null, output));
 
         Assert.Equal(
             [
-                "auth: up to date",
                 "catalog: up to date",
                 $"{Database.TenantName(ready)}: up to date",
                 $"{Database.TenantName(lost)}: FAILED: The database does not exist. Restore it from a backup.",
@@ -280,7 +279,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         await using var api = Instance(catalog);
         var output = new StringWriter();
 
-        Assert.Equal(0, await Cli.RunAsync(["migrate"], api.Services, TextReader.Null, output));
+        Assert.Equal(0, await FormApi.Cli.RunAsync(["migrate"], api.Form.Services, TextReader.Null, output));
 
         Assert.Equal(1, await Databases(id));
         await using var db = CatalogAt(catalog);
@@ -294,8 +293,8 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         await using var api = Instance(catalog);
         var output = new StringWriter();
 
-        Assert.Equal(0, await Cli.RunAsync(["create-user", "ann@example.com"], api.Services, new StringReader(Password), output));
-        Assert.Equal(0, await Cli.RunAsync(["create-user", "bea@example.com", "ann@example.com"], api.Services, new StringReader(Password), output));
+        Assert.Equal(0, await AuthApi.Cli.RunAsync(["create-user", "ann@example.com"], api.Auth.Services, new StringReader(Password), output));
+        Assert.Equal(0, await AuthApi.Cli.RunAsync(["create-user", "bea@example.com", "ann@example.com"], api.Auth.Services, new StringReader(Password), output));
 
         Assert.Equal("Created ann@example.com.\nCreated bea@example.com in the tenant of ann@example.com.", output.ToString().Trim().ReplaceLineEndings("\n"));
         var client = api.CreateClient();

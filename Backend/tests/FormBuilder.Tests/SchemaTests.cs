@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
-using FormBuilder.FormApi.Auth;
+using FormBuilder.AuthApi;
 using FormBuilder.FormApi.Data;
 
 namespace FormBuilder.Tests;

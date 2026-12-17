@@ -1,6 +1,6 @@
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
-using FormBuilder.FormApi.Auth;
+using FormBuilder.AuthApi;
 using FormBuilder.FormApi.Data;
 
 namespace FormBuilder.Tests;
@@ -143,11 +143,15 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
     {
         var output = new StringWriter();
 
-        Assert.Equal(0, await Cli.RunAsync(["migrate"], Fx.Factory.Services, new StringReader(""), output));
+        Assert.Equal(0, await AuthApi.Cli.RunAsync(["migrate"], Fx.Hosts.Auth.Services, new StringReader(""), output));
+        Assert.Equal(0, await FormApi.Cli.RunAsync(["migrate"], Fx.Hosts.Form.Services, new StringReader(""), output));
         Assert.StartsWith("auth: up to date\ncatalog: up to date", output.ToString().ReplaceLineEndings("\n"));
 
-        Assert.Equal(0, await Cli.RunAsync(["create-user", "admin@example.com"], Fx.Factory.Services, new StringReader(Password), output));
-        Assert.Equal(1, await Cli.RunAsync(["create-user", "not-an-email"], Fx.Factory.Services, new StringReader(Password), output));
-        Assert.Null(await Cli.RunAsync([], Fx.Factory.Services, new StringReader(""), output));
+        Assert.Equal(0, await AuthApi.Cli.RunAsync(["create-user", "admin@example.com"], Fx.Hosts.Auth.Services, new StringReader(Password), output));
+        Assert.Equal(1, await AuthApi.Cli.RunAsync(["create-user", "not-an-email"], Fx.Hosts.Auth.Services, new StringReader(Password), output));
+        Assert.Null(await AuthApi.Cli.RunAsync([], Fx.Hosts.Auth.Services, new StringReader(""), output));
+        Assert.Null(await FormApi.Cli.RunAsync([], Fx.Hosts.Form.Services, new StringReader(""), output));
+        // Each API has only its own commands.
+        Assert.Null(await FormApi.Cli.RunAsync(["create-user", "admin@example.com"], Fx.Hosts.Form.Services, new StringReader(Password), output));
     }
 }

@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
-namespace FormBuilder.FormApi.Auth;
+namespace FormBuilder.AuthApi;
 
 // Sends the messages that ask for an email to every user of a tenant (TenantNotice). Every
 // instance runs one; they share the queue, so each message goes to one of them.

@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 
-namespace FormBuilder.FormApi.Auth;
+namespace FormBuilder.AuthApi;
 
 public record DevMailDto(string Kind, string Secret);
 

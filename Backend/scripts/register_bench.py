@@ -1,6 +1,6 @@
 """Time from a registration until the new tenant can create its first form type.
 
-Runs its own API instance on :8023, in throwaway databases. Like the app, a client that gets 503 "setting up" asks again after 1 s. Two rounds: one registration at a
+Runs its own AuthApi on :8190 and FormApi on :8023, in throwaway databases. Like the app, a client that gets 503 "setting up" asks again after 1 s. Two rounds: one registration at a
 time, then all at once. Needs Postgres (`just db-up`).
 
 Usage: uv run --no-project --with rich Backend/scripts/register_bench.py
@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from rich.console import Console
 from rich.table import Table
 
-from bench_api import PASSWORD, api, database, percentile, psql
+from bench_api import Session, api, database, percentile, psql, sign_up
 
 DB = "register_bench"
 URL = "http://localhost:8023"
@@ -25,22 +25,20 @@ TARGET_MS = 5000
 RETRY_S = 1
 
 
-def post(path: str, body: dict, cookie: str = "") -> str:
-    """The session cookie in the answer, if any."""
+def post(path: str, body: dict, cookie: str) -> None:
     request = urllib.request.Request(URL + path, json.dumps(body).encode(),
                                      {"Content-Type": "application/json", "Cookie": cookie})
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return response.headers.get("Set-Cookie", "").split(";")[0]
+    urllib.request.urlopen(request, timeout=30).close()
 
 
 def register(name: str) -> float:
+    """Registration, sign-in and access token on AuthApi, then the first write on FormApi."""
     start = time.perf_counter()
-    account = {"email": f"{name}@example.com", "password": PASSWORD}
-    post("/api/auth/register", account)
-    cookie = post("/api/auth/login?useCookies=true", account)
+    sign_up(f"{name}@example.com")
+    session = Session(f"{name}@example.com")
     while True:
         try:
-            post("/api/form-types", {"title": "First", "formJson": {}}, cookie)
+            post("/api/form-types", {"title": "First", "formJson": {}}, session.cookie)
             return (time.perf_counter() - start) * 1000
         except urllib.error.HTTPError as e:
             if e.code != 503:
@@ -52,8 +50,8 @@ def main() -> None:
     table = Table(title=f"Registration to first form type, {TENANTS} tenants")
     for column in ("Round", "p50 ms", "p95 ms", "max ms"):
         table.add_column(column, justify="left" if column == "Round" else "right")
-    with (database(DB),
-          api(DB, URL, Auth__AllowRegistration="true", Auth__RateLimitPerMinute="1000")):
+    with (database(DB, Auth__AllowRegistration="true", Auth__RateLimitPerMinute="1000"),
+          api(DB, URL)):
         rounds = {"one at a time": [register(f"one{i}") for i in range(TENANTS)]}
         with ThreadPoolExecutor(TENANTS) as pool:
             rounds["all at once"] = list(pool.map(register, [f"all{i}" for i in range(TENANTS)]))

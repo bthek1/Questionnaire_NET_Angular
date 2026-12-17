@@ -170,7 +170,7 @@ public class FormTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Concurrent_submits_give_one_200_and_one_409()
     {
         var (_, q) = await SeedPair();
-        using var other = Fx.Factory.CreateClient();
+        using var other = Fx.Hosts.CreateClient();
         var results = await Task.WhenAll(
             Client.PatchAsJsonAsync(Submit(q.ShareToken), new { answers = new { q1 = "a" } }),
             other.PatchAsJsonAsync(Submit(q.ShareToken), new { answers = new { q1 = "b" } }));

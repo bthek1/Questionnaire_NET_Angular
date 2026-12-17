@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using FormBuilder.FormApi.Auth;
+using FormBuilder.AuthApi;
 using FormBuilder.FormApi.Data;
 
 namespace FormBuilder.Tests;
@@ -23,19 +23,19 @@ public class SplitAuthTests(PostgresFixture fx) : ApiTest(fx)
             await db.Database.MigrateAsync();
             // Without its database, which migrate then creates.
             db.Add(new CatalogTenant { Id = TenantId, Name = "Acme" });
-            var user = new AppUser
+            var user = new CatalogUser
             {
                 Id = UserId, TenantId = TenantId, UserName = Email, NormalizedUserName = Email.ToUpperInvariant(),
                 Email = Email, NormalizedEmail = Email.ToUpperInvariant(), EmailConfirmed = true,
                 SecurityStamp = Guid.NewGuid().ToString(), ConcurrencyStamp = Guid.NewGuid().ToString(),
             };
-            user.PasswordHash = new PasswordHasher<AppUser>().HashPassword(user, Password);
+            user.PasswordHash = new PasswordHasher<AppUser>().HashPassword(new AppUser(), Password);
             db.Add(user);
-            db.Add(new IdentityUserClaim<Guid> { UserId = UserId, ClaimType = "note", ClaimValue = "x" });
-            db.Add(new IdentityUserLogin<Guid> { UserId = UserId, LoginProvider = "p", ProviderKey = "k" });
-            db.Add(new IdentityUserToken<Guid> { UserId = UserId, LoginProvider = "p", Name = "n", Value = "v" });
-            db.AddRange(new DataProtectionKey { FriendlyName = "one", Xml = "<key/>" }, new DataProtectionKey { FriendlyName = "two", Xml = "<key/>" });
-            db.Add(new ProcessedMessage { MessageId = Guid.NewGuid(), ProcessedAt = DateTime.UtcNow });
+            db.Add(new CatalogUserClaim { UserId = UserId, ClaimType = "note", ClaimValue = "x" });
+            db.Add(new CatalogUserLogin { UserId = UserId, LoginProvider = "p", ProviderKey = "k" });
+            db.Add(new CatalogUserToken { UserId = UserId, LoginProvider = "p", Name = "n", Value = "v" });
+            db.AddRange(new CatalogDataProtectionKey { FriendlyName = "one", Xml = "<key/>" }, new CatalogDataProtectionKey { FriendlyName = "two", Xml = "<key/>" });
+            db.Add(new CatalogProcessedMessage { MessageId = Guid.NewGuid(), ProcessedAt = DateTime.UtcNow });
             await db.SaveChangesAsync();
         }
         var auth = await Fx.CreateDatabaseAsync($"{name}_auth");
@@ -93,7 +93,7 @@ public class SplitAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var (catalog, auth) = await Databases("split_login");
         Assert.Equal(0, (await Run(catalog, auth)).Code);
-        await using var api = Fx.Factory.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Auth", auth));
+        await using var api = Fx.Hosts.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Auth", auth));
 
         var client = api.CreateClient();
         Assert.Equal(200, (int)(await LogIn(client, Email)).StatusCode);
@@ -122,19 +122,19 @@ public class SplitAuthTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Migrate_refuses_to_start_while_the_users_are_only_in_the_catalog()
     {
         var (catalog, auth) = await Databases("split_guard");
-        await using var api = Fx.Factory.WithWebHostBuilder(b => b
+        await using var api = Fx.Hosts.WithWebHostBuilder(b => b
             .UseSetting("ConnectionStrings:Default", catalog)
             .UseSetting("ConnectionStrings:Auth", auth));
         var output = new StringWriter();
 
-        Assert.Equal(1, await Cli.RunAsync(["migrate"], api.Services, TextReader.Null, output));
+        Assert.Equal(1, await AuthApi.Cli.RunAsync(["migrate"], api.Auth.Services, TextReader.Null, output));
         Assert.EndsWith("The users are still only in the catalog. Copy them first: just net-split-auth", output.ToString().Trim());
 
         // The test host started data protection, which made a key. `dotnet run -- split-auth` starts no
         // host, and the copy would report this key as a difference.
         await using (var db = AuthAt(auth)) await db.DataProtectionKeys.ExecuteDeleteAsync();
         output.GetStringBuilder().Clear();
-        Assert.True(await Cli.RunAsync(["split-auth"], api.Services, TextReader.Null, output) == 0, output.ToString());
-        Assert.True(await Cli.RunAsync(["migrate"], api.Services, TextReader.Null, output) == 0, output.ToString());
+        Assert.True(await AuthApi.Cli.RunAsync(["split-auth"], api.Auth.Services, TextReader.Null, output) == 0, output.ToString());
+        Assert.True(await AuthApi.Cli.RunAsync(["migrate"], api.Auth.Services, TextReader.Null, output) == 0, output.ToString());
     }
 }

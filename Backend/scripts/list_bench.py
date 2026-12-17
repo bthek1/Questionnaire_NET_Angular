@@ -13,7 +13,7 @@ import urllib.request
 from rich.console import Console
 from rich.table import Table
 
-from bench_api import api, database, login, percentile, psql, tenant, tenant_database
+from bench_api import Session, api, database, percentile, psql, tenant_database
 
 DB = "list_bench"
 API = "http://localhost:8020"
@@ -77,8 +77,8 @@ REQUESTS = [
 ]
 
 
-def get(path: str, cookie: str) -> tuple[float, int]:
-    request = urllib.request.Request(f"{API}/api{path}", headers={"Cookie": cookie})
+def get(path: str, owner: Session | None) -> tuple[float, int]:
+    request = urllib.request.Request(f"{API}/api{path}", headers={"Cookie": owner.cookie if owner else ""})
     start = time.perf_counter()
     with urllib.request.urlopen(request) as response:
         size = len(response.read())
@@ -90,16 +90,16 @@ def main() -> None:
         tenant_id = psql("SELECT id FROM tenants", DB).strip()
         psql(f"\\set tenant {tenant_id}\n{SEED}", tenant_database(tenant_id))
         with api(DB, API):
-            measure(login(API))
+            measure(Session())
 
 
-def measure(cookie: str) -> None:
+def measure(owner: Session) -> None:
     table = Table(title=f"List endpoints, 10,000 forms, {RUNS} runs each")
     for column in ("Caller", "Request", "p50 ms", "p95 ms", "kB"):
         table.add_column(column, justify="left" if column in ("Caller", "Request") else "right")
     slow = 0
-    public = f"/tenants/{tenant(API, cookie)}"
-    for caller, key, base in (("owner", cookie, ""), ("visitor", "", public)):
+    public = f"/tenants/{owner.tenant}"
+    for caller, key, base in (("owner", owner, ""), ("visitor", None, public)):
         for path in REQUESTS:
             if not key and not path.startswith(("/forms", "/batteries")) or not key and "counts" in path:
                 continue

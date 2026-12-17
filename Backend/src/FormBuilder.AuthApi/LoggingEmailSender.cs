@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 
-namespace FormBuilder.FormApi.Auth;
+namespace FormBuilder.AuthApi;
 
 public interface IOwnerMailer
 {

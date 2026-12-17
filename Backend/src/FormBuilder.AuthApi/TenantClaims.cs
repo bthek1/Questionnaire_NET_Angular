@@ -2,7 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 
-namespace FormBuilder.FormApi.Auth;
+namespace FormBuilder.AuthApi;
 
 // Puts the tenant and the permissions in the session cookie, so an access check needs no query.
 // They are refreshed with the check of the security stamp (AuthSetup).

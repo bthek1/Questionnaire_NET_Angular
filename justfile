@@ -24,24 +24,27 @@ fe *args:
 install:
     just fe install
 
-# Start Postgres, RabbitMQ, the .NET API on :8000 and the Angular dev server on :4200
+# Start Postgres, RabbitMQ, AuthApi on :8100, FormApi on :8000 and the Angular dev server on :4200
 [group('frontend')]
 dev: db-up mq-up
     #!/usr/bin/env bash
     set -e
     export RABBITMQ_URL={{rabbitmq_url}}
-    # Build first, so a compile error stops here and the migrate run does not rebuild.
-    dotnet build {{net_api}} -v q --nologo
+    # Build first, so a compile error stops here and the migrate runs do not rebuild.
+    dotnet build {{net_dir}} -v q --nologo
+    dotnet run --no-build --project {{net_auth}} -- migrate
     dotnet run --no-build --project {{net_api}} -- migrate
     # Non-interactive: a background process cannot answer the "restart?" prompt.
+    dotnet watch --non-interactive --project {{net_auth}} run &
+    auth_pid=$!
     dotnet watch --non-interactive --project {{net_api}} run &
     api_pid=$!
-    # Kill the watcher (a child of the `dotnet` command) first, or it restarts the API on
-    # the next edit. It ignores SIGTERM here, hence KILL. Then free the ports.
-    trap "pkill -KILL -P $api_pid || true; kill -KILL $api_pid 2>/dev/null || true; fuser -k 8000/tcp 4200/tcp 2>/dev/null" EXIT INT TERM
+    # Kill each watcher (a child of its `dotnet` command) first, or it restarts its API on
+    # the next edit. They ignore SIGTERM here, hence KILL. Then free the ports.
+    trap "for p in $auth_pid $api_pid; do pkill -KILL -P \$p || true; kill -KILL \$p 2>/dev/null || true; done; fuser -k 8000/tcp 8100/tcp 4200/tcp 2>/dev/null" EXIT INT TERM
     just fe dev
 
-# Angular dev server only, on :4200 (proxies /api to :8000)
+# Angular dev server only, on :4200 (proxies /api/auth to :8100 and the rest of /api to :8000)
 [group('frontend')]
 fe-dev:
     just fe dev
@@ -94,7 +97,7 @@ coverage:
     batch core '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'
     uv run --no-project --with rich Frontend/scripts/coverage.py "$out"
 
-# Playwright under the test lock. Needs an API on :8000 (`just net-dev`);
+# Playwright under the test lock. Needs both APIs (`just net-dev`);
 # starts the Angular dev server if none is running. Extra args go to playwright.
 [group('frontend-test')]
 [positional-arguments]
@@ -105,6 +108,7 @@ test-e2e *args:
 
 net_dir := "Backend"
 net_api := net_dir / "src/FormBuilder.FormApi"
+net_auth := net_dir / "src/FormBuilder.AuthApi"
 # The development broker in Backend/docker-compose.yml.
 rabbitmq_url := "amqp://form_builder:form_builder_pass@localhost:5672"
 test_lock := "flock -w 1800 -E 75 -o /tmp/agent-tests.lock timeout -k 30 1200"
@@ -114,15 +118,16 @@ test_lock := "flock -w 1800 -E 75 -o /tmp/agent-tests.lock timeout -k 30 1200"
 net-build:
     dotnet build {{net_dir}} -v q --nologo
 
-# Apply EF migrations: the auth database, the catalog, then every tenant
+# Apply EF migrations: the auth database (AuthApi), then the catalog and every tenant (FormApi)
 [group('dotnet')]
 net-migrate:
+    dotnet run --project {{net_auth}} -- migrate
     dotnet run --project {{net_api}} -- migrate
 
 # Copy the users, tenants and keys from the catalog to the auth database (issue #23). Reads only the catalog; safe to run again
 [group('dotnet')]
 net-split-auth:
-    dotnet run --project {{net_api}} -- split-auth
+    dotnet run --project {{net_auth}} -- split-auth
 
 # Create a user with a confirmed email, in the tenant of a colleague if given. Asks for the password without echoing it.
 [group('dotnet')]
@@ -130,19 +135,27 @@ net-create-user email colleague="":
     #!/usr/bin/env bash
     set -euo pipefail
     read -rsp "Password: " pw; echo
-    printf '%s\n' "$pw" | dotnet run --project {{net_api}} -- create-user {{quote(email)}} {{ if colleague == "" { "" } else { quote(colleague) } }}
+    printf '%s\n' "$pw" | dotnet run --project {{net_auth}} -- create-user {{quote(email)}} {{ if colleague == "" { "" } else { quote(colleague) } }}
 
 # Keep a setting of this machine outside the repo: just net-secret SMTP_URL smtp://localhost:1025
+# Both APIs have the same UserSecretsId, so one call reaches both.
 [group('dotnet')]
 net-secret key value:
     dotnet user-secrets set {{quote(key)}} {{quote(value)}} --project {{net_api}}
 
-# Start the ASP.NET Core API on :8000
+# Start AuthApi on :8100 and FormApi on :8000, without RabbitMQ
 [group('dotnet')]
 net-dev:
-    dotnet run --project {{net_api}}
+    #!/usr/bin/env bash
+    set -e
+    dotnet build {{net_dir}} -v q --nologo
+    dotnet run --no-build --project {{net_auth}} &
+    auth_pid=$!
+    # `dotnet run` starts the API as its child; stop both.
+    trap "pkill -P $auth_pid 2>/dev/null || true; kill $auth_pid 2>/dev/null || true" EXIT INT TERM
+    dotnet run --no-build --project {{net_api}}
 
-# Start a second API on :8001, next to `just dev`, to see signals cross between instances
+# Start a second FormApi on :8001, next to `just dev`, to see signals cross between instances
 [group('dotnet')]
 net-dev-second: mq-up
     ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:8001 RABBITMQ_URL={{rabbitmq_url}} \
@@ -160,13 +173,14 @@ net-coverage:
     {{test_lock}} dotnet test {{net_dir}} --nologo -v q --collect:"XPlat Code Coverage" --results-directory {{net_dir}}/TestResults/coverage
     uv run --no-project --with rich {{net_dir}}/scripts/coverage.py {{net_dir}}/TestResults/coverage
 
-# Regenerate the OpenAPI document and the frontend API types. Run after any DTO or request change.
+# Regenerate the OpenAPI documents of both APIs and the frontend API types. Run after any DTO or request change.
 [group('dotnet')]
 api-types:
+    dotnet build {{net_auth}} -v q --nologo -p:OpenApiGenerateDocumentsOnBuild=true
     dotnet build {{net_api}} -v q --nologo -p:OpenApiGenerateDocumentsOnBuild=true
     just fe api-types
 
-# Fail if schema.d.ts differs from the committed OpenAPI document (the backend
+# Fail if schema.d.ts or auth-schema.d.ts differs from its committed OpenAPI document (the backend
 # test Openapi_document_matches_the_committed_file guards the document itself)
 [group('dotnet')]
 api-types-check:
@@ -198,14 +212,14 @@ net-migration context name:
     #!/usr/bin/env bash
     set -euo pipefail
     case {{quote(context)}} in
-        auth) class=AuthDbContext dir=Auth/Migrations ;;
-        registry) class=CatalogDbContext dir=Data/CatalogMigrations ;;
-        tenant) class=TenantDbContext dir=Data/TenantMigrations ;;
+        auth) class=AuthDbContext dir=Migrations project=src/FormBuilder.AuthApi ;;
+        registry) class=CatalogDbContext dir=Data/CatalogMigrations project=src/FormBuilder.FormApi ;;
+        tenant) class=TenantDbContext dir=Data/TenantMigrations project=src/FormBuilder.FormApi ;;
         *) echo "The context is auth, registry or tenant, not '"{{quote(context)}}"'." >&2; exit 1 ;;
     esac
     cd {{net_dir}}
     dotnet tool restore -v q
-    dotnet ef migrations add {{quote(name)}} --context "$class" -p src/FormBuilder.FormApi -o "$dir"
+    dotnet ef migrations add {{quote(name)}} --context "$class" -p "$project" -o "$dir"
 
 # ── Database ──────────────────────────────────────────────────────────────────
 

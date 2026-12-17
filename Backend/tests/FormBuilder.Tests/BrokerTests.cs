@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using FormBuilder.FormApi.Auth;
+using FormBuilder.AuthApi;
 using FormBuilder.FormApi.Messaging;
 
 namespace FormBuilder.Tests;
@@ -14,14 +14,14 @@ namespace FormBuilder.Tests;
 // GET /api/broker, against a real broker and its management API.
 public class BrokerTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx), IClassFixture<RabbitMqFixture>
 {
-    private WebApplicationFactory<Program> Instance(string? admins = "*", string? url = null, string? management = null) =>
-        Fx.Factory.WithWebHostBuilder(b => b
+    private ApiHosts Instance(string? admins = "*", string? url = null, string? management = null) =>
+        Fx.Hosts.WithWebHostBuilder(b => b
             .UseSetting("RABBITMQ_URL", url ?? mq.Url)
             .UseSetting(BrokerInfo.ManagementUrl, management ?? mq.ManagementUrl)
             .UseSetting(TenantClaims.BrokerAdmins, admins));
 
     // The permission is in the session, so the host under test must start it.
-    private static async Task<HttpClient> Owner(WebApplicationFactory<Program> host)
+    private static async Task<HttpClient> Owner(ApiHosts host)
     {
         var client = host.CreateClient();
         Assert.Equal(200, (int)(await LogIn(client, PostgresFixture.OwnerEmail)).StatusCode);

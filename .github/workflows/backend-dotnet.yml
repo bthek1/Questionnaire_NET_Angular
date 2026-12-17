@@ -26,3 +26,14 @@ jobs:
       - run: dotnet build --no-restore -c Release
       # Testcontainers starts postgres:16-alpine, rabbitmq:4.4-management-alpine and axllent/mailpit on the runner's Docker.
       - run: dotnet test --no-build -c Release --logger "console;verbosity=normal"
+
+  images:
+    # Both APIs come from one Dockerfile: target auth (AuthApi, :8100) and target form (FormApi, :8000).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        target: [auth, form]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target ${{ matrix.target }} -t form-builder-${{ matrix.target }} Backend

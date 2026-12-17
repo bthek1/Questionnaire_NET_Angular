@@ -1,77 +1,55 @@
 using System.Reflection;
-using Mono.Cecil;
+using System.Text.Json.Nodes;
 
 namespace FormBuilder.Tests;
 
-// The auth side and the form side become two programs (issue #23), so neither may use the other.
-// What both need is in FormBuilder.Common. Read from the compiled code, because a `using` that
-// nothing needs breaks no rule, and a fully qualified name breaks it without one.
+// AuthApi and FormApi are two programs (issue #23). FormApi has no users, no passwords and no email
+// addresses, so it must not even load the code that handles them. What both need is in
+// FormBuilder.Common. The compiler already stops one project from using the types of another that
+// it does not reference; these tests stop the reference.
 public class BoundaryTests
 {
-    private const string Auth = "FormBuilder.FormApi.Auth";
+    private static readonly Assembly Form = typeof(Program).Assembly;
+    private static readonly Assembly Auth = typeof(AuthApi.AuthProgram).Assembly;
+    private static readonly Assembly Common = typeof(AccessToken).Assembly;
 
-    // They start the program or hold its migrations, and know both sides until Phase 4.
-    private static readonly string[] Both = ["Program", "FormBuilder.FormApi.Cli", "FormBuilder.FormApi.Data.CatalogDbContext", "FormBuilder.FormApi.Data.CatalogTenant"];
-
-    private enum Side { Auth, Form, Common, Both, Outside }
+    private static bool IsIdentity(string name) =>
+        name.StartsWith("Microsoft.AspNetCore.Identity") || name.StartsWith("Microsoft.Extensions.Identity");
 
     [Fact]
-    public void The_auth_side_and_the_form_side_do_not_use_each_other()
+    public void FormApi_references_neither_AuthApi_nor_Identity()
     {
-        using var assembly = AssemblyDefinition.ReadAssembly(Assembly.GetAssembly(typeof(Program))!.Location);
-        var types = assembly.MainModule.GetTypes().ToList();
-        Assert.Contains(types, t => SideOf(t) == Side.Auth);
-        Assert.Contains(types, t => SideOf(t) == Side.Common);
+        var used = Form.GetReferencedAssemblies().Select(a => a.Name!).ToList();
 
-        var broken = types
-            .SelectMany(t => Used(t).Select(used => (From: t, To: used)))
-            .Where(x => (SideOf(x.From), SideOf(x.To)) is
-                (Side.Auth, Side.Form or Side.Both) or (Side.Form, Side.Auth) or (Side.Common, Side.Auth or Side.Form or Side.Both))
-            .Select(x => $"{Outermost(x.From).FullName} uses {Outermost(x.To).FullName}")
-            .Distinct().Order();
-
-        Assert.Empty(broken);
+        Assert.Contains(Common.GetName().Name, used);
+        Assert.DoesNotContain(Auth.GetName().Name, used);
+        Assert.DoesNotContain(used, IsIdentity);
+        // Also no package that only comes along: the deps file lists everything the program loads.
+        Assert.DoesNotContain(Packages(Form), p => IsIdentity(p) || p.StartsWith(Auth.GetName().Name!));
     }
 
-    private static TypeReference Outermost(TypeReference t) => t.DeclaringType is { } outer ? Outermost(outer) : t;
-
-    private static Side SideOf(TypeReference type)
+    [Fact]
+    public void AuthApi_does_not_reference_FormApi()
     {
-        var t = Outermost(type);
-        if (Both.Contains(t.FullName) || t.Namespace == "FormBuilder.FormApi.Data.CatalogMigrations") return Side.Both;
-        if (t.Namespace == Auth || t.Namespace.StartsWith(Auth + ".")) return Side.Auth;
-        if (t.Namespace == "FormBuilder.Common") return Side.Common;
-        return t.Namespace.StartsWith("FormBuilder.FormApi") ? Side.Form : Side.Outside;
+        Assert.DoesNotContain(Form.GetName().Name, Auth.GetReferencedAssemblies().Select(a => a.Name));
+        Assert.DoesNotContain(Packages(Auth), p => p.StartsWith(Form.GetName().Name!));
     }
 
-    private static IEnumerable<TypeReference> Used(TypeDefinition t)
+    [Fact]
+    public void Common_references_neither_API()
     {
-        IEnumerable<TypeReference?> all =
-        [
-            t.BaseType,
-            .. t.Interfaces.Select(i => i.InterfaceType),
-            .. t.Fields.Select(f => f.FieldType),
-            .. t.Methods.SelectMany(m => m.Parameters.Select(p => p.ParameterType).Append(m.ReturnType)),
-            .. t.Methods.Where(m => m.HasBody).SelectMany(m => m.Body.Variables.Select(v => v.VariableType)
-                .Concat(m.Body.Instructions.SelectMany(i => Named(i.Operand)))),
-        ];
-        return all.OfType<TypeReference>().SelectMany(Parts);
+        var used = Common.GetReferencedAssemblies().Select(a => a.Name!).ToList();
+
+        Assert.DoesNotContain(Form.GetName().Name, used);
+        Assert.DoesNotContain(Auth.GetName().Name, used);
+        Assert.DoesNotContain(used, IsIdentity);
     }
 
-    private static IEnumerable<TypeReference> Named(object? operand) => operand switch
+    // The package and project names in <assembly>.deps.json, which the build puts next to the tests.
+    private static IEnumerable<string> Packages(Assembly assembly)
     {
-        TypeReference type => [type],
-        GenericInstanceMethod method => [method.DeclaringType, method.ReturnType, .. method.GenericArguments],
-        MethodReference method => [method.DeclaringType, method.ReturnType],
-        FieldReference field => [field.DeclaringType, field.FieldType],
-        _ => [],
-    };
-
-    // List<Form[]> uses List, Form[] and Form.
-    private static IEnumerable<TypeReference> Parts(TypeReference t) => t switch
-    {
-        GenericInstanceType generic => [generic.ElementType, .. generic.GenericArguments.SelectMany(Parts)],
-        TypeSpecification wrapped => Parts(wrapped.ElementType),
-        _ => [t],
-    };
+        var name = assembly.GetName().Name!;
+        var deps = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name + ".deps.json")))!;
+        return deps["libraries"]!.AsObject().Select(l => l.Key.Split('/')[0]).Where(l => l != name);
+    }
 }

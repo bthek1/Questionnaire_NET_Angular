@@ -57,8 +57,8 @@ public class FormStreamTests(PostgresFixture fx) : ApiTest(fx)
             events = seqs.Select(seq => new { seq, type = "value_changed", at = "2026-01-01T00:00:00Z", payload = new { name = "q1", value } }),
         });
 
-    private WebApplicationFactory<Program> Host(string setting, string value) =>
-        Fx.Factory.WithWebHostBuilder(b => b.UseSetting(setting, value));
+    private ApiHosts Host(string setting, string value) =>
+        Fx.Hosts.WithWebHostBuilder(b => b.UseSetting(setting, value));
 
     [Fact]
     public async Task It_starts_with_the_latest_stored_seq_and_holds_no_answers()
@@ -148,7 +148,7 @@ public class FormStreamTests(PostgresFixture fx) : ApiTest(fx)
 
         foreach (var client in new[] { Anonymous, Client })
             Assert.Equal(204, (int)(await client.GetAsync(StreamReader.Url(form.ShareToken))).StatusCode);
-        Assert.Equal(0, Fx.Factory.Services.GetRequiredService<FormStreams>().Count(form.Id));
+        Assert.Equal(0, Fx.Hosts.Form.Services.GetRequiredService<FormStreams>().Count(form.Id));
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public class FormStreamTests(PostgresFixture fx) : ApiTest(fx)
         var form = await SeedForm();
         await using var host = Host("Live:StreamsPerForm", "1");
         var client = host.CreateClient();
-        var streams = host.Services.GetRequiredService<FormStreams>();
+        var streams = host.Form.Services.GetRequiredService<FormStreams>();
 
         var first = await StreamReader.Open(client, form.ShareToken);
         await AssertProblem(await client.GetAsync(StreamReader.Url(form.ShareToken)), 503,
@@ -189,7 +189,7 @@ public class FormStreamTests(PostgresFixture fx) : ApiTest(fx)
         await using var stream = await StreamReader.Open(host.CreateClient(), form.ShareToken);
         Assert.Equal(Changed(-1), await stream.Next());
 
-        host.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
+        host.Form.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
 
         Assert.Null(await stream.Next());
     }
@@ -197,7 +197,7 @@ public class FormStreamTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Signals_that_wait_are_merged_into_one()
     {
-        var streams = Fx.Factory.Services.GetRequiredService<FormStreams>();
+        var streams = Fx.Hosts.Form.Services.GetRequiredService<FormStreams>();
         var (tenant, id) = (Guid.NewGuid(), Guid.NewGuid());
         using var stream = streams.Subscribe(tenant, id)!;
         Task<FormSignal?> Next() => stream.NextAsync(TimeSpan.FromSeconds(5), CancellationToken.None);

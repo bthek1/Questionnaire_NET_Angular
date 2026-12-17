@@ -1,4 +1,4 @@
-"""Checks tenant_backup.py on three throwaway tenants, while an API serves them.
+"""Checks tenant_backup.py on three throwaway tenants, while FormApi serves them.
 
 Usage: uv run --no-project --with rich Backend/scripts/backup_check.py
 """
@@ -18,7 +18,7 @@ os.environ["DB_NAME"] = DB
 os.environ["AUTH_DB_NAME"] = f"{DB}_auth"
 
 import tenant_backup  # noqa: E402
-from bench_api import PASSWORD, api, auth_database, command, database, psql, register, tenant_database  # noqa: E402
+from bench_api import PASSWORD, Session, api, auth_database, command, database, psql, register, tenant_database  # noqa: E402
 from reports import DatabaseError  # noqa: E402
 
 TITLES = "SELECT string_agg(title, ',' ORDER BY title) FROM form_types"
@@ -47,7 +47,7 @@ def main() -> None:
         try:
             emails = [f"tenant{i}@example.com" for i in range(3)]
             for email in emails:
-                cmd, kwargs = command(DB, "create-user", email)
+                cmd, kwargs = command(DB, "AuthApi", "create-user", email)
                 subprocess.run(cmd, input=PASSWORD + "\n", text=True, check=True, **kwargs)
             register(DB)
             ids = dict(line.split("|") for line in psql("SELECT email, tenant_id FROM asp_net_users", auth_database(DB)).split())
@@ -55,13 +55,13 @@ def main() -> None:
             titles = lambda: [psql(TITLES, db).strip() for db in dbs]  # noqa: E731
 
             with api(DB, URL):
-                cookies = [call("/api/auth/login?useCookies=true", {"email": e, "password": PASSWORD})[0] for e in emails]
-                for cookie in cookies:
-                    call("/api/form-types", {"title": "Before", "formJson": {}}, cookie)
+                sessions = [Session(e) for e in emails]
+                for session in sessions:
+                    call("/api/form-types", {"title": "Before", "formJson": {}}, session.cookie)
                 files.append(tenant_backup.backup(emails[1]))
                 assert stat.S_IMODE(files[0].stat().st_mode) == 0o600
-                for cookie in cookies:
-                    call("/api/form-types", {"title": "After", "formJson": {}}, cookie)
+                for session in sessions:
+                    call("/api/form-types", {"title": "After", "formJson": {}}, session.cookie)
 
                 kept.append(tenant_backup.restore(ids[emails[1]], files[0]))
 
@@ -71,13 +71,13 @@ def main() -> None:
                 # open to the old database fails once, at most one per connection of the pool.
                 for _ in range(5):
                     try:
-                        call("/api/form-types", cookie=cookies[1])
+                        call("/api/form-types", cookie=sessions[1].cookie)
                         break
                     except urllib.error.HTTPError as e:
                         assert e.code == 500, e
-                for cookie, total in zip(cookies, (2, 1, 2), strict=True):
-                    assert json.loads(call("/api/form-types", cookie=cookie)[1])["total"] == total
-                call("/api/form-types", {"title": "Later", "formJson": {}}, cookies[1])
+                for session, total in zip(sessions, (2, 1, 2), strict=True):
+                    assert json.loads(call("/api/form-types", cookie=session.cookie)[1])["total"] == total
+                call("/api/form-types", {"title": "Later", "formJson": {}}, sessions[1].cookie)
 
             before = titles()
             refused(f"not of {dbs[0]}", lambda: tenant_backup.restore(emails[0], files[0]))

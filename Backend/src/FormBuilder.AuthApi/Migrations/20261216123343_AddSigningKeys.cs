@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace FormBuilder.FormApi.Auth.Migrations
+namespace FormBuilder.AuthApi.Migrations
 {
     /// <inheritdoc />
     public partial class AddSigningKeys : Migration

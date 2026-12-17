@@ -6,11 +6,12 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Mvc.Testing.Handlers;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using FormBuilder.FormApi.Api;
-using FormBuilder.FormApi.Auth;
+using FormBuilder.AuthApi;
 using FormBuilder.FormApi.Data;
 using Testcontainers.PostgreSql;
 
@@ -26,7 +27,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     public static readonly Guid TenantId = new("0b0e0000-0000-7000-8000-000000000002");
     public const string OwnerEmail = "fixture-owner@example.com";
 
-    public ApiFactory Factory { get; private set; } = null!;
+    public ApiHosts Hosts { get; private set; } = null!;
     public string ConnectionString => _pg.GetConnectionString();
     public string AuthConnectionString => new NpgsqlConnectionStringBuilder(ConnectionString) { Database = AuthSetup.DatabaseName }.ConnectionString;
     public string OwnerCookie { get; private set; } = "";
@@ -34,11 +35,13 @@ public sealed class PostgresFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await _pg.StartAsync();
-        Factory = new ApiFactory(ConnectionString, AuthConnectionString);
+        Hosts = new ApiHosts(new ApiFactory<AuthProgram>(ConnectionString, AuthConnectionString), new ApiFactory<Program>(ConnectionString, AuthConnectionString));
         var output = new StringWriter();
-        if (await Cli.RunAsync(["migrate"], Factory.Services, TextReader.Null, output) != 0) throw new InvalidOperationException(output.ToString());
+        if (await AuthApi.Cli.RunAsync(["migrate"], Hosts.Auth.Services, TextReader.Null, output) != 0
+            || await FormApi.Cli.RunAsync(["migrate"], Hosts.Form.Services, TextReader.Null, output) != 0)
+            throw new InvalidOperationException(output.ToString());
 
-        using (var scope = Factory.Services.CreateScope())
+        using (var scope = Hosts.Auth.Services.CreateScope())
         {
             var auth = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
             auth.Add(new Tenant { Id = TenantId, Name = "Fixture tenant" });
@@ -49,19 +52,19 @@ public sealed class PostgresFixture : IAsyncLifetime
                 new AppUser { Id = OwnerId, TenantId = TenantId, UserName = OwnerEmail, Email = OwnerEmail, EmailConfirmed = true }, ApiTest.Password);
             if (!created.Succeeded) throw new InvalidOperationException(string.Join(" ", created.Errors.Select(e => e.Description)));
         }
-        using var client = Factory.CreateClient(new() { HandleCookies = false });
+        using var client = Hosts.CreateClient(new() { HandleCookies = false });
         var login = await client.PostAsJsonAsync("/api/auth/login?useCookies=true", new { email = OwnerEmail, password = ApiTest.Password });
         login.EnsureSuccessStatusCode();
         OwnerCookie = login.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
     }
 
-    // A client signed in as the fixture owner, on the main host or one derived from it.
-    public HttpClient OwnerClient(WebApplicationFactory<Program>? host = null) => SessionClient(host ?? Factory, OwnerCookie);
+    // A client signed in as the fixture owner, on the main hosts or ones derived from them.
+    public HttpClient OwnerClient(ApiHosts? hosts = null) => SessionClient(hosts ?? Hosts, OwnerCookie);
 
     // Sends a session cookie to every URL, as a careless client would, and an access token that it
-    // renews through the same host, as the app does. A run takes longer than one token lifetime.
-    public static HttpClient SessionClient(WebApplicationFactory<Program> host, string session) =>
-        host.CreateDefaultClient(new RedirectHandler(), new SessionCookies(session));
+    // renews through the same hosts, as the app does. A run takes longer than one token lifetime.
+    public static HttpClient SessionClient(ApiHosts hosts, string session) =>
+        hosts.CreateDefaultClient(new RedirectHandler(), new SessionCookies(session));
 
     private sealed class SessionCookies(string session) : DelegatingHandler
     {
@@ -88,15 +91,15 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        await Factory.DisposeAsync();
+        await Hosts.DisposeAsync();
         await _pg.DisposeAsync();
     }
 
     // What the first request of a new tenant starts, done here so that it does not get a 503.
     public async Task ProvisionAsync(Guid tenant)
     {
-        using var scope = Factory.Services.CreateScope();
-        var provisioner = Factory.Services.GetRequiredService<TenantProvisioner>();
+        using var scope = Hosts.Form.Services.CreateScope();
+        var provisioner = Hosts.Form.Services.GetRequiredService<TenantProvisioner>();
         await provisioner.RegisterAsync(tenant, scope.ServiceProvider.GetRequiredService<RegistryDbContext>(), default);
         await provisioner.ProvisionAsync(tenant);
     }
@@ -134,7 +137,9 @@ public sealed class PostgresFixture : IAsyncLifetime
     }
 }
 
-public sealed class ApiFactory(string connectionString, string authConnectionString) : WebApplicationFactory<Program>
+// One API host with the settings of the tests. Both APIs get all of them; each reads its own.
+public sealed class ApiFactory<TEntryPoint>(string connectionString, string authConnectionString) : WebApplicationFactory<TEntryPoint>
+    where TEntryPoint : class
 {
     // Every test client comes from one address, so the per-IP login limit is
     // raised here. AuthTests lowers it on its own host to test the limit.
@@ -146,6 +151,83 @@ public sealed class ApiFactory(string connectionString, string authConnectionStr
         .UseSetting(AuthSetup.AllowRegistration, "true")
         .UseSetting(AuthSetup.RateLimitPerMinute, "100000")
         .UseSetting(VisitorLimits.WritesPerMinute, "100000");
+}
+
+// AuthApi and FormApi in memory, as the proxy shows them to the browser: a client of these hosts
+// sends /api/auth/* to AuthApi and the rest to FormApi, with one cookie jar. FormApi reads the
+// public keys from this AuthApi, as it would over HTTP.
+public sealed class ApiHosts : IAsyncDisposable
+{
+    public WebApplicationFactory<AuthProgram> Auth { get; }
+    public WebApplicationFactory<Program> Form { get; }
+
+    // While true, AuthApi answers nothing, to FormApi or to a client, as if its process had stopped.
+    public bool AuthStopped { get; set; }
+
+    // False when the AuthApi host belongs to other hosts, which dispose it.
+    private readonly bool _ownsAuth;
+
+    public ApiHosts(WebApplicationFactory<AuthProgram> auth, WebApplicationFactory<Program> form, bool ownsAuth = true)
+    {
+        Auth = auth;
+        _ownsAuth = ownsAuth;
+        Form = form.WithWebHostBuilder(b => b.ConfigureTestServices(s => s
+            .AddHttpClient(AccessTokenAuth.KeysClient)
+            .ConfigurePrimaryHttpMessageHandler(() => ToAuth())));
+    }
+
+    // Both APIs again, with more settings or services. Each reads what is its own.
+    public ApiHosts WithWebHostBuilder(Action<IWebHostBuilder> configure) =>
+        new(Auth.WithWebHostBuilder(configure), Form.WithWebHostBuilder(configure));
+
+    // Another FormApi instance next to the same AuthApi.
+    public ApiHosts WithForm(Action<IWebHostBuilder> configure) => new(Auth, Form.WithWebHostBuilder(configure), ownsAuth: false);
+
+    // Like WebApplicationFactory.CreateClient: redirects and cookies unless the options say no.
+    public HttpClient CreateClient(WebApplicationFactoryClientOptions? options = null)
+    {
+        options ??= new();
+        var handlers = new List<DelegatingHandler>();
+        if (options.AllowAutoRedirect) handlers.Add(new RedirectHandler(options.MaxAutomaticRedirections));
+        if (options.HandleCookies) handlers.Add(new CookieContainerHandler());
+        return Client(options.BaseAddress, [.. handlers]);
+    }
+
+    public HttpClient CreateDefaultClient(params DelegatingHandler[] handlers) => Client(new Uri("http://localhost"), handlers);
+
+    private HttpClient Client(Uri baseAddress, DelegatingHandler[] handlers)
+    {
+        HttpMessageHandler inner = new ByPath(ToAuth(), Form.Server.CreateHandler());
+        foreach (var handler in handlers.Reverse())
+        {
+            handler.InnerHandler = inner;
+            inner = handler;
+        }
+        return new HttpClient(inner) { BaseAddress = baseAddress };
+    }
+
+    private HttpMessageHandler ToAuth() => new Stoppable(this) { InnerHandler = Auth.Server.CreateHandler() };
+
+    public async ValueTask DisposeAsync()
+    {
+        await Form.DisposeAsync();
+        if (_ownsAuth) await Auth.DisposeAsync();
+    }
+
+    private sealed class ByPath(HttpMessageHandler auth, HttpMessageHandler form) : HttpMessageHandler
+    {
+        private readonly HttpMessageInvoker _auth = new(auth);
+        private readonly HttpMessageInvoker _form = new(form);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            (request.RequestUri!.AbsolutePath.StartsWith(AccessToken.AuthPrefix + "/") ? _auth : _form).SendAsync(request, ct);
+    }
+
+    private sealed class Stoppable(ApiHosts hosts) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            hosts.AuthStopped ? throw new HttpRequestException("Connection refused (AuthApi is stopped).") : base.SendAsync(request, ct);
+    }
 }
 
 public sealed class FixedTime(DateTimeOffset now) : TimeProvider
@@ -172,7 +254,7 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
     // Signed in as PostgresFixture.OwnerId.
     protected HttpClient Client { get; } = fx.OwnerClient();
     // No session.
-    protected HttpClient Anonymous { get; } = fx.Factory.CreateClient();
+    protected HttpClient Anonymous { get; } = fx.Hosts.CreateClient();
 
     public Task InitializeAsync() => Fx.ResetAsync();
     public Task DisposeAsync() => Task.CompletedTask;
@@ -249,7 +331,7 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
     // A client holding the session cookie of a new user.
     protected async Task<HttpClient> SignedInClient(string email = "owner@example.com", bool register = true)
     {
-        var client = Fx.Factory.CreateClient();
+        var client = Fx.Hosts.CreateClient();
         if (register) Assert.Equal(200, (int)(await Register(client, email)).StatusCode);
         Assert.Equal(200, (int)(await LogIn(client, email)).StatusCode);
         await Fx.ProvisionAsync((Guid)(await Body(await client.GetAsync("/api/auth/me")))["tenantId"]!);
@@ -269,7 +351,7 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
     protected async Task<HttpClient> ColleagueClient()
     {
         var output = new StringWriter();
-        var code = await Cli.RunAsync(["create-user", ColleagueEmail, PostgresFixture.OwnerEmail], Fx.Factory.Services, new StringReader(Password), output);
+        var code = await AuthApi.Cli.RunAsync(["create-user", ColleagueEmail, PostgresFixture.OwnerEmail], Fx.Hosts.Auth.Services, new StringReader(Password), output);
         Assert.True(code == 0, output.ToString());
         return await SignedInClient(ColleagueEmail, register: false);
     }

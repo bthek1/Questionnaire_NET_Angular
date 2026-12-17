@@ -1,8 +1,11 @@
-// Generated from the backend OpenAPI document by `just api-types`. Do not
-// declare API shapes by hand here; alias them from the schema.
+// Generated from the OpenAPI documents of the two backend APIs by `just api-types`:
+// schema.d.ts from FormApi, auth-schema.d.ts from AuthApi (everything under /api/auth).
+// Do not declare API shapes by hand here; alias them from the schemas.
+import type { components as AuthComponents } from '@/api/auth-schema'
 import type { components, operations } from '@/api/schema'
 
 type Schemas = components['schemas']
+type AuthSchemas = AuthComponents['schemas']
 
 export type FormType = Schemas['FormTypeDto']
 export type Form = Schemas['FormDto']
@@ -35,11 +38,11 @@ export type AppendFormEventsRequest = Schemas['AppendFormEventsRequest']
 export type Broker = Schemas['BrokerDto']
 
 export type ShareLinkTenant = Schemas['ShareLinkDto']
-export type Tenant = Schemas['TenantDto']
-export type User = Schemas['UserDto']
-export type Token = Schemas['TokenDto']
-export type AuthConfig = Schemas['AuthConfigDto']
+export type Tenant = AuthSchemas['TenantDto']
+export type User = AuthSchemas['UserDto']
+export type Token = AuthSchemas['TokenDto']
+export type AuthConfig = AuthSchemas['AuthConfigDto']
 // Register and login take the same body; login's two-factor fields stay unused.
-export type Credentials = Schemas['RegisterRequest']
-export type ResetPasswordRequest = Schemas['ResetPasswordRequest']
-export type AccountInfo = Schemas['InfoResponse']
+export type Credentials = AuthSchemas['RegisterRequest']
+export type ResetPasswordRequest = AuthSchemas['ResetPasswordRequest']
+export type AccountInfo = AuthSchemas['InfoResponse']

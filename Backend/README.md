@@ -1,32 +1,43 @@
 # Form Builder API (.NET)
 
-ASP.NET Core 10 Minimal API with EF Core 10 on PostgreSQL. It replaced the original Django backend. Issue #11 renamed "questionnaire" to "form" in the routes (`/api/form-types`, `/api/forms`) and the JSON fields (`formJson`, `formTypeIds`). Issue #12 removed the Django compatibility layer (DRF error bodies, DRF field parsing, Python date and PDF formatting, Django table names).
+ASP.NET Core 10 Minimal APIs with EF Core 10 on PostgreSQL: AuthApi and FormApi, two programs since issue #23 (see [Two APIs](#two-apis)). They replaced the original Django backend. Issue #11 renamed "questionnaire" to "form" in the routes (`/api/form-types`, `/api/forms`) and the JSON fields (`formJson`, `formTypeIds`). Issue #12 removed the Django compatibility layer (DRF error bodies, DRF field parsing, Python date and PDF formatting, Django table names).
 
 ## API conventions
 
+Paths in this file are under `src/FormBuilder.FormApi/` unless they start with another project.
+
 | Concern | How | Where |
 |---|---|---|
-| Errors | RFC 9457 `application/problem+json` for every error: `detail` for 404, 409 and the PDF 400, an `errors` map (camelCase keys) for validation | `Common/ApiResults.cs`, `AddProblemDetails` in `Program.cs` |
+| Errors | RFC 9457 `application/problem+json` for every error: `detail` for 404, 409 and the PDF 400, an `errors` map (camelCase keys) for validation | `FormBuilder.Common/ApiResults.cs`, `AddApiDefaults` in `FormBuilder.Common/ApiDefaults.cs` |
 | Request bodies | Records validated by `AddValidation()` (`[Required]`, `[MaxLength]`, `[NotBlank]`). On PATCH, null or missing means unchanged. Checks that need the database return `ApiResults.Invalid` | `Api/Requests.cs` |
 | Responses | `TypedResults` with `Results<...>` return types, `WithName`, and `ProducesProblem` for problem statuses | `Api/*Endpoints.cs` |
-| OpenAPI | Document at `/openapi/v1.json` in Development. `just api-types` also writes it to `Backend/openapi/FormBuilder.FormApi.json` at build time (`Microsoft.Extensions.ApiDescription.Server`); the frontend types are generated from that file ([openapi-types.instructions.md](../.github/instructions/openapi-types.instructions.md)) | `MapOpenApi()` in `Program.cs`, `ApiJson.DescribeJsonElement` |
-| Dates | `DateTime` with `Kind = Utc`, ISO 8601 with `Z`. Clock is the injected `TimeProvider`, truncated to microseconds | `Common/TimeProviderExtensions.cs` |
+| OpenAPI | Each API serves its document at `/openapi/v1.json` in Development. `just api-types` also writes them to `Backend/openapi/FormBuilder.FormApi.json` and `FormBuilder.AuthApi.json` at build time (`Microsoft.Extensions.ApiDescription.Server`); the frontend types are generated from those files ([openapi-types.instructions.md](../.github/instructions/openapi-types.instructions.md)) | `MapOpenApi()` in each `Program.cs`, `ApiJson.DescribeJsonElement` |
+| Dates | `DateTime` with `Kind = Utc`, ISO 8601 with `Z`. Clock is the injected `TimeProvider`, truncated to microseconds | `FormBuilder.Common/TimeProviderExtensions.cs` |
 | Names | Snake case tables and columns from `UseSnakeCaseNamingConvention`. Identity's own table and index names are renamed by hand (`asp_net_users`, ...) | `OnConfiguring` and `Configure` in each `DbContext` |
-| Auth | See [Authentication](#authentication) and [Two sides](#two-sides) | `Auth/` |
+| Auth | See [Authentication](#authentication) and [Two APIs](#two-apis) | `src/FormBuilder.AuthApi/` |
 
-### Two sides
+### Two APIs
 
-Issue #23 splits this API into AuthApi and FormApi. Until then it is one program with two sides that do not use each other:
+Issue #23 split the API into two programs. The browser sees one origin: a proxy sends `/api/auth/*` to AuthApi and the rest of `/api` to FormApi.
 
-| Side | Namespace | Holds |
-|---|---|---|
-| Auth | `FormBuilder.FormApi.Auth` | Sign-in, accounts, organisations and their users, permissions, every email |
-| Form | the rest of `FormBuilder.FormApi` | Forms, batteries, tenant databases, live updates, the outbox, `/api/broker` |
-| Common | `FormBuilder.Common` | What both need: problems, JSON settings, claim names, the RabbitMQ base class, the message contract. Never an entity, a `DbContext` or an endpoint |
+| Project | Port | Holds | Database | Health |
+|---|---|---|---|---|
+| `src/FormBuilder.AuthApi` | 8100 | Sign-in, accounts, organisations and their users, permissions, the signing keys, every email | `form_builder_auth` | `GET /api/auth/health` |
+| `src/FormBuilder.FormApi` | 8000 | Forms, batteries, tenant databases, live updates, the outbox, `/api/broker`, the PDF, the public pages | the catalog and the tenant databases | `GET /api/health` |
+| `src/FormBuilder.Common` | | What both need: problems, `ApiDefaults`, JSON settings, claim names, the access token names, the RabbitMQ base class, the message contract. Never an entity, a `DbContext` or an endpoint | | |
 
-- The form side knows a user only by the claims of the [access token](#access-tokens) (`AppClaims`): the user id, the tenant id and the permissions. It never reads the session cookie. It asks the auth side for an email with a message (`TenantNotice`).
-- `BoundaryTests` reads the compiled code and fails when one side uses the other. Only `Program`, `Cli` and `CatalogDbContext` (the migrations) know both. Each side has its own database: the auth side `form_builder_auth`, the form side the catalog and the tenant databases.
-- Auth endpoints are under `/api/auth/`. Everything else is on the form side.
+- **A new endpoint** goes to AuthApi when it is about accounts, organisations, permissions or email addresses, and its URL starts with `/api/auth/`. Everything else goes to FormApi, and its URL must not start with `/api/auth/`.
+- FormApi knows a user only by the claims of the [access token](#access-tokens) (`AppClaims`): the user id, the tenant id and the permissions. It never receives the session cookie, has no Identity package and no email address. It asks AuthApi for an email with a message (`TenantNotice`).
+- FormApi reads the public keys from AuthApi over HTTP at `AUTH_URL` (default `http://localhost:8100`), not through the proxy, and keeps them. So FormApi needs AuthApi only to load the keys once, and every 30 minutes after that.
+- `BoundaryTests` fails when FormApi references AuthApi or an Identity package (in its compiled references or its deps file), when AuthApi references FormApi, or when Common references either. The compiler stops the rest.
+- **The proxy rule.** The first match wins, so `/api/auth` comes first. The Angular dev server does this with `Frontend/proxy.conf.json`. A production proxy needs the same two rules, for example in nginx:
+
+  ```nginx
+  location /api/auth/ { proxy_pass http://auth-api:8100; }
+  location /api/      { proxy_pass http://form-api:8000; proxy_buffering off; }  # live updates are SSE
+  ```
+
+- While AuthApi is stopped: visitors open, fill in and submit forms; an owner keeps working until the access token expires, then gets 401 and the app keeps the session and shows the error; the email of a submit waits in the queue. A FormApi that started without AuthApi answers 503 ("Sign-in cannot be checked right now") to requests with a token until it has the keys. `AuthStoppedTests` covers each.
 
 The Angular app is the only client. A contract change updates the backend, the Angular service and its spec, and the e2e seeds (`Frontend/e2e/`) together.
 
@@ -60,25 +71,25 @@ Run from the repo root.
 
 | Command | What it does |
 |---|---|
-| `just dev` | Start Postgres and RabbitMQ, apply migrations, then run the API on :8000 and Angular on :4200 |
-| `just net-dev` | Start the API on `http://0.0.0.0:8000`, without RabbitMQ |
-| `just net-dev-second` | Start a second API on :8001 next to `just dev`, with RabbitMQ between them |
+| `just dev` | Start Postgres and RabbitMQ, apply migrations, then run AuthApi on :8100, FormApi on :8000 (both with `dotnet watch`) and Angular on :4200 |
+| `just net-dev` | Start AuthApi on :8100 and FormApi on `http://0.0.0.0:8000`, without RabbitMQ |
+| `just net-dev-second` | Start a second FormApi on :8001 next to `just dev`, with RabbitMQ between them |
 | `just mq-up`, `just mq-down` | Start and stop RabbitMQ. Management page: http://localhost:15672 (`form_builder` / `form_builder_pass`). To open it from other machines, set `RABBITMQ_UI_BIND=0.0.0.0` in `Backend/.env`, then run `just mq-up` |
 | `just mq-report` | Messages and consumers per queue, dead letters, and the outbox rows of each tenant that are not published yet. Target: 0 dead and 0 unpublished |
 | `just sync-bench` | Time a change until another client has loaded it, on one API and across two |
-| `just net-migrate` | Apply EF migrations: the auth database, the catalog, then [every tenant](#a-database-per-tenant). Stops while the users are [only in the catalog](#users-from-before-the-auth-database) |
+| `just net-migrate` | Apply EF migrations: the auth database (AuthApi `migrate`), then the catalog and [every tenant](#a-database-per-tenant) (FormApi `migrate`). Stops while the users are [only in the catalog](#users-from-before-the-auth-database) |
 | `just net-split-auth` | Copy the users, tenants and keys from the catalog to the auth database (issue #23). See [Users from before the auth database](#users-from-before-the-auth-database) |
 | `just net-test` | Run all tests (starts a throwaway Postgres and RabbitMQ with Testcontainers; needs Docker) |
 | `just net-coverage` | Run all tests with line coverage and print a per-file table (`scripts/coverage.py`) |
-| `just net-secret KEY value` | Keep a setting of this machine, such as `SMTP_URL`, in .NET user secrets: outside the repo, loaded in Development only. Restart the API after a change |
+| `just net-secret KEY value` | Keep a setting of this machine, such as `SMTP_URL`, in .NET user secrets: outside the repo, loaded in Development only. Both APIs have the same `UserSecretsId`, so one call reaches both. Restart them after a change |
 | `just net-migration context Name` | Add an EF migration. The context is `auth`, `registry` or `tenant` (see [Migrations](#migrations)) |
 | `just net-tenant-backup <tenant>`, `just net-tenant-restore <tenant> <file>` | [Back up and restore one tenant](#back-up-and-restore-one-tenant) |
 | `just net-tenant-backup-check` | Check both on three throwaway tenants, with an API running |
-| `just connection-bench [tenants]` | Count the database connections of two API instances with every tenant in use. Throwaway databases |
+| `just connection-bench [tenants]` | Count the database connections of AuthApi and two FormApi instances with every tenant in use. Throwaway databases |
 | `just register-bench` | Time from a registration to the first form type, with a database per tenant. Throwaway databases |
 | `just net-create-user email [colleague]` | Create a user with a confirmed email (asks for the password without echoing it). With the email of a colleague, the user joins their [tenant](#tenants); without, they get their own. Use it to add a colleague, and when registration is off |
 | `just events-report` | Event log reliability of each tenant and in total: mismatch and gap rates over submitted forms with a log, then the latest 10 problem forms, then events without a visitor signature |
-| `docker compose -f Backend/docker-compose.yml --profile api up -d --build` | Run Postgres and the API image (`Dockerfile`) in Docker instead of `dotnet run` |
+| `docker compose -f Backend/docker-compose.yml --profile api up -d --build` | Run Postgres and the two API images in Docker instead of `dotnet run`: `Dockerfile` has the targets `auth` (service `auth-api`, :8100) and `form` (service `api`, :8000). Each runs its own `migrate` before it starts |
 
 ## Configuration
 
@@ -89,6 +100,7 @@ Environment variables:
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` | the local docker-compose server |
 | `DB_NAME` | `form_builder_catalog`, the [catalog](#a-database-per-tenant). The names of the tenant databases come from their ids |
 | `AUTH_DB_NAME` | `form_builder_auth`, the [auth database](#database-contexts): users, organisation names and keys |
+| `AUTH_URL` | `http://localhost:8100`. FormApi only: where it reads the public keys of AuthApi, without the proxy |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` (comma separated) |
 | `ConnectionStrings__Default` | overrides all `DB_*` values. Its database is the catalog |
 | `ConnectionStrings__Auth` | overrides all `DB_*` values and `AUTH_DB_NAME` for the auth database |
@@ -140,10 +152,10 @@ Issue #23, Phase 3. The auth side signs a JWT (JSON Web Token) with ES256, and t
 | `access` | `/api` | The JWT: `sub` (user id), `tenant_id`, `permission`. No email, no name | The token 5 minutes, the cookie 14 days |
 
 - **The cookie outlives its token on purpose.** An expired token still arrives, and the form side answers 401 with the type `/problems/session-expired` on every endpoint, public ones included (`UseAccessTokenCheck`). Read as a visitor instead, an owner would get 404 for their own private forms. No `access` cookie at all is a visitor.
-- **Which scheme reads a request:** the default scheme `ByPath` (`Program.cs`) sends `/api/auth/*` to Identity and the rest to `AccessToken` (`Api/AccessTokenAuth.cs`). So no form endpoint accepts the session cookie, and none accepts a token in a header.
+- **Which scheme reads a request:** AuthApi has only Identity. FormApi has only `AccessToken` (`Api/AccessTokenAuth.cs`), which reads the `access` cookie. So no form endpoint accepts the session cookie, and none accepts a token in a header.
 - **Checks:** issuer `form-builder-auth`, audience `form-builder-forms`, algorithm ES256 only, signature, and the lifetime with no clock skew, on `TimeProvider`.
-- **Keys** (`Auth/SigningKeys.cs`, table `signing_keys`): P-256, the private key encrypted with Data Protection. A key is made on demand, at the first token or key request that needs one. Every 30 days a new key is published 1 hour before it signs; validators reload the keys every 30 minutes. The old key stays published until its last token has expired, and is deleted a day later.
-- **Published** at `/api/auth/.well-known/openid-configuration` and `/api/auth/.well-known/jwks`, for a form API in another process (Phase 4). While both sides are one process, `LocalKeyDocuments` hands the same documents to the JwtBearer handler without HTTP.
+- **Keys** (`FormBuilder.AuthApi/SigningKeys.cs`, table `signing_keys`): P-256, the private key encrypted with Data Protection. A key is made on demand, at the first token or key request that needs one. Every 30 days a new key is published 1 hour before it signs; validators reload the keys every 30 minutes. The old key stays published until its last token has expired, and is deleted a day later.
+- **Published** at `/api/auth/.well-known/openid-configuration` and `/api/auth/.well-known/jwks`. FormApi reads them from `AUTH_URL` with the standard `ConfigurationManager`. Until the keys have loaded once, a request with a token gets 503, not 401: the token cannot be checked yet (`KeyDocuments.Loaded`).
 - **The app** (`AuthService`) calls `token` at startup and a minute before expiry while the page is visible, because a beacon and an event stream cannot send a refused request again. `apiInterceptor` renews once on `/problems/session-expired`, shared by every request that failed at the same time, then sends them again. If `token` answers 401, an owner page goes to login and a public page goes on as a visitor. If the auth side does not answer, the session stays and the error shows.
 - A copied token works until it expires. Logout removes the cookie but cannot recall a token.
 
@@ -152,7 +164,7 @@ Issue #23, Phase 3. The auth side signs a JWT (JSON Web Token) with ES256, and t
 - **Secure by default.** A fallback policy requires a signed-in user on every endpoint, including URLs that match no endpoint (401 signed out, 404 signed in). An endpoint is public only with `.AllowAnonymous()`.
 - **Public**: health, the OpenAPI document, `GET /api/auth/config`, `token`, `logout`, the two key documents, Identity's signed-out endpoints (a `Finally` convention in `AuthEndpoints` marks them), the five lists under `/api/public/`, everything under `/api/tenants/{tenant}/` ([public pages](#public-pages), 16 endpoints, 9 of them with a share token), and `GET /api/share-links/{token}`. Respondents have no account; the token is their key.
 - **Owner endpoints have no tenant in the URL.** They take it from the access token, and answer 401 signed out.
-- `EndpointAuthTests` reads the live route table. A new public endpoint must be added to its list, and every other endpoint must answer 401 signed out.
+- `EndpointAuthTests` reads the live route tables of both APIs. A new public endpoint must be added to its list, and every other endpoint must answer 401 signed out.
 
 ### Tenants
 
@@ -160,7 +172,7 @@ A tenant is an organisation (issue #21). The UI says "organisation". In the rest
 
 - A user belongs to exactly one tenant (`asp_net_users.tenant_id`). All users of a tenant have the same rights: they create, edit and delete its form types and battery types, and read every answer. There are no roles.
 - A new user without a tenant gets one, named after their email (`AuthDbContext.StampTimes`, because Identity's register endpoint creates the user itself). Only `just net-create-user email colleague` adds a user to an existing tenant.
-- The tenant id is a claim in the session cookie (`Auth/TenantClaims.cs`), so an ownership check needs no query. A session without the claim, from before tenants, is refused with 401 (`AuthSetup`). If a user can ever change tenant, update their security stamp, or the old cookie keeps the old tenant.
+- The tenant id is a claim in the session cookie (`FormBuilder.AuthApi/TenantClaims.cs`), so an ownership check needs no query. A session without the claim, from before tenants, is refused with 401 (`AuthSetup`). If a user can ever change tenant, update their security stamp, or the old cookie keeps the old tenant.
 - `GET /api/auth/tenant` returns `{ name, users }`, with the email addresses. `PATCH /api/auth/tenant` takes `{ name }` (required, at most 256 characters). Neither takes a tenant id. `GET /api/auth/me` holds `tenantName` for the header and `tenantId` for the share links.
 - The last save wins when two users edit one type at the same time. Nothing warns them.
 - The migration `AddTenants` made one tenant per existing user, with the id of that user. `owner_id` was renamed to `tenant_id` with its values unchanged.
@@ -286,7 +298,7 @@ With `RABBITMQ_URL` set, `Live/RabbitMqFormSignals.cs` carries each signal to ev
 - Requests never wait for the broker. A background service publishes from a buffer of 1000 signals; a full buffer drops the oldest and logs it.
 - While the broker is down, writes succeed and browsers on the same instance still get their signals. Browsers on other instances catch up on their 30 s load, or at once when the broker is back: each instance then tells all its open pages to look.
 - A submit sends two messages: a signal (`form.changed` with `submitted: true`) from that buffer, and a `tenant.notify` from the outbox for the [owner email](#owner-email). A lost signal costs at most 30 s, a lost email is never repaired.
-- `Common/RabbitMqService.cs` is the base of every service that uses the broker. Each has its own connection, and reconnects every 2 s by its own loop. The client's automatic recovery does not cover a broker that is down when the API starts.
+- `FormBuilder.Common/RabbitMqService.cs` is the base of every service that uses the broker. Each has its own connection, and reconnects every 2 s by its own loop. The client's automatic recovery does not cover a broker that is down when the API starts.
 
 To watch a message move: run `just dev` and `just net-dev-second`, open http://localhost:15672, then Queues. There is one `live.*` queue per API. Change an answer in an open form and see the message rate of both queues.
 
@@ -300,10 +312,10 @@ Every user of the tenant that owns a form gets an email with a link to the resul
 |---|---|
 | 1. The submit writes a `tenant.notify` row to `outbox_messages`: `{ tenantId, subject, text, link }` | `SubmitForm` in `Api/FormEndpoints.cs` |
 | 2. The submit wakes the dispatcher for its tenant. It publishes the row, waits for the broker's confirm, then sets `published_at` | `Messaging/OutboxDispatcher.cs` |
-| 3. The exchange sends it to `owner-email` | `Common/Topology.cs` |
-| 4. A worker looks up the users of the tenant, sends the email, commits its `processed_messages` row, then acks. It knows nothing about forms | `Auth/OwnerEmailWorker.cs` |
+| 3. The exchange sends it to `owner-email` | `FormBuilder.Common/Topology.cs` |
+| 4. A worker in AuthApi looks up the users of the tenant, sends the email, commits its `processed_messages` row, then acks. It knows nothing about forms | `FormBuilder.AuthApi/OwnerEmailWorker.cs` |
 
-Every API instance runs a dispatcher and a worker. `FOR UPDATE SKIP LOCKED` gives each dispatcher other rows, and the workers share one queue.
+Every FormApi instance runs a dispatcher, and every AuthApi instance a worker. `FOR UPDATE SKIP LOCKED` gives each dispatcher other rows, and the workers share one queue.
 
 | When this fails | What happens |
 |---|---|
@@ -456,8 +468,8 @@ The command copies with the ids and only reads the catalog. It never changes a r
 
 | Context | Folder | Database |
 |---|---|---|
-| `auth` | `Auth/Migrations` | the auth database |
-| `registry` | `Data/CatalogMigrations` (`CatalogDbContext`) | the catalog |
+| `auth` | `FormBuilder.AuthApi/Migrations` | the auth database |
+| `registry` | `Data/CatalogMigrations` (`CatalogDbContext`) | the catalog. Its auth tables from before issue #23 are plain classes (`CatalogUser`, ...), so FormApi needs no Identity package |
 | `tenant` | `Data/TenantMigrations` | each tenant |
 
 `SchemaTests` fails if a model has a change without a migration. Tenants migrate one after another, so for a time some have the new schema and others do not: add columns first, and remove old ones in a later release.
@@ -470,8 +482,9 @@ Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EF
 
 How the harness works (`Infrastructure.cs`):
 
-- `PostgresFixture` starts one `postgres:16-alpine` container through Testcontainers and runs the `migrate` command. Every class in the `db` collection shares it, so those classes run one after another.
-- `ApiTest` is the base class for API tests. `PostgresFixture` also creates one tenant with one owner (`TenantId` and `OwnerId`, fixed) and logs in once. `ApiTest.Client` is signed in as that owner and `Anonymous` has no session; `Fx.OwnerClient(host)` does the same on a derived host. These clients send the session cookie to every URL and an access token that they renew through the same host every 4 minutes (`PostgresFixture.SessionClient`), as the app does. `LogIn` also asks for a token after a successful login. Before each test it truncates the app tables and deletes every user but the owner, so the cookie stays valid. It provides `Register`, `LogIn`, `SignedInClient`, `Seed` (form types and battery types get the fixture owner), `Body`, `Patch`, `PostJson`, `NewType`, `JsonEquals`, `AddStray` (types of another tenant in the same database, which the tenant filter must hide), and the problem assertions `Errors`, `AssertProblem` and `AssertUnreadableBody`. `FixedTime` and `MovableTime` are `TimeProvider`s for tests.
+- `PostgresFixture` starts one `postgres:16-alpine` container through Testcontainers and runs the `migrate` command of each API.
+- `ApiHosts` runs AuthApi and FormApi in memory. Its clients send `/api/auth/*` to AuthApi and the rest to FormApi with one cookie jar, as the proxy does, and FormApi reads the keys from that AuthApi. `WithWebHostBuilder` derives both hosts with more settings (each reads its own); `WithForm` derives another FormApi next to the same AuthApi. `AuthStopped` makes AuthApi answer nothing, to clients and to FormApi. Every class in the `db` collection shares it, so those classes run one after another.
+- `ApiTest` is the base class for API tests. `PostgresFixture` also creates one tenant with one owner (`TenantId` and `OwnerId`, fixed) and logs in once. `ApiTest.Client` is signed in as that owner and `Anonymous` has no session; `Fx.OwnerClient(hosts)` does the same on derived hosts. These clients send the session cookie to every URL and an access token that they renew through the same host every 4 minutes (`PostgresFixture.SessionClient`), as the app does. `LogIn` also asks for a token after a successful login. Before each test it truncates the app tables and deletes every user but the owner, so the cookie stays valid. It provides `Register`, `LogIn`, `SignedInClient`, `Seed` (form types and battery types get the fixture owner), `Body`, `Patch`, `PostJson`, `NewType`, `JsonEquals`, `AddStray` (types of another tenant in the same database, which the tenant filter must hide), and the problem assertions `Errors`, `AssertProblem` and `AssertUnreadableBody`. `FixedTime` and `MovableTime` are `TimeProvider`s for tests.
 - `Db(tenant)` is the database of a tenant, by default the fixture tenant. `SignedInClient` waits until the database of the new tenant is ready. A test that registers by hand must call `Fx.ProvisionAsync(tenant)` or expect a 503.
 - Pure unit test classes take no base class and need no database.
 
@@ -479,12 +492,13 @@ How the harness works (`Infrastructure.cs`):
 |---|---|---|
 | `AccessTokenTests.cs` | `AccessTokenTests` | access tokens: a valid one signs in; expired, not yet valid, wrong key, wrong audience or issuer, `alg: none`, HMAC and garbage are 401 `session-expired` on owner and public endpoints; an owner with an expired token gets 401, not 404, for a private form; the session cookie and a bearer header are refused on the form side; cookie flags and token claims (no email); `token` without a session; logout removes both cookies; a changed password ends another session within one token lifetime; a standard validator reads the published keys; key rotation; the private key is encrypted |
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
-| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints equal an explicit list, all 26 endpoints about forms and every signed-in auth endpoint answer 401 signed out, all 9 share-token endpoints reach their handler, every public endpoint about forms names its tenant, 401 is a problem, unknown routes |
-| `BoundaryTests.cs` | `BoundaryTests` | the auth side and the form side do not use each other |
+| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints of both APIs equal an explicit list, all 26 endpoints about forms and every signed-in auth endpoint answer 401 signed out, all 9 share-token endpoints reach their handler, every public endpoint about forms names its tenant, 401 is a problem, unknown routes |
+| `BoundaryTests.cs` | `BoundaryTests` | FormApi references neither AuthApi nor Identity, AuthApi does not reference FormApi, Common references neither |
+| `AuthStoppedTests.cs` | `AuthStoppedTests` | with AuthApi stopped: a visitor opens, fills in and submits a form; an owner works until the token expires and then gets 401, not visitor answers; a FormApi started without AuthApi serves visitors and answers 503 to owners until it has the keys |
 | `OwnershipTests.cs` | `OwnershipTests` | a user of another tenant gets 404 on each owner row and endpoint, lists show only own rows, no linking another tenant's types, tenant set from the session, rows of another tenant in the same database hidden, `Cli.RunAsync` |
 | `FormStreamTests.cs` | `FormStreamTests` | live stream: first seq, signals per form after an append and a submit, many writers at once, none for a resend or a 409, 204, 404, 503, pings, API shutdown, merged signals |
 | `RabbitMqTests.cs` | `RabbitMqTests` | two API instances on one broker: signals cross, also for two tenants and never into the stream of the other, the broker stops and comes back, no broker at start, full buffer, unreadable message |
-| `OwnerEmailTests.cs` | `OwnerEmailTests` | the email about a submit: outbox row only for a successful submit and only with a broker, repeated message, retry, 5 failures and unreadable messages to the dead-letter queue, a worker that stops before its ack, two workers, 100 submits through a crash, two tenants on two instances, the sweep, a submit wakes its own tenant only, a tenant database that is down or does not answer, cleanup of every tenant after 7 days, dev mailbox |
+| `OwnerEmailTests.cs` | `OwnerEmailTests` | the email about a submit: outbox row only for a successful submit and only with a broker, repeated message, retry, 5 failures and unreadable messages to the dead-letter queue, a worker that stops before its ack, two workers, 100 submits through a crash, two tenants on two instances, a submit while AuthApi is stopped emailed when it is back, the sweep, a submit wakes its own tenant only, a tenant database that is down or does not answer, cleanup of every tenant after 7 days, dev mailbox |
 | `BrokerTests.cs` | `BrokerTests` | `GET /api/broker` on a real broker: connections, channels, queues, bindings and settings, who may see it, a permission that reaches an open session, no broker, broker down, wrong login, the management address |
 | `TenantTests.cs` | `TenantTests` | two users of one tenant: edit and delete each other's types, same answers everywhere, `create-user` with a colleague, tenant name and users, rename and its messages |
 | `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email to several users, one refused address, mail server down |
@@ -498,7 +512,7 @@ How the harness works (`Infrastructure.cs`):
 | `FormTests.cs` | `FormTests` | `/api/forms` CRUD, by-token, submit (snapshot, 409 on resubmit, concurrent submits), prior answers, ISO 8601 datetime output |
 | `FormListTests.cs`, `BatteryListTests.cs`, `TypeListTests.cs` | the same names | paging, every sort in both directions, the tie-break, filters, special characters in `search`, bad values, rows of other owners never counted, visitors get no answers |
 | `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, two SQL queries per list |
-| `ContractTests.cs` | `ContractTests` | contract edge cases: 404 problems on every resource, malformed JSON, OpenAPI document (typed schemas, matches the committed file), non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
+| `ContractTests.cs` | `ContractTests` | contract edge cases: 404 problems on every resource, malformed JSON, OpenAPI documents of both APIs (typed schemas, match the committed files), non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
 | `FormEventTests.cs` | `FormEventTests` | the three event endpoints (order, 404, 409, idempotent resend, validation problems, limits, cascade delete), `started_at` (set by the first stored event, not by empty or rejected batches) and the submit check (match, mismatch, gaps, no log) |
 | `FormServerEventTests.cs` | `FormServerEventTests` | the `created` and `submitted` events: every way to create a form, one per submit, kept out of the log and the activity, refused from a browser |
 | `FormEventVisitorTests.cs` | `FormEventVisitorTests` | the visitor signature: every event type and way to create a form, one per browser, kept by a resend and a sign-in, cookie flags, invalid cookies, the owner's codes, raw id never returned |

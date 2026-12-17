@@ -241,7 +241,7 @@ public class BatteryTests(PostgresFixture fx) : ApiTest(fx)
         for (var i = 0; i < 5; i++) await CreateBattery(bt.Id);
 
         var counter = new QueryCounter();
-        using var client = Fx.OwnerClient(Fx.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+        using var client = Fx.OwnerClient(Fx.Hosts.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
             s.ConfigureDbContext<TenantDbContext>(o => o.AddInterceptors(counter)))));
         var body = await Rows(await client.GetAsync(List));
 

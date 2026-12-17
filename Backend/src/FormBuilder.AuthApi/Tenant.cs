@@ -1,4 +1,4 @@
-namespace FormBuilder.FormApi.Auth;
+namespace FormBuilder.AuthApi;
 
 // An organisation. Its users share its form types and battery types, and through them
 // every form, battery and answer.

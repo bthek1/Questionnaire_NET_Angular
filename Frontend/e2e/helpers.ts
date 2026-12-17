@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { expect, type Locator, type Page, type APIRequestContext } from '@playwright/test'
 
-// E2E_BASE_URL picks the frontend, E2E_API_URL can point straight at a backend.
+// E2E_BASE_URL picks the frontend. E2E_API_URL can point at anything that routes /api/auth to
+// AuthApi and the rest of /api to FormApi, as the proxy does.
 export const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:4200'
 export const API = process.env.E2E_API_URL ?? `${BASE_URL}/api`
 const SHOTS = 'test-results/screenshots'

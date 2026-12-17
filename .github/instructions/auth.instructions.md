@@ -1,5 +1,5 @@
 ---
-applyTo: 'Backend/src/FormBuilder.FormApi/Api/**,Backend/src/FormBuilder.FormApi/Auth/**,Backend/src/FormBuilder.FormApi/Program.cs,Backend/tests/FormBuilder.Tests/**,Frontend/src/app/app.routes.ts,Frontend/src/app/api/**,Frontend/src/app/lib/auth-guard.ts,Frontend/src/app/pages/auth/**,Frontend/src/app/pages/instances/**,Frontend/e2e/**'
+applyTo: 'Backend/src/FormBuilder.FormApi/Api/**,Backend/src/FormBuilder.AuthApi/**,Backend/src/FormBuilder.FormApi/Program.cs,Backend/tests/FormBuilder.Tests/**,Frontend/src/app/app.routes.ts,Frontend/src/app/api/**,Frontend/src/app/lib/auth-guard.ts,Frontend/src/app/pages/auth/**,Frontend/src/app/pages/instances/**,Frontend/e2e/**'
 description: 'Use when adding or changing an endpoint, a query over owner data, a route, or a test that needs a session.'
 ---
 
@@ -9,8 +9,8 @@ Owners sign in with ASP.NET Core Identity and the cookie `session`, which reache
 
 ## A new endpoint
 
-- It needs a signed-in user by default (fallback policy in `Auth/AuthSetup.cs`). Do nothing for an owner endpoint.
-- Its URL decides how the user is known: under `/api/auth/` the session (auth side), anywhere else the access token (form side). Never read the session cookie, a token header or `UserManager` on the form side; use the claims (`user.TenantId()`, `user.May(...)`).
+- It needs a signed-in user by default (fallback policy in `AuthSetup.cs` of AuthApi and `Api/AccessTokenAuth.cs` of FormApi). Do nothing for an owner endpoint.
+- Its URL decides which API serves it and how the user is known: under `/api/auth/` AuthApi and the session, anywhere else FormApi and the access token. FormApi has no session cookie, token header or `UserManager`; use the claims (`user.TenantId()`, `user.May(...)`).
 - Make it public only with `.AllowAnonymous()`, and add its `"METHOD /route"` to the list in `EndpointAuthTests.cs`. That test fails for any anonymous endpoint not in the list.
 - If it is an owner endpoint, `EndpointAuthTests` counts it: raise the owner count (26) and add it to `OwnershipTests.A_user_of_another_tenant_gets_404_for_every_row_of_the_owner`.
 - A public endpoint is under `/api/tenants/{tenant}/`: map it with `app.MapTenantGroup(...)` and take `CurrentTenant tenant`. Raise the count (16) in `EndpointAuthTests.Every_endpoint_that_names_a_tenant_answers_404_for_an_unknown_one`. An owner endpoint never has a tenant in its URL. No public endpoint returns the name of a tenant, only its id. A public list over all tenants goes in `PublicListEndpoints.cs` with `EveryTenant`, and keeps its concurrency limit. A public list returns `FormDto.ForVisitor` or `BatteryDto.ForVisitor` to everyone, also to the tenant's own users. Never return `From` there: it holds the answers. The share token of an unsubmitted form is in the visitor list, so it is not a secret: an endpoint that takes a token returns no submitted answers to anyone but the owner (`user.IsIn(tenant.Id)`). A new secret field must be blanked in `ForVisitor`. An anonymous endpoint that writes needs `.RequireRateLimiting(...)`. See [Visitor access](../../Backend/README.md#visitor-access).
@@ -18,13 +18,13 @@ Owners sign in with ASP.NET Core Identity and the cookie `session`, which reache
 - A visitor or a user of another tenant changes answers only through a share token, never by id. A rename by token works only on rows that were created on the public page (`CreatedByVisitor`).
 - The `visitor` cookie is not a session. It only marks which browser caused a form event ([Visitor signature](../../Backend/README.md#visitor-signature)). Never use it to allow or refuse a request, and never return its value.
 
-- An endpoint about accounts or organisations goes in `Auth/`, under `/api/auth/`. Every other endpoint goes in `Api/`. `BoundaryTests` fails when one side uses the other.
+- An endpoint about accounts, organisations, permissions or email addresses goes in `Backend/src/FormBuilder.AuthApi/`, under `/api/auth/`. Every other endpoint goes in `Backend/src/FormBuilder.FormApi/Api/`, never under `/api/auth/` (the proxy would send it to AuthApi). FormApi must not reference AuthApi or Identity: `BoundaryTests` fails. Shared code goes in `FormBuilder.Common`.
 - A right that belongs to no tenant is a permission: add a name to `AppClaims`, give it in `TenantClaims`, and check it with `user.May(...)`.
 
 ## A query over owner data
 
 - A public list filters with `.PublicIn(tenant.Id)`. Apply it before the query's `Filter`, so `total` never counts a hidden row.
-- Take `TenantDbContext` for forms, types, batteries and events, and `RegistryDbContext` for the list of tenants. Users and organisation names are on the auth side (`AuthDbContext`, its own database), which form code must not use ([Two sides](../../Backend/README.md#two-sides)). Never join them ([Database contexts](../../Backend/README.md#database-contexts)). Take `TenantDbContext` as a handler parameter, not through another service: the 503 for a tenant without a database looks at the parameters.
+- Take `TenantDbContext` for forms, types, batteries and events, and `RegistryDbContext` for the list of tenants. Users and organisation names are on the auth side (`AuthDbContext`, its own database), which form code must not use ([Two APIs](../../Backend/README.md#two-apis)). Never join them ([Database contexts](../../Backend/README.md#database-contexts)). Take `TenantDbContext` as a handler parameter, not through another service: the 503 for a tenant without a database looks at the parameters.
 - Take `ClaimsPrincipal user` as a handler parameter and filter with `.OwnedBy(user)` (`Api/Ownership.cs`). Forms go through their type, batteries through their battery type.
 - Another tenant's row must answer exactly like a missing one: `ApiResults.NotFound(...)` or "does not exist" validation. Never 403.
 - A request that names another row (a type id, a battery type id) must check that row with `OwnedBy` too, or with `PublicIn` on the public page ([Visitor writes](../../Backend/README.md#visitor-writes)).

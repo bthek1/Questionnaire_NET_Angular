@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Identity;
 
-namespace FormBuilder.FormApi.Auth;
+namespace FormBuilder.AuthApi;
 
 // `dotnet run -- create-user <email> [colleague]` (just net-create-user). With the email of a
 // colleague, the new user joins their tenant; without, they get their own. Makes accounts when

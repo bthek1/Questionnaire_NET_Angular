@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace FormBuilder.Tests;
 
-// Reads the live route table, so a new endpoint is checked without editing this file.
+// Reads the live route tables of both APIs, so a new endpoint is checked without editing this file.
 // The fallback policy makes it private; it is public only if it is listed here.
 public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
 {
@@ -60,8 +60,9 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     ];
 
     // The dev endpoints are mapped only in Development with Auth:DevMailbox on, as in tests.
+    // Each API serves its own OpenAPI document, so that route is there twice.
     private static readonly string[] Other =
-        ["GET /api/health", "GET /openapi/{documentName}.json", "GET /api/auth/dev/mailbox/{email}", "GET /api/dev/broker"];
+        ["GET /api/health", "GET /api/auth/health", "GET /openapi/{documentName}.json", "GET /openapi/{documentName}.json", "GET /api/auth/dev/mailbox/{email}", "GET /api/dev/broker"];
 
     [Fact]
     public void Only_the_listed_endpoints_allow_anonymous_callers()
@@ -150,7 +151,8 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     private List<(string Key, string Method, string Url, bool Anonymous)> Endpoints() =>
-        Fx.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+        new[] { Fx.Hosts.Auth.Services, Fx.Hosts.Form.Services }
+            .SelectMany(services => services.GetRequiredService<EndpointDataSource>().Endpoints)
             .OfType<RouteEndpoint>()
             .SelectMany(e => e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Select(method => (
                 // A group root is reported with a trailing slash.

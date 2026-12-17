@@ -1,15 +1,13 @@
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.JsonWebTokens;
-using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Tokens;
 
-namespace FormBuilder.FormApi.Auth;
+namespace FormBuilder.AuthApi;
 
 // ExpiresAt: when the token in the `access` cookie expires. The app renews it a minute before.
 public record TokenDto(UserDto User, DateTimeOffset ExpiresAt);
@@ -113,19 +111,5 @@ public static class TokenEndpoints
         ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(key.PublicKey), out _);
         var q = ecdsa.ExportParameters(false).Q;
         return new("EC", "sig", AccessToken.Algorithm, key.Id, "P-256", Base64UrlEncoder.Encode(q.X), Base64UrlEncoder.Encode(q.Y));
-    }
-}
-
-// Hands the JwtBearer handler the documents of /api/auth/.well-known without HTTP, while the auth
-// side and the form side run in one process. Same documents as the endpoints.
-public sealed class LocalKeyDocuments(IServiceScopeFactory scopes) : IDocumentRetriever
-{
-    public async Task<string> GetDocumentAsync(string address, CancellationToken cancel)
-    {
-        var uri = new Uri(address);
-        if (uri.AbsolutePath == AccessToken.DiscoveryPath) return JsonSerializer.Serialize(TokenEndpoints.Discovery(uri.GetLeftPart(UriPartial.Authority)));
-        if (uri.AbsolutePath != AccessToken.KeysPath) throw new ArgumentException($"No key document at {address}.", nameof(address));
-        await using var scope = scopes.CreateAsyncScope();
-        return JsonSerializer.Serialize(await TokenEndpoints.JwksAsync(scope.ServiceProvider.GetRequiredService<SigningKeys>(), cancel));
     }
 }

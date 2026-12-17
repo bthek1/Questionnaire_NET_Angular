@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
-namespace FormBuilder.FormApi.Auth;
+namespace FormBuilder.AuthApi;
 
 // CanSeeBroker: show the link to the RabbitMQ page.
 public record UserDto(Guid Id, string Email, Guid TenantId, string TenantName, bool CanSeeBroker);

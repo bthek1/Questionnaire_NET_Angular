@@ -2,16 +2,18 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using FormBuilder.FormApi;
 using FormBuilder.FormApi.Api;
-using FormBuilder.FormApi.Auth;
 using FormBuilder.FormApi.Data;
 using FormBuilder.FormApi.Live;
 using FormBuilder.FormApi.Pdf;
 
 ResponsePdf.Configure();
 
+// FormApi (issue #23): forms, batteries, tenant databases, live updates and the outbox. It has no
+// users, no passwords and no email addresses: it knows a user only from the access token that
+// AuthApi signs. The proxy sends it every URL under /api except /api/auth.
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddApiDefaults(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<VisitorIdentity>();
 builder.Services.AddScoped<CurrentTenant>();
@@ -29,27 +31,13 @@ builder.Services.AddDbContext<TenantDbContext>((sp, options) =>
         .ConfigureWarnings(w => w.Log((RelationalEventId.ConnectionError, LogLevel.Debug))));
 builder.Services.AddSingleton<TenantProvisioner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TenantProvisioner>());
-builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ApiJson.CamelCaseErrorKeys);
 builder.Services.AddValidation();
 builder.Services.AddOpenApi(o => o
     .AddSchemaTransformer(ApiJson.DescribeJsonElement)
     .AddOperationTransformer(ApiJson.CamelCaseQueryNames)
     .AddOperationTransformer(PublicTenantEndpoints.DescribeTenant));
-builder.Services.ConfigureHttpJsonOptions(o => ApiJson.Configure(o.SerializerOptions));
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
-    .WithOrigins((builder.Configuration["CORS_ALLOWED_ORIGINS"] ?? "http://localhost:4200").Split(','))
-    .AllowAnyHeader()
-    .AllowAnyMethod()));
-builder.Services.AddRateLimitProblem();
 builder.Services.AddVisitorLimits();
-builder.Services.AddAppAuth(builder.Configuration, builder.Environment);
-// The session reaches only /api/auth. Every other endpoint knows the user from the access token,
-// so no form endpoint accepts the session cookie, even from a client that sends it everywhere.
-// "Identity.BearerAndApplication" is the default scheme of AddIdentityApiEndpoints; its constant is internal.
-builder.Services.AddAuthentication(o => o.DefaultScheme = "ByPath")
-    .AddPolicyScheme("ByPath", null, o => o.ForwardDefaultSelector = http =>
-        AccessToken.IsAuthPath(http.Request.Path) ? "Identity.BearerAndApplication" : AccessTokenAuth.Scheme)
-    .AddAccessTokens(sp => new LocalKeyDocuments(sp.GetRequiredService<IServiceScopeFactory>()));
+builder.Services.AddAccessTokens(builder.Configuration);
 
 var app = builder.Build();
 
@@ -59,22 +47,14 @@ if (await Cli.RunAsync(args, app.Services, Console.In, Console.Out) is { } exitC
     return;
 }
 
-// Development throws BadHttpRequestException for an unreadable body; keep its 400.
-app.UseExceptionHandler(new ExceptionHandlerOptions
-{
-    StatusCodeSelector = e => e is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError,
-});
-app.UseStatusCodePages();
-app.UseCors();
+app.UseApiDefaults();
 app.UseAuthentication();
 app.UseAccessTokenCheck();
 app.UseAuthorization();
 app.UseRateLimiter();
 app.UseCurrentTenant();
 if (app.Environment.IsDevelopment()) app.MapOpenApi().AllowAnonymous();
-app.MapGet("/api/health", () => new HealthDto("ok")).WithName("Health").AllowAnonymous();
-app.MapAuthEndpoints();
-app.MapTenantEndpoints();
+app.MapHealth("/api/health", "Health");
 app.MapPublicTenantEndpoints();
 app.MapPublicListEndpoints();
 app.MapFormTypeEndpoints();

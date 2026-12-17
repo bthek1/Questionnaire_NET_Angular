@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using FormBuilder.FormApi.Auth;
+using FormBuilder.AuthApi;
 using FormBuilder.FormApi.Data;
 
 namespace FormBuilder.Tests;
@@ -139,14 +139,14 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     [InlineData(false, 401)]
     public async Task A_session_without_a_tenant_is_refused(bool withTenant, int status)
     {
-        using var scope = Fx.Factory.Services.CreateScope();
+        using var scope = Fx.Hosts.Auth.Services.CreateScope();
         var user = (await scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>().FindByEmailAsync(PostgresFixture.OwnerEmail))!;
         var principal = await scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<AppUser>>().CreateAsync(user);
         var identity = (ClaimsIdentity)principal.Identity!;
         if (!withTenant) identity.RemoveClaim(identity.FindFirst(AppClaims.Tenant));
         var options = scope.ServiceProvider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(IdentityConstants.ApplicationScheme);
         var ticket = new AuthenticationTicket(principal, new AuthenticationProperties { IssuedUtc = DateTimeOffset.UtcNow }, IdentityConstants.ApplicationScheme);
-        var client = Fx.Factory.CreateClient(new() { HandleCookies = false });
+        var client = Fx.Hosts.CreateClient(new() { HandleCookies = false });
         client.DefaultRequestHeaders.Add("Cookie", $"{options.Cookie.Name}={options.TicketDataFormat.Protect(ticket)}");
 
         Assert.Equal(status, (int)(await client.PostAsync("/api/auth/token", null)).StatusCode);
@@ -229,8 +229,9 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     [Fact]
     public async Task Dev_mailbox_is_not_in_the_openapi_document()
     {
-        var doc = await Body(await Client.GetAsync("/openapi/v1.json"));
-        Assert.DoesNotContain(doc["paths"]!.AsObject(), p => p.Key.StartsWith("/api/dev"));
+        var doc = await Body(await Fx.Hosts.Auth.CreateClient().GetAsync("/openapi/v1.json"));
+        Assert.Contains(doc["paths"]!.AsObject(), p => p.Key.StartsWith("/api/auth/"));
+        Assert.DoesNotContain(doc["paths"]!.AsObject(), p => p.Key.Contains("/dev/"));
     }
 
     [Fact]
@@ -258,7 +259,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var output = new StringWriter();
 
-        var code = await UserCli.CreateUserAsync(Fx.Factory.Services, Email, null, new StringReader(Password + "\n"), output);
+        var code = await UserCli.CreateUserAsync(Fx.Hosts.Auth.Services, Email, null, new StringReader(Password + "\n"), output);
 
         Assert.Equal(0, code);
         Assert.Equal($"Created {Email}.", output.ToString().Trim());
@@ -275,7 +276,7 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var output = new StringWriter();
 
-        var code = await UserCli.CreateUserAsync(Fx.Factory.Services, email, null, new StringReader(password), output);
+        var code = await UserCli.CreateUserAsync(Fx.Hosts.Auth.Services, email, null, new StringReader(password), output);
 
         Assert.Equal(1, code);
         Assert.Equal(message, output.ToString().Split(Environment.NewLine)[0]);
@@ -346,8 +347,8 @@ public class AuthTests(PostgresFixture fx) : ApiTest(fx)
             log.Lines);
     }
 
-    private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> Host(Action<IWebHostBuilder> configure) =>
-        Fx.Factory.WithWebHostBuilder(configure);
+    private ApiHosts Host(Action<IWebHostBuilder> configure) =>
+        Fx.Hosts.WithWebHostBuilder(configure);
 
     private sealed class Env(string name) : IHostEnvironment
     {
