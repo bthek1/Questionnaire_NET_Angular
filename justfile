@@ -124,11 +124,6 @@ net-migrate:
     dotnet run --project {{net_auth}} -- migrate
     dotnet run --project {{net_api}} -- migrate
 
-# Copy the users, tenants and keys from the catalog to the auth database (issue #23). Reads only the catalog; safe to run again
-[group('dotnet')]
-net-split-auth:
-    dotnet run --project {{net_auth}} -- split-auth
-
 # Create a user with a confirmed email, in the tenant of a colleague if given. Asks for the password without echoing it.
 [group('dotnet')]
 net-create-user email colleague="":
@@ -213,7 +208,7 @@ net-migration context name:
     set -euo pipefail
     case {{quote(context)}} in
         auth) class=AuthDbContext dir=Migrations project=src/FormBuilder.AuthApi ;;
-        registry) class=CatalogDbContext dir=Data/CatalogMigrations project=src/FormBuilder.FormApi ;;
+        registry) class=RegistryDbContext dir=Data/CatalogMigrations project=src/FormBuilder.FormApi ;;
         tenant) class=TenantDbContext dir=Data/TenantMigrations project=src/FormBuilder.FormApi ;;
         *) echo "The context is auth, registry or tenant, not '"{{quote(context)}}"'." >&2; exit 1 ;;
     esac

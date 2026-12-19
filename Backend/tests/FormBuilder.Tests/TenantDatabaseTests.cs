@@ -22,8 +22,8 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         return cs;
     }
 
-    private static CatalogDbContext CatalogAt(string cs) =>
-        new(new DbContextOptionsBuilder<CatalogDbContext>().UseNpgsql(cs).Options);
+    private static RegistryDbContext CatalogAt(string cs) =>
+        new(new DbContextOptionsBuilder<RegistryDbContext>().UseNpgsql(cs).Options);
 
     private ApiHosts Instance(string catalog) =>
         Fx.Hosts.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:Default", catalog));
@@ -31,7 +31,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
     // On both sides, as after a first request.
     private async Task<Guid> AddTenant(string catalog, DateTime? provisionedAt = null)
     {
-        var tenant = new CatalogTenant { ProvisionedAt = provisionedAt };
+        var tenant = new RegisteredTenant { Id = Guid.CreateVersion7(), ProvisionedAt = provisionedAt };
         await using (var db = CatalogAt(catalog))
         {
             db.Add(tenant);
@@ -146,7 +146,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         await using (var db = CatalogAt(catalog))
         {
             var row = await db.Tenants.SingleAsync();
-            Assert.Equal((id, ""), (row.Id, row.Name));
+            Assert.Equal(id, row.Id);
             Assert.NotNull(row.ProvisionedAt);
         }
         Assert.Equal(1, await Databases(id));
@@ -248,7 +248,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         await using var api = Instance(catalog);
         var output = new StringWriter();
         Assert.Equal(0, await FormApi.Cli.RunAsync(["migrate"], api.Form.Services, TextReader.Null, output));
-        Assert.Equal("catalog: 1 migration applied", output.ToString().Trim().ReplaceLineEndings("\n"));
+        Assert.Equal("catalog: 2 migrations applied", output.ToString().Trim().ReplaceLineEndings("\n"));
 
         var ready = await AddTenant(catalog);
         await api.Form.Services.GetRequiredService<TenantProvisioner>().ProvisionAsync(ready);

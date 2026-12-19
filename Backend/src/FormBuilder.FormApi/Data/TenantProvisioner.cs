@@ -36,9 +36,8 @@ public sealed class TenantProvisioner(
     public async Task RegisterAsync(Guid tenant, RegistryDbContext catalog, CancellationToken ct)
     {
         var now = time.GetUtcNowMicros();
-        // The name stays empty: the auth side holds it. The column goes in issue #23, phase 5.
         await catalog.Database.ExecuteSqlAsync(
-            $"INSERT INTO tenants (id, name, created_at, updated_at) VALUES ({tenant}, '', {now}, {now}) ON CONFLICT (id) DO NOTHING", ct);
+            $"INSERT INTO tenants (id, created_at) VALUES ({tenant}, {now}) ON CONFLICT (id) DO NOTHING", ct);
     }
 
     // Safe to repeat and to run from several instances at once. Returns when the database is ready.

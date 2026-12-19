@@ -11,7 +11,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 namespace FormBuilder.FormApi.Data.CatalogMigrations
 {
-    [DbContext(typeof(CatalogDbContext))]
+    [DbContext(typeof(RegistryDbContext))]
     [Migration("20261213100234_Initial")]
     partial class Initial
     {

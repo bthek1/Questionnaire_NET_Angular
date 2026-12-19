@@ -14,3 +14,7 @@
 - [ ] MAUI
 
 - [ ] Autofac
+
+- [ ] Controller style for API
+
+- [ ] Commands

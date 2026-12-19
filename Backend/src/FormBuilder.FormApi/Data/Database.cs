@@ -45,8 +45,8 @@ public static class Database
     public static async Task<bool> MigrateAsync(IServiceProvider services, TextWriter output, CancellationToken ct = default)
     {
         await using var scope = services.CreateAsyncScope();
-        output.WriteLine($"catalog: {await DbMigrations.ApplyAsync(scope.ServiceProvider.GetRequiredService<CatalogDbContext>(), ct)}");
         var catalog = scope.ServiceProvider.GetRequiredService<RegistryDbContext>();
+        output.WriteLine($"catalog: {await DbMigrations.ApplyAsync(catalog, ct)}");
 
         var scopes = services.GetRequiredService<IServiceScopeFactory>();
         var tenants = await catalog.Tenants.OrderBy(x => x.CreatedAt).Select(x => new { x.Id, x.ProvisionedAt }).ToListAsync(ct);

@@ -23,13 +23,10 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
     public async Task A_new_catalog_matches_its_model()
     {
         var cs = await Fx.CreateDatabaseAsync("schema_catalog");
-        await using var db = new CatalogDbContext(new DbContextOptionsBuilder<CatalogDbContext>().UseNpgsql(cs).Options);
+        await using var db = new RegistryDbContext(new DbContextOptionsBuilder<RegistryDbContext>().UseNpgsql(cs).Options);
         await db.Database.MigrateAsync();
 
-        Assert.Equal(
-            ["__EFMigrationsHistory", "asp_net_user_claims", "asp_net_user_logins", "asp_net_user_tokens", "asp_net_users",
-             "data_protection_keys", "old_share_links", "processed_messages", "tenants"],
-            await TablesAsync(cs));
+        Assert.Equal(["__EFMigrationsHistory", "old_share_links", "tenants"], await TablesAsync(cs));
         await AssertNamesMatch(db, cs);
     }
 

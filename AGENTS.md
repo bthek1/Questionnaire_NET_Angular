@@ -34,7 +34,6 @@ just net-dev-second # second FormApi on :8001 next to `just dev`, to see signals
 just mq-up          # RabbitMQ; management page on :15672. just mq-down stops it
 just mq-report      # queue depths, dead letters and unpublished outbox rows per tenant (target: 0 dead, 0 unpublished)
 just net-migrate    # EF migrations: the auth database, the catalog, then every tenant; stops while the users are only in the catalog
-just net-split-auth # copy users, tenants and keys from the catalog to form_builder_auth (issue #23); must end with "0 differences."
 just net-migration tenant Name   # add an EF migration; contexts: auth, registry (the catalog), tenant
 just net-create-user email [colleague]  # create a user (asks for the password), in the tenant of the colleague if given; needed when registration is off
 just net-secret SMTP_URL smtp://host:1025   # setting of this machine in .NET user secrets, never in a tracked file; here: send emails to Mailpit
@@ -43,7 +42,7 @@ just register-bench # p50 and p95 from a registration to the first form type, wi
 just net-tenant-backup <tenant>   # one tenant to Backend/backups/ (holds answers: never commit it); just net-tenant-restore <tenant> <file>
 just net-tenant-backup-check      # backup and restore on throwaway tenants
 just connection-bench [tenants]   # database connections of two instances with every tenant in use
-just net-coverage   # the tests plus a per-file line coverage table (98.7% at last run)
+just net-coverage   # the tests plus a per-file line coverage table (99.1% at last run)
 just api-types      # regenerate Backend/openapi/FormBuilder.{FormApi,AuthApi}.json and Frontend/src/app/api/{schema,auth-schema}.d.ts
 just api-types-check  # fail if a type file differs from its committed document (also the api-types workflow)
 just sync-bench     # p50 and p95 of a change until another client has loaded it, on one API and across two (throwaway database)
@@ -226,7 +225,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 607 frontend unit tests (52 files), 514 backend tests, 56 Playwright tests plus the `setup` project.
+- **Counts**: 607 frontend unit tests (52 files), 513 backend tests, 56 Playwright tests plus the `setup` project.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.

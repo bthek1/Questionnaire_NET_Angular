@@ -301,7 +301,7 @@
   <text x="1090" y="1128" class="mono">email_confirmed</text>
   <text x="1230" y="1128" class="mono dim">bool</text>
   <text x="1090" y="1157" class="small">The first signed-in request adds a tenant to the catalog.</text>
-  <text x="1090" y="1173" class="small">just net-split-auth copied users and keys from it (#23).</text>
+  <text x="1090" y="1173" class="small">It holds no users since #23; AuthApi does.</text>
   <rect x="1415" y="140" width="230" height="136" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1415,164 V145 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V164 z" fill="#2f5f8f"/>
   <text x="1425" y="157" class="tname">battery_types</text>

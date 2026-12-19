@@ -78,7 +78,6 @@ Run from the repo root.
 | `just mq-report` | Messages and consumers per queue, dead letters, and the outbox rows of each tenant that are not published yet. Target: 0 dead and 0 unpublished |
 | `just sync-bench` | Time a change until another client has loaded it, on one API and across two |
 | `just net-migrate` | Apply EF migrations: the auth database (AuthApi `migrate`), then the catalog and [every tenant](#a-database-per-tenant) (FormApi `migrate`). Stops while the users are [only in the catalog](#users-from-before-the-auth-database) |
-| `just net-split-auth` | Copy the users, tenants and keys from the catalog to the auth database (issue #23). See [Users from before the auth database](#users-from-before-the-auth-database) |
 | `just net-test` | Run all tests (starts a throwaway Postgres and RabbitMQ with Testcontainers; needs Docker) |
 | `just net-coverage` | Run all tests with line coverage and print a per-file table (`scripts/coverage.py`) |
 | `just net-secret KEY value` | Keep a setting of this machine, such as `SMTP_URL`, in .NET user secrets: outside the repo, loaded in Development only. Both APIs have the same `UserSecretsId`, so one call reaches both. Restart them after a change |
@@ -410,7 +409,7 @@ Each tenant has its own database (issue #22). The auth database holds the users 
 | `RegistryDbContext` (catalog) | `tenants` (ids and `provisioned_at`), `old_share_links` | `UseCurrentTenant`, `TenantProvisioner`, the public lists, old share links |
 | `TenantDbContext` | `form_types`, `forms`, `form_events`, `battery_types`, `batteries`, `outbox_messages` | every other endpoint, `OutboxDispatcher` |
 
-- `AuthDbContext` is on `form_builder_auth` (or `AUTH_DB_NAME`), with at most 10 connections per pool. `CatalogDbContext` holds the migrations of the catalog. The catalog still has the auth tables from before the split: nothing reads them but `just net-split-auth`, and issue #23 phase 5 removes them.
+- `AuthDbContext` is on `form_builder_auth` (or `AUTH_DB_NAME`), with at most 10 connections per pool. `RegistryDbContext` also holds the migrations of the catalog. Its old auth tables are gone since issue #23 phase 5 (`DropAuthTables`).
 - Both have a `tenants` table with the same ids. The auth side adds a row at a registration. The form side adds one at the first signed-in request that needs the tenant database (`TenantProvisioner.RegisterAsync`, `ON CONFLICT DO NOTHING`): the session proves that the auth side made it. So the public page of a new organisation answers 404 until one of its users opens the app.
 - Never join two contexts, and do not expect one transaction to cover both. PostgreSQL cannot do either across databases. Query one, then the other, as `OwnerEmailWorker` does.
 - Add a table to one context (a `DbSet`, which gives it its name), then to the list in `SchemaTests`.
@@ -446,14 +445,21 @@ Before issue #22, every tenant was in `questionnaire_db`. The app no longer read
 
 ### Users from before the auth database
 
-Before issue #23 phase 2, the users, the names of the tenants and the keys were in the catalog. `just net-migrate`, and so `just dev`, stops with "The users are still only in the catalog" until they are copied:
+Before issue #23 phase 2, the users, the names of the tenants and the keys were in the catalog. Phase 5 drops them there (migration `DropAuthTables`: the `asp_net_*` tables, `data_protection_keys`, `processed_messages`, and `name` and `updated_at` of `tenants`). Down brings back only empty tables.
 
-1. Stop the API. If it ran with RabbitMQ, first wait until `just mq-report` shows 0 unpublished.
+AuthApi's `migrate` stops with "The users are still only in the catalog" while the catalog has users and the auth database none (`OldCatalogUsers`). `just net-migrate` and `just dev` run it before FormApi's `migrate`, so the drop never runs before the copy. The Docker form image migrates without waiting for AuthApi: start it on such a catalog only after the copy.
+
+On a machine where the users were copied (phase 2):
+
+1. Stop both APIs. If they ran with RabbitMQ, first wait until `just mq-report` shows 0 unpublished.
 2. Back up the catalog: `docker compose -f Backend/docker-compose.yml exec -T db pg_dump -Fc -U questionnaire_user form_builder_catalog > Backend/backups/catalog.dump`.
-3. `just net-split-auth`. It must end with `0 differences.`
-4. `just dev`. Sessions from before still work, because the keys came along.
+3. `just net-migrate`. The catalog line says `1 migration applied`.
 
-The command copies with the ids and only reads the catalog. It never changes a row that the auth database has, so it can run again. A row that is in the auth database only, or that differs, is reported as a difference and left alone.
+On a machine where they were never copied, the copy command is gone:
+
+1. Go to commit `a6b5328`, the last one with it.
+2. Stop the API, back up the catalog as above, and run `just net-split-auth`. It must end with `0 differences.`
+3. Come back to the latest commit and follow the steps above.
 
 ### Back up and restore one tenant
 
@@ -469,7 +475,7 @@ The command copies with the ids and only reads the catalog. It never changes a r
 | Context | Folder | Database |
 |---|---|---|
 | `auth` | `FormBuilder.AuthApi/Migrations` | the auth database |
-| `registry` | `Data/CatalogMigrations` (`CatalogDbContext`) | the catalog. Its auth tables from before issue #23 are plain classes (`CatalogUser`, ...), so FormApi needs no Identity package |
+| `registry` | `Data/CatalogMigrations` (`RegistryDbContext`) | the catalog: `tenants` and `old_share_links` |
 | `tenant` | `Data/TenantMigrations` | each tenant |
 
 `SchemaTests` fails if a model has a change without a migration. Tenants migrate one after another, so for a time some have the new schema and others do not: add columns first, and remove old ones in a later release.
@@ -518,6 +524,6 @@ How the harness works (`Infrastructure.cs`):
 | `FormEventVisitorTests.cs` | `FormEventVisitorTests` | the visitor signature: every event type and way to create a form, one per browser, kept by a resend and a sign-in, cookie flags, invalid cookies, the owner's codes, raw id never returned |
 | `FormActivityTests.cs` | `FormActivityTests` | `GET /api/forms/activity`: grouping and order, exact fields, the 10-event cap, forms without events, `limit` and its validation message, owner scoping |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer formatting (Yes/No, lists, objects), choice matching, date format, file name, the PDF endpoint |
-| `SplitAuthTests.cs` | `SplitAuthTests` | `split-auth`: every row with its id, a second run copies nothing, identity sequences moved on, a copied user signs in, a changed row is a difference and is not overwritten, `migrate` stops before the copy |
+| `OldCatalogUsersTests.cs` | `OldCatalogUsersTests` | `DropAuthTables` on a catalog from before the auth database keeps its tenants and old links; AuthApi's `migrate` stops while the users are only in the catalog; a migrated catalog, or none, passes |
 | `SchemaTests.cs` | `SchemaTests` | a new auth database, catalog and tenant database have exactly the tables and names of their models, the name and pool of the auth database, cascade rules, a tenant with users cannot be deleted, `TimeProvider` timestamps, constraints |
 | `UnitTests.cs` | `RequestTests`, `ApiJsonTests`, `BatteryDtoTests`, `FormEventFoldTests` | `[NotBlank]` and `RequestText`, datetime output, JSON round trip, `GetUtcNowMicros`, `BatteryDto` slot order, `FormEventFold` against the shared fixtures |

@@ -21,7 +21,7 @@ interface EventBase {
 
 /**
  * One respondent interaction. The log is append-only: a jump back is a new `jumped`
- * event, never a deletion. Backend/src/FormBuilder.Api/Data/FormEventFold.cs mirrors
+ * event, never a deletion. Backend/src/FormBuilder.FormApi/Data/FormEventFold.cs mirrors
  * `fold`, and both read testdata/form-events.json, so change them together.
  */
 export type FormEvent = EventBase &

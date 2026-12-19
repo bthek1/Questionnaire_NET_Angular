@@ -12,7 +12,7 @@ public class PublicListTests(PostgresFixture fx) : ApiTest(fx)
 
     private async Task<Guid> OtherTenantId()
     {
-        var tenant = new CatalogTenant { Id = Guid.CreateVersion7(), Name = "Secret name" };
+        var tenant = new RegisteredTenant { Id = Guid.CreateVersion7() };
         await using (var db = Catalog())
         {
             db.Add(tenant);
@@ -194,8 +194,8 @@ public class PublicListTests(PostgresFixture fx) : ApiTest(fx)
         await using (var db = Catalog())
         {
             db.AddRange(
-                new CatalogTenant { Id = Guid.CreateVersion7(), Name = "Gone", ProvisionedAt = Time },
-                new CatalogTenant { Id = Guid.CreateVersion7(), Name = "New" });
+                new RegisteredTenant { Id = Guid.CreateVersion7(), ProvisionedAt = Time },
+                new RegisteredTenant { Id = Guid.CreateVersion7() });
             await db.SaveChangesAsync();
         }
         var type = await Type(PostgresFixture.TenantId, "Ours");

@@ -37,7 +37,7 @@ Owners sign in with ASP.NET Core Identity and the cookie `session`, which reache
 - `ApiTest.Client` is signed in as `PostgresFixture.OwnerId`, a user of `PostgresFixture.TenantId`; `Anonymous` has no session. `Seed(...)` gives form types and battery types the fixture tenant.
 - A user of another tenant: `await SignedInClient("other@example.com")`. A second user of the fixture tenant: `await ColleagueClient()`. A derived host (`Fx.Factory.WithWebHostBuilder`): wrap it in `Fx.OwnerClient(host)`. A host with other permissions (`Broker:Admins`) must start the session itself: `LogIn` on that host.
 - A private type: `NewType()` with `IsPublic = false`. A rule about who may reach a form needs both outsiders, a visitor and another tenant (`Outsiders()` in `PrivateFormTypeTests.cs`).
-- `Db()` is the `TenantDbContext` of the fixture tenant, `Db(id)` of another one, `Catalog()` the `CatalogDbContext`, with the tables of the users and of the registry.
+- `Db()` is the `TenantDbContext` of the fixture tenant, `Db(id)` of another one, `Catalog()` the `RegistryDbContext` (tenant ids and old share links), `AuthDb()` the `AuthDbContext` with the users.
 - Types of another tenant in the same database, as after a wrong connection: `AddStray(...)`. Every owner query must hide them.
 
 - Break each access rule once in a scratch copy and check that a test fails. The visitor rules were checked this way in issue #17.

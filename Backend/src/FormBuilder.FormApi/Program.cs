@@ -21,8 +21,6 @@ builder.Services.AddSingleton<EveryTenant>();
 builder.Services.AddLiveSignals(builder.Configuration);
 builder.Services.AddDbContext<RegistryDbContext>((sp, options) =>
     options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>())));
-builder.Services.AddDbContext<CatalogDbContext>((sp, options) =>
-    options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>())));
 builder.Services.AddDbContext<TenantDbContext>((sp, options) =>
     // `dotnet ef` builds the options of every context, outside a request. It finds the tenant
     // model through TenantDbContextDesignFactory.

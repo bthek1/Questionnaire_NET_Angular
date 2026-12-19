@@ -112,7 +112,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         await using var tenant = new TenantDbContext(
             new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(TenantConnectionString(TenantId)).Options);
         await tenant.Database.ExecuteSqlRawAsync("TRUNCATE outbox_messages, form_events, forms, batteries, battery_types, form_types CASCADE");
-        await using var db = new CatalogDbContext(new DbContextOptionsBuilder<CatalogDbContext>().UseNpgsql(ConnectionString).Options);
+        await using var db = new RegistryDbContext(new DbContextOptionsBuilder<RegistryDbContext>().UseNpgsql(ConnectionString).Options);
         await db.Database.ExecuteSqlRawAsync("TRUNCATE old_share_links");
         // The databases of the other tenants stay until the container goes. Nothing finds them without their row.
         await db.Database.ExecuteSqlAsync($"DELETE FROM tenants WHERE id <> {TenantId}");
@@ -263,8 +263,8 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
     protected TenantDbContext Db(Guid? tenant = null) =>
         new(new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(Fx.TenantConnectionString(tenant ?? PostgresFixture.TenantId)).Options);
 
-    protected CatalogDbContext Catalog() =>
-        new(new DbContextOptionsBuilder<CatalogDbContext>().UseNpgsql(Fx.ConnectionString).Options);
+    protected RegistryDbContext Catalog() =>
+        new(new DbContextOptionsBuilder<RegistryDbContext>().UseNpgsql(Fx.ConnectionString).Options);
 
     protected AuthDbContext AuthDb() =>
         new(new DbContextOptionsBuilder<AuthDbContext>().UseNpgsql(Fx.AuthConnectionString).Options);
