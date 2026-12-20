@@ -46,8 +46,8 @@
   <text x="225" y="278" class="mono">list, new, :id</text>
   <text x="47" y="294" class="mono">/activity, /broker</text>
   <text x="225" y="294" class="mono">recent events; RabbitMQ state</text>
-  <text x="47" y="310" class="mono">/architecture</text>
-  <text x="225" y="310" class="mono">this diagram</text>
+  <text x="47" y="310" class="mono">/history, /architecture</text>
+  <text x="225" y="310" class="mono">change history; this diagram</text>
   <text x="47" y="326" class="mono dim">authGuard on these; signed out: /login?returnUrl=</text>
   <rect x="35" y="349" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="369" class="bt">Public pages (no account)</text>
@@ -72,7 +72,7 @@
   <text x="47" y="622" class="mono">FormTypesService, FormsService, PublicService</text>
   <text x="47" y="639" class="mono">BatteryTypesService, BatteriesService, BrokerService</text>
   <text x="47" y="656" class="mono">AuthService: user signal, load() at startup</text>
-  <text x="47" y="673" class="mono dim">  (provideAppInitializer); TenantService</text>
+  <text x="47" y="673" class="mono dim">  (provideAppInitializer); TenantService, CommandLogService</text>
   <text x="47" y="690" class="mono">HttpClient + apiInterceptor (problem+json)</text>
   <text x="47" y="707" class="mono">  a 401 while signed in goes to /login</text>
   <text x="47" y="724" class="mono dim">rxResource reads, mutation() writes</text>
@@ -164,10 +164,10 @@
   <text x="580" y="680" class="mono">GET</text>
   <text x="700" y="680" class="mono pub">tenant of an old link</text>
   <text x="580" y="697" class="mono dim">public lists: no answers, no tokens of submitted forms</text>
-  <text x="567" y="714" class="mono grp">/api/health, /api/broker</text>
+  <text x="567" y="714" class="mono grp">/api/health, /api/broker, /api/command-log</text>
   <text x="580" y="731" class="mono">GET</text>
-  <text x="700" y="731" class="mono"><tspan class="pub">liveness</tspan>; RabbitMQ</text>
-  <text x="567" y="748" class="mono">every write: a command + handler (Commands/)</text>
+  <text x="700" y="731" class="mono"><tspan class="pub">liveness</tspan>; RabbitMQ; owner edits</text>
+  <text x="567" y="748" class="mono">writes: command + handler; owner edits logged</text>
   <text x="567" y="765" class="mono dim">owner endpoints are scoped with OwnedBy(user):</text>
   <text x="567" y="782" class="mono dim">another tenant's row is 404</text>
   <rect x="555" y="815" width="200" height="75" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
@@ -223,7 +223,7 @@
   <!-- ============ Database ============ -->
   <rect x="1060" y="80" width="600" height="1097" rx="10" fill="#111d2c" stroke="#4a86c5" stroke-width="1.5"/>
   <text x="1075" y="107" class="col" fill="#79b8ff">Database: PostgreSQL 16</text>
-  <text x="1075" y="124" class="colsub">tenant_&lt;id&gt;: one database for each tenant</text>
+  <text x="1075" y="124" class="colsub">tenant_&lt;id&gt;: one database for each tenant; snake_case names (EF)</text>
   <rect x="1080" y="140" width="290" height="136" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,164 V145 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V164 z" fill="#2f5f8f"/>
   <text x="1090" y="157" class="tname">form_types</text>
@@ -357,29 +357,40 @@
   <text x="1538" y="300" class="lbl">cascade</text>
   <path d="M1370,367 H1392 V353 H1412" class="link" marker-end="url(#arrow)"/>
   <text x="1392" y="385" class="small" text-anchor="middle">set null</text>
-  <rect x="1415" y="466" width="230" height="109" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
-  <text x="1427" y="486" class="bt">Keys and checks</text>
-  <text x="1427" y="508" class="mono">ck_forms_battery_order</text>
-  <text x="1427" y="525" class="mono">ck_form_events_seq</text>
-  <text x="1427" y="542" class="mono">ck_form_events_server_type</text>
-  <text x="1427" y="559" class="mono dim">snake_case names (EF)</text>
-  <rect x="1415" y="605" width="230" height="119" rx="5" class="box" stroke="#4a86c5"/>
-  <path d="M1415,629 V610 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V629 z" fill="#2f5f8f"/>
-  <text x="1425" y="622" class="tname">outbox_messages</text>
-  <text x="1425" y="645" class="mono">id</text>
-  <text x="1535" y="645" class="mono dim">uuid PK</text>
-  <text x="1425" y="662" class="mono">type</text>
-  <text x="1535" y="662" class="mono dim">varchar(64)</text>
-  <text x="1425" y="679" class="mono">payload_json</text>
-  <text x="1535" y="679" class="mono dim">jsonb</text>
-  <text x="1425" y="696" class="mono">created_at</text>
-  <text x="1535" y="696" class="mono dim">timestamptz</text>
-  <text x="1425" y="713" class="mono">published_at</text>
-  <text x="1535" y="713" class="mono dim">timestamptz null</text>
-  <path d="M1415,755 H1455" class="link" marker-end="url(#arrow)"/>
-  <text x="1463" y="759" class="lbl">FK; label = on delete</text>
-  <path d="M1415,777 H1455" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
-  <text x="1463" y="781" class="lbl">ordered id list, no FK</text>
+  <rect x="1415" y="466" width="230" height="153" rx="5" class="box" stroke="#4a86c5"/>
+  <path d="M1415,490 V471 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V490 z" fill="#2f5f8f"/>
+  <text x="1425" y="483" class="tname">command_log</text>
+  <text x="1425" y="506" class="mono">id</text>
+  <text x="1550" y="506" class="mono dim">uuid v7 PK</text>
+  <text x="1425" y="523" class="mono">tenant_id, user_id</text>
+  <text x="1550" y="523" class="mono dim">uuid</text>
+  <text x="1425" y="540" class="mono">at</text>
+  <text x="1550" y="540" class="mono dim">timestamptz</text>
+  <text x="1425" y="557" class="mono">command, action</text>
+  <text x="1550" y="557" class="mono dim">varchar</text>
+  <text x="1425" y="574" class="mono">entity, entity_id</text>
+  <text x="1550" y="574" class="mono dim">varchar, uuid</text>
+  <text x="1425" y="591" class="mono">label</text>
+  <text x="1550" y="591" class="mono dim">varchar(255)</text>
+  <text x="1425" y="608" class="mono">changes_json</text>
+  <text x="1550" y="608" class="mono dim">jsonb</text>
+  <rect x="1415" y="629" width="230" height="119" rx="5" class="box" stroke="#4a86c5"/>
+  <path d="M1415,653 V634 a5,5 0 0 1 5,-5 H1640 a5,5 0 0 1 5,5 V653 z" fill="#2f5f8f"/>
+  <text x="1425" y="646" class="tname">outbox_messages</text>
+  <text x="1425" y="669" class="mono">id</text>
+  <text x="1535" y="669" class="mono dim">uuid PK</text>
+  <text x="1425" y="686" class="mono">type</text>
+  <text x="1535" y="686" class="mono dim">varchar(64)</text>
+  <text x="1425" y="703" class="mono">payload_json</text>
+  <text x="1535" y="703" class="mono dim">jsonb</text>
+  <text x="1425" y="720" class="mono">created_at</text>
+  <text x="1535" y="720" class="mono dim">timestamptz</text>
+  <text x="1425" y="737" class="mono">published_at</text>
+  <text x="1535" y="737" class="mono dim">timestamptz null</text>
+  <path d="M1415,772 H1455" class="link" marker-end="url(#arrow)"/>
+  <text x="1463" y="776" class="lbl">FK; label = on delete</text>
+  <path d="M1415,794 H1455" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <text x="1463" y="798" class="lbl">ordered id list, no FK</text>
   <path d="M1061,836 H1659" stroke="#4a86c5" stroke-width="1" stroke-dasharray="6 5"/>
   <text x="1075" y="851" class="colsub">Catalog: form_builder_catalog, the list of tenant databases (RegistryDbContext)</text>
   <rect x="1415" y="866" width="230" height="85" rx="5" class="box" stroke="#4a86c5"/>

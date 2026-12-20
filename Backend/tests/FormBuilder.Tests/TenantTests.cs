@@ -96,12 +96,18 @@ public class TenantTests(PostgresFixture fx) : ApiTest(fx)
         var renamed = await Client.PatchAsJsonAsync("/api/auth/tenant", new { name = " Acme " });
 
         Assert.Equal(200, (int)renamed.StatusCode);
-        var expected = $$"""{"name": "Acme", "users": ["{{ColleagueEmail}}", "{{PostgresFixture.OwnerEmail}}"]}""";
+        await using var auth = AuthDb();
+        var ids = await auth.Users.ToDictionaryAsync(u => u.Email!, u => u.Id);
+        var expected = $$"""
+            {"name": "Acme", "users": [
+                {"id": "{{ids[ColleagueEmail]}}", "email": "{{ColleagueEmail}}"},
+                {"id": "{{ids[PostgresFixture.OwnerEmail]}}", "email": "{{PostgresFixture.OwnerEmail}}"}]}
+            """;
         Assert.True(JsonEquals(await Body(renamed), expected));
         Assert.True(JsonEquals(await Body(await colleague.GetAsync("/api/auth/tenant")), expected));
         Assert.Equal("Acme", (string?)(await Body(await colleague.GetAsync("/api/auth/me")))["tenantName"]);
         Assert.True(JsonEquals(await Body(await other.GetAsync("/api/auth/tenant")),
-            """{"name": "other@example.com", "users": ["other@example.com"]}"""));
+            $$"""{"name": "other@example.com", "users": [{"id": "{{ids["other@example.com"]}}", "email": "other@example.com"}]}"""));
     }
 
     [Theory]

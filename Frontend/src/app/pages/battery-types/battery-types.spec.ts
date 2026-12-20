@@ -112,6 +112,13 @@ describe('BatteryTypeEditPage', () => {
     return { ...page, el, rows }
   }
 
+  it('links to the change history of this battery type', async () => {
+    const { button } = await setup()
+    expect(button('History')[0].getAttribute('href')).toBe(
+      '/history?entity=battery_type&entityId=bt1',
+    )
+  })
+
   it('shows not found when the fetch fails', async () => {
     const { respond, text, http } = await renderPage(BatteryTypeEditPage, { id: 'bt1' })
     await respond('GET', '/battery-types/bt1', 404)

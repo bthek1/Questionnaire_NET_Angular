@@ -28,6 +28,15 @@ Follow [commands.instructions.md](../instructions/commands.instructions.md). The
        }
    }
    ```
+   - An owner write implements `IAuditedCommand` too, so it appears in the change history:
+     ```csharp
+     public sealed record ArchiveForm(Guid Id, ClaimsPrincipal User) : ICommand<FormDto>, IAuditedCommand
+     {
+         public ClaimsPrincipal? Editor => User;
+         public string Entity => AuditEntity.Form;
+     }
+     ```
+     A set-based delete adds `public Guid? DeletedId => Id;`. A write that only visitors make goes on `VisitorCommands` in `CommandLogTests` instead.
    - A command that returns nothing is an `ICommand<Unit>`; return `new Unit()`.
    - A write that the owner and the public page both make takes a `Creator`.
    - Signals go after the commit; an outbox row goes in the same SQL statement.
@@ -44,6 +53,6 @@ Follow [commands.instructions.md](../instructions/commands.instructions.md). The
    - `ToHttp` for `Results<TOk, ProblemHttpResult, ValidationProblem>`, `ToHttpOrProblem` without a validation problem, `ToHttpOrInvalid` without other problems, `OrThrow` for a command that cannot fail.
    - A new public or anonymous endpoint follows [auth.instructions.md](../instructions/auth.instructions.md): `MapTenantGroup`, `AllowAnonymous`, `RequireRateLimiting`, and the counts in `EndpointAuthTests`.
 
-5. **Tests** in `Backend/tests/FormBuilder.Tests/`, in the file of the resource: the success case, every `CommandResult` case the handler returns with `AssertProblem` or `Errors` on the exact text, and another tenant's row (404). A new route changes the API: run `just api-types`, then change the Angular service, its spec and the e2e seeds ([openapi-types.instructions.md](../instructions/openapi-types.instructions.md)).
+5. **Tests** in `Backend/tests/FormBuilder.Tests/`, in the file of the resource: the success case, every `CommandResult` case the handler returns with `AssertProblem` or `Errors` on the exact text, and another tenant's row (404). For an audited command, assert its `command_log` row in `CommandLogTests.cs` (exact `changes`, and no row on failure). A new route changes the API: run `just api-types`, then change the Angular service, its spec and the e2e seeds ([openapi-types.instructions.md](../instructions/openapi-types.instructions.md)).
 
 6. **Verify**: run `just net-test` (`CommandTests` checks the registration and `EndpointWriteTests` that the endpoint does not write), `just api-types-check`, `just lint`, `just build` and `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'` (a full `just test` can be OOM-killed; see [AGENTS.md](../../AGENTS.md#testing)), and fix every error.

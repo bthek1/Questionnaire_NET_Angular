@@ -5,6 +5,7 @@ import { AuthService } from './auth.service'
 import { BatteriesService } from './batteries.service'
 import { BatteryTypesService } from './battery-types.service'
 import { BrokerService } from './broker.service'
+import { CommandLogService } from './command-log.service'
 import { FormTypesService } from './form-types.service'
 import { FormsService } from './forms.service'
 import { PublicService } from './public.service'
@@ -331,11 +332,26 @@ describe('BrokerService', () => {
   })
 })
 
+describe('CommandLogService', () => {
+  it('lists the change history with its filters', async () => {
+    const page = { items: [], total: 0, page: 1, pageSize: 25 }
+    const call = TestBed.inject(CommandLogService).list({ entity: 'form_type', entityId: 'f1' })
+    const { result } = await expectRequest(
+      http,
+      call,
+      'GET',
+      '/api/command-log?entity=form_type&entityId=f1',
+      page,
+    )
+    expect(result).toEqual(page)
+  })
+})
+
 describe('TenantService', () => {
   const api = () => TestBed.inject(TenantService)
 
   it('reads and renames the tenant of the session', async () => {
-    const tenant = { name: 'Acme', users: ['a@example.com'] }
+    const tenant = { name: 'Acme', users: [{ id: 'u1', email: 'a@example.com' }] }
     const { result } = await expectRequest(http, api().get(), 'GET', '/api/auth/tenant', tenant)
     expect(result).toEqual(tenant)
     const { req } = await expectRequest(

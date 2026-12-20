@@ -22,6 +22,7 @@ export class App {
     { path: '/battery-types', label: 'Battery Types' },
     { path: '/batteries', label: 'Batteries' },
     { path: '/activity', label: 'Activity' },
+    { path: '/history', label: 'History' },
     { path: '/architecture', label: 'Architecture' },
   ]
 

@@ -1,4 +1,12 @@
-import type { Battery, BatterySlot, BatteryType, Form, FormType, Paged } from '@/types'
+import type {
+  Battery,
+  BatterySlot,
+  BatteryType,
+  CommandLogEntry,
+  Form,
+  FormType,
+  Paged,
+} from '@/types'
 
 export function makeType(overrides: Partial<FormType> = {}): FormType {
   return {
@@ -79,4 +87,21 @@ export function makeBattery(overrides: Partial<Battery> = {}): Battery {
 /** One page of a list endpoint. */
 export function paged<T>(items: T[], overrides: Partial<Paged<T>> = {}): Paged<T> {
   return { items, total: items.length, page: 1, pageSize: 25, ...overrides }
+}
+
+/** A change history row: an update of form type t1 by user u1, with no fields. */
+export function makeEntry(overrides: Partial<CommandLogEntry> = {}): CommandLogEntry {
+  return {
+    id: 'c1',
+    at: '2026-12-20T08:00:00Z',
+    userId: 'u1',
+    command: 'UpdateFormType',
+    entity: 'form_type',
+    entityId: 't1',
+    action: 'updated',
+    label: 'Intake',
+    changes: {},
+    exists: true,
+    ...overrides,
+  }
 }

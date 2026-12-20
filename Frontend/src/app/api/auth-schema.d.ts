@@ -310,7 +310,12 @@ export interface components {
         };
         TenantDto: {
             name: string;
-            users: string[];
+            users: components["schemas"]["TenantUserDto"][];
+        };
+        TenantUserDto: {
+            /** Format: uuid */
+            id: string;
+            email: string;
         };
         TokenDto: {
             user: components["schemas"]["UserDto"];

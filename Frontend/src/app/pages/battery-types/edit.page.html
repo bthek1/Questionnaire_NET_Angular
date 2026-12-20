@@ -4,7 +4,17 @@
   <p class="text-[var(--color-muted-foreground)]">Battery type not found.</p>
 } @else {
   <div class="mx-auto max-w-xl space-y-6">
-    <h1 class="text-2xl font-semibold">Edit Battery Type</h1>
+    <div class="flex items-center justify-between gap-3">
+      <h1 class="text-2xl font-semibold">Edit Battery Type</h1>
+      <a
+        appButton
+        size="sm"
+        variant="outline"
+        routerLink="/history"
+        [queryParams]="{ entity: 'battery_type', entityId: id() }"
+        >History</a
+      >
+    </div>
     <form class="space-y-4" [formRoot]="form">
       <div class="space-y-1.5">
         <label appLabel for="title">Title</label>

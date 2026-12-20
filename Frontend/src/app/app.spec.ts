@@ -60,6 +60,7 @@ describe('App header and sidebar', () => {
       'Battery Types',
       'Batteries',
       'Activity',
+      'History',
       'Architecture',
     ])
     expect(el.querySelector('#sidebar [aria-current=page]')!.textContent).toBe('Forms')

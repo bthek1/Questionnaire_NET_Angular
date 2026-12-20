@@ -68,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/command-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListCommandLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/forms": {
         parameters: {
             query?: never;
@@ -680,6 +696,24 @@ export interface components {
             name: string;
             value: string;
         };
+        CommandLogDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: uuid */
+            userId: string;
+            command: string;
+            entity: string;
+            /** Format: uuid */
+            entityId: string;
+            action: string;
+            label: string;
+            changes: {
+                [key: string]: components["schemas"]["FieldChange"];
+            };
+            exists: boolean;
+        };
         CreateBatteryRequest: {
             /** Format: uuid */
             batteryTypeId: null | string;
@@ -701,6 +735,14 @@ export interface components {
             title: null | string;
             formJson?: null | Record<string, unknown>;
             isPublic?: null | boolean;
+        };
+        FieldChange: {
+            from?: null | string;
+            to?: null | string;
+            /** Format: int32 */
+            fromBytes?: null | number;
+            /** Format: int32 */
+            toBytes?: null | number;
         };
         FormActivityDto: {
             /** Format: uuid */
@@ -809,6 +851,15 @@ export interface components {
         };
         PagedDtoOfBatteryTypeDto: {
             items: components["schemas"]["BatteryTypeDto"][];
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+        };
+        PagedDtoOfCommandLogDto: {
+            items: components["schemas"]["CommandLogDto"][];
             /** Format: int32 */
             total: number;
             /** Format: int32 */
@@ -1021,6 +1072,43 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListCommandLog: {
+        parameters: {
+            query?: {
+                sort?: string;
+                entity?: string;
+                entityId?: string;
+                userId?: string;
+                page?: number;
+                pageSize?: number;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedDtoOfCommandLogDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
         };

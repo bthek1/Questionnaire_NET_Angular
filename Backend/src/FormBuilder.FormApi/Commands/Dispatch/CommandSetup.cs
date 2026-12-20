@@ -16,6 +16,9 @@ public static class CommandSetup
         services.AddScoped<CommandDispatcher>();
         services.AddSingleton<CommandMetrics>();
         services.AddScoped(typeof(ICommandBehavior<,>), typeof(CommandLogging<,>));
+        services.AddScoped(typeof(ICommandBehavior<,>), typeof(CommandAudit<,>));
+        services.AddScoped<AuditCollector>();
+        services.AddScoped<AuditInterceptor>();
 
         services.AddScoped<ICommandHandler<CreateBatteryType, BatteryTypeDto>, CreateBatteryTypeHandler>();
         services.AddScoped<ICommandHandler<UpdateBatteryType, BatteryTypeDto>, UpdateBatteryTypeHandler>();

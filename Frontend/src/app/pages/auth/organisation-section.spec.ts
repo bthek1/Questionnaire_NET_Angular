@@ -21,7 +21,7 @@ async function render() {
   }
 }
 
-const ada = { name: 'ada@example.com', users: ['ada@example.com'] }
+const ada = { name: 'ada@example.com', users: [{ id: 'u1', email: 'ada@example.com' }] }
 
 describe('OrganisationSection', () => {
   it('links to the public page', async () => {
@@ -36,7 +36,13 @@ describe('OrganisationSection', () => {
   it('shows the name and every user', async () => {
     const page = await render()
     expect(page.el.querySelector('.animate-pulse')).not.toBeNull()
-    await page.respond('GET', '/auth/tenant', { name: 'Acme', users: ['ada@x.com', 'ben@x.com'] })
+    await page.respond('GET', '/auth/tenant', {
+      name: 'Acme',
+      users: [
+        { id: 'u1', email: 'ada@x.com' },
+        { id: 'u2', email: 'ben@x.com' },
+      ],
+    })
     expect(page.input().value).toBe('Acme')
     const users = page.el.querySelectorAll('[data-testid=organisation-users] li')
     expect([...users].map((li) => li.textContent)).toEqual(['ada@x.com', 'ben@x.com'])

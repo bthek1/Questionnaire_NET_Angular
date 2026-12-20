@@ -28,7 +28,8 @@ builder.Services.AddDbContext<TenantDbContext>((sp, options) =>
     // model through TenantDbContextDesignFactory.
     options.UseNpgsql(Database.TenantConnectionString(sp.GetRequiredService<IConfiguration>(), EF.IsDesignTime ? Guid.Empty : sp.GetRequiredService<CurrentTenant>().Id))
         // EF logs an error when it finds that a new tenant has no database yet. A real failure also throws.
-        .ConfigureWarnings(w => w.Log((RelationalEventId.ConnectionError, LogLevel.Debug))));
+        .ConfigureWarnings(w => w.Log((RelationalEventId.ConnectionError, LogLevel.Debug)))
+        .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
 builder.Services.AddSingleton<TenantProvisioner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TenantProvisioner>());
 builder.Services.AddValidation();
@@ -65,6 +66,7 @@ app.MapFormActivityEndpoints();
 app.MapBatteryTypeEndpoints();
 app.MapBatteryEndpoints();
 app.MapBrokerEndpoints();
+app.MapCommandLogEndpoints();
 
 app.Run();
 

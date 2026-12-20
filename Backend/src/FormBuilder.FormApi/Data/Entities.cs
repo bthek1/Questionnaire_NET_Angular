@@ -123,3 +123,27 @@ public class OutboxMessage
     public DateTime CreatedAt { get; set; }
     public DateTime? PublishedAt { get; set; }
 }
+
+// One owner edit (issue #26), written by CommandAudit in the transaction of the edit. Append-only.
+// Changes holds old and new values of small fields only: sizes for form_json, and only the name
+// of answers and metrics, which never go into a log.
+public class CommandLogEntry
+{
+    public const string Created = "created";
+    public const string Updated = "updated";
+    public const string Deleted = "deleted";
+
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid TenantId { get; set; }
+    public DateTime At { get; set; }
+    // The `sub` of the access token. The email is on the auth side.
+    public Guid UserId { get; set; }
+    public string Command { get; set; } = "";
+    // form_type, battery_type, form or battery.
+    public string Entity { get; set; } = "";
+    public Guid EntityId { get; set; }
+    public string Action { get; set; } = "";
+    // The title or name of the row at the time, so a deleted row still has a name.
+    public string Label { get; set; } = "";
+    public string ChangesJson { get; set; } = "{}";
+}

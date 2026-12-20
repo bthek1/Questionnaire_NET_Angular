@@ -8,7 +8,11 @@ namespace FormBuilder.FormApi.Commands.BatteryTypes;
 // A battery type may list only the caller's own form types.
 
 public sealed record CreateBatteryType(string Title, string? Description, List<Guid>? FormTypeIds, ClaimsPrincipal User)
-    : ICommand<BatteryTypeDto>;
+    : ICommand<BatteryTypeDto>, IAuditedCommand
+{
+    public ClaimsPrincipal? Editor => User;
+    public string Entity => AuditEntity.BatteryType;
+}
 
 public sealed class CreateBatteryTypeHandler(TenantDbContext db) : ICommandHandler<CreateBatteryType, BatteryTypeDto>
 {
@@ -32,7 +36,11 @@ public sealed class CreateBatteryTypeHandler(TenantDbContext db) : ICommandHandl
 
 /// <summary>Null means unchanged; a blank Description clears it.</summary>
 public sealed record UpdateBatteryType(Guid Id, string? Title, string? Description, List<Guid>? FormTypeIds, ClaimsPrincipal User)
-    : ICommand<BatteryTypeDto>;
+    : ICommand<BatteryTypeDto>, IAuditedCommand
+{
+    public ClaimsPrincipal? Editor => User;
+    public string Entity => AuditEntity.BatteryType;
+}
 
 public sealed class UpdateBatteryTypeHandler(TenantDbContext db) : ICommandHandler<UpdateBatteryType, BatteryTypeDto>
 {
@@ -51,7 +59,12 @@ public sealed class UpdateBatteryTypeHandler(TenantDbContext db) : ICommandHandl
     }
 }
 
-public sealed record DeleteBatteryType(Guid Id, ClaimsPrincipal User) : ICommand<Unit>;
+public sealed record DeleteBatteryType(Guid Id, ClaimsPrincipal User) : ICommand<Unit>, IAuditedCommand
+{
+    public ClaimsPrincipal? Editor => User;
+    public string Entity => AuditEntity.BatteryType;
+    public Guid? DeletedId => Id;
+}
 
 public sealed class DeleteBatteryTypeHandler(TenantDbContext db) : ICommandHandler<DeleteBatteryType, Unit>
 {

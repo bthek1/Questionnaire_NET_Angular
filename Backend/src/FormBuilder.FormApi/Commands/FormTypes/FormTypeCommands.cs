@@ -6,7 +6,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FormBuilder.FormApi.Commands.FormTypes;
 
-public sealed record CreateFormType(string Title, JsonElement? FormJson, bool? IsPublic, ClaimsPrincipal User) : ICommand<FormTypeDto>;
+public sealed record CreateFormType(string Title, JsonElement? FormJson, bool? IsPublic, ClaimsPrincipal User) : ICommand<FormTypeDto>, IAuditedCommand
+{
+    public ClaimsPrincipal? Editor => User;
+    public string Entity => AuditEntity.FormType;
+}
 
 public sealed class CreateFormTypeHandler(TenantDbContext db) : ICommandHandler<CreateFormType, FormTypeDto>
 {
@@ -26,7 +30,11 @@ public sealed class CreateFormTypeHandler(TenantDbContext db) : ICommandHandler<
 }
 
 /// <summary>Null means unchanged.</summary>
-public sealed record UpdateFormType(Guid Id, string? Title, JsonElement? FormJson, bool? IsPublic, ClaimsPrincipal User) : ICommand<FormTypeDto>;
+public sealed record UpdateFormType(Guid Id, string? Title, JsonElement? FormJson, bool? IsPublic, ClaimsPrincipal User) : ICommand<FormTypeDto>, IAuditedCommand
+{
+    public ClaimsPrincipal? Editor => User;
+    public string Entity => AuditEntity.FormType;
+}
 
 public sealed class UpdateFormTypeHandler(TenantDbContext db) : ICommandHandler<UpdateFormType, FormTypeDto>
 {
@@ -43,7 +51,12 @@ public sealed class UpdateFormTypeHandler(TenantDbContext db) : ICommandHandler<
     }
 }
 
-public sealed record DeleteFormType(Guid Id, ClaimsPrincipal User) : ICommand<Unit>;
+public sealed record DeleteFormType(Guid Id, ClaimsPrincipal User) : ICommand<Unit>, IAuditedCommand
+{
+    public ClaimsPrincipal? Editor => User;
+    public string Entity => AuditEntity.FormType;
+    public Guid? DeletedId => Id;
+}
 
 public sealed class DeleteFormTypeHandler(TenantDbContext db) : ICommandHandler<DeleteFormType, Unit>
 {

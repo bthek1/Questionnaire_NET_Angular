@@ -34,11 +34,15 @@ export type TypeOption = Schemas['TypeOptionDto']
 export type RenameRequest = Schemas['RenameRequest']
 export type FormActivityDto = Schemas['FormActivityDto']
 export type AppendFormEventsRequest = Schemas['AppendFormEventsRequest']
+export type CommandLogEntry = Schemas['CommandLogDto']
+export type FieldChange = Schemas['FieldChange']
+export type CommandLogQuery = NonNullable<operations['ListCommandLog']['parameters']['query']>
 
 export type Broker = Schemas['BrokerDto']
 
 export type ShareLinkTenant = Schemas['ShareLinkDto']
 export type Tenant = AuthSchemas['TenantDto']
+export type TenantUser = AuthSchemas['TenantUserDto']
 export type User = AuthSchemas['UserDto']
 export type Token = AuthSchemas['TokenDto']
 export type AuthConfig = AuthSchemas['AuthConfigDto']

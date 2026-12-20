@@ -56,7 +56,7 @@ The endpoints are Minimal APIs, and every write behind them is a command with a 
 |---|---|---|---|
 | Write path | Command, producer, handler, commander | Command and handler per write, one `CommandDispatcher` with behaviours (issue #24). The Minimal API endpoint builds the command and maps its result to HTTP | No producer: the endpoint is the producer. No MediatR: version 13 and later need a licence key, and the dispatcher is about 50 lines. Reads do not go through it. |
 | Idempotent writes | Audit id duplicate check | Event POST unique on `(form_id, seq)` | Same idea. See the diagram. |
-| Audit and history | Audit row per command | `form_events` for respondent interactions only | Owner edits (builder, deploy) are not logged. |
+| Audit and history | Audit row per command | `form_events` for respondent interactions; `command_log` for owner edits (issue #26), written by the `CommandAudit` behaviour in the transaction of the edit | Only successful owner commands get a row; a rejected one is counted by the `formbuilder.command.duration` metric instead. Visitor commands are not logged. Rows keep small values only, never answers, and are not used for duplicate checks. |
 | Replay | Re-run commands, duplicates skipped | `fold(log)` in TypeScript and C#, shared fixture | `fold(log) == answers` is checked at submit. |
 | Events after commit | Message bus (pub/sub) | RabbitMQ topic exchange between API instances, then SSE to the browser ([diagram](realtime-sync.svg)) | Signals only: "form X has seq N". A lost one costs up to 30 s, so `form.changed` has no outbox. |
 | Work after commit | Outbox, work queue | `outbox_messages`, a durable RabbitMQ queue with a dead-letter queue, and a worker that emails the owner about a submit | [Backend/README.md](../Backend/README.md#owner-email). Webhooks to other systems: none. |
@@ -78,7 +78,7 @@ The endpoints are Minimal APIs, and every write behind them is a command with a 
 
 ## What to borrow
 
-Recommendation: keep Form Builder's current shape. Issue #24 borrowed the core of the command pipeline: a command and a handler per write, and one dispatcher with behaviours. The rest (producers, the shard map, the module scanner) solves problems this app does not have: many clients, tenants on many servers and a large team. The dispatcher's behaviours are where an audit log of owner edits would go.
+Recommendation: keep Form Builder's current shape. Issue #24 borrowed the core of the command pipeline: a command and a handler per write, and one dispatcher with behaviours. The rest (producers, the shard map, the module scanner) solves problems this app does not have: many clients, tenants on many servers and a large team. Issue #26 added the audit log of owner edits there, as the `CommandAudit` behaviour.
 
 Borrow these if the need appears:
 

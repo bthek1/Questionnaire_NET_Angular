@@ -8,7 +8,11 @@ using Microsoft.EntityFrameworkCore;
 namespace FormBuilder.FormApi.Commands.Forms;
 
 /// <summary>A visitor creates a form of a public type. It belongs to the owner of the type.</summary>
-public sealed record CreateForm(Guid FormTypeId, string? Name, JsonElement? Answers, JsonElement? Metrics, Creator By) : ICommand<FormDto>;
+public sealed record CreateForm(Guid FormTypeId, string? Name, JsonElement? Answers, JsonElement? Metrics, Creator By) : ICommand<FormDto>, IAuditedCommand
+{
+    public ClaimsPrincipal? Editor => (By as Creator.Owner)?.User;
+    public string Entity => AuditEntity.Form;
+}
 
 public sealed class CreateFormHandler(TenantDbContext db) : ICommandHandler<CreateForm, FormDto>
 {
@@ -37,7 +41,11 @@ public sealed class CreateFormHandler(TenantDbContext db) : ICommandHandler<Crea
 }
 
 /// <summary>Null means unchanged.</summary>
-public sealed record UpdateForm(Guid Id, Guid? FormTypeId, string? Name, JsonElement? Answers, JsonElement? Metrics, ClaimsPrincipal User) : ICommand<FormDto>;
+public sealed record UpdateForm(Guid Id, Guid? FormTypeId, string? Name, JsonElement? Answers, JsonElement? Metrics, ClaimsPrincipal User) : ICommand<FormDto>, IAuditedCommand
+{
+    public ClaimsPrincipal? Editor => User;
+    public string Entity => AuditEntity.Form;
+}
 
 public sealed class UpdateFormHandler(TenantDbContext db) : ICommandHandler<UpdateForm, FormDto>
 {
@@ -56,7 +64,12 @@ public sealed class UpdateFormHandler(TenantDbContext db) : ICommandHandler<Upda
     }
 }
 
-public sealed record DeleteForm(Guid Id, ClaimsPrincipal User) : ICommand<Unit>;
+public sealed record DeleteForm(Guid Id, ClaimsPrincipal User) : ICommand<Unit>, IAuditedCommand
+{
+    public ClaimsPrincipal? Editor => User;
+    public string Entity => AuditEntity.Form;
+    public Guid? DeletedId => Id;
+}
 
 public sealed class DeleteFormHandler(TenantDbContext db) : ICommandHandler<DeleteForm, Unit>
 {

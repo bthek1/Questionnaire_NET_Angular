@@ -45,6 +45,11 @@ describe('BuilderPage', () => {
     expect(byTestId('unknown-props-badge')).not.toBeNull()
   })
 
+  it('links to the change history of this type', async () => {
+    const { button } = await setup()
+    expect(button('History')[0].getAttribute('href')).toBe('/history?entity=form_type&entityId=t1')
+  })
+
   it('keeps unknown properties when a visual edit is saved', async () => {
     const { byTestId, input, settle, button, respond } = await setup()
     byTestId('element-expand-btn-0').click()

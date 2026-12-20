@@ -14,14 +14,19 @@ export interface ListState {
   status: FormStatus | ''
   /** A form type or battery type id. */
   type: string
+  /** Filters of one list only, by query name, such as `entity` on the change history. Empty ones are left out. */
+  filters: Readonly<Record<string, string>>
 }
 
-const DEFAULTS: ListState = { page: 1, sort: '', search: '', status: '', type: '' }
+/** The filters a list adds, by query name: a value that does not match reads as no filter. */
+export type ListFilters = Readonly<Record<string, RegExp>>
+
+const DEFAULTS: ListState = { page: 1, sort: '', search: '', status: '', type: '', filters: {} }
 const STATUSES: readonly string[] = ['pending', 'in_progress', 'submitted'] satisfies FormStatus[]
 // The API's limits. A value outside them would only answer 400.
 const MAX_PAGE = 1_000_000
 const MAX_SEARCH = 255
-const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+export const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 export interface SortOption {
   value: string
@@ -54,11 +59,20 @@ export const TYPE_SORTS: readonly SortOption[] = [
 ]
 
 /** The state in a URL. Anything that is not valid reads as its default. */
-export function readListState(params: ParamMap, sorts: readonly SortOption[]): ListState {
+export function readListState(
+  params: ParamMap,
+  sorts: readonly SortOption[],
+  filters: ListFilters = {},
+): ListState {
   const get = (name: string) => params.get(name) ?? ''
   const page = Number(get('page'))
   const status = get('status')
   return {
+    filters: Object.fromEntries(
+      Object.entries(filters).flatMap(([name, valid]) =>
+        valid.test(get(name)) ? [[name, get(name)]] : [],
+      ),
+    ),
     page: Number.isInteger(page) && page >= 1 && page <= MAX_PAGE ? page : 1,
     sort: sorts.some((s) => s.value === get('sort')) ? get('sort') : '',
     search: get('search').slice(0, MAX_SEARCH),
@@ -67,24 +81,33 @@ export function readListState(params: ParamMap, sorts: readonly SortOption[]): L
   }
 }
 
+const sameFilters = (a: ListState['filters'], b: ListState['filters']) =>
+  Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k])
+
 const sameState = (a: ListState, b: ListState) =>
   a.page === b.page &&
   a.sort === b.sort &&
   a.search === b.search &&
   a.status === b.status &&
-  a.type === b.type
+  a.type === b.type &&
+  sameFilters(a.filters, b.filters)
 
-/** The parts of the state that differ from the default, for the URL or the API. */
-export function changedParams(state: ListState): Partial<ListState> {
-  return Object.fromEntries(
-    Object.entries(state).filter(([key, value]) => value !== DEFAULTS[key as keyof ListState]),
-  )
+/** The parts of the state that differ from the default, for the URL or the API. Filters sit beside the rest. */
+export function changedParams(state: ListState): Record<string, string | number> {
+  const { filters, ...rest } = state
+  return {
+    ...Object.fromEntries(
+      Object.entries(rest).filter(([key, value]) => value !== DEFAULTS[key as keyof ListState]),
+    ),
+    ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)),
+  }
 }
 
 /** The query of a list endpoint: the state, with `type` under the name that endpoint uses. */
-export type ListRequest = Partial<Omit<ListState, 'type'>> & {
+export type ListRequest = Partial<Omit<ListState, 'type' | 'filters'>> & {
   formTypeId?: string
   batteryTypeId?: string
+  [filter: string]: string | number | undefined
 }
 
 /**
@@ -95,11 +118,14 @@ export function pagedList<T>(
   fetch: (request: ListRequest) => Observable<Paged<T>>,
   sorts: readonly SortOption[],
   typeParam?: 'formTypeId' | 'batteryTypeId',
+  filters: ListFilters = {},
 ) {
   const route = inject(ActivatedRoute)
   const router = inject(Router)
   const params = toSignal(route.queryParamMap, { initialValue: route.snapshot.queryParamMap })
-  const state = linkedSignal<ListState>(() => readListState(params(), sorts), { equal: sameState })
+  const state = linkedSignal<ListState>(() => readListState(params(), sorts, filters), {
+    equal: sameState,
+  })
   // The API answers each session differently, and signing out can stay on the same page.
   const user = inject(AuthService).user
   const userId = computed(() => user()?.id)
@@ -150,13 +176,15 @@ export function pagedList<T>(
     loading: resource.isLoading,
     error: resource.error,
     /** The user narrowed the list, so an empty page does not mean there is nothing. */
-    filtered: computed(() => !!(state().search || state().status)),
+    filtered: computed(
+      () => !!(state().search || state().status || Object.keys(state().filters).length),
+    ),
     lastPage: computed(() => {
       const value = data()
       return value ? lastPage(value) : 1
     }),
     update,
-    clearFilters: () => update({ search: '', status: '' }),
+    clearFilters: () => update({ search: '', status: '', filters: {} }),
     reload: () => resource.reload(),
   }
 }

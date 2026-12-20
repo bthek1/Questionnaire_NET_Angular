@@ -60,7 +60,7 @@ GET /api/forms?page=2&sort=-submittedAt&search=intake&status=submitted
 | `formTypeId` | forms | |
 | `batteryTypeId` | batteries | |
 
-A bad value is a 400 validation problem. `GET /api/forms/counts` gives the number of forms per type. The [public lists](#visitor-access) take the same parameters. The `/options` routes are not paged: a dropdown needs every type.
+`GET /api/command-log` ([change history](#change-history)) is paged the same way, with its own sort and filters. A bad value is a 400 validation problem. `GET /api/forms/counts` gives the number of forms per type. The [public lists](#visitor-access) take the same parameters. The `/options` routes are not paged: a dropdown needs every type.
 
 To add a list: a query class in `Api/ListQueries.cs` (properties, not record parameters: the OpenAPI generator throws on those), `Filter` and `Sort` next to it, then `OwnedBy` (or `PublicIn` on a public page) first, `.Filter(query).Sort(query).ToPageAsync(query, Dto.From)`. Every `Sort` ends with `CreatedAt` and `Id`, or rows with equal keys repeat across pages.
 
@@ -75,15 +75,32 @@ Issue #24. Every write of FormApi is a command with a handler. Reads stay in the
 | Command | A record with what the write needs, the caller included: the `ClaimsPrincipal` for an owner write, the tenant id and user for a share-token write, or a `Creator` (`Owner(user)` or `Visitor(tenantId)`) where the owner and the public page create the same row | `Commands/<Model>/` |
 | Handler | Loads, checks and writes, then returns a `CommandResult<T>`: `Done` (also implicit from `T`), `NotFound(resource)`, `Invalid(field, messages)`, `Conflict(detail)` or `BadRequest(detail)`. It knows nothing of HTTP, but its texts are the ones the frontend shows | the same file as its command |
 | `CommandDispatcher` | Scoped. Finds the handler of a command and runs it inside every `ICommandBehavior`, the first registered outermost. A command without a handler throws | `Commands/Dispatch/` |
-| `CommandLogging` | The one behaviour. It records the histogram `formbuilder.command.duration` (ms, tags `command` and `outcome`) on the meter `FormBuilder.FormApi.Commands`, and logs a Debug line. Watch it with `dotnet-counters monitor -n FormBuilder.FormApi --counters FormBuilder.FormApi.Commands` | `Commands/Dispatch/CommandLogging.cs` |
+| `CommandLogging` | The outer behaviour. It records the histogram `formbuilder.command.duration` (ms, tags `command` and `outcome`) on the meter `FormBuilder.FormApi.Commands`, and logs a Debug line. Watch it with `dotnet-counters monitor -n FormBuilder.FormApi --counters FormBuilder.FormApi.Commands` | `Commands/Dispatch/CommandLogging.cs` |
+| `CommandAudit` | The inner behaviour: the [change history](#change-history) of owner edits. It runs an `IAuditedCommand` in a transaction and writes its `command_log` rows before the commit | `Commands/Dispatch/CommandAudit.cs` |
 | `CommandHttp` | `ToHttp`, `ToHttpOrProblem`, `ToHttpOrInvalid` and `OrThrow` put a result into the endpoint's own `Results<...>` union. Each endpoint keeps its union, because the OpenAPI document is built from it. An outcome the union has no room for throws | `Api/CommandHttp.cs` |
 
 - Register each handler with one line in `AddCommands()`. `CommandTests.Every_command_of_FormApi_has_a_registered_handler` fails otherwise.
 - An endpoint never writes. `EndpointWriteTests` reads the compiled code of `Api/` and fails on any EF Core write (`SaveChanges`, `Add`, `ExecuteDelete`, `ExecuteSql`, `BeginTransaction`, ...).
-- A handler that needs a transaction or a row lock opens it itself; there is no transaction behaviour. It commits, then publishes signals ([live updates](#live-updates)).
+- A handler that needs a transaction or a row lock opens it itself. The one exception is an audited command, which runs inside the transaction of `CommandAudit`: a handler that opens its own must join an open one (`db.Database.CurrentTransaction`), as `CreateBattery` does. A handler commits, then publishes signals ([live updates](#live-updates)). No audited command publishes a signal.
 - An endpoint that takes the `CommandDispatcher` counts as using the tenant database (`UsesTenantDatabase` in `Api/PublicTenantEndpoints.cs`), so it answers 503 while a new tenant is set up.
 - Endpoints send without a cancellation token, as the writes did before: a write that has started finishes when the browser goes away.
 - Rate limits and `AllowAnonymous` stay on the endpoint.
+
+### Change history
+
+Issue #26. Every successful owner edit writes one row per changed row into `command_log` in the tenant database: who (`user_id`, the `sub` of the access token), when, which command, the kind of row (`form_type`, `battery_type`, `form`, `battery`), its id, `created`, `updated` or `deleted`, its title or name at that time (`label`), and the changed fields (`changes_json`). `GET /api/command-log` reads it, and the page `/history` shows it with the emails from `GET /api/auth/tenant` (FormApi never sees an email).
+
+| Piece | What it does |
+|---|---|
+| `IAuditedCommand` | Marks a command for the log. `Editor` is the user, or null for a visitor create (not logged). `Entity` is the kind of row it changes; changes to other kinds in the same command (the slot forms of a battery, server events) are not logged. `DeletedId` names the row of a set-based delete, which the change tracker never sees |
+| `AuditInterceptor` | A `SaveChangesInterceptor` that, while an audited command runs, reads the `Added`, `Modified` and `Deleted` entries into the scoped `AuditCollector` |
+| `CommandAudit` | Opens a transaction, reads the title of a row about to be deleted, runs the handler, and on `Done` inserts the rows and commits. Any other outcome, or an exception, rolls back. So an edit without its row, or a row without its edit, cannot happen |
+| `AuditFields` | What a row keeps. Values of `title`, `name`, `description`, `isPublic`, `formTypeId`, `formTypeIds` and `batteryTypeId`, as text. Only the sizes in bytes of `formJson`. Only the name of `answers`, `metrics` and any field not on these lists, so a new column never puts its content in the log. Bookkeeping fields (`updatedAt`, `shareToken`, ...) are left out. JSON is compared by value: `jsonb` reads back reformatted, and a save that changes nothing writes no row |
+
+- Audited: the 11 owner commands. Not audited: `SubmitForm`, `AppendFormEvents` and the two share-token renames, which visitors make. `CommandLogTests.Every_command_is_audited_or_a_visitor_command` makes a new command choose.
+- Cost: one more `INSERT` in the same transaction (`PATCH /api/form-types/{id}`: SELECT, UPDATE, INSERT). A delete adds one `SELECT` for the title.
+- `GET /api/command-log` takes `page`, `pageSize`, `sort` (`at` or `-at`, newest first by default), `search` (in the label), `entity`, `entityId` and `userId`. `exists` says whether the row is still there (one SQL query with an `EXISTS` per kind).
+- No retention yet. `just audit-report` prints rows and bytes per tenant and per command, and the largest rows. Last run on the dev database: 597 rows, about 200 bytes each, 508 KB with the indexes, mostly from e2e runs.
 
 ## Commands
 
@@ -107,6 +124,7 @@ Run from the repo root.
 | `just connection-bench [tenants]` | Count the database connections of AuthApi and two FormApi instances with every tenant in use. Throwaway databases |
 | `just register-bench` | Time from a registration to the first form type, with a database per tenant. Throwaway databases |
 | `just net-create-user email [colleague]` | Create a user with a confirmed email (asks for the password without echoing it). With the email of a colleague, the user joins their [tenant](#tenants); without, they get their own. Use it to add a colleague, and when registration is off |
+| `just audit-report` | Rows and bytes of the [change history](#change-history) per tenant and per command, and the largest rows |
 | `just events-report` | Event log reliability of each tenant and in total: mismatch and gap rates over submitted forms with a log, then the latest 10 problem forms, then events without a visitor signature |
 | `docker compose -f Backend/docker-compose.yml --profile api up -d --build` | Run Postgres and the two API images in Docker instead of `dotnet run`: `Dockerfile` has the targets `auth` (service `auth-api`, :8100) and `form` (service `api`, :8000). Each runs its own `migrate` before it starts |
 
@@ -518,7 +536,7 @@ How the harness works (`Infrastructure.cs`):
 |---|---|---|
 | `AccessTokenTests.cs` | `AccessTokenTests` | access tokens: a valid one signs in; expired, not yet valid, wrong key, wrong audience or issuer, `alg: none`, HMAC and garbage are 401 `session-expired` on owner and public endpoints; an owner with an expired token gets 401, not 404, for a private form; the session cookie and a bearer header are refused on the form side; cookie flags and token claims (no email); `token` without a session; logout removes both cookies; a changed password ends another session within one token lifetime; a standard validator reads the published keys; key rotation; the private key is encrypted |
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
-| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints of both APIs equal an explicit list, all 26 endpoints about forms and every signed-in auth endpoint answer 401 signed out, all 9 share-token endpoints reach their handler, every public endpoint about forms names its tenant, 401 is a problem, unknown routes |
+| `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints of both APIs equal an explicit list, all 27 endpoints about forms and every signed-in auth endpoint answer 401 signed out, all 9 share-token endpoints reach their handler, every public endpoint about forms names its tenant, 401 is a problem, unknown routes |
 | `BoundaryTests.cs` | `BoundaryTests`, `EndpointWriteTests` | FormApi references neither AuthApi nor Identity, AuthApi does not reference FormApi, Common references neither; no endpoint calls an EF Core write (read from the IL), and the same scan finds the writes of the handlers |
 | `AuthStoppedTests.cs` | `AuthStoppedTests` | with AuthApi stopped: a visitor opens, fills in and submits a form; an owner works until the token expires and then gets 401, not visitor answers; a FormApi started without AuthApi serves visitors and answers 503 to owners until it has the keys |
 | `OwnershipTests.cs` | `OwnershipTests` | a user of another tenant gets 404 on each owner row and endpoint, lists show only own rows, no linking another tenant's types, tenant set from the session, rows of another tenant in the same database hidden, `Cli.RunAsync` |
@@ -526,7 +544,8 @@ How the harness works (`Infrastructure.cs`):
 | `RabbitMqTests.cs` | `RabbitMqTests` | two API instances on one broker: signals cross, also for two tenants and never into the stream of the other, the broker stops and comes back, no broker at start, full buffer, unreadable message |
 | `OwnerEmailTests.cs` | `OwnerEmailTests` | the email about a submit: outbox row only for a successful submit and only with a broker, repeated message, retry, 5 failures and unreadable messages to the dead-letter queue, a worker that stops before its ack, two workers, 100 submits through a crash, two tenants on two instances, a submit while AuthApi is stopped emailed when it is back, the sweep, a submit wakes its own tenant only, a tenant database that is down or does not answer, cleanup of every tenant after 7 days, dev mailbox |
 | `BrokerTests.cs` | `BrokerTests` | `GET /api/broker` on a real broker: connections, channels, queues, bindings and settings, who may see it, a permission that reaches an open session, no broker, broker down, wrong login, the management address |
-| `TenantTests.cs` | `TenantTests` | two users of one tenant: edit and delete each other's types, same answers everywhere, `create-user` with a colleague, tenant name and users, rename and its messages |
+| `TenantTests.cs` | `TenantTests` | two users of one tenant: edit and delete each other's types, same answers everywhere, `create-user` with a colleague, tenant name and users (id and email), rename and its messages |
+| `CommandLogTests.cs` | `CommandLogTests` | the change history: a row per create, update and delete of every kind with the exact changes, `formJson` as sizes, answers and metrics by name only, no row for a 404, 400 or a save that changes nothing, rollback when the log row cannot be written, one more SQL statement per PATCH, each user named, another tenant sees nothing, filters, order, search, paging, validation; every command audited or on the visitor list |
 | `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email to several users, one refused address, mail server down |
 | `TenantDatabaseTests.cs` | `TenantDatabaseTests` | a database per tenant, each test with its own catalog: two new tenants in two databases, two first requests of a new tenant at once on two instances (one row, one database, no public page before), 503 until ready on every endpoint that reads tenant data and on a command endpoint, trying again after a failure, two instances at once, `migrate` with a tenant that fails, the first request of a user from `create-user` |
 | `TenantUrlTests.cs` | `TenantUrlTests` | the 9 share-token endpoints answer 404 under the URL of another tenant, an unknown tenant, the public name is never an email address, old links find their tenant |

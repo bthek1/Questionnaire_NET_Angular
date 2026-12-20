@@ -9,13 +9,19 @@ import { paged } from '@/testing/fixtures'
 import { FORM_SORTS, pagedList, readListState, type ListRequest } from './paged-list'
 
 const read = (query: Record<string, string>) => readListState(convertToParamMap(query), FORM_SORTS)
-const empty = { page: 1, sort: '', search: '', status: '', type: '' }
+const empty = { page: 1, sort: '', search: '', status: '', type: '', filters: {} }
 
 describe('readListState', () => {
   it('reads every part', () => {
     const type = '0b0e0000-0000-7000-8000-000000000001'
     const query = { page: '3', sort: 'name', search: 'a b', status: 'in_progress', type }
-    expect(read(query)).toEqual({ ...query, page: 3 })
+    expect(read(query)).toEqual({ ...query, page: 3, filters: {} })
+  })
+
+  it('reads the filters a list adds, and drops values that do not match', () => {
+    const filters = { entity: /^(form|battery)$/, user: /^u\d$/ }
+    const params = convertToParamMap({ entity: 'form', user: 'admin', other: 'x' })
+    expect(readListState(params, FORM_SORTS, filters).filters).toEqual({ entity: 'form' })
   })
 
   it.each([
@@ -46,6 +52,7 @@ describe('pagedList', () => {
       },
       FORM_SORTS,
       'formTypeId',
+      { entity: /^(form|battery)$/ },
     )
   }
 
@@ -132,6 +139,21 @@ describe('pagedList', () => {
     expect(list.data()?.items).toEqual(['z'])
     expect(states().at(-1)).toEqual({ page: 2 })
     expect(router.url).toBe('/list?page=2')
+  })
+
+  it('sends its own filters beside the rest, counts them as filters and clears them', async () => {
+    const { list, settle, router } = await open('/list?entity=form&page=2')
+    expect(states()).toEqual([{ page: 2, entity: 'form' }])
+    expect(list.filtered()).toBe(true)
+    list.update({ filters: { entity: 'battery' } })
+    await settle()
+    expect(router.url).toBe('/list?entity=battery')
+    expect(states().at(-1)).toEqual({ entity: 'battery' })
+    list.clearFilters()
+    await settle()
+    expect(router.url).toBe('/list')
+    expect(list.filtered()).toBe(false)
+    expect(states().at(-1)).toEqual({})
   })
 
   it('shows an empty list as page 1, without another request', async () => {

@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, linkedSignal } from '@angular/core'
 import { form, FormField, FormRoot, validate } from '@angular/forms/signals'
 import { rxResource } from '@angular/core/rxjs-interop'
-import { Router } from '@angular/router'
+import { Router, RouterLink } from '@angular/router'
 import { BatteryTypesService } from '@/api/battery-types.service'
 import { FormTypesService } from '@/api/form-types.service'
 import { mutation } from '@/lib/mutation'
@@ -10,7 +10,7 @@ import { FORM_FIELDS } from '@/ui/fields'
 import { PrivateBadge } from '@/ui/private-badge'
 
 @Component({
-  imports: [FormField, FormRoot, ButtonDirective, PrivateBadge, FORM_FIELDS],
+  imports: [FormField, FormRoot, RouterLink, ButtonDirective, PrivateBadge, FORM_FIELDS],
   templateUrl: './edit.page.html',
 })
 export class BatteryTypeEditPage {

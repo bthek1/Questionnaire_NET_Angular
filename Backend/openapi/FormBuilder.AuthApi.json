@@ -774,8 +774,24 @@
           "users": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/TenantUserDto"
             }
+          }
+        }
+      },
+      "TenantUserDto": {
+        "required": [
+          "id",
+          "email"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
           }
         }
       },

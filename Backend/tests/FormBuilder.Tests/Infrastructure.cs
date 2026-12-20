@@ -111,7 +111,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         await using var tenant = new TenantDbContext(
             new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(TenantConnectionString(TenantId)).Options);
-        await tenant.Database.ExecuteSqlRawAsync("TRUNCATE outbox_messages, form_events, forms, batteries, battery_types, form_types CASCADE");
+        await tenant.Database.ExecuteSqlRawAsync("TRUNCATE command_log, outbox_messages, form_events, forms, batteries, battery_types, form_types CASCADE");
         await using var db = new RegistryDbContext(new DbContextOptionsBuilder<RegistryDbContext>().UseNpgsql(ConnectionString).Options);
         await db.Database.ExecuteSqlRawAsync("TRUNCATE old_share_links");
         // The databases of the other tenants stay until the container goes. Nothing finds them without their row.

@@ -62,8 +62,8 @@ const MAX_NAME = 256
         <div class="space-y-1.5">
           <h3 class="font-medium">Users</h3>
           <ul data-testid="organisation-users" class="space-y-1">
-            @for (email of tenant.value().users; track email) {
-              <li class="truncate" [title]="email">{{ email }}</li>
+            @for (user of tenant.value().users; track user.id) {
+              <li class="truncate" [title]="user.email">{{ user.email }}</li>
             }
           </ul>
         </div>

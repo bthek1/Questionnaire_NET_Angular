@@ -1,10 +1,11 @@
-"""Reports over every tenant of the development server: `just events-report` and `just mq-report`.
+"""Reports over every tenant of the development server: `just events-report`, `just mq-report` and
+`just audit-report`.
 
 Reads the catalog, the auth database (for the names of the tenants) and the database of each
 tenant. DB_NAME and AUTH_DB_NAME change the names of the first two, as they do for the API.
 Read only. Exits with 1 when a tenant database cannot be read.
 
-Usage: uv run --no-project --with rich Backend/scripts/reports.py events|outbox
+Usage: uv run --no-project --with rich Backend/scripts/reports.py events|outbox|audit
 """
 
 import json
@@ -47,6 +48,22 @@ SELECT count(*) FILTER (WHERE published_at IS NULL) AS unpublished,
        coalesce(extract(epoch FROM now() - min(created_at) FILTER (WHERE published_at IS NULL)), 0)::int AS oldest_s,
        count(published_at) AS published
 FROM outbox_messages
+"""
+
+# The change history of owner edits (issue #26). Bytes of a row are pg_column_size of the whole row;
+# the table size adds the indexes and the page overhead.
+AUDIT = """
+SELECT count(*) AS rows, coalesce(sum(pg_column_size(c.*)), 0)::bigint AS row_bytes,
+       pg_total_relation_size('command_log') AS table_bytes
+FROM command_log c
+"""
+
+AUDIT_COMMANDS = """
+SELECT command, count(*) AS rows, sum(pg_column_size(c.*))::bigint AS bytes FROM command_log c GROUP BY command
+"""
+
+AUDIT_LARGEST = """
+SELECT at, command, entity, label, pg_column_size(c.*) AS bytes FROM command_log c ORDER BY bytes DESC LIMIT 5
 """
 
 
@@ -133,8 +150,37 @@ def outbox(sources: list[tuple[str, str]]) -> int:
     return failed
 
 
+def audit(sources: list[tuple[str, str]]) -> int:
+    rows, failed = read(sources, AUDIT)
+    show("Change history (command_log)", rows, {"rows": "Rows", "row_bytes": "Row bytes", "table_bytes": "Table bytes"})
+
+    commands, _ = read(sources, AUDIT_COMMANDS)
+    totals: dict[str, list[int]] = {}
+    for _, row in commands:
+        total = totals.setdefault(row["command"], [0, 0])
+        total[0] += row["rows"]
+        total[1] += row["bytes"]
+    table = Table("Command", title="By command, all tenants")
+    table.add_column("Rows", justify="right")
+    table.add_column("Bytes", justify="right")
+    table.add_column("Bytes per row", justify="right")
+    for command, (count, size) in sorted(totals.items(), key=lambda t: -t[1][1]):
+        table.add_row(command, str(count), str(size), str(size // count))
+    console.print(table)
+
+    largest, _ = read(sources, AUDIT_LARGEST)
+    if largest:
+        table = Table("Tenant", title="Largest rows")
+        for column in ("At", "Command", "Entity", "Label", "Bytes"):
+            table.add_column(column, justify="right" if column == "Bytes" else "left")
+        for label, row in sorted(largest, key=lambda r: -r[1]["bytes"])[:5]:
+            table.add_row(escape(label), row["at"][:19], row["command"], row["entity"], escape(row["label"]), str(row["bytes"]))
+        console.print(table)
+    return failed
+
+
 def main() -> None:
-    report = {"events": events, "outbox": outbox}[sys.argv[1]]
+    report = {"events": events, "outbox": outbox, "audit": audit}[sys.argv[1]]
     try:
         sources = databases()
         console.print(f"Reading {CATALOG}, {AUTH} and {len(sources)} tenant databases")

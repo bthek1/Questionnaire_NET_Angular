@@ -255,6 +255,12 @@ net-tenant-backup-check:
 events-report:
     uv run --no-project --with rich {{net_dir}}/scripts/reports.py events
 
+# Rows and bytes of the change history (command_log, issue #26) per tenant and per command, and
+# the largest rows. Read only. There is no retention yet: these numbers decide it
+[group('database')]
+audit-report:
+    uv run --no-project --with rich {{net_dir}}/scripts/reports.py audit
+
 # Start RabbitMQ. Management page: http://localhost:15672 (form_builder / form_builder_pass)
 [group('rabbitmq')]
 mq-up:

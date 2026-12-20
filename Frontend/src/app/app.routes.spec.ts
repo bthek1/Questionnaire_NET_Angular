@@ -35,6 +35,7 @@ import { NewFormPage } from './pages/forms/new.page'
 import { FormViewPage } from './pages/forms/view.page'
 import { ReplayPage } from './pages/forms/replay.page'
 import { ActivityPage } from './pages/activity/activity.page'
+import { HistoryPage } from './pages/history/history.page'
 import { BrokerPage } from './pages/broker/broker.page'
 import { ArchitecturePage } from './pages/architecture/architecture.page'
 
@@ -122,6 +123,7 @@ describe('app routes', () => {
     '/battery-types/b1',
     '/batteries/b1',
     '/activity',
+    '/history',
     '/broker',
     '/architecture',
   ])('sends a signed-out visitor from %s to login, keeping the page', async (url) => {
@@ -227,6 +229,10 @@ describe('app routes', () => {
     const landed = await landOn('/activity')
     expect(landed.url).toBe('/activity')
     expect(landed.page).toBeInstanceOf(ActivityPage)
+  })
+
+  it('opens the change history signed in', async () => {
+    expect((await landOn('/history')).page).toBeInstanceOf(HistoryPage)
   })
 
   it('opens the RabbitMQ page signed in', async () => {

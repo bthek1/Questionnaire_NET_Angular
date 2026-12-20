@@ -7,8 +7,10 @@ namespace FormBuilder.AuthApi;
 
 public record RenameTenantRequest([Required, MaxLength(256)] string? Name);
 
-// Users: their email addresses.
-public record TenantDto(string Name, List<string> Users);
+// Id: the `sub` of the user's access tokens, which the change history of FormApi records (issue #26).
+public record TenantUserDto(Guid Id, string Email);
+
+public record TenantDto(string Name, List<TenantUserDto> Users);
 
 // The tenant of the session. No endpoint here takes a tenant id, so nobody can ask for another one.
 public static class TenantEndpoints
@@ -34,6 +36,6 @@ public static class TenantEndpoints
 
     private static Task<TenantDto> Load(AuthDbContext db, Guid id) =>
         db.Tenants.Where(x => x.Id == id)
-            .Select(x => new TenantDto(x.Name, db.Users.Where(u => u.TenantId == x.Id).OrderBy(u => u.Email).Select(u => u.Email!).ToList()))
+            .Select(x => new TenantDto(x.Name, db.Users.Where(u => u.TenantId == x.Id).OrderBy(u => u.Email).Select(u => new TenantUserDto(u.Id, u.Email!)).ToList()))
             .SingleAsync();
 }

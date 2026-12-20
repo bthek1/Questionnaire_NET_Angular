@@ -7,7 +7,11 @@ using Microsoft.EntityFrameworkCore;
 namespace FormBuilder.FormApi.Commands.Batteries;
 
 /// <summary>Creates the battery plus one form per type id, in order, all or nothing.</summary>
-public sealed record CreateBattery(Guid BatteryTypeId, string? Name, Creator By) : ICommand<BatteryDto>;
+public sealed record CreateBattery(Guid BatteryTypeId, string? Name, Creator By) : ICommand<BatteryDto>, IAuditedCommand
+{
+    public ClaimsPrincipal? Editor => (By as Creator.Owner)?.User;
+    public string Entity => AuditEntity.Battery;
+}
 
 public sealed class CreateBatteryHandler(TenantDbContext db) : ICommandHandler<CreateBattery, BatteryDto>
 {
@@ -32,7 +36,8 @@ public sealed class CreateBatteryHandler(TenantDbContext db) : ICommandHandler<C
         var errors = await FormTypeChecks.Missing(slotTypeIds, db.FormTypes.Where(x => x.TenantId == batteryType.TenantId), ct);
         if (errors.Length > 0) return new CommandResult<BatteryDto>.Invalid("formTypeIds", errors);
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // An owner's create already runs in the transaction of CommandAudit.
+        await using var tx = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         var battery = new Battery { BatteryTypeId = batteryType.Id, Name = c.Name?.Trim() ?? "" };
         db.Add(battery);
         for (var i = 0; i < slotTypeIds.Count; i++)
@@ -40,7 +45,7 @@ public sealed class CreateBatteryHandler(TenantDbContext db) : ICommandHandler<C
             db.Add(new Form { FormTypeId = slotTypeIds[i], Battery = battery, BatteryOrder = i, CreatedByVisitor = byVisitor });
         }
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
 
         // One SQL query: battery, its type, its slots and each slot's type.
         var created = await db.Batteries.AsNoTracking()
@@ -51,7 +56,12 @@ public sealed class CreateBatteryHandler(TenantDbContext db) : ICommandHandler<C
     }
 }
 
-public sealed record DeleteBattery(Guid Id, ClaimsPrincipal User) : ICommand<Unit>;
+public sealed record DeleteBattery(Guid Id, ClaimsPrincipal User) : ICommand<Unit>, IAuditedCommand
+{
+    public ClaimsPrincipal? Editor => User;
+    public string Entity => AuditEntity.Battery;
+    public Guid? DeletedId => Id;
+}
 
 public sealed class DeleteBatteryHandler(TenantDbContext db) : ICommandHandler<DeleteBattery, Unit>
 {

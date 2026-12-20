@@ -5,7 +5,15 @@ import { paged } from '@/testing/fixtures'
 import { ListControls, Pager } from './list-controls'
 
 function fakeList(state: Partial<ListState> = {}, page = paged<unknown>([])) {
-  const full: ListState = { page: 1, sort: '', search: '', status: '', type: '', ...state }
+  const full: ListState = {
+    page: 1,
+    sort: '',
+    search: '',
+    status: '',
+    type: '',
+    filters: {},
+    ...state,
+  }
   return {
     sorts: FORM_SORTS,
     state: signal(full),
