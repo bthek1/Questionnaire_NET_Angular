@@ -295,7 +295,8 @@ public class CommandLogTests(PostgresFixture fx) : ApiTest(fx)
         await using var db = Db();
         var stored = string.Join("", await db.CommandLog.Select(x => x.ChangesJson).ToListAsync());
         Assert.DoesNotContain("secret", stored);
-        Assert.DoesNotContain("42", stored);
+        // The number, not "42": the ids in the changes are random and often hold that text.
+        Assert.DoesNotContain(":42", stored);
     }
 
     private sealed class FailingLogInsert : DbCommandInterceptor

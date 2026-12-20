@@ -250,6 +250,27 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         await AssertUnreadableBody(await PostJson("/api/battery-types", json));
 
     [Fact]
+    public async Task Auth_actions_answer_an_unreadable_body_as_form_actions_do() =>
+        await AssertUnreadableBody(await Client.PatchAsync("/api/auth/tenant",
+            new StringContent("{not json", System.Text.Encoding.UTF8, "application/json")));
+
+    // As under Minimal APIs: any JSON type is read, and anything else is a 415 problem. The
+    // document lists only application/json (ApiControllers), which does not change what is read.
+    [Theory]
+    [InlineData("application/json; charset=utf-8", 201)]
+    [InlineData("application/merge-patch+json", 201)]
+    [InlineData("text/plain", 415)]
+    public async Task A_body_is_read_by_its_content_type(string type, int status)
+    {
+        var content = new StringContent("""{"title": "T", "formTypeIds": []}""");
+        content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(type);
+        var r = await Client.PostAsync("/api/battery-types", content);
+
+        Assert.Equal(status, (int)r.StatusCode);
+        if (status == 415) Assert.Equal("application/problem+json", r.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
     public async Task A_query_that_cannot_be_read_is_a_plain_400_and_a_broken_rule_names_its_field()
     {
         await AssertUnreadableBody(await Client.GetAsync("/api/battery-types?page=abc"));
