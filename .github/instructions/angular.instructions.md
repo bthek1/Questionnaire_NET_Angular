@@ -31,6 +31,7 @@ Angular 22, standalone components, zoneless change detection, signals. It talks 
 | `src/app/survey/` | `SurveyRenderer` on `survey-angular-ui`. See [surveyjs.instructions.md](surveyjs.instructions.md) |
 | `src/app/builder/` | The form builder: `TypeEditor` (JSON and visual modes, preview), `VisualEditor`, `ElementEditor`, `SurveySettings` |
 | `src/app/pages/<area>/` | One lazy route component per page, registered in `app.routes.ts` |
+| `src/app/layouts/` | Layout routes: `AuthLayout` (the sign-in flow only) and `AppShell` (every other page) |
 | `src/app/testing/` | Spec helpers and fixtures |
 
 ## Patterns

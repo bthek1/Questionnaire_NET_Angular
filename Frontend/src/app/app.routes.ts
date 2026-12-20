@@ -2,25 +2,17 @@ import { inject } from '@angular/core'
 import type { Routes } from '@angular/router'
 import { AuthService } from './api/auth.service'
 import { authGuard, guestGuard, signedOut } from './lib/auth-guard'
+import { AppShell } from './layouts/app-shell'
+import { AuthLayout } from './layouts/auth-layout'
 import { oldShareLink } from './lib/old-share-link'
 
 // The e2e suite (Frontend/e2e/) depends on these URLs. Owner pages need a session
 // (authGuard). The public pages are under /o/:tenant, which names the organisation they are
 // about. /forms and /batteries are public too: without a session they list the public ones of every
 // organisation.
-export const routes: Routes = [
-  {
-    path: '',
-    pathMatch: 'full',
-    redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'forms'),
-  },
-  // Old links. Relative, so a redirect keeps the page and the filters.
-  { path: 'browse', pathMatch: 'full', redirectTo: 'forms' },
-  { path: 'browse/:id', redirectTo: 'forms' },
-  { path: 'instances/forms', redirectTo: 'forms', pathMatch: 'full' },
-  { path: 'instances/batteries', redirectTo: 'batteries', pathMatch: 'full' },
-  { path: 'instances/forms/new', redirectTo: 'forms/new' },
-  { path: 'instances/batteries/new', redirectTo: 'batteries/new' },
+
+// The sign-in flow, in `AuthLayout`.
+const authRoutes: Routes = [
   {
     path: 'login',
     canActivate: [guestGuard],
@@ -42,6 +34,17 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./pages/auth/reset-password.page').then((m) => m.ResetPasswordPage),
   },
+]
+
+// Everything else, in `AppShell`: after sign-in, or as a visitor.
+const shellRoutes: Routes = [
+  // Old links. Relative, so a redirect keeps the page and the filters.
+  { path: 'browse', pathMatch: 'full', redirectTo: 'forms' },
+  { path: 'browse/:id', redirectTo: 'forms' },
+  { path: 'instances/forms', redirectTo: 'forms', pathMatch: 'full' },
+  { path: 'instances/batteries', redirectTo: 'batteries', pathMatch: 'full' },
+  { path: 'instances/forms/new', redirectTo: 'forms/new' },
+  { path: 'instances/batteries/new', redirectTo: 'batteries/new' },
   {
     path: 'account',
     canActivate: [authGuard],
@@ -209,4 +212,17 @@ export const routes: Routes = [
     path: '**',
     loadComponent: () => import('./pages/not-found.page').then((m) => m.NotFoundPage),
   },
+]
+
+// Layout routes: path '' with a component, so the URLs stay the same. The router tries the
+// auth routes first and falls through to the shell, which holds Not Found.
+// `/` itself redirects first: with no segments left, a layout route would match it empty.
+export const routes: Routes = [
+  {
+    path: '',
+    pathMatch: 'full',
+    redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'forms'),
+  },
+  { path: '', component: AuthLayout, children: authRoutes },
+  { path: '', component: AppShell, children: shellRoutes },
 ]

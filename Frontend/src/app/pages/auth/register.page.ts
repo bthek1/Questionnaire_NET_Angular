@@ -13,7 +13,7 @@ import { FORM_FIELDS } from '@/ui/fields'
 @Component({
   imports: [FormField, FormRoot, RouterLink, ButtonDirective, FORM_FIELDS],
   template: `
-    <div class="mx-auto max-w-sm space-y-6 pt-4 sm:pt-10">
+    <div class="space-y-6">
       <div class="space-y-1 text-center">
         <h1 class="text-2xl font-semibold">Create an account</h1>
         <p class="text-sm text-[var(--color-muted-foreground)]">

@@ -4,9 +4,9 @@ import { TestBed } from '@angular/core/testing'
 import { Component } from '@angular/core'
 import { provideRouter, Router } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
-import { AuthService } from './api/auth.service'
-import { apiInterceptor, OrganisationSetup } from './api/http'
-import { App } from './app'
+import { AuthService } from '@/api/auth.service'
+import { apiInterceptor, OrganisationSetup } from '@/api/http'
+import { AppShell } from './app-shell'
 
 @Component({ template: '' })
 class Blank {}
@@ -31,7 +31,7 @@ async function render(
   if (signedIn) me.flush({ user: { id: 'u1', email: 'ada@example.com', tenantName, canSeeBroker } })
   else me.flush(null, { status: 401, statusText: 'Unauthorized' })
   await loaded
-  const fixture = TestBed.createComponent(App)
+  const fixture = TestBed.createComponent(AppShell)
   const router = TestBed.inject(Router)
   await router.navigateByUrl(url)
   fixture.detectChanges()
@@ -50,7 +50,7 @@ async function render(
   }
 }
 
-describe('App header and sidebar', () => {
+describe('AppShell header and sidebar', () => {
   it('shows the owner links in the sidebar, and only the email and Sign out in the header', async () => {
     const { el, header, sidebar } = await render(true)
     const links = [...el.querySelectorAll('#sidebar a')].map((a) => a.textContent?.trim())

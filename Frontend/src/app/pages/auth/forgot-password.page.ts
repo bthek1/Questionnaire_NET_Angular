@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core'
+import { Component, inject, input, signal } from '@angular/core'
 import { email, form, FormField, FormRoot, required } from '@angular/forms/signals'
 import { RouterLink } from '@angular/router'
 import { AuthService } from '@/api/auth.service'
@@ -9,7 +9,7 @@ import { FORM_FIELDS } from '@/ui/fields'
 @Component({
   imports: [FormField, FormRoot, RouterLink, ButtonDirective, FORM_FIELDS],
   template: `
-    <div class="mx-auto max-w-sm space-y-6 pt-4 sm:pt-10">
+    <div class="space-y-6">
       <div class="space-y-1 text-center">
         <h1 class="text-2xl font-semibold">Reset your password</h1>
         <p class="text-sm text-[var(--color-muted-foreground)]">We send a code to your email.</p>
@@ -27,7 +27,7 @@ import { FORM_FIELDS } from '@/ui/fields'
             appButton
             class="w-full"
             routerLink="/reset-password"
-            [queryParams]="{ email: model().email.trim() }"
+            [queryParams]="{ email: model().email.trim(), returnUrl: returnUrl() }"
             >Enter the code</a
           >
         </div>
@@ -53,7 +53,10 @@ import { FORM_FIELDS } from '@/ui/fields'
         </form>
       }
       <p class="text-center text-sm">
-        <a routerLink="/login" class="font-medium text-[var(--color-primary)] hover:underline"
+        <a
+          routerLink="/login"
+          [queryParams]="{ returnUrl: returnUrl() }"
+          class="font-medium text-[var(--color-primary)] hover:underline"
           >Back to sign in</a
         >
       </p>
@@ -61,6 +64,8 @@ import { FORM_FIELDS } from '@/ui/fields'
   `,
 })
 export class ForgotPasswordPage {
+  /** ?returnUrl=, passed on so sign-in after the reset still goes there. */
+  readonly returnUrl = input<string | undefined>(undefined)
   private auth = inject(AuthService)
   protected readonly model = signal({ email: '' })
   protected readonly form = form(

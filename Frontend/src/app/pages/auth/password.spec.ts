@@ -53,6 +53,18 @@ describe('ForgotPasswordPage', () => {
     await page.settle()
     expect(page.alert()).toBe('Too many attempts. Try again in a minute.')
   })
+  it('keeps the return URL on the reset and sign-in links', async () => {
+    const page = helpers(await renderPage(ForgotPasswordPage, { returnUrl: '/activity' }))
+    expect(page.button('Back to sign in')[0].getAttribute('href')).toBe(
+      '/login?returnUrl=%2Factivity',
+    )
+    await page.type('email', 'ada@example.com')
+    await page.submit()
+    await page.respond('POST', '/auth/forgotPassword')
+    expect(page.button('Enter the code')[0].getAttribute('href')).toBe(
+      '/reset-password?email=ada@example.com&returnUrl=%2Factivity',
+    )
+  })
 })
 
 describe('ResetPasswordPage', () => {
@@ -94,6 +106,19 @@ describe('ResetPasswordPage', () => {
       )
     await page.settle()
     expect(page.alert()).toBe('That code is wrong or has expired.')
+  })
+  it('links back to sign in with the return URL, before and after the reset', async () => {
+    const page = helpers(
+      await renderPage(ResetPasswordPage, { email: 'ada@example.com', returnUrl: '/activity' }),
+    )
+    expect(page.button('Back to sign in')[0].getAttribute('href')).toBe(
+      '/login?returnUrl=%2Factivity',
+    )
+    await page.type('code', 'C0DE')
+    await page.type('password', 'a brand new passphrase')
+    await page.submit()
+    await page.respond('POST', '/auth/resetPassword')
+    expect(page.button('Sign in')[0].getAttribute('href')).toBe('/login?returnUrl=%2Factivity')
   })
 })
 

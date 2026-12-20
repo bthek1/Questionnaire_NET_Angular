@@ -55,6 +55,7 @@ test('an owner page sends a signed-out visitor to login, then back', async ({ pa
   await expect(page).toHaveURL(/\/login\?returnUrl=%2Factivity$/)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Form Types' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
   await shoot(page, 'auth-login')
 
   await fill(page.getByLabel('Email'), E2E_OWNER.email)
@@ -197,15 +198,22 @@ test('forgot password, reset with the emailed code, then change it on the accoun
     true,
   )
 
-  await page.goto('/login')
+  // The whole flow stays in the auth layout and keeps the guard's return URL.
+  const sidebar = page.getByRole('navigation', { name: 'Main' })
+  await page.goto('/activity')
+  await expect(page).toHaveURL(/\/login\?returnUrl=%2Factivity$/)
   await page.getByRole('link', { name: 'Forgot password?' }).click()
   await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
+  await expect(page).toHaveURL(/\/forgot-password\?returnUrl=%2Factivity$/)
+  await expect(sidebar).toHaveCount(0)
   await fill(page.getByLabel('Email'), RESET.email)
   await page.getByRole('button', { name: 'Send code' }).click()
   await expect(page.getByTestId('reset-sent')).toContainText(RESET.email)
   await shoot(page, 'auth-forgot-sent')
   await page.getByRole('link', { name: 'Enter the code' }).click()
   await expect(page.getByRole('heading', { name: 'Choose a new password' })).toBeVisible()
+  await expect(page).toHaveURL(/returnUrl=%2Factivity$/)
+  await expect(sidebar).toHaveCount(0)
 
   await expect(page.getByLabel('Email')).toHaveValue(RESET.email)
   const code = await mailbox(anon, RESET.email)
@@ -219,9 +227,11 @@ test('forgot password, reset with the emailed code, then change it on the accoun
 
   await page.getByTestId('reset-done').getByRole('link', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await expect(sidebar).toHaveCount(0)
   await fill(page.getByLabel('Email'), RESET.email)
   await fill(page.getByLabel('Password'), first)
   await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page).toHaveURL(/\/activity$/)
   await expect(page.getByTestId('signed-in-email')).toHaveText(RESET.email)
 
   await page.getByTestId('signed-in-email').click()
@@ -234,7 +244,7 @@ test('forgot password, reset with the emailed code, then change it on the accoun
   await shoot(page, 'auth-account')
 
   await page.getByRole('button', { name: 'Sign out' }).click()
-  await page.getByRole('link', { name: 'Sign in' }).click()
+  await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await fill(page.getByLabel('Email'), RESET.email)
   await fill(page.getByLabel('Password'), RESET.password)

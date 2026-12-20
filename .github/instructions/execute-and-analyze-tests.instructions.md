@@ -41,7 +41,7 @@ just coverage                     # Angular unit tests in two batches, merged Ty
 just fe test '--include=src/app/pages/**/*.spec.ts'   # some frontend specs
 # if a full `just test` run is OOM-killed (exit 137), run it in the same two batches:
 just test '--include=src/app/pages/**/*.spec.ts'
-just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'
+just test '--include=src/app/{lib,api,ui,survey,builder,layouts}/**/*.spec.ts' '--include=src/app/*.spec.ts'
 just net-coverage                 # .NET tests plus a per-file coverage table
 just test-e2e                     # Playwright, needs the API on :8000
 ```

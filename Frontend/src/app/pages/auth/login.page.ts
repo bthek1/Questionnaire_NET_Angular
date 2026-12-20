@@ -11,7 +11,7 @@ import { FORM_FIELDS } from '@/ui/fields'
 @Component({
   imports: [FormField, FormRoot, RouterLink, ButtonDirective, FORM_FIELDS],
   template: `
-    <div class="mx-auto max-w-sm space-y-6 pt-4 sm:pt-10">
+    <div class="space-y-6">
       <div class="space-y-1 text-center">
         <h1 class="text-2xl font-semibold">Sign in</h1>
         <p class="text-sm text-[var(--color-muted-foreground)]">Build, share and score forms.</p>
@@ -33,6 +33,7 @@ import { FORM_FIELDS } from '@/ui/fields'
             <label appLabel for="password">Password</label>
             <a
               routerLink="/forgot-password"
+              [queryParams]="{ returnUrl: returnUrl() }"
               class="text-xs text-[var(--color-primary)] hover:underline"
               >Forgot password?</a
             >
@@ -67,10 +68,7 @@ import { FORM_FIELDS } from '@/ui/fields'
         </p>
       }
       <p class="text-center text-sm text-[var(--color-muted-foreground)]">
-        Just here to fill in a form? Use the link you were given, or
-        <a routerLink="/forms" class="text-[var(--color-primary)] hover:underline"
-          >browse the public forms</a
-        >.
+        Just here to fill in a form? Use the link you were given.
       </p>
     </div>
   `,

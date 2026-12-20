@@ -5,11 +5,14 @@ import {
   type TestRequest,
 } from '@angular/common/http/testing'
 import { TestBed } from '@angular/core/testing'
+import { By } from '@angular/platform-browser'
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
 import { firstValueFrom } from 'rxjs'
 import { AuthService } from './api/auth.service'
 import { routes } from './app.routes'
+import { AppShell } from './layouts/app-shell'
+import { AuthLayout } from './layouts/auth-layout'
 import { authGuard } from './lib/auth-guard'
 import { NewInstancePage } from './pages/instances/new.page'
 import { AccountPage } from './pages/auth/account.page'
@@ -67,10 +70,17 @@ async function landOn(
     answerOldLink(await vi.waitFor(() => http.expectOne(`/api/share-links/${token}`)))
   }
   await landed
+  // The harness holds the layout; the page is the component of the deepest route.
+  let route = TestBed.inject(Router).routerState.root
+  while (route.firstChild) route = route.firstChild
+  const page = route.component
+    ? harness.fixture.debugElement.query(By.directive(route.component))
+    : null
   return {
     url: TestBed.inject(Router).url,
-    page: harness.routeDebugElement?.componentInstance as unknown,
-    text: harness.routeNativeElement?.textContent ?? '',
+    layout: harness.routeDebugElement?.componentInstance as unknown,
+    page: page?.componentInstance as unknown,
+    text: (page?.nativeElement as HTMLElement | undefined)?.textContent ?? '',
   }
 }
 
@@ -206,10 +216,26 @@ describe('app routes', () => {
       'take-battery/:token',
       '**',
     ]
-    const open = routes.filter(
+    // A layout route (path '', a component and children) only wraps its children.
+    const flat = routes.flatMap((r) => (r.path === '' && r.children ? r.children : [r]))
+    const open = flat.filter(
       (r) => !r.canActivate?.includes(authGuard) && !r.canMatch && !r.redirectTo,
     )
     expect(open.map((r) => r.path).filter((p) => !isPublic.includes(p!))).toEqual([])
+  })
+
+  it.each([
+    ['/login', false, AuthLayout],
+    ['/register', false, AuthLayout],
+    ['/forgot-password', true, AuthLayout],
+    ['/reset-password', true, AuthLayout],
+    ['/forms', false, AppShell],
+    ['/form-types', true, AppShell],
+    ['/account', true, AppShell],
+    ['/o/acme/take/t1', false, AppShell],
+    ['/no/such/page', false, AppShell],
+  ])('renders %s (signed in: %s) in its layout', async (url, signedIn, layout) => {
+    expect((await landOn(url, signedIn)).layout).toBeInstanceOf(layout)
   })
 
   it('opens register signed out', async () => {

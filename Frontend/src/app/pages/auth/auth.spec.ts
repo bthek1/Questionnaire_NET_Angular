@@ -133,3 +133,26 @@ describe('RegisterPage', () => {
     expect(el.querySelector('form')).toBeNull()
   })
 })
+
+// The guard's return URL must survive every step of the sign-in flow.
+describe('sign-in flow links', () => {
+  const hrefs = (el: HTMLElement) =>
+    [...el.querySelectorAll('a')].map((a) => a.getAttribute('href'))
+
+  it('keeps the return URL from login to register and to forgot password', async () => {
+    const { el } = await setup(LoginPage, true, '/activity')
+    expect(hrefs(el)).toContain('/register?returnUrl=%2Factivity')
+    expect(hrefs(el)).toContain('/forgot-password?returnUrl=%2Factivity')
+  })
+
+  it('keeps the return URL from register to login', async () => {
+    const { el } = await setup(RegisterPage, true, '/activity')
+    expect(hrefs(el)).toContain('/login?returnUrl=%2Factivity')
+  })
+
+  it('links without a return URL when there is none', async () => {
+    const { el } = await setup(LoginPage)
+    expect(hrefs(el)).toContain('/register')
+    expect(hrefs(el)).toContain('/forgot-password')
+  })
+})
