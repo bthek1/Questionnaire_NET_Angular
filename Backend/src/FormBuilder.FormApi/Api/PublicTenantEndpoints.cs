@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
+using FormBuilder.FormApi.Commands;
 using FormBuilder.FormApi.Data;
 
 namespace FormBuilder.FormApi.Api;
@@ -50,9 +51,11 @@ public static class PublicTenantEndpoints
         await next(http);
     });
 
-    // A handler that takes a TenantDbContext. The others, such as `me`, work without the database.
+    // A handler that takes a TenantDbContext, or the CommandDispatcher, whose handlers take one.
+    // The others, such as `me`, work without the database.
     private static bool UsesTenantDatabase(Endpoint? endpoint) =>
-        endpoint?.Metadata.GetMetadata<MethodInfo>()?.GetParameters().Any(p => p.ParameterType == typeof(TenantDbContext)) is true;
+        endpoint?.Metadata.GetMetadata<MethodInfo>()?.GetParameters()
+            .Any(p => p.ParameterType == typeof(TenantDbContext) || p.ParameterType == typeof(CommandDispatcher)) is true;
 
     // The OpenAPI generator describes only the route values that a handler binds.
     public static Task DescribeTenant(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken _)

@@ -1,7 +1,13 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FormBuilder.FormApi.Api;
+using FormBuilder.FormApi.Commands;
 using FormBuilder.FormApi.Data;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace FormBuilder.Tests;
 
@@ -177,4 +183,135 @@ public class FormEventFoldTests
     [InlineData("\" \"", false)]
     public void Empty_values_match_surveyjs(string json, bool empty) =>
         Assert.Equal(empty, FormEventFold.IsEmpty(JsonNode.Parse(json)));
+}
+
+public class CommandTests
+{
+    private sealed record Probe(string Value) : ICommand<string>;
+
+    private sealed class ProbeHandler(List<string> trace) : ICommandHandler<Probe, string>
+    {
+        public Task<CommandResult<string>> Handle(Probe command, CancellationToken ct)
+        {
+            trace.Add("handler");
+            return Task.FromResult<CommandResult<string>>(command.Value);
+        }
+    }
+
+    private sealed class Around(List<string> trace, string name) : ICommandBehavior<Probe, string>
+    {
+        public async Task<CommandResult<string>> Handle(Probe command, Func<Task<CommandResult<string>>> next, CancellationToken ct)
+        {
+            trace.Add($"{name} before");
+            var result = await next();
+            trace.Add($"{name} after");
+            return result;
+        }
+    }
+
+    [Fact]
+    public async Task Behaviours_run_around_the_handler_the_first_registered_outermost()
+    {
+        var trace = new List<string>();
+        var services = new ServiceCollection()
+            .AddSingleton(trace)
+            .AddScoped<ICommandHandler<Probe, string>, ProbeHandler>()
+            .AddScoped<ICommandBehavior<Probe, string>>(_ => new Around(trace, "outer"))
+            .AddScoped<ICommandBehavior<Probe, string>>(_ => new Around(trace, "inner"))
+            .BuildServiceProvider();
+
+        var result = await new CommandDispatcher(services).Send(new Probe("ok"));
+
+        Assert.Equal(new CommandResult<string>.Done("ok"), result);
+        Assert.Equal(["outer before", "inner before", "handler", "inner after", "outer after"], trace);
+    }
+
+    [Fact]
+    public async Task A_command_without_a_handler_throws()
+    {
+        var dispatcher = new CommandDispatcher(new ServiceCollection().BuildServiceProvider());
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => dispatcher.Send(new Probe("x")));
+        Assert.Equal("No handler is registered for Probe. Add it in AddCommands().", e.Message);
+    }
+
+    // Built from the FormApi assembly, so a new command without a line in AddCommands() fails here.
+    [Fact]
+    public void Every_command_of_FormApi_has_a_registered_handler()
+    {
+        var services = new ServiceCollection().AddCommands();
+        var commands = typeof(CommandDispatcher).Assembly.GetTypes()
+            .SelectMany(t => t.GetInterfaces()
+                .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(ICommand<>))
+                .Select(i => (Command: t, Result: i.GetGenericArguments()[0])))
+            .ToList();
+
+        Assert.NotEmpty(commands);
+        Assert.All(commands, c => Assert.Contains(services,
+            d => d.ServiceType == typeof(ICommandHandler<,>).MakeGenericType(c.Command, c.Result)));
+    }
+
+    [Fact]
+    public async Task Logging_records_the_duration_by_command_and_outcome()
+    {
+        var services = new ServiceCollection().AddLogging().AddMetrics().AddCommands()
+            .AddScoped<ICommandHandler<Probe, string>>(_ => new ProbeHandler([]))
+            .BuildServiceProvider();
+        var recorded = new List<(double Ms, Dictionary<string, object?> Tags)>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Meter.Name == CommandMetrics.MeterName) l.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<double>((_, ms, tags, _) =>
+        {
+            lock (recorded) recorded.Add((ms, tags.ToArray().ToDictionary(t => t.Key, t => t.Value)));
+        });
+        listener.Start();
+
+        using var scope = services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<CommandDispatcher>().Send(new Probe("ok"));
+
+        // Other tests run API commands in parallel through the same meter name.
+        var (ms, tags) = Assert.Single(recorded, r => (string?)r.Tags["command"] == "Probe");
+        Assert.True(ms >= 0);
+        Assert.Equal("done", tags["outcome"]);
+    }
+
+    public static TheoryData<CommandResult<string>, int, string> Problems => new()
+    {
+        { new CommandResult<string>.NotFound("Battery type"), 404, "Battery type not found." },
+        { new CommandResult<string>.Conflict("This form was already submitted."), 409, "This form was already submitted." },
+        { new CommandResult<string>.BadRequest("A form stores at most 2000 events."), 400, "A form stores at most 2000 events." },
+    };
+
+    [Theory]
+    [MemberData(nameof(Problems))]
+    public void A_failed_command_maps_to_the_same_problem_as_before(CommandResult<string> result, int status, string detail)
+    {
+        var problem = Assert.IsType<ProblemHttpResult>(result.ToHttp(TypedResults.Ok).Result);
+        Assert.Equal((status, detail), (problem.StatusCode, problem.ProblemDetails.Detail));
+        Assert.IsType<ProblemHttpResult>(result.ToHttpOrProblem(TypedResults.Ok).Result);
+        Assert.Throws<UnreachableException>(() => result.ToHttpOrInvalid(TypedResults.Ok));
+        Assert.Throws<UnreachableException>(() => result.OrThrow(TypedResults.Ok));
+    }
+
+    [Fact]
+    public void An_invalid_command_maps_to_a_validation_problem()
+    {
+        CommandResult<string> result = new CommandResult<string>.Invalid("formTypeIds", ["Form type \"x\" does not exist."]);
+
+        var problem = Assert.IsType<ValidationProblem>(result.ToHttpOrInvalid(TypedResults.Ok).Result);
+        Assert.Equal(["Form type \"x\" does not exist."], problem.ProblemDetails.Errors["formTypeIds"]);
+        Assert.IsType<ValidationProblem>(result.ToHttp(TypedResults.Ok).Result);
+        Assert.Throws<UnreachableException>(() => result.ToHttpOrProblem(TypedResults.Ok));
+    }
+
+    [Fact]
+    public void A_done_command_maps_to_its_success_result()
+    {
+        CommandResult<string> result = "value";
+        Assert.Equal("value", Assert.IsType<Ok<string>>(result.ToHttp(TypedResults.Ok).Result).Value);
+        Assert.Equal("value", result.OrThrow(TypedResults.Ok).Value);
+        Assert.Equal("done", result.Outcome);
+    }
 }

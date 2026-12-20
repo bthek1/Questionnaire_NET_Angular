@@ -122,6 +122,21 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         }
     }
 
+    // The handler of a command takes the TenantDbContext, not the endpoint. Without the dispatcher
+    // in UsesTenantDatabase, the first write of a new tenant would reach a missing database (500).
+    [Fact]
+    public async Task A_command_endpoint_answers_503_until_the_new_tenant_has_its_database()
+    {
+        await using var api = Instance(await NewCatalog("catalog_command"));
+        var client = api.CreateClient();
+        Assert.Equal(200, (int)(await Register(client, "cat@example.com")).StatusCode);
+        Assert.Equal(200, (int)(await LogIn(client, "cat@example.com")).StatusCode);
+
+        await AssertProblem(await client.PostAsJsonAsync("/api/battery-types", new { title = "First" }), 503,
+            "The organisation is being set up. Try again in a few seconds.");
+        Assert.Equal(201, (int)(await WhenReady(() => client.PostAsJsonAsync("/api/battery-types", new { title = "First" }))).StatusCode);
+    }
+
     [Fact]
     public async Task Two_first_requests_of_a_new_tenant_at_once_register_it_and_create_its_database_once()
     {

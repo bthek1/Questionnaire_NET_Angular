@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using FormBuilder.FormApi.Commands;
+using FormBuilder.FormApi.Commands.FormTypes;
 using FormBuilder.FormApi.Data;
 
 namespace FormBuilder.FormApi.Api;
@@ -29,19 +31,9 @@ public static class FormTypeEndpoints
             .AllowAnonymous()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPost("", async Task<Created<FormTypeDto>> (CreateFormTypeRequest req, ClaimsPrincipal user, TenantDbContext db) =>
-        {
-            var type = new FormType
-            {
-                Title = req.Title!.Trim(),
-                FormJson = RequestText.Json(req.FormJson, "{}"),
-                IsPublic = req.IsPublic ?? true,
-                TenantId = user.TenantId(),
-            };
-            db.Add(type);
-            await db.SaveChangesAsync();
-            return TypedResults.Created($"/api/form-types/{type.Id}", FormTypeDto.From(type));
-        })
+        g.MapPost("", async Task<Created<FormTypeDto>> (CreateFormTypeRequest req, ClaimsPrincipal user, CommandDispatcher commands) =>
+            (await commands.Send(new CreateFormType(req.Title!, req.FormJson, req.IsPublic, user)))
+                .OrThrow(type => TypedResults.Created($"/api/form-types/{type.Id}", type)))
             .WithName("CreateFormType")
             .ProducesValidationProblem();
 
@@ -52,25 +44,14 @@ public static class FormTypeEndpoints
             .WithName("GetFormType")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapPatch("{id:guid}", async Task<Results<Ok<FormTypeDto>, ProblemHttpResult>> (Guid id, UpdateFormTypeRequest req, ClaimsPrincipal user, TenantDbContext db) =>
-        {
-            var type = await db.FormTypes.OwnedBy(user).FirstOrDefaultAsync(x => x.Id == id);
-            if (type is null) return ApiResults.NotFound(Model);
-
-            if (req.Title is not null) type.Title = req.Title.Trim();
-            type.FormJson = RequestText.Json(req.FormJson, type.FormJson);
-            type.IsPublic = req.IsPublic ?? type.IsPublic;
-            await db.SaveChangesAsync();
-            return TypedResults.Ok(FormTypeDto.From(type));
-        })
+        g.MapPatch("{id:guid}", async Task<Results<Ok<FormTypeDto>, ProblemHttpResult>> (Guid id, UpdateFormTypeRequest req, ClaimsPrincipal user, CommandDispatcher commands) =>
+            (await commands.Send(new UpdateFormType(id, req.Title, req.FormJson, req.IsPublic, user))).ToHttpOrProblem(TypedResults.Ok))
             .WithName("UpdateFormType")
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        g.MapDelete("{id:guid}", async Task<Results<NoContent, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, TenantDbContext db) =>
-            await db.FormTypes.OwnedBy(user).Where(x => x.Id == id).ExecuteDeleteAsync() == 0
-                ? ApiResults.NotFound(Model)
-                : TypedResults.NoContent())
+        g.MapDelete("{id:guid}", async Task<Results<NoContent, ProblemHttpResult>> (Guid id, ClaimsPrincipal user, CommandDispatcher commands) =>
+            (await commands.Send(new DeleteFormType(id, user))).ToHttpOrProblem(_ => TypedResults.NoContent()))
             .WithName("DeleteFormType")
             .ProducesProblem(StatusCodes.Status404NotFound);
     }

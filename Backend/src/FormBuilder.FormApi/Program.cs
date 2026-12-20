@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using FormBuilder.FormApi;
 using FormBuilder.FormApi.Api;
+using FormBuilder.FormApi.Commands;
 using FormBuilder.FormApi.Data;
 using FormBuilder.FormApi.Live;
 using FormBuilder.FormApi.Pdf;
@@ -17,6 +18,7 @@ builder.Services.AddApiDefaults(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<VisitorIdentity>();
 builder.Services.AddScoped<CurrentTenant>();
+builder.Services.AddCommands();
 builder.Services.AddSingleton<EveryTenant>();
 builder.Services.AddLiveSignals(builder.Configuration);
 builder.Services.AddDbContext<RegistryDbContext>((sp, options) =>
