@@ -385,3 +385,10 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
 
     protected static JsonSerializerOptions Web { get; } = new(JsonSerializerDefaults.Web);
 }
+
+public static class Routes
+{
+    // The route of an endpoint as a URL path. A controller's attribute route has no leading "/",
+    // and the root of a Minimal API group ends in one.
+    public static string PathOf(Microsoft.AspNetCore.Routing.RouteEndpoint e) => "/" + e.RoutePattern.RawText!.Trim('/');
+}

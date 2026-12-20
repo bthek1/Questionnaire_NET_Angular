@@ -3,8 +3,8 @@ using System.Text.Json;
 
 namespace FormBuilder.FormApi.Api;
 
-// Request bodies. AddValidation() checks the attributes before a handler runs and
-// returns a 400 validation problem. On PATCH a null or missing property means
+// Request bodies. [ApiController] checks the attributes before an action runs and
+// returns a 400 validation problem (ApiControllers). On PATCH a null or missing property means
 // "leave unchanged". Checks that need the database live in the handlers.
 // The OpenAPI schema marks a parameter required when it has no default, so
 // only [Required] parameters go without "= null".

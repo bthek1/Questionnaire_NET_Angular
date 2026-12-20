@@ -77,7 +77,7 @@ def register(db: str) -> None:
     """Adds the tenants of the users to the catalog, as their first requests would, then makes their
     databases with migrate."""
     for tenant_id in psql("SELECT DISTINCT tenant_id FROM asp_net_users", auth_database(db)).split():
-        psql(f"INSERT INTO tenants (id, name, created_at, updated_at) VALUES ('{tenant_id}', '', now(), now())"
+        psql(f"INSERT INTO tenants (id, created_at) VALUES ('{tenant_id}', now())"
              " ON CONFLICT DO NOTHING", db)
     cmd, kwargs = command(db, "FormApi", "migrate")
     subprocess.run(cmd, check=True, **kwargs)

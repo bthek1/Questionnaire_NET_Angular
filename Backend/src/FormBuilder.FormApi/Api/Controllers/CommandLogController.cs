@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using FormBuilder.FormApi.Commands;
 using FormBuilder.FormApi.Data;
@@ -37,24 +39,27 @@ public sealed class CommandLogRow
     public bool Exists { get; init; }
 }
 
-public static class CommandLogEndpoints
+[ApiController]
+[Route("api/command-log")]
+[Tags("Change history")]
+public sealed class CommandLogController : ControllerBase
 {
-    public static void MapCommandLogEndpoints(this IEndpointRouteBuilder app)
-    {
-        app.MapGet("/api/command-log", async ([AsParameters] CommandLogQuery query, ClaimsPrincipal user, TenantDbContext db) =>
-            await Rows(db, db.CommandLog.AsNoTracking().OwnedBy(user).Filter(query)).Sort(query).ToPageAsync(query, CommandLogDto.From))
-            .WithTags("Change history")
-            .WithName("ListCommandLog")
-            .ProducesValidationProblem();
-    }
+    [HttpGet]
+    [EndpointName("ListCommandLog")]
+    [ProducesValidationProblem]
+    public async Task<Ok<PagedDto<CommandLogDto>>> List([FromQuery] CommandLogQuery query, TenantDbContext db) =>
+        TypedResults.Ok(await CommandLogQueries.Rows(db, db.CommandLog.AsNoTracking().OwnedBy(User).Filter(query)).Sort(query).ToPageAsync(query, CommandLogDto.From));
+}
 
+public static class CommandLogQueries
+{
     public static IQueryable<CommandLogEntry> OwnedBy(this IQueryable<CommandLogEntry> q, ClaimsPrincipal user)
     {
         var id = user.TenantId();
         return q.Where(x => x.TenantId == id);
     }
 
-    private static IQueryable<CommandLogEntry> Filter(this IQueryable<CommandLogEntry> q, CommandLogQuery query)
+    public static IQueryable<CommandLogEntry> Filter(this IQueryable<CommandLogEntry> q, CommandLogQuery query)
     {
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
@@ -68,7 +73,7 @@ public static class CommandLogEndpoints
     }
 
     // One SQL query: each row with an EXISTS on its own table.
-    private static IQueryable<CommandLogRow> Rows(TenantDbContext db, IQueryable<CommandLogEntry> q) =>
+    public static IQueryable<CommandLogRow> Rows(TenantDbContext db, IQueryable<CommandLogEntry> q) =>
         q.Select(x => new CommandLogRow
         {
             Entry = x,
@@ -79,7 +84,7 @@ public static class CommandLogEndpoints
         });
 
     // The ids are version 7, so they break a tie in time order.
-    private static IOrderedQueryable<CommandLogRow> Sort(this IQueryable<CommandLogRow> q, CommandLogQuery query)
+    public static IOrderedQueryable<CommandLogRow> Sort(this IQueryable<CommandLogRow> q, CommandLogQuery query)
     {
         var (_, desc) = Paging.Parse(query.Sort ?? "-at");
         return q.SortBy(x => x.Entry.At, desc).ThenSortBy(x => x.Entry.Id, desc);

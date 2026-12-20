@@ -1,5 +1,5 @@
 ---
-applyTo: "Backend/src/FormBuilder.FormApi/Live/**,Backend/src/FormBuilder.FormApi/Api/FormStreamEndpoints.cs,Backend/src/FormBuilder.FormApi/Api/FormEventEndpoints.cs,Backend/src/FormBuilder.FormApi/Commands/FormEvents/**,Backend/src/FormBuilder.FormApi/Commands/Forms/SubmitForm.cs,Frontend/src/app/lib/form-stream.ts,Frontend/src/app/lib/event-buffer.ts,Frontend/src/app/survey/recorded-survey.ts"
+applyTo: "Backend/src/FormBuilder.FormApi/Live/**,Backend/src/FormBuilder.FormApi/Api/Controllers/FormEventsController.cs,Backend/src/FormBuilder.FormApi/Commands/FormEvents/**,Backend/src/FormBuilder.FormApi/Commands/Forms/SubmitForm.cs,Frontend/src/app/lib/form-stream.ts,Frontend/src/app/lib/event-buffer.ts,Frontend/src/app/survey/recorded-survey.ts"
 description: "Use when changing live updates between open forms: SSE streams, signals, RabbitMQ exchanges and queues, or when a page sends and loads events."
 ---
 

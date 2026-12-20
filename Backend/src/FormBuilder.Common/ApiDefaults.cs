@@ -2,8 +2,7 @@ namespace FormBuilder.Common;
 
 public record HealthDto(string Status);
 
-// What both APIs set up the same way. Each still calls AddValidation itself: its source generator
-// reads the endpoints of the project that calls it.
+// What both APIs set up the same way.
 public static class ApiDefaults
 {
     public static void AddApiDefaults(this IServiceCollection services, IConfiguration config)

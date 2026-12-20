@@ -12,43 +12,16 @@ public record UserDto(Guid Id, string Email, Guid TenantId, string TenantName, b
 
 public record AuthConfigDto(bool AllowRegistration);
 
+// The Identity API stays a Minimal API group: ASP.NET Core Identity has no controller version of
+// its endpoints, and rewriting them would change the auth contract (issue #25). The other auth
+// endpoints are actions of AuthController, TokenController and TenantController.
 public static class AuthEndpoints
 {
     public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        var g = app.MapGroup("/api/auth").WithTags("Auth");
-
-        if (DevMailbox.Enabled(app.ServiceProvider.GetRequiredService<IHostEnvironment>(), app.ServiceProvider.GetRequiredService<IConfiguration>()))
-            DevMailbox.MapDevMailbox(app);
-
-        var identity = g.MapIdentityApi<AppUser>();
+        var identity = app.MapGroup(AccessToken.AuthPrefix).WithTags("Auth").MapIdentityApi<AppUser>();
         identity.AddEndpointFilter(RestrictIdentityApi);
         identity.Finally(ConfigureIdentityEndpoint);
-
-        // Tells the login page whether to offer registration.
-        g.MapGet("config", (IConfiguration config) => new AuthConfigDto(config.GetValue<bool>(AuthSetup.AllowRegistration)))
-            .AllowAnonymous()
-            .WithName("GetAuthConfig");
-
-        // Identity has no "who am I" and no logout endpoint.
-        g.MapGet("me", async Task<Results<Ok<UserDto>, UnauthorizedHttpResult>> (ClaimsPrincipal principal, UserManager<AppUser> users, AuthDbContext db, IConfiguration config) =>
-            await users.GetUserAsync(principal) is { Email: { } email } user
-                ? TypedResults.Ok(ToDto(user, email, await db.Tenants.Where(x => x.Id == user.TenantId).Select(x => x.Name).SingleAsync(), principal, config))
-                : TypedResults.Unauthorized())
-            .RequireAuthorization()
-            .WithName("GetCurrentUser");
-
-        // Open to everyone, so that a browser whose session already ended still loses its access cookie.
-        g.MapPost("logout", async Task<NoContent> (HttpContext http, SignInManager<AppUser> signIn, IHostEnvironment env) =>
-        {
-            await signIn.SignOutAsync();
-            http.Response.Cookies.Delete(AccessToken.Cookie, TokenEndpoints.CookieOptions(http, env));
-            return TypedResults.NoContent();
-        })
-            .AllowAnonymous()
-            .WithName("Logout");
-
-        app.MapTokenEndpoints();
     }
 
     public static UserDto ToDto(AppUser user, string email, string tenantName, ClaimsPrincipal principal, IConfiguration config) =>

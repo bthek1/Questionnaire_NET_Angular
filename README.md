@@ -56,6 +56,7 @@ Form types are templates. Forms are deployed instances with a share link. Batter
 3. **Owner**: `/forms/:id/results` shows the metric cards and links the PDF.
 4. **Visitors without an account**: each organisation has a public page, `/o/:tenant/forms` and `/o/:tenant/batteries`, with the name and status of its public forms and batteries. Signed out, `/forms` and `/batteries` list the public ones of every organisation. Only the users of an organisation see its name. A form type is public or private: the forms of a private type are only for signed-in users of its organisation. Anyone can open a public form and change its answers until it is submitted, together with other visitors: each sees the changes of the others in about half a second. Visitors can also create a form or battery of any public type there, and rename it from the same browser. Only signed-in users create form types and battery types, delete anything or read submitted answers.
 5. **Activity**: `/activity` lists recent respondent events grouped by form, newest first, each form as a horizontal timeline that links to its replay.
+6. **Change history**: `/history` lists every edit by the users of an organisation (form types, battery types, forms and batteries): who, when, and the old and new value of each field. Answers never appear there. The builder and the battery type editor link to the history of their row.
 
 ## Project Structure
 

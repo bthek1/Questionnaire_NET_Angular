@@ -31,7 +31,7 @@ public static class ApiResults
     public static ProblemHttpResult BadRequest(string detail) =>
         TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, detail: detail);
 
-    // Errors a handler finds after AddValidation() passed, such as a missing row.
+    // Errors a handler finds after the request attributes passed, such as a missing row.
     public static ValidationProblem Invalid(string field, params string[] messages) =>
         TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = messages });
 }

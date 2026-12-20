@@ -29,8 +29,8 @@ public static class ApiJson
         return Task.CompletedTask;
     }
 
-    // An [AsParameters] property is documented as "PageSize". Binding ignores case, but the
-    // generated types should use the same names as the bodies.
+    // A property of a [FromQuery] object is documented as "PageSize". Binding ignores case, but
+    // the generated types should use the same names as the bodies.
     public static Task CamelCaseQueryNames(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken _)
     {
         foreach (var p in (operation.Parameters ?? []).OfType<OpenApiParameter>().Where(p => p.In == ParameterLocation.Query))
@@ -38,8 +38,30 @@ public static class ApiJson
         return Task.CompletedTask;
     }
 
-    // AddValidation() keys errors by the C# member name ("Title"). Use the JSON
-    // name the client sent ("title"), like the errors the handlers add.
+    // Paths, tags and responses in order, not in the order they were found: Minimal API endpoints
+    // come before controller actions, and the attributes of a controller before those of its actions.
+    public static Task SortDocument(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken _)
+    {
+        var paths = document.Paths.OrderBy(p => p.Key, StringComparer.Ordinal).ToList();
+        document.Paths.Clear();
+        foreach (var (path, item) in paths)
+        {
+            document.Paths.Add(path, item);
+            foreach (var operation in item.Operations?.Values.AsEnumerable() ?? [])
+            {
+                if (operation.Responses is not { } responses) continue;
+                var sorted = responses.OrderBy(r => r.Key, StringComparer.Ordinal).ToList();
+                responses.Clear();
+                foreach (var response in sorted) responses.Add(response.Key, response.Value);
+            }
+        }
+        if (document.Tags is { } tags)
+            document.Tags = new HashSet<OpenApiTag>(tags.OrderBy(t => t.Name, StringComparer.Ordinal));
+        return Task.CompletedTask;
+    }
+
+    // Identity keys its errors by code ("PasswordTooShort"). Use camel case, like the JSON names
+    // that the controllers give as keys ("title").
     public static void CamelCaseErrorKeys(ProblemDetailsContext context)
     {
         if (context.ProblemDetails is not HttpValidationProblemDetails problem) return;

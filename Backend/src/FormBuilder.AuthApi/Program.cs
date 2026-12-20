@@ -11,8 +11,10 @@ public sealed class AuthProgram
         var builder = WebApplication.CreateBuilder(args);
 
         builder.Services.AddApiDefaults(builder.Configuration);
-        builder.Services.AddValidation();
+        builder.Services.AddApiControllers()
+            .Without<DevMailboxController>(when: !DevMailbox.Enabled(builder.Environment, builder.Configuration));
         builder.Services.AddOpenApi(o => o
+            .AddDocumentTransformer(ApiJson.SortDocument)
             .AddSchemaTransformer(ApiJson.DescribeJsonElement)
             .AddOperationTransformer(ApiJson.CamelCaseQueryNames));
         builder.Services.AddAppAuth(builder.Configuration, builder.Environment);
@@ -32,7 +34,7 @@ public sealed class AuthProgram
         if (app.Environment.IsDevelopment()) app.MapOpenApi().AllowAnonymous();
         app.MapHealth(AccessToken.AuthPrefix + "/health", "AuthHealth");
         app.MapAuthEndpoints();
-        app.MapTenantEndpoints();
+        app.MapControllers();
 
         await app.RunAsync();
     }

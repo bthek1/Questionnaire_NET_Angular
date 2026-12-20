@@ -50,11 +50,10 @@ The reference stack is described only at the level of public patterns and public
 
 ## The same concern in Form Builder
 
-The endpoints are Minimal APIs, and every write behind them is a command with a handler (issue #24, [Write commands](../Backend/README.md#write-commands)). To compare, [Backend/samples/EndpointStyles](../Backend/samples/EndpointStyles/README.md) writes two battery type endpoints as a controller, with REPR (FastEndpoints), with CQRS through a mediator, and as vertical slices.
-
+The endpoints are MVC controller actions (issue #25), and every write behind them is a command with a handler (issue #24, [Write commands](../Backend/README.md#write-commands)).
 | Concern | Reference stack | Form Builder | Note |
 |---|---|---|---|
-| Write path | Command, producer, handler, commander | Command and handler per write, one `CommandDispatcher` with behaviours (issue #24). The Minimal API endpoint builds the command and maps its result to HTTP | No producer: the endpoint is the producer. No MediatR: version 13 and later need a licence key, and the dispatcher is about 50 lines. Reads do not go through it. |
+| Write path | Command, producer, handler, commander | Command and handler per write, one `CommandDispatcher` with behaviours (issue #24). The controller action builds the command and maps its result to HTTP | No producer: the endpoint is the producer. No MediatR: version 13 and later need a licence key, and the dispatcher is about 50 lines. Reads do not go through it. |
 | Idempotent writes | Audit id duplicate check | Event POST unique on `(form_id, seq)` | Same idea. See the diagram. |
 | Audit and history | Audit row per command | `form_events` for respondent interactions; `command_log` for owner edits (issue #26), written by the `CommandAudit` behaviour in the transaction of the edit | Only successful owner commands get a row; a rejected one is counted by the `formbuilder.command.duration` metric instead. Visitor commands are not logged. Rows keep small values only, never answers, and are not used for duplicate checks. |
 | Replay | Re-run commands, duplicates skipped | `fold(log)` in TypeScript and C#, shared fixture | `fold(log) == answers` is checked at submit. |

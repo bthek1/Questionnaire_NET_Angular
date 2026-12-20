@@ -7,9 +7,8 @@ namespace FormBuilder.FormApi.Api;
 // The query strings of the list endpoints. Apply Filter and Sort after OwnedBy or
 // PublicIn, so Total never counts a row the caller may not see.
 //
-// Properties, not record parameters: the OpenAPI generator throws on a validation attribute
-// on a constructor parameter of an [AsParameters] type. Nullable, because binding ignores a
-// property's default value and would make the parameter required.
+// The actions bind them with [FromQuery]. Nullable, so a value that is not sent reads as null
+// and the defaults apply in ToPageAsync.
 
 public abstract class ListQuery
 {

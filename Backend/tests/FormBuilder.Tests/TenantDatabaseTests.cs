@@ -190,12 +190,16 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         var refused = await client.PostAsJsonAsync("/api/form-types", new { title = "Early" });
         await AssertProblem(refused, 503, "The organisation is being set up. Try again in a few seconds.");
         Assert.Equal("/problems/setting-up", (string?)(await Body(refused))["type"]);
+        // A controller action, whose MethodInfo is not in the endpoint metadata.
+        var action = await client.GetAsync("/api/battery-types");
+        await AssertProblem(action, 503, "The organisation is being set up. Try again in a few seconds.");
+        Assert.Equal("/problems/setting-up", (string?)(await Body(action))["type"]);
 
         // Every endpoint that reads the tenant's data, in the app and on the public page.
         var checkedEndpoints = 0;
         foreach (var e in api.Form.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>())
         {
-            var path = e.RoutePattern.RawText!;
+            var path = Routes.PathOf(e);
             if (!new[] { "/api/form", "/api/batter", "/api/tenants/{tenant:guid}/" }.Any(path.StartsWith)) continue;
             var method = e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Single();
             path = path.Replace("{tenant:guid}", id.ToString()).Replace("{id:guid}", Guid.NewGuid().ToString()).Replace("{token:guid}", Guid.NewGuid().ToString());
@@ -203,7 +207,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
             Assert.True(503 == (int)r.StatusCode, $"{method} {path} answered {(int)r.StatusCode}");
             checkedEndpoints++;
         }
-        Assert.True(checkedEndpoints >= 40, $"Only {checkedEndpoints} endpoints.");
+        Assert.Equal(41, checkedEndpoints);
         Assert.Equal(0, await Databases(id));
 
         await other.CloseAsync();

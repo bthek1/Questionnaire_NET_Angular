@@ -32,11 +32,12 @@ builder.Services.AddDbContext<TenantDbContext>((sp, options) =>
         .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
 builder.Services.AddSingleton<TenantProvisioner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TenantProvisioner>());
-builder.Services.AddValidation();
+builder.Services.AddApiControllers().Without<DevBrokerController>(when: !builder.Environment.IsDevelopment());
 builder.Services.AddOpenApi(o => o
+    .AddDocumentTransformer(ApiJson.SortDocument)
     .AddSchemaTransformer(ApiJson.DescribeJsonElement)
     .AddOperationTransformer(ApiJson.CamelCaseQueryNames)
-    .AddOperationTransformer(PublicTenantEndpoints.DescribeTenant));
+    .AddOperationTransformer(TenantRoutes.DescribeTenant));
 builder.Services.AddVisitorLimits();
 builder.Services.AddAccessTokens(builder.Configuration);
 
@@ -56,17 +57,7 @@ app.UseRateLimiter();
 app.UseCurrentTenant();
 if (app.Environment.IsDevelopment()) app.MapOpenApi().AllowAnonymous();
 app.MapHealth("/api/health", "Health");
-app.MapPublicTenantEndpoints();
-app.MapPublicListEndpoints();
-app.MapFormTypeEndpoints();
-app.MapFormEndpoints();
-app.MapFormEventEndpoints();
-app.MapFormStreamEndpoints();
-app.MapFormActivityEndpoints();
-app.MapBatteryTypeEndpoints();
-app.MapBatteryEndpoints();
-app.MapBrokerEndpoints();
-app.MapCommandLogEndpoints();
+app.MapControllers();
 
 app.Run();
 

@@ -1,6 +1,10 @@
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using FormBuilder.FormApi.Api;
 
 namespace FormBuilder.Tests;
 
@@ -150,15 +154,58 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(404, (int)(await Client.GetAsync("/api/nothing-here")).StatusCode);
     }
 
+    // Endpoints are controller actions (issue #25). Only the OpenAPI document, health and the
+    // Identity API, which has no controller version, stay Minimal APIs.
+    [Fact]
+    public void Only_infrastructure_routes_are_Minimal_APIs()
+    {
+        var minimal = new[] { Fx.Hosts.Auth.Services, Fx.Hosts.Form.Services }
+            .SelectMany(services => services.GetRequiredService<EndpointDataSource>().Endpoints)
+            .OfType<RouteEndpoint>()
+            .Where(e => e.Metadata.GetMetadata<ControllerActionDescriptor>() is null)
+            .SelectMany(e => e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Select(method => $"{method} {Routes.PathOf(e)}"))
+            .Order();
+
+        string[] infrastructure =
+        [
+            "GET /openapi/{documentName}.json", "GET /openapi/{documentName}.json", "GET /api/health", "GET /api/auth/health",
+            "POST /api/auth/register", "POST /api/auth/login", "POST /api/auth/refresh", "GET /api/auth/confirmEmail",
+            "POST /api/auth/resendConfirmationEmail", "POST /api/auth/forgotPassword", "POST /api/auth/resetPassword",
+            "POST /api/auth/manage/2fa", "GET /api/auth/manage/info", "POST /api/auth/manage/info",
+        ];
+        Assert.Equal(infrastructure.Order(), minimal);
+    }
+
+    // UseCurrentTenant reads the action's parameters to answer 503 for a tenant without a
+    // database. A TenantDbContext in a constructor would be made before that check.
+    [Fact]
+    public void Controllers_take_their_services_as_action_parameters()
+    {
+        var withConstructorServices = typeof(TenantRoutes).Assembly.GetTypes()
+            .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && t.GetConstructors().Any(c => c.GetParameters().Length > 0))
+            .Select(t => t.Name);
+
+        Assert.Empty(withConstructorServices);
+    }
+
+    // A controller left out with Without<T>() answers as an unknown route.
+    [Fact]
+    public async Task Development_only_routes_do_not_exist_in_production()
+    {
+        await using var host = Fx.Hosts.WithWebHostBuilder(b => b.UseEnvironment("Production"));
+
+        Assert.Equal(401, (int)(await host.CreateClient().GetAsync("/api/dev/broker")).StatusCode);
+        Assert.Equal(404, (int)(await Fx.OwnerClient(host).GetAsync("/api/dev/broker")).StatusCode);
+    }
+
     private List<(string Key, string Method, string Url, bool Anonymous)> Endpoints() =>
         new[] { Fx.Hosts.Auth.Services, Fx.Hosts.Form.Services }
             .SelectMany(services => services.GetRequiredService<EndpointDataSource>().Endpoints)
             .OfType<RouteEndpoint>()
             .SelectMany(e => e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Select(method => (
-                // A group root is reported with a trailing slash.
-                Key: $"{method} {e.RoutePattern.RawText!.TrimEnd('/')}",
+                Key: $"{method} {Routes.PathOf(e)}",
                 Method: method,
-                Url: e.RoutePattern.RawText!
+                Url: Routes.PathOf(e)
                     .Replace("{id:guid}", Guid.NewGuid().ToString())
                     .Replace("{tenant:guid}", PostgresFixture.TenantId.ToString())
                     .Replace("{token:guid}", Guid.NewGuid().ToString())

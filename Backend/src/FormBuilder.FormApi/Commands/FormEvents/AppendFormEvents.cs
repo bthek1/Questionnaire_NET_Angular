@@ -74,7 +74,7 @@ public sealed class AppendFormEventsHandler(TenantDbContext db, TimeProvider tim
         && (stored.ClientAt - sent.At!.Value.UtcDateTime).Duration() < TimeSpan.FromMilliseconds(1)
         && JsonNode.DeepEquals(JsonNode.Parse(stored.PayloadJson), JsonNode.Parse(sent.Payload.GetRawText()));
 
-    // Checks AddValidation() cannot express: they span the batch or read the JSON.
+    // Checks the request attributes cannot express: they span the batch or read the JSON.
     private static CommandResult<Unit>.Invalid? Invalid(List<FormEventInput> events)
     {
         if (events.Select(e => e.Seq).Distinct().Count() != events.Count)

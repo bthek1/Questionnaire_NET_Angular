@@ -34,7 +34,7 @@ public abstract record CommandResult<T>
     /// <summary>No such row for this caller. Another tenant's row is missing too.</summary>
     public sealed record NotFound(string Resource) : CommandResult<T>;
 
-    /// <summary>A check that needs the database failed, after AddValidation() passed.</summary>
+    /// <summary>A check that needs the database failed, after the request attributes passed.</summary>
     public sealed record Invalid(string Field, string[] Messages) : CommandResult<T>;
 
     public sealed record Conflict(string Detail) : CommandResult<T>;

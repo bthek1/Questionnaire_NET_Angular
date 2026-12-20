@@ -239,6 +239,27 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(type.CreatedAt, (await check.FormTypes.SingleAsync()).CreatedAt);
     }
 
+    // Controller actions answer as the Minimal API endpoints did: a value that cannot be read is
+    // a plain 400, and a broken rule a validation problem keyed by the JSON name.
+    [Theory]
+    [InlineData("{not json")]
+    [InlineData("")]
+    [InlineData("""{"title": 5}""")]
+    [InlineData("""{"title": "T", "formTypeIds": ["x"]}""")]
+    public async Task A_body_that_cannot_be_read_is_a_plain_400(string json) =>
+        await AssertUnreadableBody(await PostJson("/api/battery-types", json));
+
+    [Fact]
+    public async Task A_query_that_cannot_be_read_is_a_plain_400_and_a_broken_rule_names_its_field()
+    {
+        await AssertUnreadableBody(await Client.GetAsync("/api/battery-types?page=abc"));
+
+        var r = await Client.GetAsync("/api/battery-types?page=0&sort=bad");
+        Assert.Equal("The field Page must be between 1 and 1000000.", await OnlyError(r, "page"));
+        Assert.Equal("Sort by one of: createdAt, updatedAt, title. Put \"-\" in front for descending order.", await OnlyError(r, "sort"));
+        Assert.Equal("The Title field is required.", await OnlyError(await PostJson("/api/battery-types", "{}"), "title"));
+    }
+
     [Fact]
     public async Task Malformed_json_and_unknown_routes_return_problems()
     {
@@ -282,11 +303,22 @@ public class ContractTests(PostgresFixture fx) : ApiTest(fx)
         live.Remove("servers");
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(dir.FullName, "openapi", $"{api}.json"))) dir = dir.Parent!;
-        var committed = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(dir.FullName, "openapi", $"{api}.json")));
+        var committed = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(dir.FullName, "openapi", $"{api}.json")))!;
 
+        // Names each operation whose route, id, parameters, body or responses changed.
+        var now = Operations(live);
+        var before = Operations(committed);
+        Assert.Empty(now.Keys.Union(before.Keys)
+            .Where(key => !JsonNode.DeepEquals(now.GetValueOrDefault(key), before.GetValueOrDefault(key)))
+            .Select(key => $"{key} ({(string?)(now.GetValueOrDefault(key) ?? before[key])!["operationId"]})"));
         Assert.True(JsonNode.DeepEquals(live, committed),
             $"Backend/openapi/{api}.json is out of date. Run `just api-types` and commit the result.");
     }
+
+    private static Dictionary<string, JsonNode?> Operations(JsonNode doc) =>
+        doc["paths"]!.AsObject()
+            .SelectMany(path => path.Value!.AsObject().Select(op => (Key: $"{op.Key.ToUpperInvariant()} {path.Key}", op.Value)))
+            .ToDictionary(x => x.Key, x => x.Value);
 
     // Both APIs serve /openapi/v1.json on their own address; the proxy shows neither.
     private Task<HttpResponseMessage> Document(string api) =>

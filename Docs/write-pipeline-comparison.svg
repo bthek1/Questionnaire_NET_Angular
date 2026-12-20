@@ -67,7 +67,7 @@
 
     <rect x="390" y="290" width="160" height="80" rx="8" class="box b"/>
     <text x="470" y="324" text-anchor="middle" class="t">POST .../events</text>
-    <text x="470" y="344" text-anchor="middle" class="s">by share token, every 3 s</text>
+    <text x="470" y="344" text-anchor="middle" class="s">by token, 300 ms after edit</text>
 
     <rect x="570" y="290" width="160" height="80" rx="8" class="box b"/>
     <text x="650" y="324" text-anchor="middle" class="t">Idempotent insert</text>
@@ -89,5 +89,5 @@
   </g>
 
   <text x="30" y="412" class="s">Difference: the command pipeline makes the command log a by-product of every write and fans events out after commit.</text>
-  <text x="30" y="430" class="s">Here the log covers respondent interactions only. answers stays the source of truth, and nothing subscribes to the events yet.</text>
+  <text x="30" y="430" class="s">Here answers stays the source of truth. Open pages get a signal (SSE) after commit. Owner edits go to command_log, written by the CommandAudit behaviour (issue #26).</text>
 </svg>

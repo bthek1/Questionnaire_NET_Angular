@@ -9,7 +9,7 @@ Add an API service for the resource: **$args**
 ## Steps
 
 1. **Types**: the types come from the backend ([openapi-types.instructions.md](../instructions/openapi-types.instructions.md)).
-   - Add the endpoints, DTO and request records in `Backend/` first. Follow [auth.instructions.md](../instructions/auth.instructions.md): an owner query goes through `OwnedBy(user)`, and a public endpoint is a separate one under `/api/tenants/{tenant}/` (`MapTenantGroup`, `PublicIn`, `ReachableIn`) that returns a blanked `ForVisitor` DTO. Its Angular call goes in `PublicService`.
+   - Add the endpoints, DTO and request records in `Backend/` first. Follow [auth.instructions.md](../instructions/auth.instructions.md): an owner query goes through `OwnedBy(user)`, and a public endpoint is a separate one under `/api/tenants/{tenant}/` (a `Public...Controller`, `PublicIn`, `ReachableIn`) that returns a blanked `ForVisitor` DTO. Its Angular call goes in `PublicService`.
    - A list endpoint is paged: follow [Lists](../../Backend/README.md#lists).
    - Run `just api-types`. It regenerates both OpenAPI documents in `Backend/openapi/` and `Frontend/src/app/api/schema.d.ts` (FormApi) and `auth-schema.d.ts` (AuthApi).
    - Add aliases to [types/index.ts](../../Frontend/src/app/types/index.ts): `export type Tag = Schemas['TagDto']` and `export type CreateTagRequest = Schemas['CreateTagRequest']`. Do not write interfaces by hand.

@@ -119,10 +119,10 @@
   <text x="567" y="182" class="mono">ProblemDetails (RFC 9457), AddValidation()</text>
   <text x="567" y="199" class="mono">access JWT (AccessTokenAuth), UseRateLimiter</text>
   <text x="567" y="216" class="mono">fallback policy: signed-in user required</text>
-  <text x="567" y="233" class="mono dim">  unless the endpoint has .AllowAnonymous()</text>
+  <text x="567" y="233" class="mono dim">  unless the endpoint has [AllowAnonymous]</text>
   <text x="567" y="250" class="mono dim">no Identity package: claims from the JWT only</text>
   <rect x="555" y="281" width="410" height="519" rx="6" class="box" stroke="#8b6cf0" stroke-width="2"/>
-  <text x="567" y="301" class="bt">Minimal API endpoints (Api/)</text>
+  <text x="567" y="301" class="bt">Controller actions (Api/Controllers/)</text>
   <text x="953" y="323" class="small" text-anchor="end" style="fill: #3fb950">green = public (no account needed)</text>
   <text x="567" y="323" class="mono grp">/api/form-types</text>
   <text x="580" y="340" class="mono">GET POST</text>
@@ -201,7 +201,7 @@
   <text x="567" y="1294" class="mono">Email: SMTP_URL or log; dev mailbox; user CLI</text>
   <text x="567" y="1311" class="mono">OwnerEmailWorker: queue owner-email, once each</text>
   <rect x="555" y="1338" width="410" height="157" rx="6" class="box" stroke="#d29922" stroke-width="2"/>
-  <text x="567" y="1358" class="bt">Minimal API endpoints, under /api/auth</text>
+  <text x="567" y="1358" class="bt">Identity API and controllers, under /api/auth</text>
   <text x="580" y="1380" class="mono">POST</text>
   <text x="700" y="1380" class="mono pub">register, login (?useCookies=true)</text>
   <text x="580" y="1397" class="mono">POST</text>

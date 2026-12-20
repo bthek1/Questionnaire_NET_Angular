@@ -94,13 +94,13 @@ public class FormActivityTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Each_form_carries_at_most_its_newest_events()
     {
         var form = await SeedForm("Ada");
-        await SeedEvents(form.Id, FormActivityEndpoints.EventsPerForm + 5);
+        await SeedEvents(form.Id, FormActivityController.EventsPerForm + 5);
 
         var group = (await Body(await Client.GetAsync(Url))).AsArray().Single()!;
 
-        Assert.Equal(FormActivityEndpoints.EventsPerForm + 5, (int)group["eventCount"]!);
+        Assert.Equal(FormActivityController.EventsPerForm + 5, (int)group["eventCount"]!);
         var seqs = group["events"]!.AsArray().Select(e => (int)e!["seq"]!).ToList();
-        Assert.Equal(Enumerable.Range(5, FormActivityEndpoints.EventsPerForm).Reverse(), seqs);
+        Assert.Equal(Enumerable.Range(5, FormActivityController.EventsPerForm).Reverse(), seqs);
     }
 
     [Fact]

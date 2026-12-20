@@ -1,4 +1,7 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using FormBuilder.FormApi.Data;
 
@@ -6,40 +9,44 @@ namespace FormBuilder.FormApi.Api;
 
 // What a visitor sees without a link: the public forms and batteries of every tenant, in one list.
 // Each row holds its tenant id, because the links to open or rename it need it. Never the tenant's name.
-public static class PublicListEndpoints
+[ApiController]
+[Route("api/public")]
+[Tags("Public")]
+[AllowAnonymous]
+[EnableRateLimiting(VisitorLimits.EveryTenantPolicy)]
+[ProducesProblem(StatusCodes.Status429TooManyRequests)]
+public sealed class PublicListsController : ControllerBase
 {
-    public static void MapPublicListEndpoints(this IEndpointRouteBuilder app)
-    {
-        var g = app.MapGroup("/api/public").WithTags("Public").AllowAnonymous()
-            .RequireRateLimiting(VisitorLimits.EveryTenantPolicy)
-            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+    [HttpGet("forms")]
+    [EndpointName("ListAllPublicForms")]
+    [ProducesValidationProblem]
+    public async Task<Ok<PagedDto<FormDto>>> Forms([FromQuery] FormListQuery query, EveryTenant tenants, CancellationToken ct) =>
+        TypedResults.Ok(await PageAsync(tenants, query, Order(query), FormDto.ForVisitor,
+            (tenant, db) => db.Forms.PublicIn(tenant).Filter(query),
+            q => WithoutJson(q.Sort(query)), ct));
 
-        g.MapGet("forms", async ([AsParameters] FormListQuery query, EveryTenant tenants, CancellationToken ct) =>
-            await PageAsync(tenants, query, Order(query), FormDto.ForVisitor,
-                (tenant, db) => db.Forms.PublicIn(tenant).Filter(query),
-                q => WithoutJson(q.Sort(query)), ct))
-            .WithName("ListAllPublicForms")
-            .ProducesValidationProblem();
+    [HttpGet("batteries")]
+    [EndpointName("ListAllPublicBatteries")]
+    [ProducesValidationProblem]
+    public async Task<Ok<PagedDto<BatteryDto>>> Batteries([FromQuery] BatteryListQuery query, EveryTenant tenants, CancellationToken ct) =>
+        TypedResults.Ok(await PageAsync(tenants, query, Order(query), BatteryDto.ForVisitor,
+            (tenant, db) => db.Batteries.PublicIn(tenant).Filter(query),
+            q => WithoutJson(q.Sort(query)), ct));
 
-        g.MapGet("batteries", async ([AsParameters] BatteryListQuery query, EveryTenant tenants, CancellationToken ct) =>
-            await PageAsync(tenants, query, Order(query), BatteryDto.ForVisitor,
-                (tenant, db) => db.Batteries.PublicIn(tenant).Filter(query),
-                q => WithoutJson(q.Sort(query)), ct))
-            .WithName("ListAllPublicBatteries")
-            .ProducesValidationProblem();
+    [HttpGet("forms/counts")]
+    [EndpointName("CountAllPublicForms")]
+    public async Task<Ok<List<FormCountDto>>> FormCounts(EveryTenant tenants, CancellationToken ct) =>
+        ByTitle(await tenants.ReadAsync((tenant, db) => FormQueries.Counts(db.FormTypes.PublicIn(tenant), db).ToListAsync(ct), ct), x => x.Title);
 
-        g.MapGet("forms/counts", async (EveryTenant tenants, CancellationToken ct) =>
-            ByTitle(await tenants.ReadAsync((tenant, db) => FormEndpoints.Counts(db.FormTypes.PublicIn(tenant), db).ToListAsync(ct), ct), x => x.Title))
-            .WithName("CountAllPublicForms");
+    [HttpGet("form-types/options")]
+    [EndpointName("ListAllPublicFormTypeOptions")]
+    public async Task<Ok<List<TypeOptionDto>>> FormTypeOptions(EveryTenant tenants, CancellationToken ct) =>
+        ByTitle(await tenants.ReadAsync((tenant, db) => FormTypeQueries.Options(db.FormTypes.PublicIn(tenant)).ToListAsync(ct), ct), x => x.Title);
 
-        g.MapGet("form-types/options", async (EveryTenant tenants, CancellationToken ct) =>
-            ByTitle(await tenants.ReadAsync((tenant, db) => FormTypeEndpoints.Options(db.FormTypes.PublicIn(tenant)).ToListAsync(ct), ct), x => x.Title))
-            .WithName("ListAllPublicFormTypeOptions");
-
-        g.MapGet("battery-types/options", async (EveryTenant tenants, CancellationToken ct) =>
-            ByTitle(await tenants.ReadAsync((tenant, db) => BatteryEndpoints.PublicOptions(tenant, db).ToListAsync(ct), ct), x => x.Title))
-            .WithName("ListAllPublicBatteryTypeOptions");
-    }
+    [HttpGet("battery-types/options")]
+    [EndpointName("ListAllPublicBatteryTypeOptions")]
+    public async Task<Ok<List<TypeOptionDto>>> BatteryTypeOptions(EveryTenant tenants, CancellationToken ct) =>
+        ByTitle(await tenants.ReadAsync((tenant, db) => BatteryTypeQueries.PublicOptions(tenant, db).ToListAsync(ct), ct), x => x.Title);
 
     private static Ok<List<T>> ByTitle<T>(List<List<T>> lists, Func<T, string> title) =>
         TypedResults.Ok(lists.SelectMany(x => x).OrderBy(title, StringComparer.OrdinalIgnoreCase).ToList());

@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/>
+    </marker>
+    <style>
+      .h1 { font-size: 20px; font-weight: 700; fill: #e6edf3; }
+      .h2 { font-size: 15px; font-weight: 700; fill: #e6edf3; }
+      .t { font-size: 13px; font-weight: 600; fill: #e6edf3; }
+      .m { font-size: 12px; font-weight: 600; fill: #e6edf3; }
+      .s { font-size: 11px; fill: #9da7b3; }
+      .box { fill: #161b22; stroke-width: 1.5; }
+      .browser { stroke: #58a6ff; }
+      .auth { stroke: #d29922; }
+      .form { stroke: #3fb950; }
+      .life { stroke: #30363d; stroke-width: 1.5; stroke-dasharray: 4 4; }
+      .call { stroke: #8b949e; stroke-width: 1.5; fill: none; }
+      .reply { stroke: #8b949e; stroke-width: 1.5; stroke-dasharray: 6 4; fill: none; }
+    </style>
+  </defs>
+  <rect width="1200" height="900" fill="#0d1117"/>
+  <text x="30" y="38" class="h1">How FormApi knows who is signed in</text>
+  <text x="30" y="60" class="s">AuthApi signs a short access token. FormApi checks it with AuthApi's public keys (JWKS) and never sees a password or a session.</text>
+
+  <!-- Participants -->
+  <rect x="40" y="80" width="200" height="50" rx="8" class="box browser"/>
+  <text x="140" y="104" text-anchor="middle" class="t">Browser (Angular)</text>
+  <text x="140" y="121" text-anchor="middle" class="s">JavaScript never reads a token</text>
+
+  <rect x="500" y="80" width="200" height="50" rx="8" class="box auth"/>
+  <text x="600" y="104" text-anchor="middle" class="t">AuthApi :8100</text>
+  <text x="600" y="121" text-anchor="middle" class="s">Identity, signing keys</text>
+
+  <rect x="960" y="80" width="200" height="50" rx="8" class="box form"/>
+  <text x="1060" y="104" text-anchor="middle" class="t">FormApi :8000</text>
+  <text x="1060" y="121" text-anchor="middle" class="s">no Identity, no user table</text>
+
+  <line x1="140" y1="130" x2="140" y2="580" class="life"/>
+  <line x1="600" y1="130" x2="600" y2="580" class="life"/>
+  <line x1="1060" y1="130" x2="1060" y2="580" class="life"/>
+
+  <!-- 1. Login -->
+  <text x="150" y="160" class="m">1. POST /api/auth/login  (email, password)</text>
+  <line x1="140" y1="168" x2="596" y2="168" class="call" marker-end="url(#arrow)"/>
+  <text x="590" y="192" text-anchor="end" class="s">Set-Cookie: session (14 days, path /api/auth: never reaches FormApi)</text>
+  <line x1="600" y1="200" x2="144" y2="200" class="reply" marker-end="url(#arrow)"/>
+
+  <!-- 2. Token -->
+  <text x="150" y="236" class="m">2. POST /api/auth/token  (session cookie)</text>
+  <line x1="140" y1="244" x2="596" y2="244" class="call" marker-end="url(#arrow)"/>
+  <text x="590" y="268" text-anchor="end" class="s">Set-Cookie: access = ES256 JWT, 5 min (path /api, HttpOnly)</text>
+  <line x1="600" y1="276" x2="144" y2="276" class="reply" marker-end="url(#arrow)"/>
+
+  <!-- 3. Keys -->
+  <text x="1050" y="312" text-anchor="end" class="m">3. GET .well-known/openid-configuration, then .well-known/jwks</text>
+  <text x="1050" y="327" text-anchor="end" class="s">at the first token, then every 30 min; old keys kept if AuthApi is down</text>
+  <line x1="1060" y1="335" x2="604" y2="335" class="call" marker-end="url(#arrow)"/>
+  <text x="610" y="359" class="s">public keys (P-256, by kid)</text>
+  <line x1="600" y1="367" x2="1056" y2="367" class="reply" marker-end="url(#arrow)"/>
+
+  <!-- 4. API call -->
+  <text x="150" y="404" class="m">4. GET or POST /api/...  (access cookie only, no Authorization header)</text>
+  <line x1="140" y1="412" x2="1056" y2="412" class="call" marker-end="url(#arrow)"/>
+  <rect x="720" y="424" width="330" height="50" rx="6" class="box form"/>
+  <text x="732" y="444" class="s">Verify with the cached keys: signature, issuer,</text>
+  <text x="732" y="461" class="s">audience, ES256 only, expiry with zero clock skew</text>
+  <text x="150" y="500" class="s">200 with data, or 401 /problems/session-expired, or 503 before the keys have loaded</text>
+  <line x1="1060" y1="508" x2="144" y2="508" class="reply" marker-end="url(#arrow)"/>
+
+  <!-- 5. Renew -->
+  <text x="150" y="540" class="m">5. Renew: 1 min before expiry, or once after a 401</text>
+  <line x1="140" y1="548" x2="596" y2="548" class="call" marker-end="url(#arrow)"/>
+  <text x="590" y="572" text-anchor="end" class="s">new access cookie; the security stamp is checked each time</text>
+  <line x1="600" y1="578" x2="144" y2="578" class="reply" marker-end="url(#arrow)"/>
+
+  <!-- Middleware -->
+  <text x="30" y="625" class="h2">Inside FormApi: middleware order (Program.cs)</text>
+
+  <rect x="30" y="640" width="200" height="90" rx="8" class="box form"/>
+  <text x="130" y="664" text-anchor="middle" class="t">UseAuthentication</text>
+  <text x="130" y="684" text-anchor="middle" class="s">JwtBearer reads the cookie,</text>
+  <text x="130" y="700" text-anchor="middle" class="s">checks it with the JWKS, sets</text>
+  <text x="130" y="716" text-anchor="middle" class="s">claims sub, tenant_id, permission</text>
+
+  <line x1="230" y1="685" x2="256" y2="685" class="call" marker-end="url(#arrow)"/>
+
+  <rect x="260" y="640" width="200" height="90" rx="8" class="box form"/>
+  <text x="360" y="664" text-anchor="middle" class="t">UseAccessTokenCheck</text>
+  <text x="360" y="684" text-anchor="middle" class="s">cookie sent but token failed:</text>
+  <text x="360" y="700" text-anchor="middle" class="s">401 session-expired, or 503</text>
+  <text x="360" y="716" text-anchor="middle" class="s">if the keys never loaded</text>
+
+  <line x1="460" y1="685" x2="486" y2="685" class="call" marker-end="url(#arrow)"/>
+
+  <rect x="490" y="640" width="200" height="90" rx="8" class="box form"/>
+  <text x="590" y="664" text-anchor="middle" class="t">UseAuthorization</text>
+  <text x="590" y="684" text-anchor="middle" class="s">fallback policy: signed in,</text>
+  <text x="590" y="700" text-anchor="middle" class="s">unless the endpoint has</text>
+  <text x="590" y="716" text-anchor="middle" class="s">[AllowAnonymous]</text>
+
+  <line x1="690" y1="685" x2="716" y2="685" class="call" marker-end="url(#arrow)"/>
+
+  <rect x="720" y="640" width="200" height="90" rx="8" class="box form"/>
+  <text x="820" y="664" text-anchor="middle" class="t">UseCurrentTenant</text>
+  <text x="820" y="684" text-anchor="middle" class="s">tenant from the URL</text>
+  <text x="820" y="700" text-anchor="middle" class="s">(public pages), or else</text>
+  <text x="820" y="716" text-anchor="middle" class="s">the tenant_id claim</text>
+
+  <line x1="920" y1="685" x2="946" y2="685" class="call" marker-end="url(#arrow)"/>
+
+  <rect x="950" y="640" width="220" height="90" rx="8" class="box form"/>
+  <text x="1060" y="664" text-anchor="middle" class="t">Endpoint</text>
+  <text x="1060" y="684" text-anchor="middle" class="s">owner queries go through</text>
+  <text x="1060" y="700" text-anchor="middle" class="s">OwnedBy(user), in the</text>
+  <text x="1060" y="716" text-anchor="middle" class="s">database of CurrentTenant</text>
+
+  <!-- Outcomes -->
+  <text x="30" y="772" class="h2">Three cases</text>
+
+  <rect x="30" y="785" width="360" height="72" rx="8" class="box browser"/>
+  <text x="46" y="808" class="t">No access cookie</text>
+  <text x="46" y="828" class="s">Visitor (IsVisitor). Only endpoints with</text>
+  <text x="46" y="844" class="s">[AllowAnonymous] answer.</text>
+
+  <rect x="420" y="785" width="360" height="72" rx="8" class="box form"/>
+  <text x="436" y="808" class="t">Valid token</text>
+  <text x="436" y="828" class="s">Signed-in user of one tenant. Rows scoped by</text>
+  <text x="436" y="844" class="s">tenant_id; broker.read permission for RabbitMQ.</text>
+
+  <rect x="810" y="785" width="360" height="72" rx="8" class="box auth"/>
+  <text x="826" y="808" class="t">Cookie with a bad or expired token</text>
+  <text x="826" y="828" class="s">401, never a visitor: an owner would otherwise get</text>
+  <text x="826" y="844" class="s">404 on their own private forms.</text>
+
+  <text x="30" y="884" class="s">Trade-off: no database lookup per request, but a logout or password change takes up to 5 minutes (one token lifetime) to reach FormApi.</text>
+</svg>
