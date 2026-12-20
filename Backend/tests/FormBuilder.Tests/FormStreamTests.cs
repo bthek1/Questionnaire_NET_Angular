@@ -194,6 +194,20 @@ public class FormStreamTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Null(await stream.Next());
     }
 
+    // The SSE stream ends at the first submit, so a second one is watched in the process.
+    [Fact]
+    public async Task A_refused_submit_or_batch_publishes_no_signal()
+    {
+        var form = await SeedForm(submittedAt: DateTime.UtcNow);
+        using var stream = Fx.Hosts.Form.Services.GetRequiredService<FormStreams>().Subscribe(PostgresFixture.TenantId, form.Id)!;
+
+        var submit = await Anonymous.PatchAsJsonAsync($"{Public}/forms/by-token/{form.ShareToken}/submit", new { answers = new { q1 = "late" } });
+        await AssertProblem(submit, 409, "This form was already submitted.");
+        await AssertProblem(await Append(form.ShareToken, "late", 0), 409, "This form was already submitted.");
+
+        Assert.Null(await stream.NextAsync(TimeSpan.FromMilliseconds(300), CancellationToken.None));
+    }
+
     [Fact]
     public async Task Signals_that_wait_are_merged_into_one()
     {

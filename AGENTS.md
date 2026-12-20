@@ -57,7 +57,7 @@ just events-report  # event log reliability per tenant and in total: mismatch an
 - API routes have no trailing slash (DRF needed one; ASP.NET routing does not). Write URLs without it in services, specs and e2e seeds.
 - Write a rename migration as SQL renames (EF would drop and rebuild keys). `SchemaTests` fails if the names in a new database drift from the models.
 - Use "form", never "questionnaire", in new code, routes, tables and UI text. Only the local database credentials keep the old word (a new name would not work with an existing Docker volume).
-- `Backend/samples/EndpointStyles/` is a teaching sample (the same endpoints as a controller, REPR, CQRS and vertical slices). It is not in `FormBuilder.slnx` and the API does not map it. New endpoints stay Minimal APIs. After an API change that breaks it, fix it or check it with `dotnet build Backend/samples/EndpointStyles`.
+- `Backend/samples/EndpointStyles/` is a teaching sample (the same endpoints as a controller, REPR, CQRS and vertical slices). It is not in `FormBuilder.slnx` and the API does not map it. New endpoints stay Minimal APIs, and their writes go through commands (below). After an API change that breaks it, fix it or check it with `dotnet build Backend/samples/EndpointStyles`.
 
 > **Repo layout**: the root `package.json` and `pnpm-workspace.yaml` delegate to the single `Frontend` package. `pnpm-workspace.yaml` also registers the `survey-angular-ui` patch.
 
@@ -74,6 +74,7 @@ Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/archit
 | Reads | `rxResource` over a service | `Frontend/src/app/pages/**` |
 | Lists | `pagedList(fetch, sorts)`: one page at a time, with page, order, search and filters in the URL. `LIST_CONTROLS` (`app-list-controls`, `app-pager`, `app-no-matches`, `app-list-error`) draw them. API contract: [Backend/README.md](Backend/README.md#lists) | `Frontend/src/app/lib/paged-list.ts`, `Frontend/src/app/ui/list-controls.ts` |
 | Writes | `mutation(fn)`, then `.reload()` | `Frontend/src/app/lib/mutation.ts` |
+| API writes | Issue #24. Every FormApi write is a command and a handler. The endpoint calls `CommandDispatcher.Send`, then maps the `CommandResult` into its own `Results<...>` union with `CommandHttp` (OpenAPI reads the union). An endpoint never writes (`EndpointWriteTests`), and reads stay in the endpoints. Register each handler in `AddCommands()`. `CommandLogging` records `formbuilder.command.duration` ([commands.instructions.md](.github/instructions/commands.instructions.md), [Backend/README.md](Backend/README.md#write-commands)) | `Backend/src/FormBuilder.FormApi/Commands/`, `Backend/src/FormBuilder.FormApi/Api/CommandHttp.cs` |
 | Forms | Signal Forms (`form()`, `[formRoot]`, `[formField]`) on pages; template references in the builder | `Frontend/src/app/pages/**/new.page.ts` |
 | HTTP | `HttpClient` + `apiInterceptor` (error mapping; a 401 `/problems/session-expired` renews the access token once and sends the request again; any other 401 while signed in goes to `/login`) | `Frontend/src/app/api/http.ts` |
 | Styling | Tailwind CSS v4, CVA variants on attribute directives | `Frontend/src/styles.css`, `Frontend/src/app/ui/` |
@@ -225,7 +226,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 607 frontend unit tests (52 files), 513 backend tests, 56 Playwright tests plus the `setup` project.
+- **Counts**: 607 frontend unit tests (52 files), 526 backend tests, 56 Playwright tests plus the `setup` project.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=src/app/pages/**/*.spec.ts'`, then `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
@@ -348,7 +349,9 @@ When any of the triggers below apply, create the file immediately alongside the 
 | [`.github/instructions/openapi-types.instructions.md`](.github/instructions/openapi-types.instructions.md) | Generated API types: `just api-types`, drift checks, backend rules that keep the document accurate |
 | [`.github/instructions/execute-and-analyze-tests.instructions.md`](.github/instructions/execute-and-analyze-tests.instructions.md) | Running tests and reporting coverage |
 | [`.github/instructions/planning.instructions.md`](.github/instructions/planning.instructions.md) | Plans as GitHub `plan` issues: structure, phases, per-phase checks and comments |
+| [`.github/instructions/commands.instructions.md`](.github/instructions/commands.instructions.md) | FormApi writes: commands, handlers, `CommandResult` mapping, side-effect order |
 | [`.github/instructions/auth.instructions.md`](.github/instructions/auth.instructions.md) | New endpoints (public list), owner queries (`OwnedBy`), guarded routes, tests and e2e with a session |
 | [`.github/instructions/git-safety.instructions.md`](.github/instructions/git-safety.instructions.md) | No git write operations |
 | [`.github/prompts/add-route.prompt.md`](.github/prompts/add-route.prompt.md) | Scaffold a lazy page route and its spec |
 | [`.github/prompts/add-api-service.prompt.md`](.github/prompts/add-api-service.prompt.md) | Add an `HttpClient` service, types and spec |
+| [`.github/prompts/add-command.prompt.md`](.github/prompts/add-command.prompt.md) | Add a FormApi write: command, handler, endpoint and tests |

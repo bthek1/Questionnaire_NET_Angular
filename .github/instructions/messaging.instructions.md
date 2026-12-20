@@ -1,5 +1,5 @@
 ---
-applyTo: "Backend/src/FormBuilder.FormApi/Messaging/**,Backend/src/FormBuilder.FormApi/Live/RabbitMqFormSignals.cs,Backend/src/FormBuilder.FormApi/Live/LiveSetup.cs,Backend/src/FormBuilder.Common/**,Backend/src/FormBuilder.AuthApi/OwnerEmailWorker.cs,Backend/tests/FormBuilder.Tests/OwnerEmailTests.cs,Backend/tests/FormBuilder.Tests/RabbitMqTests.cs"
+applyTo: "Backend/src/FormBuilder.FormApi/Messaging/**,Backend/src/FormBuilder.FormApi/Commands/Forms/SubmitForm.cs,Backend/src/FormBuilder.FormApi/Live/RabbitMqFormSignals.cs,Backend/src/FormBuilder.FormApi/Live/LiveSetup.cs,Backend/src/FormBuilder.Common/**,Backend/src/FormBuilder.AuthApi/OwnerEmailWorker.cs,Backend/tests/FormBuilder.Tests/OwnerEmailTests.cs,Backend/tests/FormBuilder.Tests/RabbitMqTests.cs"
 description: "Use when adding or changing a RabbitMQ message, queue or consumer, the outbox, or an email that the server sends after a change."
 ---
 

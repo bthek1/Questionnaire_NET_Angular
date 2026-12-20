@@ -9,8 +9,9 @@ Paths in this file are under `src/FormBuilder.FormApi/` unless they start with a
 | Concern | How | Where |
 |---|---|---|
 | Errors | RFC 9457 `application/problem+json` for every error: `detail` for 404, 409 and the PDF 400, an `errors` map (camelCase keys) for validation | `FormBuilder.Common/ApiResults.cs`, `AddApiDefaults` in `FormBuilder.Common/ApiDefaults.cs` |
-| Request bodies | Records validated by `AddValidation()` (`[Required]`, `[MaxLength]`, `[NotBlank]`). On PATCH, null or missing means unchanged. Checks that need the database return `ApiResults.Invalid` | `Api/Requests.cs` |
+| Request bodies | Records validated by `AddValidation()` (`[Required]`, `[MaxLength]`, `[NotBlank]`). On PATCH, null or missing means unchanged. Checks that need the database are in the [command handler](#write-commands), which returns `CommandResult.Invalid` | `Api/Requests.cs` |
 | Responses | `TypedResults` with `Results<...>` return types, `WithName`, and `ProducesProblem` for problem statuses | `Api/*Endpoints.cs` |
+| Writes | Every write is a command: the endpoint sends it through the `CommandDispatcher` and maps the `CommandResult` to its `Results<...>`. See [Write commands](#write-commands) | `Commands/`, `Api/CommandHttp.cs` |
 | OpenAPI | Each API serves its document at `/openapi/v1.json` in Development. `just api-types` also writes them to `Backend/openapi/FormBuilder.FormApi.json` and `FormBuilder.AuthApi.json` at build time (`Microsoft.Extensions.ApiDescription.Server`); the frontend types are generated from those files ([openapi-types.instructions.md](../.github/instructions/openapi-types.instructions.md)) | `MapOpenApi()` in each `Program.cs`, `ApiJson.DescribeJsonElement` |
 | Dates | `DateTime` with `Kind = Utc`, ISO 8601 with `Z`. Clock is the injected `TimeProvider`, truncated to microseconds | `FormBuilder.Common/TimeProviderExtensions.cs` |
 | Names | Snake case tables and columns from `UseSnakeCaseNamingConvention`. Identity's own table and index names are renamed by hand (`asp_net_users`, ...) | `OnConfiguring` and `Configure` in each `DbContext` |
@@ -64,6 +65,25 @@ A bad value is a 400 validation problem. `GET /api/forms/counts` gives the numbe
 To add a list: a query class in `Api/ListQueries.cs` (properties, not record parameters: the OpenAPI generator throws on those), `Filter` and `Sort` next to it, then `OwnedBy` (or `PublicIn` on a public page) first, `.Filter(query).Sort(query).ToPageAsync(query, Dto.From)`. Every `Sort` ends with `CreatedAt` and `Id`, or rows with equal keys repeat across pages.
 
 `just list-bench` times the lists on 10,000 forms in a throwaway database. Last run, with a database per tenant: worst p95 31 ms (`/forms?pageSize=100`), target 50 ms, with no index beyond the keys.
+
+## Write commands
+
+Issue #24. Every write of FormApi is a command with a handler. Reads stay in the endpoints, as `IQueryable` extensions ([Lists](#lists), `Api/Ownership.cs`).
+
+| Piece | What it does | Where |
+|---|---|---|
+| Command | A record with what the write needs, the caller included: the `ClaimsPrincipal` for an owner write, the tenant id and user for a share-token write, or a `Creator` (`Owner(user)` or `Visitor(tenantId)`) where the owner and the public page create the same row | `Commands/<Model>/` |
+| Handler | Loads, checks and writes, then returns a `CommandResult<T>`: `Done` (also implicit from `T`), `NotFound(resource)`, `Invalid(field, messages)`, `Conflict(detail)` or `BadRequest(detail)`. It knows nothing of HTTP, but its texts are the ones the frontend shows | the same file as its command |
+| `CommandDispatcher` | Scoped. Finds the handler of a command and runs it inside every `ICommandBehavior`, the first registered outermost. A command without a handler throws | `Commands/Dispatch/` |
+| `CommandLogging` | The one behaviour. It records the histogram `formbuilder.command.duration` (ms, tags `command` and `outcome`) on the meter `FormBuilder.FormApi.Commands`, and logs a Debug line. Watch it with `dotnet-counters monitor -n FormBuilder.FormApi --counters FormBuilder.FormApi.Commands` | `Commands/Dispatch/CommandLogging.cs` |
+| `CommandHttp` | `ToHttp`, `ToHttpOrProblem`, `ToHttpOrInvalid` and `OrThrow` put a result into the endpoint's own `Results<...>` union. Each endpoint keeps its union, because the OpenAPI document is built from it. An outcome the union has no room for throws | `Api/CommandHttp.cs` |
+
+- Register each handler with one line in `AddCommands()`. `CommandTests.Every_command_of_FormApi_has_a_registered_handler` fails otherwise.
+- An endpoint never writes. `EndpointWriteTests` reads the compiled code of `Api/` and fails on any EF Core write (`SaveChanges`, `Add`, `ExecuteDelete`, `ExecuteSql`, `BeginTransaction`, ...).
+- A handler that needs a transaction or a row lock opens it itself; there is no transaction behaviour. It commits, then publishes signals ([live updates](#live-updates)).
+- An endpoint that takes the `CommandDispatcher` counts as using the tenant database (`UsesTenantDatabase` in `Api/PublicTenantEndpoints.cs`), so it answers 503 while a new tenant is set up.
+- Endpoints send without a cancellation token, as the writes did before: a write that has started finishes when the browser goes away.
+- Rate limits and `AllowAnonymous` stay on the endpoint.
 
 ## Commands
 
@@ -253,7 +273,7 @@ Issue #15 records what a respondent does while they fill in a form, so the owner
 | Table `form_events` | `id`, `form_id` (cascade delete), `seq` (0 or more, null on a [server event](#server-events)), `type` (max 32), `payload_json` (`jsonb`), `client_at`, `server_at`, `visitor_id` (null allowed, see [Visitor signature](#visitor-signature)). Unique `(form_id, seq)` | `Data/Entities.cs`, `TenantDbContext` |
 | `GET .../forms/by-token/{token}/events` | The log in `seq` order, for a respondent to resume. `?after=seq` returns only later events. After the submit, only the owner gets the whole log; anyone else gets just `completed` | `Api/FormEventEndpoints.cs` |
 | `GET /api/forms/{id}/events` | The same log, for the owner's replay page | `Api/FormEventEndpoints.cs` |
-| `POST .../forms/by-token/{token}/events` | Appends `{ events: [{ seq, type, at, payload }] }`, then 204. 404 for an unknown token, 409 after submit or when a `seq` already holds a different event | `Api/FormEventEndpoints.cs` |
+| `POST .../forms/by-token/{token}/events` | Appends `{ events: [{ seq, type, at, payload }] }`, then 204. 404 for an unknown token, 409 after submit or when a `seq` already holds a different event | `Commands/FormEvents/AppendFormEvents.cs` |
 | `GET /api/forms/activity?limit=20` | The owner's forms with events, newest `server_at` first (`limit` 1 to 100), each with `eventCount`, `lastAt` and its newest 10 events, newest first. Forms without events are left out | `Api/FormActivityEndpoints.cs` |
 | Fold | Replays a log to the answers after each event. A copy of `fold` in `Frontend/src/app/lib/form-events.ts`; both run the cases in `testdata/form-events.json` | `Data/FormEventFold.cs` |
 | Submit check | Folds the stored log at submit and sets `forms.events_match` and `forms.event_gaps`. A mismatch logs a warning. It never blocks the submit | `FormEventCheck.RecordAsync` |
@@ -309,7 +329,7 @@ Every user of the tenant that owns a form gets an email with a link to the resul
 
 | Step | Where |
 |---|---|
-| 1. The submit writes a `tenant.notify` row to `outbox_messages`: `{ tenantId, subject, text, link }` | `SubmitForm` in `Api/FormEndpoints.cs` |
+| 1. The submit writes a `tenant.notify` row to `outbox_messages`: `{ tenantId, subject, text, link }` | `Commands/Forms/SubmitForm.cs` |
 | 2. The submit wakes the dispatcher for its tenant. It publishes the row, waits for the broker's confirm, then sets `published_at` | `Messaging/OutboxDispatcher.cs` |
 | 3. The exchange sends it to `owner-email` | `FormBuilder.Common/Topology.cs` |
 | 4. A worker in AuthApi looks up the users of the tenant, sends the email, commits its `processed_messages` row, then acks. It knows nothing about forms | `FormBuilder.AuthApi/OwnerEmailWorker.cs` |
@@ -499,16 +519,16 @@ How the harness works (`Infrastructure.cs`):
 | `AccessTokenTests.cs` | `AccessTokenTests` | access tokens: a valid one signs in; expired, not yet valid, wrong key, wrong audience or issuer, `alg: none`, HMAC and garbage are 401 `session-expired` on owner and public endpoints; an owner with an expired token gets 401, not 404, for a private form; the session cookie and a bearer header are refused on the form side; cookie flags and token claims (no email); `token` without a session; logout removes both cookies; a changed password ends another session within one token lifetime; a standard validator reads the published keys; key rotation; the private key is encrypted |
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
 | `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints of both APIs equal an explicit list, all 26 endpoints about forms and every signed-in auth endpoint answer 401 signed out, all 9 share-token endpoints reach their handler, every public endpoint about forms names its tenant, 401 is a problem, unknown routes |
-| `BoundaryTests.cs` | `BoundaryTests` | FormApi references neither AuthApi nor Identity, AuthApi does not reference FormApi, Common references neither |
+| `BoundaryTests.cs` | `BoundaryTests`, `EndpointWriteTests` | FormApi references neither AuthApi nor Identity, AuthApi does not reference FormApi, Common references neither; no endpoint calls an EF Core write (read from the IL), and the same scan finds the writes of the handlers |
 | `AuthStoppedTests.cs` | `AuthStoppedTests` | with AuthApi stopped: a visitor opens, fills in and submits a form; an owner works until the token expires and then gets 401, not visitor answers; a FormApi started without AuthApi serves visitors and answers 503 to owners until it has the keys |
 | `OwnershipTests.cs` | `OwnershipTests` | a user of another tenant gets 404 on each owner row and endpoint, lists show only own rows, no linking another tenant's types, tenant set from the session, rows of another tenant in the same database hidden, `Cli.RunAsync` |
-| `FormStreamTests.cs` | `FormStreamTests` | live stream: first seq, signals per form after an append and a submit, many writers at once, none for a resend or a 409, 204, 404, 503, pings, API shutdown, merged signals |
+| `FormStreamTests.cs` | `FormStreamTests` | live stream: first seq, signals per form after an append and a submit, many writers at once, none for a resend, a 409 or a refused submit, 204, 404, 503, pings, API shutdown, merged signals |
 | `RabbitMqTests.cs` | `RabbitMqTests` | two API instances on one broker: signals cross, also for two tenants and never into the stream of the other, the broker stops and comes back, no broker at start, full buffer, unreadable message |
 | `OwnerEmailTests.cs` | `OwnerEmailTests` | the email about a submit: outbox row only for a successful submit and only with a broker, repeated message, retry, 5 failures and unreadable messages to the dead-letter queue, a worker that stops before its ack, two workers, 100 submits through a crash, two tenants on two instances, a submit while AuthApi is stopped emailed when it is back, the sweep, a submit wakes its own tenant only, a tenant database that is down or does not answer, cleanup of every tenant after 7 days, dev mailbox |
 | `BrokerTests.cs` | `BrokerTests` | `GET /api/broker` on a real broker: connections, channels, queues, bindings and settings, who may see it, a permission that reaches an open session, no broker, broker down, wrong login, the management address |
 | `TenantTests.cs` | `TenantTests` | two users of one tenant: edit and delete each other's types, same answers everywhere, `create-user` with a colleague, tenant name and users, rename and its messages |
 | `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email to several users, one refused address, mail server down |
-| `TenantDatabaseTests.cs` | `TenantDatabaseTests` | a database per tenant, each test with its own catalog: two new tenants in two databases, two first requests of a new tenant at once on two instances (one row, one database, no public page before), 503 until ready on every endpoint that reads tenant data, trying again after a failure, two instances at once, `migrate` with a tenant that fails, the first request of a user from `create-user` |
+| `TenantDatabaseTests.cs` | `TenantDatabaseTests` | a database per tenant, each test with its own catalog: two new tenants in two databases, two first requests of a new tenant at once on two instances (one row, one database, no public page before), 503 until ready on every endpoint that reads tenant data and on a command endpoint, trying again after a failure, two instances at once, `migrate` with a tenant that fails, the first request of a user from `create-user` |
 | `TenantUrlTests.cs` | `TenantUrlTests` | the 9 share-token endpoints answer 404 under the URL of another tenant, an unknown tenant, the public name is never an email address, old links find their tenant |
 | `SharedFormTests.cs` | `SharedFormTests` | a visitor opens and submits any form from the list, the token leaves the list at the submit, a known token shows submitted answers only to the owner, only the owner opens a form by id, only the owner receives prior answers |
 | `PrivateFormTypeTests.cs` | `PrivateFormTypeTests` | public and private types, for a visitor and a user of another tenant: the 9 share-token endpoints, creating, options, lists, batteries with a private form, switching a type with existing, open and submitted forms, moving a form to a private type, bad values; colleagues fill in private forms |
@@ -526,4 +546,4 @@ How the harness works (`Infrastructure.cs`):
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer formatting (Yes/No, lists, objects), choice matching, date format, file name, the PDF endpoint |
 | `OldCatalogUsersTests.cs` | `OldCatalogUsersTests` | `DropAuthTables` on a catalog from before the auth database keeps its tenants and old links; AuthApi's `migrate` stops while the users are only in the catalog; a migrated catalog, or none, passes |
 | `SchemaTests.cs` | `SchemaTests` | a new auth database, catalog and tenant database have exactly the tables and names of their models, the name and pool of the auth database, cascade rules, a tenant with users cannot be deleted, `TimeProvider` timestamps, constraints |
-| `UnitTests.cs` | `RequestTests`, `ApiJsonTests`, `BatteryDtoTests`, `FormEventFoldTests` | `[NotBlank]` and `RequestText`, datetime output, JSON round trip, `GetUtcNowMicros`, `BatteryDto` slot order, `FormEventFold` against the shared fixtures |
+| `UnitTests.cs` | `RequestTests`, `ApiJsonTests`, `BatteryDtoTests`, `FormEventFoldTests`, `CommandTests` | `[NotBlank]` and `RequestText`, datetime output, JSON round trip, `GetUtcNowMicros`, `BatteryDto` slot order, `FormEventFold` against the shared fixtures; the dispatcher (behaviour order, missing handler), a handler for every command, the duration metric, `CommandHttp` mapping to the same problems |

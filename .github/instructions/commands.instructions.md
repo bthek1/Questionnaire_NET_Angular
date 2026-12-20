@@ -1,0 +1,21 @@
+---
+applyTo: "Backend/src/FormBuilder.FormApi/Commands/**,Backend/src/FormBuilder.FormApi/Api/**"
+description: "Use when adding or changing a write of FormApi: a command, its handler, or an endpoint that dispatches one."
+---
+
+# Write commands
+
+Every write of FormApi is a command and a handler. The design, the pieces and the tests are in [Backend/README.md](../../Backend/README.md#write-commands). To add one, use [add-command.prompt.md](../prompts/add-command.prompt.md).
+
+## Rules
+
+- **An endpoint never writes.** It builds a command, calls `commands.Send(...)` and maps the result with `ToHttp`, `ToHttpOrProblem`, `ToHttpOrInvalid` or `OrThrow`. `EndpointWriteTests` fails on any EF Core write in `Api/`.
+- **Reads stay in the endpoints.** Do not add query objects or a query dispatcher.
+- **Keep the endpoint's `Results<...>` union.** OpenAPI and `schema.d.ts` are built from it. Changing a write must leave `just api-types-check` without a diff, unless the contract is meant to change.
+- **A handler knows nothing of HTTP.** It returns a `CommandResult<T>`. Its `NotFound`, `Conflict`, `BadRequest` and `Invalid` texts are what the frontend shows: keep them exact, and keep the order of the checks, because the order decides which problem a request gets.
+- **Scope in the handler.** Load rows with `OwnedBy(user)`, `PublicIn(tenant)` or `ReachableIn(tenant, user)` ([auth.instructions.md](auth.instructions.md)). A command carries the caller: the `ClaimsPrincipal`, the tenant id, or a `Creator`.
+- **Side effects in order.** Commit, then `IFormSignals.Publish` ([live-updates.instructions.md](live-updates.instructions.md)). An outbox row goes in the same statement as the change ([messaging.instructions.md](messaging.instructions.md)). A handler opens its own transaction or row lock; there is no transaction behaviour.
+- **No cancellation token from the endpoint.** A write that has started finishes when the browser goes away.
+- **Register every handler** with one line in `AddCommands()` (`Commands/Dispatch/CommandSetup.cs`).
+- **Cross-cutting code is a behaviour** (`ICommandBehavior<TCommand, T>`, registered as an open generic in `AddCommands()`), not code in each handler.
+- **Do not add MediatR.** Version 13 and later need a commercial licence key. The dispatcher is about 50 lines in `Commands/Dispatch/CommandDispatcher.cs`.

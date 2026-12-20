@@ -167,6 +167,7 @@
   <text x="567" y="714" class="mono grp">/api/health, /api/broker</text>
   <text x="580" y="731" class="mono">GET</text>
   <text x="700" y="731" class="mono"><tspan class="pub">liveness</tspan>; RabbitMQ</text>
+  <text x="567" y="748" class="mono">every write: a command + handler (Commands/)</text>
   <text x="567" y="765" class="mono dim">owner endpoints are scoped with OwnedBy(user):</text>
   <text x="567" y="782" class="mono dim">another tenant's row is 404</text>
   <rect x="555" y="815" width="200" height="75" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
