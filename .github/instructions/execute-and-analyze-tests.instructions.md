@@ -38,10 +38,10 @@ Never break product code in the working tree: other agents build it too.
 
 ```bash
 just coverage                     # Angular unit tests in three batches (two Forms, one auth), merged TypeScript line coverage table
-just fe test '--include=src/app/pages/**/*.spec.ts'   # some frontend specs
+just fe test '--include=forms/src/app/pages/**/*.spec.ts'   # some frontend specs
 # if a full `just test` run is OOM-killed (exit 137), run it in the same two batches:
-just test '--include=src/app/pages/**/*.spec.ts'
-just test '--include=src/app/{lib,api,ui,survey,builder,layouts}/**/*.spec.ts' '--include=src/app/*.spec.ts' '--include=../shared/**/*.spec.ts'
+just test '--include=forms/src/app/pages/**/*.spec.ts'
+just test '--include=forms/src/app/{lib,api,ui,survey,builder,layouts}/**/*.spec.ts' '--include=forms/src/app/*.spec.ts' '--include=../../shared/**/*.spec.ts'
 just test-auth                    # the auth app
 just net-coverage                 # .NET tests plus a per-file coverage table
 just test-e2e                     # Playwright, needs both APIs (:8100 and :8000); starts both dev servers if none run

@@ -7,7 +7,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noImplicitOverride": true,
-    "paths": { "@/*": ["./src/app/*"], "@shared/*": ["./shared/*"] },
+    "paths": { "@/*": ["./forms/src/app/*"], "@shared/*": ["./shared/*"] },
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
@@ -26,10 +26,16 @@
   "files": [],
   "references": [
     {
-      "path": "./tsconfig.app.json"
+      "path": "./forms/tsconfig.app.json"
     },
     {
-      "path": "./tsconfig.spec.json"
+      "path": "./forms/tsconfig.spec.json"
+    },
+    {
+      "path": "./auth/tsconfig.app.json"
+    },
+    {
+      "path": "./auth/tsconfig.spec.json"
     }
   ]
 }

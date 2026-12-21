@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { fold, type FormEvent } from '../src/app/lib/form-events'
+import { fold, type FormEvent } from '../forms/src/app/lib/form-events'
 import {
   Cleanup,
   fill,

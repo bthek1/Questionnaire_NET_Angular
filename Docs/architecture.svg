@@ -27,7 +27,7 @@
   <!-- ============ Frontend ============ -->
   <rect x="20" y="80" width="440" height="1502" rx="10" fill="#2a1218" stroke="#e8435f" stroke-width="1.5"/>
   <text x="35" y="107" class="col" fill="#ff7b8f">Frontend: two Angular 22 apps, one origin</text>
-  <text x="35" y="124" class="colsub">Forms src/app :4200, auth app auth/src/app :4201</text>
+  <text x="35" y="124" class="colsub">forms/src/app :4200, auth/src/app :4201</text>
   <rect x="35" y="140" width="410" height="194" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="160" class="bt">Owner pages (lazy routes, pages/), in AppShell</text>
   <text x="47" y="182" class="mono">/form-types</text>

@@ -101,13 +101,13 @@ coverage:
     batch() {
         local name=$1; shift
         {{test_lock}} just fe test --coverage --coverage-reporters=json \
-            '--coverage-include=src/app/**/*.ts' '--coverage-include=shared/**/*.ts' \
-            '--coverage-exclude=src/app/**/*.spec.ts' '--coverage-exclude=shared/**/*.spec.ts' \
-            '--coverage-exclude=src/app/testing/**' '--coverage-exclude=src/app/api/testing.ts' "$@"
+            '--coverage-include=forms/src/app/**/*.ts' '--coverage-include=shared/**/*.ts' \
+            '--coverage-exclude=forms/src/app/**/*.spec.ts' '--coverage-exclude=shared/**/*.spec.ts' \
+            '--coverage-exclude=forms/src/app/testing/**' '--coverage-exclude=forms/src/app/api/testing.ts' "$@"
         cp Frontend/coverage/forms/coverage-final.json "$out/$name.json"
     }
-    batch pages '--include=src/app/pages/**/*.spec.ts'
-    batch core '--include=src/app/{lib,api,ui,survey,builder,layouts}/**/*.spec.ts' '--include=src/app/*.spec.ts' '--include=../shared/**/*.spec.ts'
+    batch pages '--include=forms/src/app/pages/**/*.spec.ts'
+    batch core '--include=forms/src/app/{lib,api,ui,survey,builder,layouts}/**/*.spec.ts' '--include=forms/src/app/*.spec.ts' '--include=../../shared/**/*.spec.ts'
     {{test_lock}} just fe test:auth --coverage --coverage-reporters=json \
         '--coverage-include=auth/src/app/**/*.ts' '--coverage-include=shared/**/*.ts' \
         '--coverage-exclude=**/*.spec.ts' '--coverage-exclude=auth/src/app/testing.ts'

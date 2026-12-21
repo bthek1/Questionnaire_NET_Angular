@@ -8,8 +8,6 @@
   - [x] create a gh issue plan to record anonoymos user signature for every form event
   - [x] rabbitMQ UI
 
-- [ ] multi services: JWKS (JSON Web Key Set) URL
-
 
 - [ ] MAUI
 

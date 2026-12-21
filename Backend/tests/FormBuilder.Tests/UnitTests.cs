@@ -130,7 +130,7 @@ public class BatteryDtoTests
         Assert.False(BatteryDto.From(With(Slot("A", 0, true), Slot("B", 1, false))).IsComplete);
 }
 
-// The C# fold must agree with Frontend/src/app/lib/form-events.ts on the shared fixtures.
+// The C# fold must agree with Frontend/forms/src/app/lib/form-events.ts on the shared fixtures.
 public class FormEventFoldTests
 {
     public static TheoryData<string> Cases() => [.. Fixtures().Select(c => (string)c!["name"]!)];

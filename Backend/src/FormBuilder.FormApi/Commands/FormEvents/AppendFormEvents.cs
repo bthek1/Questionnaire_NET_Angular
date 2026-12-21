@@ -11,7 +11,7 @@ namespace FormBuilder.FormApi.Commands.FormEvents;
 
 /// <summary>
 /// Appends a batch of the respondent's events. Idempotent on (form, seq): a resent batch skips
-/// what is stored. See Frontend/src/app/lib/form-events.ts for the event types.
+/// what is stored. See Frontend/forms/src/app/lib/form-events.ts for the event types.
 /// </summary>
 public sealed record AppendFormEvents(Guid Token, List<FormEventInput> Events, Guid TenantId, ClaimsPrincipal User) : ICommand<Unit>;
 

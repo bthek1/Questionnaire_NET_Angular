@@ -65,7 +65,7 @@ public sealed class StatusFilterAttribute : ValidationAttribute
         $"Status is one of: {ListStatus.Pending}, {ListStatus.InProgress}, {ListStatus.Submitted}.";
 }
 
-// The same names and rules as Frontend/src/app/lib/form-status.ts.
+// The same names and rules as Frontend/forms/src/app/lib/form-status.ts.
 public static class ListStatus
 {
     public const string Pending = "pending";

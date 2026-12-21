@@ -11,15 +11,17 @@
     "forms": {
       "projectType": "application",
       "schematics": {},
-      "root": "",
-      "sourceRoot": "src",
+      "root": "forms",
+      "sourceRoot": "forms/src",
       "prefix": "app",
       "architect": {
         "build": {
           "builder": "@angular/build:application",
           "options": {
-            "browser": "src/main.ts",
-            "tsConfig": "tsconfig.app.json",
+            "browser": "forms/src/main.ts",
+            "index": "forms/src/index.html",
+            "tsConfig": "forms/tsconfig.app.json",
+            "outputPath": "dist/forms",
             "assets": [
               {
                 "glob": "**/*",
@@ -28,8 +30,8 @@
             ],
             "styles": [
               "node_modules/survey-core/survey-core.min.css",
-              "src/app/survey/survey-theme.css",
-              "src/styles.css"
+              "forms/src/app/survey/survey-theme.css",
+              "forms/src/styles.css"
             ]
           },
           "configurations": {
@@ -68,7 +70,7 @@
           },
           "defaultConfiguration": "development",
           "options": {
-            "proxyConfig": "proxy.conf.json",
+            "proxyConfig": "forms/proxy.conf.json",
             "host": "0.0.0.0",
             "port": 4200
           }
@@ -76,13 +78,14 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "include": ["**/*.spec.ts", "../shared/**/*.spec.ts"]
+            "tsConfig": "forms/tsconfig.spec.json",
+            "include": ["**/*.spec.ts", "../../shared/**/*.spec.ts"]
           }
         },
         "lint": {
           "builder": "@angular-eslint/builder:lint",
           "options": {
-            "lintFilePatterns": ["src/**/*.ts", "src/**/*.html", "shared/**/*.ts"]
+            "lintFilePatterns": ["forms/src/**/*.ts", "forms/src/**/*.html", "shared/**/*.ts"]
           }
         }
       }

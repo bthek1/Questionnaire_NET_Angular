@@ -11,7 +11,7 @@ using FormBuilder.FormApi.Live;
 
 namespace FormBuilder.FormApi.Api;
 
-// The respondent's interaction log. See Frontend/src/app/lib/form-events.ts for the
+// The respondent's interaction log. See Frontend/forms/src/app/lib/form-events.ts for the
 // event types and how they fold into answers.
 [ApiController]
 [Route("api/forms")]

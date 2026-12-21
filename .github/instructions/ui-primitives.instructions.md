@@ -1,11 +1,11 @@
 ---
-description: "Use when creating or modifying UI primitives in Frontend/shared/ui/ or Frontend/src/app/ui/. Covers CVA variants on attribute directives, class merging with cn(), and Tailwind v4 CSS variable theming."
-applyTo: "Frontend/shared/ui/**,Frontend/src/app/ui/**"
+description: "Use when creating or modifying UI primitives in Frontend/shared/ui/ or Frontend/forms/src/app/ui/. Covers CVA variants on attribute directives, class merging with cn(), and Tailwind v4 CSS variable theming."
+applyTo: "Frontend/shared/ui/**,Frontend/forms/src/app/ui/**"
 ---
 
 # UI primitives
 
-Primitives both apps use live in `Frontend/shared/ui/`; Forms-only components in `Frontend/src/app/ui/`. Use [`button.ts`](../../Frontend/shared/ui/button.ts) as the reference.
+Primitives both apps use live in `Frontend/shared/ui/`; Forms-only components in `Frontend/forms/src/app/ui/`. Use [`button.ts`](../../Frontend/shared/ui/button.ts) as the reference.
 
 ## Attribute directives, not wrapper components
 
@@ -26,7 +26,7 @@ export class ButtonDirective {
 - Define variants with `cva()` and export them (`buttonVariants`).
 - Take the caller's classes through an input aliased `class`, and merge them last with `cn()` from `@shared/lib/utils`. Tailwind conflicts then resolve in the caller's favour.
 - Callers write plain `class="..."`. A `[class]` binding on the same element also reaches the input.
-- ESLint allows the `class` alias only under `src/app/ui/**` (`no-input-rename` is off there).
+- ESLint allows the `class` alias only under `forms/src/app/ui/**` (`no-input-rename` is off there).
 
 ## Components
 
@@ -42,7 +42,7 @@ Use a component only when the primitive owns markup (`copy-button`, `confirm-dia
 
 ## Theming (Tailwind v4)
 
-Use the CSS variables from the `@theme` block in `Frontend/src/styles.css` for themed colours:
+Use the CSS variables from the `@theme` block in `Frontend/forms/src/styles.css` for themed colours:
 
 ```ts
 'bg-[var(--color-primary)] text-[var(--color-primary-foreground)]' // yes

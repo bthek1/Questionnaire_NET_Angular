@@ -1,5 +1,5 @@
 ---
-applyTo: 'Frontend/src/app/survey/**,Frontend/src/app/pages/take/**,Frontend/src/app/pages/take-battery/**,Frontend/src/app/pages/forms/**,Frontend/src/app/builder/**'
+applyTo: 'Frontend/forms/src/app/survey/**,Frontend/forms/src/app/pages/take/**,Frontend/forms/src/app/pages/take-battery/**,Frontend/forms/src/app/pages/forms/**,Frontend/forms/src/app/builder/**'
 description: 'Use when creating or modifying the SurveyJS renderer or any page that builds, takes or scores a form.'
 ---
 
@@ -20,9 +20,9 @@ See [Docs/SurveyJS/README.md](../../Docs/SurveyJS/README.md) for the packages. T
 
 ## CSS
 
-`survey-core.min.css` and `src/app/survey/survey-theme.css` are global styles in `angular.json`, before `src/styles.css`. Do not import them from components.
+`survey-core.min.css` and `forms/src/app/survey/survey-theme.css` are global styles in `angular.json`, before `forms/src/styles.css`. Do not import them from components.
 
-## `SurveyRenderer` (`src/app/survey/survey-renderer.ts`)
+## `SurveyRenderer` (`forms/src/app/survey/survey-renderer.ts`)
 
 ```html
 <app-survey-renderer
@@ -51,7 +51,7 @@ See [Docs/SurveyJS/README.md](../../Docs/SurveyJS/README.md) for the packages. T
 
 ## Testing
 
-Page specs replace the renderer with `StubSurveyRenderer` (`src/app/testing/page.ts`), because SurveyJS does not render in jsdom. Emit completion with `survey()!.complete.emit(answers)`.
+Page specs replace the renderer with `StubSurveyRenderer` (`forms/src/app/testing/page.ts`), because SurveyJS does not render in jsdom. Emit completion with `survey()!.complete.emit(answers)`.
 
 The stub never emits `ready` on its own. `RecordedSurvey` sets up persistence and records `started` in `onReady`, so before that it sends no events. A spec that expects event POSTs must call `survey()!.ready.emit({ data: {}, pageNo: 0 })` and `settle()` first, as the `take` and `take-battery` setups do. The real renderer is covered by the Playwright suite in `Frontend/e2e/`.
 

@@ -11,7 +11,7 @@ import {
   publicApi,
   publicPage,
 } from './helpers'
-import { fold, type FormEvent } from '../src/app/lib/form-events'
+import { fold, type FormEvent } from '../forms/src/app/lib/form-events'
 
 // The respondent's edit history: the side panel lists every answer, and a click on a row
 // moves the survey back to that point.

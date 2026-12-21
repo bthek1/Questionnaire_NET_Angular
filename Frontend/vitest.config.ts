@@ -15,10 +15,10 @@ const surveyAngularUi = join(
 )
 
 export default defineConfig({
-  plugins: [angular({ tsconfig: 'tsconfig.spec.json' })],
+  plugins: [angular({ tsconfig: 'forms/tsconfig.spec.json' })],
   resolve: {
     alias: {
-      '@': fileURLToPath(new URL('./src/app', import.meta.url)),
+      '@': fileURLToPath(new URL('./forms/src/app', import.meta.url)),
       '@shared': fileURLToPath(new URL('./shared', import.meta.url)),
       'survey-angular-ui': surveyAngularUi,
     },
@@ -26,7 +26,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
-    include: ['src/**/*.spec.ts', 'shared/**/*.spec.ts', 'auth/src/**/*.spec.ts'],
+    include: ['forms/src/**/*.spec.ts', 'shared/**/*.spec.ts', 'auth/src/**/*.spec.ts'],
     setupFiles: ['vitest.setup.ts'],
     server: { deps: { inline: ['survey-angular-ui'] } },
   },

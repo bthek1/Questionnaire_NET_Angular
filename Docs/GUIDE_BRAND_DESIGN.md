@@ -63,7 +63,7 @@ The wordmark is SVG `<text>` with a system sans-serif stack, so it renders in th
 
 ### Dark Mode Tokens (SPA)
 
-The form builder has no dark mode yet: `Frontend/src/styles.css` defines light tokens only. These are the reference values for one.
+The form builder has no dark mode yet: `Frontend/shared/styles/theme.css` defines light tokens only. These are the reference values for one.
 
 | Token | HSL | Description |
 |---|---|---|
@@ -98,7 +98,7 @@ The form builder has no dark mode yet: `Frontend/src/styles.css` defines light t
 
 - **Legacy (Django templates)**: Bootstrap 5 system font stack:
   `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`
-- **Angular SPA**: the same system font stack, set as `--font-sans` in `Frontend/src/styles.css`
+- **Angular SPA**: the same system font stack, set as `--font-sans` in `Frontend/shared/styles/theme.css`
 
 ### Text Color
 
@@ -304,8 +304,8 @@ The SPA has no charts. Results are metric cards (`text-3xl` value on a white car
 | Mark and favicon | `Frontend/public/favicon.svg` |
 | PDF header mark | `Backend/src/FormBuilder.FormApi/Pdf/logo-mark.svg` |
 | Base CSS (legacy, not in this repo) | `static/css/base.css` |
-| SPA design tokens | `Frontend/src/styles.css` |
-| SPA UI primitives | `Frontend/src/app/ui/` |
+| SPA design tokens | `Frontend/shared/styles/theme.css` |
+| SPA UI primitives | `Frontend/shared/ui/`, `Frontend/forms/src/app/ui/` |
 | Toast JS utility (legacy, not in this repo) | `static/app/js/toast.js` |
 | Tables JS utility (legacy, not in this repo) | `static/app/js/tables.js` |
 | Full design system docs (legacy, not in this repo) | `docs/UI/STYLE_AND_DESIGN.md` |

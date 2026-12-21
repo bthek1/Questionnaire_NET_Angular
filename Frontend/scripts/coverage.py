@@ -31,9 +31,9 @@ def line_hits(data: dict) -> dict[int, int]:
 # source, where every inline template line counts as a statement. Mixing that with a batch
 # that ran the file would count rendered template lines as missed. So merge only the
 # batches that ran the file, and fall back to the raw version when none did.
-# Table names: a Forms file by its path under src/app/, any other by its path under Frontend/.
+# Table names: a Forms file by its path under forms/src/app/, any other by its path under Frontend/.
 FRONTEND = reports_dir.parents[1]
-APP_ROOTS = [("src/app/", ""), ("auth/src/app/", "auth/"), ("shared/", "shared/")]
+APP_ROOTS = [("forms/src/app/", ""), ("auth/src/app/", "auth/"), ("shared/", "shared/")]
 
 
 def table_name(path: str) -> str:
@@ -47,7 +47,7 @@ def source_file(name: str) -> Path:
     for root, prefix in APP_ROOTS:
         if prefix and name.startswith(prefix):
             return FRONTEND / root / name.removeprefix(prefix)
-    return FRONTEND / "src" / "app" / name
+    return FRONTEND / "forms" / "src" / "app" / name
 
 
 versions: dict[str, list[dict[int, int]]] = {}

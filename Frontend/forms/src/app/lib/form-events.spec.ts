@@ -1,4 +1,4 @@
-import fixtures from '../../../../testdata/form-events.json'
+import fixtures from '../../../../../testdata/form-events.json'
 import {
   browserCodes,
   describeEvent,

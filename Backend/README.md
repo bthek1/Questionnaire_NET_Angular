@@ -32,7 +32,7 @@ Issue #23 split the API into two programs. The browser sees one origin: a proxy 
 - FormApi knows a user only by the claims of the [access token](#access-tokens) (`AppClaims`): the user id, the tenant id and the permissions. It never receives the session cookie, has no Identity package and no email address. It asks AuthApi for an email with a message (`TenantNotice`).
 - FormApi reads the public keys from AuthApi over HTTP at `AUTH_URL` (default `http://localhost:8100`), not through the proxy, and keeps them. So FormApi needs AuthApi only to load the keys once, and every 30 minutes after that.
 - `BoundaryTests` fails when FormApi references AuthApi or an Identity package (in its compiled references or its deps file), when AuthApi references FormApi, or when Common references either. The compiler stops the rest.
-- **The proxy rule.** The first match wins, so `/api/auth` comes first. The Angular dev server does this with `Frontend/proxy.conf.json`. A production proxy needs the same two rules, for example in nginx:
+- **The proxy rule.** The first match wins, so `/api/auth` comes first. The Angular dev server does this with `Frontend/forms/proxy.conf.json`. A production proxy needs the same two rules, for example in nginx:
 
   ```nginx
   location /api/auth/ { proxy_pass http://auth-api:8100; }
@@ -57,7 +57,7 @@ GET /api/forms?page=2&sort=-submittedAt&search=intake&status=submitted
 | `page`, `pageSize` | all | from 1; 25 by default, at most 100. A page past the end is empty, with the real `total` |
 | `sort` | all | one field, `-` in front for descending. Default `-createdAt`. All have `createdAt` and `updatedAt`; types add `title`; forms and batteries add `name` and `typeTitle`; forms add `submittedAt` (not submitted comes last both ways) |
 | `search` | all | text in the name or type title, ignoring case. `%` and `_` are plain characters. Never the answers: a visitor could guess them |
-| `status` | forms, batteries | `pending`, `in_progress`, `submitted`, the rules of `Frontend/src/app/lib/form-status.ts`. Change both together |
+| `status` | forms, batteries | `pending`, `in_progress`, `submitted`, the rules of `Frontend/forms/src/app/lib/form-status.ts`. Change both together |
 | `formTypeId` | forms | |
 | `batteryTypeId` | batteries | |
 
@@ -294,10 +294,10 @@ Issue #15 records what a respondent does while they fill in a form, so the owner
 | `GET /api/forms/{id}/events` | The same log, for the owner's replay page | `Api/Controllers/FormEventsController.cs` |
 | `POST .../forms/by-token/{token}/events` | Appends `{ events: [{ seq, type, at, payload }] }`, then 204. 404 for an unknown token, 409 after submit or when a `seq` already holds a different event | `Commands/FormEvents/AppendFormEvents.cs` |
 | `GET /api/forms/activity?limit=20` | The owner's forms with events, newest `server_at` first (`limit` 1 to 100), each with `eventCount`, `lastAt` and its newest 10 events, newest first. Forms without events are left out | `Api/Controllers/FormActivityController.cs` |
-| Fold | Replays a log to the answers after each event. A copy of `fold` in `Frontend/src/app/lib/form-events.ts`; both run the cases in `testdata/form-events.json` | `Data/FormEventFold.cs` |
+| Fold | Replays a log to the answers after each event. A copy of `fold` in `Frontend/forms/src/app/lib/form-events.ts`; both run the cases in `testdata/form-events.json` | `Data/FormEventFold.cs` |
 | Submit check | Folds the stored log at submit and sets `forms.events_match` and `forms.event_gaps`. A mismatch logs a warning. It never blocks the submit | `FormEventCheck.RecordAsync` |
 
-Several people can fill in one form at the same time. Their browsers number events alike, so the server keeps the first event for a `seq` and answers 409 to a different one. The browser then loads the events after its last stored `seq`, moves its own behind them and sends them again (`Frontend/src/app/lib/merge-events.ts`). The answer sent last wins.
+Several people can fill in one form at the same time. Their browsers number events alike, so the server keeps the first event for a `seq` and answers 409 to a different one. The browser then loads the events after its last stored `seq`, moves its own behind them and sends them again (`Frontend/forms/src/app/lib/merge-events.ts`). The answer sent last wins.
 
 The POST is idempotent. The client resends a failed batch with the same `seq` values, and `ON CONFLICT (form_id, seq) DO NOTHING` skips the rows already stored. The insert selects from `forms ... WHERE submitted_at IS NULL`, so a submit that lands between the 409 check and the insert still blocks it. The same statement sets `forms.started_at` when it stores the first event; an empty batch, a resend or a rejected batch leaves it unchanged. The migration `AddFormStartedAt` backfilled it from the earliest `server_at`.
 
@@ -414,7 +414,7 @@ Every event, from a respondent or the server, stores `visitor_id`: a random id f
 | Cookie `visitor` | A random UUID. Set by the first write that records an event, never by a read. `HttpOnly`, `SameSite=Strict`, `Secure` outside Development, 180 days without renewal | `Data/VisitorIdentity.cs` |
 | Column `form_events.visitor_id` | The UUID from the cookie. Null on events from before the migration `AddFormEventVisitor`, and on rows written outside a web request | `TenantDbContext.StampTimes`, and the SQL in `AppendFormEvents` and `SubmitForm` |
 | Field `visitor` in the API | 8 hex characters of SHA-256 over a scope and the visitor id. The scope is the tenant id for the owner (`/forms/{id}/events` and `/forms/activity`) and the form id for a respondent (the share-token log), so codes from the two cannot be matched | `VisitorIdentity.Code`, `FormEventDto` |
-| Field `mine` in the API | True when this browser caused the event. The history panel names the users "You", "User 2" from it (`Frontend/src/app/lib/history-users.ts`) | `FormEventDto` |
+| Field `mine` in the API | True when this browser caused the event. The history panel names the users "You", "User 2" from it (`Frontend/forms/src/app/lib/history-users.ts`) | `FormEventDto` |
 
 - A new place that writes to `form_events` must set `visitor_id` from `VisitorIdentity.GetOrCreate()`. `just events-report` counts the events without one; the target is 0.
 - Never return the raw id. The code differs per tenant, so two tenants cannot match their visitors.

@@ -1,5 +1,5 @@
 ---
-applyTo: "Backend/src/FormBuilder.FormApi/Live/**,Backend/src/FormBuilder.FormApi/Api/Controllers/FormEventsController.cs,Backend/src/FormBuilder.FormApi/Commands/FormEvents/**,Backend/src/FormBuilder.FormApi/Commands/Forms/SubmitForm.cs,Frontend/src/app/lib/form-stream.ts,Frontend/src/app/lib/event-buffer.ts,Frontend/src/app/survey/recorded-survey.ts"
+applyTo: "Backend/src/FormBuilder.FormApi/Live/**,Backend/src/FormBuilder.FormApi/Api/Controllers/FormEventsController.cs,Backend/src/FormBuilder.FormApi/Commands/FormEvents/**,Backend/src/FormBuilder.FormApi/Commands/Forms/SubmitForm.cs,Frontend/forms/src/app/lib/form-stream.ts,Frontend/forms/src/app/lib/event-buffer.ts,Frontend/forms/src/app/survey/recorded-survey.ts"
 description: "Use when changing live updates between open forms: SSE streams, signals, RabbitMQ exchanges and queues, or when a page sends and loads events."
 ---
 
@@ -27,7 +27,7 @@ To add a message type, a queue or a consumer, follow [messaging.instructions.md]
 ## Tests
 
 - Backend: `StreamReader` (`FormStreamTests.cs`) reads a stream like a browser. `RabbitMqTests.cs` runs two `ApiFactory` hosts on one broker; stop the broker with `rabbitmqctl stop_app`, because a container restart changes its port.
-- Frontend: `FakeEventSource` (`src/app/testing/event-source.ts`) with `vi.stubGlobal('EventSource', FakeEventSource)`. Timing belongs in `live-survey.spec.ts` (fake timers). Several people on one form belong in `shared-survey.spec.ts`.
+- Frontend: `FakeEventSource` (`forms/src/app/testing/event-source.ts`) with `vi.stubGlobal('EventSource', FakeEventSource)`. Timing belongs in `live-survey.spec.ts` (fake timers). Several people on one form belong in `shared-survey.spec.ts`.
 - E2E: `live-sync.spec.ts`. Keep waits under 30 s: a longer one also passes when signals are broken.
 - Wait for a stored answer with `answerStored(page, value)`. The first batch of a page holds only `started`.
 

@@ -1,5 +1,5 @@
 // The copy in Docs is the only one, so the reference and the template cannot drift apart.
-import showcase from '../../../../../Docs/SurveyJS/question-types-showcase.survey.json'
+import showcase from '../../../../../../Docs/SurveyJS/question-types-showcase.survey.json'
 
 export interface Template {
   id: string

@@ -9,17 +9,17 @@ Angular 22, standalone components, zoneless change detection, signals. It talks 
 ## Toolchain
 
 - Node 24 from `Frontend/.nvmrc`, pnpm 10.33.2 through corepack. Run scripts with `just fe <script>`: the recipe calls `nvm use` and `corepack pnpm`, and passes arguments quoted. The usual recipes are `just fe-dev` (both dev servers), `just build` (both apps), `just lint`, `just test` (Forms), `just test-auth` and `just test-e2e`.
-- Two apps in one Angular workspace (issue #28): `forms` (`src/`, served at `/`) and `auth` (`auth/src/`, served under `/auth/`: sign in, register, forgot and reset password). Code both use is in `shared/` (`@shared/*`). `@/` is the Forms app; `auth/` and `shared/` never import it, and `src/` never imports `auth/` (ESLint). A page goes in Forms unless it is a step of signing in. Move code to `shared/` only when both apps use it.
+- Two apps in one Angular workspace (issue #28): `forms` (`forms/src/`, served at `/`) and `auth` (`auth/src/`, served under `/auth/`: sign in, register, forgot and reset password). Code both use is in `shared/` (`@shared/*`). `@/` is the Forms app; `auth/` and `shared/` never import it, and `forms/` never imports `auth/` (ESLint). A page goes in Forms unless it is a step of signing in. Move code to `shared/` only when both apps use it.
 - Moving between the apps is a page load (`FullPageNavigation` in `shared/lib/sign-in.ts`), never the router. Forms reaches sign-in by navigating to `/login` (and `/register`, `/forgot-password`, `/reset-password`): `leaveForAuthApp` loads the same path under `/auth`.
 - Unit tests: Vitest through `ng test`, files `*.spec.ts` next to the code. Globals are on. `vi.mock` module mocking is not available in the Angular builder: provide fakes through `TestBed` providers instead.
-- Page specs: `renderPage(Page, inputs, rendererHosts)` from `src/app/testing/page.ts` renders a page with the real services over `HttpTestingController` and a stub `SurveyRenderer`. Answer requests with `respond(method, url, body)` (a number body is an error status), call `settle()` after DOM events, and emit survey completion with `survey()!.complete.emit(answers)`. Fixtures live in `src/app/testing/fixtures.ts`. Do not use `fixture.whenStable()`: it waits for every open HTTP request.
-- Run some specs with `just fe test '--include=src/app/pages/**/*.spec.ts'`.
+- Page specs: `renderPage(Page, inputs, rendererHosts)` from `forms/src/app/testing/page.ts` renders a page with the real services over `HttpTestingController` and a stub `SurveyRenderer`. Answer requests with `respond(method, url, body)` (a number body is an error status), call `settle()` after DOM events, and emit survey completion with `survey()!.complete.emit(answers)`. Fixtures live in `forms/src/app/testing/fixtures.ts`. Do not use `fixture.whenStable()`: it waits for every open HTTP request.
+- Run some specs with `just fe test '--include=forms/src/app/pages/**/*.spec.ts'`.
 - `VisualEditor` binds its JSON through `surveyJson = model.required<Json>()`. Each edit sets the model, so edits build on each other without a round trip through the parent. In a spec, set the initial value with `setInput`, then record edits with `componentInstance.surveyJson.subscribe(...)`.
 - A cleared builder field sets its key to `undefined`, and `JSON.stringify` drops it on save. Assert on `JSON.parse(JSON.stringify(json))`, not on the raw object.
-- To show a file from `Docs/`, import it: `import url from '.../Docs/x.svg' with { loader: 'file' }` (types in `src/svg.d.ts`). Angular rejects an `assets` folder outside `Frontend/`, and a copy in `public/` goes out of date.
+- To show a file from `Docs/`, import it: `import url from '.../Docs/x.svg' with { loader: 'file' }` (types in `forms/src/svg.d.ts`). Angular rejects an `assets` folder outside `Frontend/`, and a copy in `public/` goes out of date.
 - Scope DOM queries to a `data-testid` container. The survey settings panel also holds `select` elements, so a bare `querySelector('select')` finds the wrong one.
 - `survey/survey-renderer.spec.ts` is the only spec that renders the real `survey-angular-ui`. jsdom has no `ResizeObserver`, so that spec stubs it.
-- `src/app/testing/` and `src/app/api/testing.ts` are excluded from `tsconfig.app.json`, because they use Vitest globals.
+- `forms/src/app/testing/` and `forms/src/app/api/testing.ts` are excluded from `tsconfig.app.json`, because they use Vitest globals.
 - `ng build` checks templates strictly; plain `tsc` does not. Run `just build` before e2e after template edits, or the dev server shows an error overlay that blocks clicks.
 - E2E: Playwright in `Frontend/e2e/`. Use only URLs, roles, visible text and `data-testid`s. Zoneless Angular renders after a click on the next tick, so wait for the element you expect before acting on a broad locator such as `getByRole('textbox').first()`.
 
@@ -29,14 +29,14 @@ Angular 22, standalone components, zoneless change detection, signals. It talks 
 |---|---|
 | `shared/` | Both apps: `api/auth.service.ts`, `api/auth-types.ts`, `api/auth-schema.d.ts`, `api/http.ts` (`API_BASE_URL`, `problemMessage`, `asError`, `problemInterceptor`), `ui/button.ts`, `ui/fields.ts`, `lib/utils.ts` (`cn`), `lib/mutation.ts`, `lib/sign-in.ts`, `styles/theme.css` |
 | `auth/src/app/` | The auth app: `AuthLayout` (its root), `app.routes.ts` (`guestGuard`), `pages/`, `testing.ts` (`renderPage`) |
-| `src/app/api/` | Forms `HttpClient` services returning `Observable`s, `apiInterceptor` (error mapping, token renewal, sign-in on a 401) |
-| `src/app/lib/` | Framework-free modules: `survey-patch.ts`, `metrics.ts`, `element-props.ts`, `format.ts`. Also `share-links.ts`, the `ShareLinks` injectable for respondent URLs |
-| `src/app/ui/` | Forms components on the shared primitives (`button[appButton]`, `input[appInput]`, `textarea[appTextarea]`, `label[appLabel]` are in `shared/ui/`). See [ui-primitives.instructions.md](ui-primitives.instructions.md) |
-| `src/app/survey/` | `SurveyRenderer` on `survey-angular-ui`. See [surveyjs.instructions.md](surveyjs.instructions.md) |
-| `src/app/builder/` | The form builder: `TypeEditor` (JSON and visual modes, preview), `VisualEditor`, `ElementEditor`, `SurveySettings` |
-| `src/app/pages/<area>/` | One lazy route component per page, registered in `app.routes.ts` |
-| `src/app/layouts/` | `AppShell`, the layout route around every Forms page |
-| `src/app/testing/` | Spec helpers and fixtures |
+| `forms/src/app/api/` | Forms `HttpClient` services returning `Observable`s, `apiInterceptor` (error mapping, token renewal, sign-in on a 401) |
+| `forms/src/app/lib/` | Framework-free modules: `survey-patch.ts`, `metrics.ts`, `element-props.ts`, `format.ts`. Also `share-links.ts`, the `ShareLinks` injectable for respondent URLs |
+| `forms/src/app/ui/` | Forms components on the shared primitives (`button[appButton]`, `input[appInput]`, `textarea[appTextarea]`, `label[appLabel]` are in `shared/ui/`). See [ui-primitives.instructions.md](ui-primitives.instructions.md) |
+| `forms/src/app/survey/` | `SurveyRenderer` on `survey-angular-ui`. See [surveyjs.instructions.md](surveyjs.instructions.md) |
+| `forms/src/app/builder/` | The form builder: `TypeEditor` (JSON and visual modes, preview), `VisualEditor`, `ElementEditor`, `SurveySettings` |
+| `forms/src/app/pages/<area>/` | One lazy route component per page, registered in `app.routes.ts` |
+| `forms/src/app/layouts/` | `AppShell`, the layout route around every Forms page |
+| `forms/src/app/testing/` | Spec helpers and fixtures |
 
 ## Patterns
 

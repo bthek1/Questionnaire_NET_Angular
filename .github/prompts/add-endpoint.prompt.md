@@ -42,4 +42,4 @@ Endpoints are controller actions (issue #25). Conventions: [Backend/README.md](.
 
 6. **Types**: run `just api-types`, then change the Angular service, its spec and the e2e seeds ([openapi-types.instructions.md](../instructions/openapi-types.instructions.md)).
 
-7. **Verify**: run `just net-test`, `just api-types-check`, `just lint`, `just build` and `just test '--include=src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=src/app/*.spec.ts'` (a full `just test` can be OOM-killed; see [AGENTS.md](../../AGENTS.md#testing)), and fix every error.
+7. **Verify**: run `just net-test`, `just api-types-check`, `just lint`, `just build` and `just test '--include=forms/src/app/{lib,api,ui,survey,builder}/**/*.spec.ts' '--include=forms/src/app/*.spec.ts'` (a full `just test` can be OOM-killed; see [AGENTS.md](../../AGENTS.md#testing)), and fix every error.

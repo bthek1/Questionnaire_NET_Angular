@@ -1,6 +1,6 @@
 ---
 description: 'Use when authoring, validating, editing, or processing SurveyJS JSON — survey definition schemas, response data shapes, calculated values, conditional logic, and DB column mapping. Applies to the JSON editor route and any backend code that reads or stores survey JSON.'
-applyTo: 'Frontend/src/app/builder/**,Frontend/src/app/pages/form-types/**,Frontend/src/app/pages/forms/**,Frontend/src/app/pages/activity/**,Frontend/src/app/lib/**,Backend/src/**'
+applyTo: 'Frontend/forms/src/app/builder/**,Frontend/forms/src/app/pages/form-types/**,Frontend/forms/src/app/pages/forms/**,Frontend/forms/src/app/pages/activity/**,Frontend/forms/src/app/lib/**,Backend/src/**'
 ---
 
 # SurveyJS JSON Authoring & Processing
@@ -195,7 +195,7 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 
 ## Form Event Log
 
-`RecordedSurvey` (`Frontend/src/app/survey/recorded-survey.ts`) records each respondent interaction in `form_events.payload_json`. Each event is `{ seq, type, at, payload }`. `seq` counts from 0 per form, and `at` is the client time. The table also holds the server's own `created` and `submitted` rows, which have no `seq` and never reach the frontend ([Server events](../../Backend/README.md#server-events)).
+`RecordedSurvey` (`Frontend/forms/src/app/survey/recorded-survey.ts`) records each respondent interaction in `form_events.payload_json`. Each event is `{ seq, type, at, payload }`. `seq` counts from 0 per form, and `at` is the client time. The table also holds the server's own `created` and `submitted` rows, which have no `seq` and never reach the frontend ([Server events](../../Backend/README.md#server-events)).
 
 | `type` | `payload` | Fold effect |
 |---|---|---|
@@ -210,16 +210,16 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 - `closed` is best effort. A browser that is killed without `pagehide` (common on phones) leaves a session with no `closed`. Tab switches are not closes.
 - The log is append-only. Time travel appends `jumped` and never deletes events, so the replay shows the respondent going back. `jumped` is appended only when the respondent changes an answer or completes from the earlier point; looking at it logs nothing.
 - After a restore, SurveyJS recomputes expressions. `RecordedSurvey` records the difference as `derived` `value_changed` events, so the fold still matches the model.
-- The first stored event sets `forms.started_at`. Form status is `formStatus()` in `Frontend/src/app/lib/form-status.ts`: Pending (no events), In progress (`startedAt`, no `submittedAt`), Submitted. Opening the share link records `started`, so an opened form is already In progress.
+- The first stored event sets `forms.started_at`. Form status is `formStatus()` in `Frontend/forms/src/app/lib/form-status.ts`: Pending (no events), In progress (`startedAt`, no `submittedAt`), Submitted. Opening the share link records `started`, so an opened form is already In progress.
 - `fold(events).at(-1).data` must equal the submitted `answers`. The backend checks this at submit (`forms.events_match`, `forms.event_gaps`).
-- Event text for people comes from `describeEvent` in `Frontend/src/app/lib/form-events.ts`: the history panel and the activity page (`/activity`) both use it, and it hides `jumped` and `derived` events. Do not write a second label switch.
-- `fold` exists twice: `Frontend/src/app/lib/form-events.ts` and `Backend/src/FormBuilder.FormApi/Data/FormEventFold.cs`. Both run the cases in `testdata/form-events.json`. To add a type, follow [add-form-event-type.prompt.md](../prompts/add-form-event-type.prompt.md).
+- Event text for people comes from `describeEvent` in `Frontend/forms/src/app/lib/form-events.ts`: the history panel and the activity page (`/activity`) both use it, and it hides `jumped` and `derived` events. Do not write a second label switch.
+- `fold` exists twice: `Frontend/forms/src/app/lib/form-events.ts` and `Backend/src/FormBuilder.FormApi/Data/FormEventFold.cs`. Both run the cases in `testdata/form-events.json`. To add a type, follow [add-form-event-type.prompt.md](../prompts/add-form-event-type.prompt.md).
 
 ---
 
 ## Checklist — JSON Editor Route
 
-When saving from the JSON editor (`/form-types/:id/json`, `TypeEditor.save()` in `Frontend/src/app/builder/type-editor.ts`):
+When saving from the JSON editor (`/form-types/:id/json`, `TypeEditor.save()` in `Frontend/forms/src/app/builder/type-editor.ts`):
 
 1. Parse the editor text with `JSON.parse`. On failure show "Invalid JSON" inline and do not send.
 2. `PATCH /api/form-types/:id` with `{ formJson: parsed }` through the `update` mutation.

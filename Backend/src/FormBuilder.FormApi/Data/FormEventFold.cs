@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FormBuilder.FormApi.Data;
 
 /// <summary>
-/// The C# copy of <c>fold</c> in Frontend/src/app/lib/form-events.ts. Both are tested
+/// The C# copy of <c>fold</c> in Frontend/forms/src/app/lib/form-events.ts. Both are tested
 /// against testdata/form-events.json, so change them together.
 /// </summary>
 public static class FormEventFold
