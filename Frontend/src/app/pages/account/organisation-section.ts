@@ -4,10 +4,10 @@ import { form, FormField, FormRoot, maxLength, required } from '@angular/forms/s
 import { tap } from 'rxjs'
 import { TenantService } from '@/api/tenant.service'
 import { ShareLinks } from '@/lib/share-links'
-import { mutation } from '@/lib/mutation'
-import { ButtonDirective } from '@/ui/button'
+import { mutation } from '@shared/lib/mutation'
+import { ButtonDirective } from '@shared/ui/button'
 import { CopyButton } from '@/ui/copy-button'
-import { FORM_FIELDS } from '@/ui/fields'
+import { FORM_FIELDS } from '@shared/ui/fields'
 
 const MAX_NAME = 256
 

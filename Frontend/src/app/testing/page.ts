@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router'
-import { AuthService } from '@/api/auth.service'
+import { AuthService } from '@shared/api/auth.service'
 import { of } from 'rxjs'
 import { apiInterceptor } from '@/api/http'
 import { SurveyRenderer, type ValueChange } from '@/survey/survey-renderer'

@@ -6,10 +6,12 @@
     "types": []
   },
   "include": [
-    "src/**/*.ts"
+    "src/**/*.ts",
+    "shared/**/*.ts"
   ],
   "exclude": [
     "src/**/*.spec.ts",
+    "shared/**/*.spec.ts",
     "src/app/testing/**",
     "src/app/api/testing.ts"
   ]

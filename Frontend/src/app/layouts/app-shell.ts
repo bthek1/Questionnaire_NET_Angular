@@ -2,10 +2,10 @@ import { Component, computed, ElementRef, inject, signal, viewChild } from '@ang
 import { rxResource, toSignal } from '@angular/core/rxjs-interop'
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import { filter, firstValueFrom, map } from 'rxjs'
-import { AuthService } from '@/api/auth.service'
+import { AuthService } from '@shared/api/auth.service'
 import { OrganisationSetup } from '@/api/http'
 
-/** Header, sidebar and footer around every page but the sign-in flow (`AuthLayout`). */
+/** Header, sidebar and footer around every page of the Forms app. */
 @Component({
   selector: 'app-shell',
   imports: [RouterOutlet, RouterLink, RouterLinkActive],

@@ -2,7 +2,7 @@ import { Component, computed, inject, input, output } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { PublicService } from '@/api/public.service'
 import { evaluateMetrics } from '@/lib/metrics'
-import { mutation } from '@/lib/mutation'
+import { mutation } from '@shared/lib/mutation'
 import { RecordedSurvey } from '@/survey/recorded-survey'
 import type { BatterySlot } from '@/types'
 

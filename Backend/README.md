@@ -109,7 +109,7 @@ Run from the repo root.
 
 | Command | What it does |
 |---|---|
-| `just dev` | Start Postgres and RabbitMQ, apply migrations, then run AuthApi on :8100, FormApi on :8000 (both with `dotnet watch`) and Angular on :4200 |
+| `just dev` | Start Postgres and RabbitMQ, apply migrations, then run AuthApi on :8100, FormApi on :8000 (both with `dotnet watch`) and the Angular dev servers (Forms on :4200, the auth app on :4201 behind it) |
 | `just net-dev` | Start AuthApi on :8100 and FormApi on `http://0.0.0.0:8000`, without RabbitMQ |
 | `just net-dev-second` | Start a second FormApi on :8001 next to `just dev`, with RabbitMQ between them |
 | `just mq-up`, `just mq-down` | Start and stop RabbitMQ. Management page: http://localhost:15672 (`form_builder` / `form_builder_pass`). To open it from other machines, set `RABBITMQ_UI_BIND=0.0.0.0` in `Backend/.env`, then run `just mq-up` |

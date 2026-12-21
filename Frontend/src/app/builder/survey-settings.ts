@@ -1,6 +1,6 @@
 import { Component, computed, input, output, signal } from '@angular/core'
 import { str, type Json, type Path } from '@/lib/element-props'
-import { FORM_FIELDS } from '@/ui/fields'
+import { FORM_FIELDS } from '@shared/ui/fields'
 import { FieldRow } from './field-row'
 
 const SELECT =

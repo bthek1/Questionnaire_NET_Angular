@@ -1,5 +1,5 @@
 ---
-applyTo: 'Backend/src/FormBuilder.FormApi/Api/**,Backend/src/FormBuilder.AuthApi/*Controller.cs,Backend/src/FormBuilder.AuthApi/AuthEndpoints.cs,Backend/src/FormBuilder.Common/ApiControllers.cs,Backend/src/FormBuilder.Common/ApiJson.cs,Backend/openapi/**,Frontend/src/app/api/**,Frontend/src/app/types/**'
+applyTo: 'Backend/src/FormBuilder.FormApi/Api/**,Backend/src/FormBuilder.AuthApi/*Controller.cs,Backend/src/FormBuilder.AuthApi/AuthEndpoints.cs,Backend/src/FormBuilder.Common/ApiControllers.cs,Backend/src/FormBuilder.Common/ApiJson.cs,Backend/openapi/**,Frontend/src/app/api/**,Frontend/src/app/types/**,Frontend/shared/api/**'
 description: 'Use when changing an API DTO, request record or endpoint, or the frontend API types.'
 ---
 
@@ -9,7 +9,7 @@ The OpenAPI documents of the two backend APIs are the single source of the front
 
 ```
 FormApi: Dtos.cs / Requests.cs --just api-types--> Backend/openapi/FormBuilder.FormApi.json --> Frontend/src/app/api/schema.d.ts      --+
-AuthApi: *Controller.cs records --just api-types--> Backend/openapi/FormBuilder.AuthApi.json --> Frontend/src/app/api/auth-schema.d.ts --+--> types/index.ts aliases
+AuthApi: *Controller.cs records --just api-types--> Backend/openapi/FormBuilder.AuthApi.json --> Frontend/shared/api/auth-schema.d.ts --+--> shared/api/auth-types.ts (re-exported by types/index.ts)
 ```
 
 - Never edit `Backend/openapi/*.json`, `schema.d.ts` or `auth-schema.d.ts` by hand. Run `just api-types` after any DTO, request or endpoint change, and commit both files with the change.

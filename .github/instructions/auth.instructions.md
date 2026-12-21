@@ -1,5 +1,5 @@
 ---
-applyTo: 'Backend/src/FormBuilder.FormApi/Api/**,Backend/src/FormBuilder.AuthApi/**,Backend/src/FormBuilder.FormApi/Program.cs,Backend/tests/FormBuilder.Tests/**,Frontend/src/app/app.routes.ts,Frontend/src/app/api/**,Frontend/src/app/lib/auth-guard.ts,Frontend/src/app/pages/auth/**,Frontend/src/app/pages/instances/**,Frontend/e2e/**'
+applyTo: 'Backend/src/FormBuilder.FormApi/Api/**,Backend/src/FormBuilder.AuthApi/**,Backend/src/FormBuilder.FormApi/Program.cs,Backend/tests/FormBuilder.Tests/**,Frontend/src/app/app.routes.ts,Frontend/src/app/api/**,Frontend/src/app/lib/auth-guard.ts,Frontend/src/app/pages/account/**,Frontend/auth/**,Frontend/shared/api/**,Frontend/shared/lib/sign-in.ts,Frontend/src/app/pages/instances/**,Frontend/e2e/**'
 description: 'Use when adding or changing an endpoint, a query over owner data, a route, or a test that needs a session.'
 ---
 
@@ -44,9 +44,9 @@ Owners sign in with ASP.NET Core Identity and the cookie `session`, which reache
 
 ## Frontend
 
-- Owner routes get `canActivate: [authGuard]` (`lib/auth-guard.ts`). Public routes (`forms`, `batteries`, `o/:tenant/*`, old share links, reset) get none and go on the public list in `app.routes.spec.ts`; `login` and `register` get `guestGuard`. A list page that serves both `/forms` and `/o/:tenant/forms` looks at `visitor()`: true with a `tenant` input, also for a signed-in user, and without a session. `/forms/new` and `/batteries/new` have two routes each; `canMatch: [signedOut]` picks the one of the visitor. Public calls go through `PublicService`. Add a case to `app.routes.spec.ts`.
+- Owner routes get `canActivate: [authGuard]` (`lib/auth-guard.ts`). Public routes (`forms`, `batteries`, `o/:tenant/*`, old share links) get none and go on the public list in `app.routes.spec.ts`. The sign-in pages are the auth app (`Frontend/auth/`); in Forms, `login`, `register`, `forgot-password` and `reset-password` only run `leaveForAuthApp`. In the auth app, `login` and `register` get `guestGuard`, which loads `/form-types` for a signed-in user. A list page that serves both `/forms` and `/o/:tenant/forms` looks at `visitor()`: true with a `tenant` input, also for a signed-in user, and without a session. `/forms/new` and `/batteries/new` have two routes each; `canMatch: [signedOut]` picks the one of the visitor. Public calls go through `PublicService`. Add a case to `app.routes.spec.ts`.
 - `AuthService.user()` is the session. Do not read cookies; both are HttpOnly. `AuthService.renew()` gets a new access token; `apiInterceptor` calls it on a 401 with the type `/problems/session-expired`, so a page never handles that itself.
-- Any `returnUrl` goes through `safeReturnUrl`.
+- Any `returnUrl` goes through `safeReturnUrl` (`shared/lib/sign-in.ts`): a Forms path only, never another site or `/auth/...`. The auth app follows it with `FullPageNavigation.assign`, not the router.
 - Specs that render guarded routes load a user first: flush `POST /api/auth/token` with `{ user }` (see `landOn` in `app.routes.spec.ts`). Leave out `expiresAt`, or the service starts its renewal timer.
 
 ## E2E

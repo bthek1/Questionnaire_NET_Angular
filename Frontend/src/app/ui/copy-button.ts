@@ -1,5 +1,5 @@
 import { Component, DOCUMENT, DestroyRef, inject, input, signal } from '@angular/core'
-import { ButtonDirective } from './button'
+import { ButtonDirective } from '@shared/ui/button'
 
 @Component({
   selector: 'app-copy-button',

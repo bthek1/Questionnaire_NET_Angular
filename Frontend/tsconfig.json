@@ -7,7 +7,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noImplicitOverride": true,
-    "paths": { "@/*": ["./src/app/*"] },
+    "paths": { "@/*": ["./src/app/*"], "@shared/*": ["./shared/*"] },
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,

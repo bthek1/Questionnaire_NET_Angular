@@ -1,28 +1,10 @@
 import { HttpErrorResponse, type HttpInterceptorFn } from '@angular/common/http'
-import { computed, Injectable, InjectionToken, inject, signal } from '@angular/core'
+import { computed, Injectable, inject, signal } from '@angular/core'
 import { type ActivatedRouteSnapshot, Router } from '@angular/router'
 import { catchError, finalize, retry, switchMap, throwError, timer } from 'rxjs'
+import { AuthService } from '@shared/api/auth.service'
+import { asError, type ProblemDetails } from '@shared/api/http'
 import { authGuard } from '@/lib/auth-guard'
-import { AuthService } from './auth.service'
-
-export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL', {
-  factory: () => '/api',
-})
-
-interface ProblemDetails {
-  type?: string
-  detail?: string
-  errors?: Record<string, string[]>
-}
-
-// The backend sends RFC 9457 problems: "detail" for most errors, and an
-// "errors" map of field name to messages for a validation problem. Each
-// message already names its field ("The Title field is required.").
-export function problemMessage(body: unknown): string | undefined {
-  const problem = (body ?? {}) as ProblemDetails
-  if (typeof problem.detail === 'string' && problem.detail) return problem.detail
-  return Object.values(problem.errors ?? {}).find((messages) => messages?.length)?.[0]
-}
 
 export function isNotFound(error: Error | undefined) {
   return error?.cause instanceof HttpErrorResponse && error.cause.status === 404
@@ -115,8 +97,7 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
       )
     }),
     catchError((error: unknown) => {
-      // Already mapped, by the renewal's own pass through this interceptor.
-      if (error instanceof Error) return throwError(() => error)
+      // An Error is already mapped, by the renewal's own pass through this interceptor.
       if (
         error instanceof HttpErrorResponse &&
         error.status === 401 &&
@@ -126,11 +107,7 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
         auth.expire()
         void router.navigate(['/login'], { queryParams: { returnUrl: router.url } })
       }
-      const message =
-        error instanceof HttpErrorResponse
-          ? (problemMessage(error.error) ?? error.message)
-          : 'An error occurred'
-      return throwError(() => new Error(message || 'An error occurred', { cause: error }))
+      return throwError(() => asError(error))
     }),
   )
 }

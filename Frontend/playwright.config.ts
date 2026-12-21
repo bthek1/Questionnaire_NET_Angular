@@ -24,10 +24,19 @@ export default defineConfig({
       dependencies: ['setup'],
     },
   ],
-  webServer: {
-    // corepack, not pnpm: Node 24 from .nvmrc ships no global pnpm.
-    command: 'COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm start',
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-  },
+  // Two apps: the Forms dev server proxies /auth to the auth app's (issue #28). With
+  // E2E_BASE_URL, both are checked through that one origin.
+  // corepack, not pnpm: Node 24 from .nvmrc ships no global pnpm.
+  webServer: [
+    {
+      command: 'COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm start:auth',
+      url: process.env.E2E_BASE_URL ? `${baseURL}/auth/login` : 'http://localhost:4201/auth/login',
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: 'COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm start',
+      url: baseURL,
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
 })

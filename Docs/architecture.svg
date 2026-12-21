@@ -22,12 +22,12 @@
   </defs>
   <rect width="1680" height="2146" fill="#0d1117"/>
   <text x="20" y="36" class="h1">Form Builder: architecture</text>
-  <text x="20" y="58" class="sub">The Angular SPA calls two ASP.NET Core APIs over HTTP: AuthApi for accounts (/api/auth) and FormApi for the rest. Each has its own PostgreSQL database through EF Core, and they talk through RabbitMQ. The lower lane follows the form event log. Drawn on 2026-12-20.</text>
+  <text x="20" y="58" class="sub">Two Angular apps (Forms, and the auth app under /auth) call two ASP.NET Core APIs over HTTP: AuthApi for accounts (/api/auth) and FormApi for the rest. Each has its own PostgreSQL database through EF Core, and they talk through RabbitMQ. The lower lane follows the form event log. Updated on 2026-12-21.</text>
 
   <!-- ============ Frontend ============ -->
   <rect x="20" y="80" width="440" height="1502" rx="10" fill="#2a1218" stroke="#e8435f" stroke-width="1.5"/>
-  <text x="35" y="107" class="col" fill="#ff7b8f">Frontend: Angular 22 SPA</text>
-  <text x="35" y="124" class="colsub">Frontend/src/app, ng serve :4200 (dev proxy below)</text>
+  <text x="35" y="107" class="col" fill="#ff7b8f">Frontend: two Angular 22 apps, one origin</text>
+  <text x="35" y="124" class="colsub">Forms src/app :4200, auth app auth/src/app :4201</text>
   <rect x="35" y="140" width="410" height="194" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="160" class="bt">Owner pages (lazy routes, pages/), in AppShell</text>
   <text x="47" y="182" class="mono">/form-types</text>
@@ -48,7 +48,7 @@
   <text x="225" y="294" class="mono">recent events; RabbitMQ state</text>
   <text x="47" y="310" class="mono">/history, /architecture</text>
   <text x="225" y="310" class="mono">change history; this diagram</text>
-  <text x="47" y="326" class="mono dim">authGuard on these; signed out: /login?returnUrl=</text>
+  <text x="47" y="326" class="mono dim">authGuard on these and /account; else /login?returnUrl=</text>
   <rect x="35" y="349" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="369" class="bt">Public pages (no account), in AppShell</text>
   <text x="47" y="391" class="mono pub">/o/:tenant/...</text>
@@ -58,15 +58,15 @@
   <text x="47" y="425" class="mono pub">/forms, /batteries</text>
   <text x="225" y="425" class="mono dim">public rows of every tenant</text>
   <rect x="35" y="456" width="410" height="109" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="476" class="bt">Sign-in flow (pages/auth/), in AuthLayout</text>
-  <text x="47" y="498" class="mono">/login, /register</text>
+  <text x="47" y="476" class="bt">Auth app (Frontend/auth/), under /auth/, AuthLayout</text>
+  <text x="47" y="498" class="mono">/auth/login, /register</text>
   <text x="225" y="498" class="mono dim">guestGuard: signed out only</text>
-  <text x="47" y="515" class="mono pub">/forgot-password</text>
+  <text x="47" y="515" class="mono pub">/auth/forgot-password</text>
   <text x="225" y="515" class="mono dim">public</text>
-  <text x="47" y="532" class="mono pub">/reset-password</text>
+  <text x="47" y="532" class="mono pub">/auth/reset-password</text>
   <text x="225" y="532" class="mono dim">public</text>
-  <text x="47" y="549" class="mono">/account</text>
-  <text x="225" y="549" class="mono dim">authGuard; AppShell</text>
+  <text x="47" y="549" class="mono">Forms /login etc.</text>
+  <text x="225" y="549" class="mono dim">page load to /auth/ + query</text>
   <rect x="35" y="580" width="410" height="160" rx="6" class="box" stroke="#e8435f" stroke-width="2"/>
   <text x="47" y="600" class="bt">API services (api/)</text>
   <text x="47" y="622" class="mono">FormTypesService, FormsService, PublicService</text>
@@ -104,11 +104,12 @@
   <text x="47" y="1276" class="mono">list-controls: search, order, pager, errors</text>
   <text x="47" y="1293" class="mono">confirm-dialog, copy-button, recording-notice</text>
 
-  <rect x="35" y="1324" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <rect x="35" y="1324" width="410" height="109" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="1344" class="bt">Dev proxy (proxy.conf.json)</text>
   <text x="47" y="1366" class="mono">/api/auth -&gt; AuthApi :8100 (listed first)</text>
   <text x="47" y="1383" class="mono">/api -&gt; FormApi :8000</text>
-  <text x="47" y="1400" class="mono dim">first match wins; production needs the same order</text>
+  <text x="47" y="1400" class="mono">/auth -&gt; auth app dev server :4201</text>
+  <text x="47" y="1417" class="mono dim">first match wins; production needs the same order</text>
 
   <!-- ============ FormApi ============ -->
   <rect x="540" y="80" width="440" height="1050" rx="10" fill="#1d1630" stroke="#8b6cf0" stroke-width="1.5"/>

@@ -55,7 +55,7 @@ test('when the session has ended, an owner page goes to login and a public page 
   await context.clearCookies({ name: 'session' })
   await refusedToken(context)
   await page.getByRole('link', { name: 'Battery Types' }).first().click()
-  await expect(page).toHaveURL(/\/login\?returnUrl=%2Fbattery-types$/)
+  await expect(page).toHaveURL(/\/auth\/login\?returnUrl=%2Fbattery-types$/)
   expect(await accessCookie(context)).toBeUndefined()
 
   await refusedToken(context)

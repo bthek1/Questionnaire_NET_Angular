@@ -5,7 +5,7 @@ import { BrokerService } from '@/api/broker.service'
 import { formatBytes, localDateTime, shortDuration } from '@/lib/format'
 import type { Broker } from '@/types'
 import { BrokerDiagram } from './broker-diagram'
-import { ButtonDirective } from '@/ui/button'
+import { ButtonDirective } from '@shared/ui/button'
 import { Skeleton } from '@/ui/skeleton'
 import { StatusBadge } from '@/ui/status-badge'
 

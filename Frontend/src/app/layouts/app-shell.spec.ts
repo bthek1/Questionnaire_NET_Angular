@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing'
 import { Component } from '@angular/core'
 import { provideRouter, Router } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
-import { AuthService } from '@/api/auth.service'
+import { AuthService } from '@shared/api/auth.service'
 import { apiInterceptor, OrganisationSetup } from '@/api/http'
 import { AppShell } from './app-shell'
 

@@ -4,9 +4,9 @@ import { RouterLink } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
 import { PublicService } from '@/api/public.service'
 import { evaluateMetrics } from '@/lib/metrics'
-import { mutation } from '@/lib/mutation'
+import { mutation } from '@shared/lib/mutation'
 import { RecordedSurvey } from '@/survey/recorded-survey'
-import { ButtonDirective } from '@/ui/button'
+import { ButtonDirective } from '@shared/ui/button'
 import { NotFoundHint } from '@/ui/not-found-hint'
 
 @Component({

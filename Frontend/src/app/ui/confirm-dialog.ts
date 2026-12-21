@@ -1,5 +1,5 @@
 import { Component, input, output } from '@angular/core'
-import { ButtonDirective } from './button'
+import { ButtonDirective } from '@shared/ui/button'
 
 @Component({
   selector: 'app-confirm-dialog',

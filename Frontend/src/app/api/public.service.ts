@@ -19,7 +19,7 @@ import type {
   SubmitFormRequest,
   TypeOption,
 } from '@/types'
-import { API_BASE_URL } from './http'
+import { API_BASE_URL } from '@shared/api/http'
 
 /** What opens a form or battery without an account: the organisation it belongs to and its share token. */
 export interface ShareLink {

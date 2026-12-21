@@ -8,8 +8,9 @@ import {
   type RouterStateSnapshot,
 } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
-import { AuthService } from '@/api/auth.service'
-import { authGuard, guestGuard, safeReturnUrl } from './auth-guard'
+import { AuthService } from '@shared/api/auth.service'
+import { FullPageNavigation } from '@shared/lib/sign-in'
+import { authGuard, leaveForAuthApp } from './auth-guard'
 
 async function setup(signedIn: boolean) {
   TestBed.configureTestingModule({
@@ -40,26 +41,11 @@ describe('authGuard', () => {
   })
 })
 
-describe('guestGuard', () => {
-  it('lets a signed-out user see login', async () => {
+describe('leaveForAuthApp', () => {
+  it('loads the same path and query in the auth app, and stays put', async () => {
     const { run } = await setup(false)
-    expect(run(guestGuard)).toBe(true)
-  })
-
-  it('sends a signed-in user to the form types', async () => {
-    const { run, router } = await setup(true)
-    expect(router.serializeUrl(run(guestGuard) as never)).toBe('/form-types')
-  })
-})
-
-describe('safeReturnUrl', () => {
-  it.each([
-    ['/forms/1/results?tab=2', '/forms/1/results?tab=2'],
-    [undefined, '/form-types'],
-    ['', '/form-types'],
-    ['https://evil.example', '/form-types'],
-    ['//evil.example/path', '/form-types'],
-  ])('maps %s to %s', (url, expected) => {
-    expect(safeReturnUrl(url)).toBe(expected)
+    const assign = vi.spyOn(TestBed.inject(FullPageNavigation), 'assign').mockReturnValue()
+    expect(run(leaveForAuthApp, '/login?returnUrl=%2Factivity')).toBe(false)
+    expect(assign).toHaveBeenCalledWith('/auth/login?returnUrl=%2Factivity')
   })
 })

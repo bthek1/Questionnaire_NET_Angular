@@ -12,7 +12,7 @@ import type {
   Paged,
   UpdateFormRequest,
 } from '@/types'
-import { API_BASE_URL } from './http'
+import { API_BASE_URL } from '@shared/api/http'
 
 /** An activity group with its events typed by `type`, like `listEvents`. */
 export type FormActivity = Omit<FormActivityDto, 'events'> & { events: FormEvent[] }

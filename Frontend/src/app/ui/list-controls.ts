@@ -1,8 +1,8 @@
 import { Component, DestroyRef, inject, input } from '@angular/core'
 import { FORM_STATUS_LABEL, type FormStatus } from '@/lib/form-status'
 import type { PagedList } from '@/lib/paged-list'
-import { ButtonDirective } from './button'
-import { FORM_FIELDS } from './fields'
+import { ButtonDirective } from '@shared/ui/button'
+import { FORM_FIELDS } from '@shared/ui/fields'
 
 const SEARCH_DELAY_MS = 300
 

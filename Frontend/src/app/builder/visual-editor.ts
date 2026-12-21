@@ -1,8 +1,8 @@
 import { Component, computed, model } from '@angular/core'
 import { patchSurveyJson, spliceJsonArray } from '@/lib/survey-patch'
 import { KNOWN_SURVEY_KEYS, str, type Json, type Path } from '@/lib/element-props'
-import { ButtonDirective } from '@/ui/button'
-import { FORM_FIELDS } from '@/ui/fields'
+import { ButtonDirective } from '@shared/ui/button'
+import { FORM_FIELDS } from '@shared/ui/fields'
 import { ElementEditor } from './element-editor'
 import { SurveySettings } from './survey-settings'
 

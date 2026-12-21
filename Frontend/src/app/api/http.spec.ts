@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing'
 import { provideRouter, Router } from '@angular/router'
 import { authGuard } from '@/lib/auth-guard'
 import { firstValueFrom } from 'rxjs'
-import { AuthService } from './auth.service'
+import { AuthService } from '@shared/api/auth.service'
 import { apiInterceptor, isNotFound, OrganisationSetup } from './http'
 import { setupHttp } from './testing'
 

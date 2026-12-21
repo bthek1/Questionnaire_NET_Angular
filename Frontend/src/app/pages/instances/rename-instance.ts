@@ -2,9 +2,9 @@ import { Component, inject, input, linkedSignal, output } from '@angular/core'
 import { form, FormField, FormRoot, maxLength } from '@angular/forms/signals'
 import type { Observable } from 'rxjs'
 import { PublicService, type ShareLink } from '@/api/public.service'
-import { mutation } from '@/lib/mutation'
-import { ButtonDirective } from '@/ui/button'
-import { FORM_FIELDS } from '@/ui/fields'
+import { mutation } from '@shared/lib/mutation'
+import { ButtonDirective } from '@shared/ui/button'
+import { FORM_FIELDS } from '@shared/ui/fields'
 
 /** Dialog that renames a form or battery the visitor created, with its share token. */
 @Component({

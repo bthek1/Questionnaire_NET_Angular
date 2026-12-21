@@ -1,4 +1,4 @@
-import { AuthService } from '@/api/auth.service'
+import { AuthService } from '@shared/api/auth.service'
 import { renderPage } from '@/testing/page'
 import { TestBed } from '@angular/core/testing'
 import { OrganisationSection } from './organisation-section'

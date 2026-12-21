@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core'
 // Imported, not copied to public/, so the page always shows the diagram in Docs/.
 import diagram from '../../../../../Docs/architecture.svg' with { loader: 'file' }
-import { ButtonDirective } from '@/ui/button'
+import { ButtonDirective } from '@shared/ui/button'
 
 /** The architecture diagram of this app, from Docs/architecture.svg. */
 @Component({

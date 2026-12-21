@@ -9,7 +9,7 @@ import type {
   TypeOption,
   UpdateFormTypeRequest,
 } from '@/types'
-import { API_BASE_URL } from './http'
+import { API_BASE_URL } from '@shared/api/http'
 
 @Injectable({ providedIn: 'root' })
 export class FormTypesService {

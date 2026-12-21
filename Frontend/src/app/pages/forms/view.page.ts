@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router'
 import { FormsService } from '@/api/forms.service'
 import { localDate } from '@/lib/format'
 import { SurveyRenderer } from '@/survey/survey-renderer'
-import { ButtonDirective } from '@/ui/button'
+import { ButtonDirective } from '@shared/ui/button'
 import { Skeleton } from '@/ui/skeleton'
 import { StatusBadge } from '@/ui/status-badge'
 

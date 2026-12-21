@@ -26,7 +26,7 @@ import {
   type PayloadOf,
   type Step,
 } from '@/lib/form-events'
-import { ButtonDirective } from '@/ui/button'
+import { ButtonDirective } from '@shared/ui/button'
 import { RecordingNotice } from '@/ui/recording-notice'
 import { EditHistoryPanel } from './edit-history-panel'
 import type { Form } from '@/types'

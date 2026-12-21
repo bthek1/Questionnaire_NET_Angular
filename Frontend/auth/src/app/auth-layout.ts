@@ -1,18 +1,21 @@
 import { Component } from '@angular/core'
-import { RouterLink, RouterOutlet } from '@angular/router'
+import { RouterOutlet } from '@angular/router'
 
-/** Sign in, create an account and reset a password: one flow, without the app's sidebar. */
+/**
+ * The root of the auth app: sign in, create an account and reset a password. Links to the
+ * Forms app are plain `href`s, because it is another app on the same origin.
+ */
 @Component({
-  selector: 'app-auth-layout',
-  imports: [RouterOutlet, RouterLink],
+  selector: 'app-root',
+  imports: [RouterOutlet],
   template: `
     <div class="flex min-h-dvh flex-col">
       <header class="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
-        <a routerLink="/" class="shrink-0" data-testid="auth-logo"
+        <a href="/" class="shrink-0" data-testid="auth-logo"
           ><img src="logo.svg" alt="Inform" class="h-9 w-auto"
         /></a>
         <a
-          routerLink="/forms"
+          href="/forms"
           class="text-sm text-[var(--color-muted-foreground)] hover:text-[var(--color-primary)] hover:underline"
           >Browse public forms</a
         >

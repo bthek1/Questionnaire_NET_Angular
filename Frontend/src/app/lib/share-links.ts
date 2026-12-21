@@ -1,5 +1,5 @@
 import { DOCUMENT, Injectable, inject } from '@angular/core'
-import { AuthService } from '@/api/auth.service'
+import { AuthService } from '@shared/api/auth.service'
 
 /**
  * Public URLs of the signed-in user's organisation, on the origin they are browsing from.

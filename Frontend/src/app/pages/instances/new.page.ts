@@ -5,9 +5,9 @@ import { Router, RouterLink } from '@angular/router'
 import type { Observable } from 'rxjs'
 import { PublicService } from '@/api/public.service'
 import { CreatedInstances } from '@/lib/created-instances'
-import { mutation } from '@/lib/mutation'
-import { ButtonDirective } from '@/ui/button'
-import { FORM_FIELDS } from '@/ui/fields'
+import { mutation } from '@shared/lib/mutation'
+import { ButtonDirective } from '@shared/ui/button'
+import { FORM_FIELDS } from '@shared/ui/fields'
 import { RecordingNotice } from '@/ui/recording-notice'
 
 /** A visitor creates a form or battery of a public type: of one organisation, or of any. */

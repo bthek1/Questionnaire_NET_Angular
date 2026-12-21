@@ -2,7 +2,7 @@ import { computed, effect, inject, linkedSignal, untracked } from '@angular/core
 import { rxResource, toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, Router, type ParamMap } from '@angular/router'
 import type { Observable } from 'rxjs'
-import { AuthService } from '@/api/auth.service'
+import { AuthService } from '@shared/api/auth.service'
 import type { Paged } from '@/types'
 import type { FormStatus } from './form-status'
 

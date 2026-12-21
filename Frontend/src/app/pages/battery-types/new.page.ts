@@ -2,9 +2,9 @@ import { Component, inject, signal } from '@angular/core'
 import { form, FormField, FormRoot, validate } from '@angular/forms/signals'
 import { Router } from '@angular/router'
 import { BatteryTypesService } from '@/api/battery-types.service'
-import { mutation } from '@/lib/mutation'
-import { ButtonDirective } from '@/ui/button'
-import { FORM_FIELDS } from '@/ui/fields'
+import { mutation } from '@shared/lib/mutation'
+import { ButtonDirective } from '@shared/ui/button'
+import { FORM_FIELDS } from '@shared/ui/fields'
 
 @Component({
   imports: [FormField, FormRoot, ButtonDirective, FORM_FIELDS],

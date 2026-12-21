@@ -19,13 +19,14 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src/app', import.meta.url)),
+      '@shared': fileURLToPath(new URL('./shared', import.meta.url)),
       'survey-angular-ui': surveyAngularUi,
     },
   },
   test: {
     globals: true,
     environment: 'jsdom',
-    include: ['src/**/*.spec.ts'],
+    include: ['src/**/*.spec.ts', 'shared/**/*.spec.ts', 'auth/src/**/*.spec.ts'],
     setupFiles: ['vitest.setup.ts'],
     server: { deps: { inline: ['survey-angular-ui'] } },
   },

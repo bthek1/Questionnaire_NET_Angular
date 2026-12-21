@@ -31,10 +31,29 @@ def line_hits(data: dict) -> dict[int, int]:
 # source, where every inline template line counts as a statement. Mixing that with a batch
 # that ran the file would count rendered template lines as missed. So merge only the
 # batches that ran the file, and fall back to the raw version when none did.
+# Table names: a Forms file by its path under src/app/, any other by its path under Frontend/.
+FRONTEND = reports_dir.parents[1]
+APP_ROOTS = [("src/app/", ""), ("auth/src/app/", "auth/"), ("shared/", "shared/")]
+
+
+def table_name(path: str) -> str:
+    for root, prefix in APP_ROOTS:
+        if f"/Frontend/{root}" in path:
+            return prefix + path.split(f"/Frontend/{root}")[-1]
+    return path
+
+
+def source_file(name: str) -> Path:
+    for root, prefix in APP_ROOTS:
+        if prefix and name.startswith(prefix):
+            return FRONTEND / root / name.removeprefix(prefix)
+    return FRONTEND / "src" / "app" / name
+
+
 versions: dict[str, list[dict[int, int]]] = {}
 for report in reports:
     for path, data in json.loads(report.read_text()).items():
-        versions.setdefault(path.split("/src/app/")[-1], []).append(line_hits(data))
+        versions.setdefault(table_name(path), []).append(line_hits(data))
 
 def template_lines(name: str) -> set[int]:
     """Lines inside an inline `template:` string.
@@ -43,7 +62,7 @@ def template_lines(name: str) -> set[int]:
     missed even when a spec renders them. Template files (templateUrl) are not reported at
     all. Page specs and e2e cover templates; this table measures TypeScript logic only.
     """
-    source = reports_dir.parents[1] / "src" / "app" / name
+    source = source_file(name)
     if not source.exists():
         return set()
     skip: set[int] = set()

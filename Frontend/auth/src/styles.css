@@ -1,0 +1,5 @@
+/* Only this app and the shared primitives: Tailwind would otherwise scan the Forms app too. */
+@import 'tailwindcss' source(none);
+@source './app';
+@source '../../shared';
+@import '../../shared/styles/theme.css';

@@ -1,12 +1,12 @@
 import { Component, inject, input, signal } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { email, form, FormField, FormRoot, required } from '@angular/forms/signals'
-import { Router, RouterLink } from '@angular/router'
-import { AuthService } from '@/api/auth.service'
-import { safeReturnUrl } from '@/lib/auth-guard'
-import { mutation } from '@/lib/mutation'
-import { ButtonDirective } from '@/ui/button'
-import { FORM_FIELDS } from '@/ui/fields'
+import { RouterLink } from '@angular/router'
+import { AuthService } from '@shared/api/auth.service'
+import { FullPageNavigation, safeReturnUrl } from '@shared/lib/sign-in'
+import { mutation } from '@shared/lib/mutation'
+import { ButtonDirective } from '@shared/ui/button'
+import { FORM_FIELDS } from '@shared/ui/fields'
 
 @Component({
   imports: [FormField, FormRoot, RouterLink, ButtonDirective, FORM_FIELDS],
@@ -77,7 +77,7 @@ export class LoginPage {
   /** ?returnUrl=, set by the auth guard. */
   readonly returnUrl = input<string | undefined>(undefined)
   private auth = inject(AuthService)
-  private router = inject(Router)
+  private nav = inject(FullPageNavigation)
   protected readonly allowRegistration = rxResource({
     stream: () => this.auth.allowsRegistration(),
   })
@@ -96,7 +96,8 @@ export class LoginPage {
   private async submit() {
     const { email, password } = this.model()
     const user = await this.login.run({ email: email.trim(), password }).catch(() => null)
-    if (user) await this.router.navigateByUrl(safeReturnUrl(this.returnUrl()))
+    // The return URL is a page of the Forms app, so it is a page load, not a route.
+    if (user) this.nav.assign(safeReturnUrl(this.returnUrl()))
     return undefined
   }
 }

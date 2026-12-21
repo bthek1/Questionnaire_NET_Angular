@@ -4,13 +4,11 @@
   "cli": {
     "analytics": false,
     "packageManager": "pnpm",
-    "schematicCollections": [
-      "angular-eslint"
-    ]
+    "schematicCollections": ["angular-eslint"]
   },
   "newProjectRoot": "projects",
   "projects": {
-    "form-builder": {
+    "forms": {
       "projectType": "application",
       "schematics": {},
       "root": "",
@@ -62,10 +60,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "form-builder:build:production"
+              "buildTarget": "forms:build:production"
             },
             "development": {
-              "buildTarget": "form-builder:build:development"
+              "buildTarget": "forms:build:development"
             }
           },
           "defaultConfiguration": "development",
@@ -76,15 +74,94 @@
           }
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "include": ["**/*.spec.ts", "../shared/**/*.spec.ts"]
+          }
         },
         "lint": {
           "builder": "@angular-eslint/builder:lint",
           "options": {
-            "lintFilePatterns": [
-              "src/**/*.ts",
-              "src/**/*.html"
-            ]
+            "lintFilePatterns": ["src/**/*.ts", "src/**/*.html", "shared/**/*.ts"]
+          }
+        }
+      }
+    },
+    "auth": {
+      "projectType": "application",
+      "schematics": {},
+      "root": "auth",
+      "sourceRoot": "auth/src",
+      "prefix": "app",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "auth/src/main.ts",
+            "index": "auth/src/index.html",
+            "tsConfig": "auth/tsconfig.app.json",
+            "baseHref": "/auth/",
+            "outputPath": "dist/auth",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "public"
+              }
+            ],
+            "styles": ["auth/src/styles.css"]
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "400kB",
+                  "maximumError": "500kB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "auth:build:production"
+            },
+            "development": {
+              "buildTarget": "auth:build:development"
+            }
+          },
+          "defaultConfiguration": "development",
+          "options": {
+            "proxyConfig": "auth/proxy.conf.json",
+            "host": "0.0.0.0",
+            "port": 4201,
+            "servePath": "/auth/"
+          }
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "auth/tsconfig.spec.json"
+          }
+        },
+        "lint": {
+          "builder": "@angular-eslint/builder:lint",
+          "options": {
+            "lintFilePatterns": ["auth/src/**/*.ts"]
           }
         }
       }

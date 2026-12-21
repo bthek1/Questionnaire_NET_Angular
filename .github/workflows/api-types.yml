@@ -1,6 +1,6 @@
 name: api-types
 
-# Fails when Frontend/src/app/api/schema.d.ts or auth-schema.d.ts does not match
+# Fails when Frontend/src/app/api/schema.d.ts or Frontend/shared/api/auth-schema.d.ts does not match
 # the committed OpenAPI document of its API. The backend workflow's ContractTests catch a DTO change
 # that was made without regenerating the document.
 on:
@@ -9,7 +9,7 @@ on:
     paths:
       - "Backend/openapi/**"
       - "Frontend/src/app/api/schema.d.ts"
-      - "Frontend/src/app/api/auth-schema.d.ts"
+      - "Frontend/shared/api/auth-schema.d.ts"
       - "Frontend/package.json"
       - "pnpm-lock.yaml"
       - ".github/workflows/api-types.yml"
@@ -17,7 +17,7 @@ on:
     paths:
       - "Backend/openapi/**"
       - "Frontend/src/app/api/schema.d.ts"
-      - "Frontend/src/app/api/auth-schema.d.ts"
+      - "Frontend/shared/api/auth-schema.d.ts"
       - "Frontend/package.json"
       - "pnpm-lock.yaml"
       - ".github/workflows/api-types.yml"

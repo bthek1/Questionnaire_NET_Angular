@@ -5,7 +5,7 @@ import { FormsService, type FormActivity } from '@/api/forms.service'
 import { localDateTime, relativeTime, shortDuration } from '@/lib/format'
 import { browserCodes, describeEvent, type FormEventType } from '@/lib/form-events'
 import { FORM_STATUS_LABEL, formStatus } from '@/lib/form-status'
-import { ButtonDirective } from '@/ui/button'
+import { ButtonDirective } from '@shared/ui/button'
 import { Skeleton } from '@/ui/skeleton'
 import { StatusBadge } from '@/ui/status-badge'
 

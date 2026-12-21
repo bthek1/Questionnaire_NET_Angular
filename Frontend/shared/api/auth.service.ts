@@ -8,7 +8,7 @@ import type {
   ResetPasswordRequest,
   Token,
   User,
-} from '@/types'
+} from './auth-types'
 import { API_BASE_URL } from './http'
 
 // Identity's 401 details for a failed login, in words a person can act on.

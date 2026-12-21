@@ -4,9 +4,9 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { Router } from '@angular/router'
 import { FormTypesService } from '@/api/form-types.service'
 import { FormsService } from '@/api/forms.service'
-import { mutation } from '@/lib/mutation'
-import { ButtonDirective } from '@/ui/button'
-import { FORM_FIELDS } from '@/ui/fields'
+import { mutation } from '@shared/lib/mutation'
+import { ButtonDirective } from '@shared/ui/button'
+import { FORM_FIELDS } from '@shared/ui/fields'
 
 @Component({
   imports: [FormField, FormRoot, ButtonDirective, FORM_FIELDS],

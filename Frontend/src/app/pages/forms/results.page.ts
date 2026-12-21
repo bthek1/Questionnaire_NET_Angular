@@ -5,7 +5,7 @@ import { FormsService } from '@/api/forms.service'
 import { localDate } from '@/lib/format'
 import { FORM_STATUS_LABEL, formStatus } from '@/lib/form-status'
 import { evaluateMetrics, metricsFromStored, type MetricResult } from '@/lib/metrics'
-import { ButtonDirective } from '@/ui/button'
+import { ButtonDirective } from '@shared/ui/button'
 import { Skeleton } from '@/ui/skeleton'
 import { StatusBadge } from '@/ui/status-badge'
 

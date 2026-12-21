@@ -1,9 +1,8 @@
 import { inject } from '@angular/core'
 import type { Routes } from '@angular/router'
-import { AuthService } from './api/auth.service'
-import { authGuard, guestGuard, signedOut } from './lib/auth-guard'
+import { AuthService } from '@shared/api/auth.service'
+import { authGuard, leaveForAuthApp, signedOut } from './lib/auth-guard'
 import { AppShell } from './layouts/app-shell'
-import { AuthLayout } from './layouts/auth-layout'
 import { oldShareLink } from './lib/old-share-link'
 
 // The e2e suite (Frontend/e2e/) depends on these URLs. Owner pages need a session
@@ -11,30 +10,11 @@ import { oldShareLink } from './lib/old-share-link'
 // about. /forms and /batteries are public too: without a session they list the public ones of every
 // organisation.
 
-// The sign-in flow, in `AuthLayout`.
-const authRoutes: Routes = [
-  {
-    path: 'login',
-    canActivate: [guestGuard],
-    loadComponent: () => import('./pages/auth/login.page').then((m) => m.LoginPage),
-  },
-  {
-    path: 'register',
-    canActivate: [guestGuard],
-    loadComponent: () => import('./pages/auth/register.page').then((m) => m.RegisterPage),
-  },
-  // Public: a reset must work whether or not the browser is signed in.
-  {
-    path: 'forgot-password',
-    loadComponent: () =>
-      import('./pages/auth/forgot-password.page').then((m) => m.ForgotPasswordPage),
-  },
-  {
-    path: 'reset-password',
-    loadComponent: () =>
-      import('./pages/auth/reset-password.page').then((m) => m.ResetPasswordPage),
-  },
-]
+// The sign-in pages are the auth app (Frontend/auth/, under /auth). The guard, the interceptor
+// and Sign out send a user to these paths, and old links use them: each loads its page there.
+const authAppRoutes: Routes = ['login', 'register', 'forgot-password', 'reset-password'].map(
+  (path) => ({ path, canActivate: [leaveForAuthApp], children: [] }),
+)
 
 // Everything else, in `AppShell`: after sign-in, or as a visitor.
 const shellRoutes: Routes = [
@@ -48,7 +28,7 @@ const shellRoutes: Routes = [
   {
     path: 'account',
     canActivate: [authGuard],
-    loadComponent: () => import('./pages/auth/account.page').then((m) => m.AccountPage),
+    loadComponent: () => import('./pages/account/account.page').then((m) => m.AccountPage),
   },
   {
     path: 'form-types',
@@ -214,15 +194,14 @@ const shellRoutes: Routes = [
   },
 ]
 
-// Layout routes: path '' with a component, so the URLs stay the same. The router tries the
-// auth routes first and falls through to the shell, which holds Not Found.
-// `/` itself redirects first: with no segments left, a layout route would match it empty.
+// `AppShell` is a layout route: path '' with a component, so the URLs keep no prefix. `/`
+// itself redirects first: with no segments left, a layout route would match it empty.
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
     redirectTo: () => (inject(AuthService).user() ? 'form-types' : 'forms'),
   },
-  { path: '', component: AuthLayout, children: authRoutes },
+  ...authAppRoutes,
   { path: '', component: AppShell, children: shellRoutes },
 ]

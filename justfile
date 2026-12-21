@@ -24,7 +24,7 @@ fe *args:
 install:
     just fe install
 
-# Start Postgres, RabbitMQ, AuthApi on :8100, FormApi on :8000 and the Angular dev server on :4200
+# Start Postgres, RabbitMQ, AuthApi on :8100, FormApi on :8000 and the Angular dev servers (Forms :4200, auth :4201)
 [group('frontend')]
 dev: db-up mq-up
     #!/usr/bin/env bash
@@ -41,15 +41,21 @@ dev: db-up mq-up
     api_pid=$!
     # Kill each watcher (a child of its `dotnet` command) first, or it restarts its API on
     # the next edit. They ignore SIGTERM here, hence KILL. Then free the ports.
-    trap "for p in $auth_pid $api_pid; do pkill -KILL -P \$p || true; kill -KILL \$p 2>/dev/null || true; done; fuser -k 8000/tcp 8100/tcp 4200/tcp 2>/dev/null" EXIT INT TERM
-    just fe dev
+    trap "for p in $auth_pid $api_pid; do pkill -KILL -P \$p || true; kill -KILL \$p 2>/dev/null || true; done; fuser -k 8000/tcp 8100/tcp 4200/tcp 4201/tcp 2>/dev/null" EXIT INT TERM
+    just fe-dev
 
-# Angular dev server only, on :4200 (proxies /api/auth to :8100 and the rest of /api to :8000)
+# Angular dev servers only: Forms on :4200 and the auth app on :4201 under /auth. Open :4200;
+# it proxies /auth to :4201, /api/auth to :8100 and the rest of /api to :8000
 [group('frontend')]
 fe-dev:
+    #!/usr/bin/env bash
+    set -e
+    just fe dev:auth &
+    auth_pid=$!
+    trap "pkill -P $auth_pid 2>/dev/null || true; kill $auth_pid 2>/dev/null || true; fuser -k 4201/tcp 2>/dev/null || true" EXIT INT TERM
     just fe dev
 
-# Production build
+# Production build of both apps (dist/forms and dist/auth)
 [group('frontend')]
 build:
     just fe build
@@ -77,8 +83,14 @@ format:
 test *args:
     {{test_lock}} just fe test "$@"
 
-# Unit tests with coverage, in two batches under the test lock (one run can exhaust
-# 8 GB of RAM), then a merged per-file line coverage table
+# Unit tests of the auth app under the test lock; extra args go to ng test
+[group('frontend-test')]
+[positional-arguments]
+test-auth *args:
+    {{test_lock}} just fe test:auth "$@"
+
+# Unit tests with coverage, in three batches under the test lock (Forms pages, the rest of
+# Forms, the auth app; one run can exhaust 8 GB of RAM), then a merged per-file line coverage table
 [group('frontend-test')]
 coverage:
     #!/usr/bin/env bash
@@ -89,12 +101,17 @@ coverage:
     batch() {
         local name=$1; shift
         {{test_lock}} just fe test --coverage --coverage-reporters=json \
-            '--coverage-include=src/app/**/*.ts' '--coverage-exclude=src/app/**/*.spec.ts' \
+            '--coverage-include=src/app/**/*.ts' '--coverage-include=shared/**/*.ts' \
+            '--coverage-exclude=src/app/**/*.spec.ts' '--coverage-exclude=shared/**/*.spec.ts' \
             '--coverage-exclude=src/app/testing/**' '--coverage-exclude=src/app/api/testing.ts' "$@"
-        cp Frontend/coverage/form-builder/coverage-final.json "$out/$name.json"
+        cp Frontend/coverage/forms/coverage-final.json "$out/$name.json"
     }
     batch pages '--include=src/app/pages/**/*.spec.ts'
-    batch core '--include=src/app/{lib,api,ui,survey,builder,layouts}/**/*.spec.ts' '--include=src/app/*.spec.ts'
+    batch core '--include=src/app/{lib,api,ui,survey,builder,layouts}/**/*.spec.ts' '--include=src/app/*.spec.ts' '--include=../shared/**/*.spec.ts'
+    {{test_lock}} just fe test:auth --coverage --coverage-reporters=json \
+        '--coverage-include=auth/src/app/**/*.ts' '--coverage-include=shared/**/*.ts' \
+        '--coverage-exclude=**/*.spec.ts' '--coverage-exclude=auth/src/app/testing.ts'
+    cp Frontend/coverage/auth/coverage-final.json "$out/auth.json"
     uv run --no-project --with rich Frontend/scripts/coverage.py "$out"
 
 # Playwright under the test lock. Needs both APIs (`just net-dev`);

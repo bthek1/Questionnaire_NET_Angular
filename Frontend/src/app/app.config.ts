@@ -7,7 +7,7 @@ import {
 } from '@angular/core'
 import { provideRouter, withComponentInputBinding } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
-import { AuthService } from '@/api/auth.service'
+import { AuthService } from '@shared/api/auth.service'
 import { apiInterceptor } from '@/api/http'
 import { routes } from './app.routes'
 

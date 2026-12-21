@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing'
 import type { HttpTestingController } from '@angular/common/http/testing'
 import { firstValueFrom } from 'rxjs'
-import { AuthService } from './auth.service'
+import { AuthService } from '@shared/api/auth.service'
 import { BatteriesService } from './batteries.service'
 import { BatteryTypesService } from './battery-types.service'
 import { BrokerService } from './broker.service'

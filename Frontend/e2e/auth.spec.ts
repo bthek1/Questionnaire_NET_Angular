@@ -52,7 +52,7 @@ async function seedForm(): Promise<Entity> {
 test('an owner page sends a signed-out visitor to login, then back', async ({ page }) => {
   const errors = trackConsoleErrors(page)
   await page.goto('/activity')
-  await expect(page).toHaveURL(/\/login\?returnUrl=%2Factivity$/)
+  await expect(page).toHaveURL(/\/auth\/login\?returnUrl=%2Factivity$/)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Form Types' })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
@@ -81,14 +81,27 @@ test('an owner page sends a signed-out visitor to login, then back', async ({ pa
   expect(errors.filter((e) => !e.includes('401'))).toEqual([])
 })
 
+test('an old sign-in link opens the auth app with the same query', async ({ page }) => {
+  const errors = trackConsoleErrors(page)
+  for (const path of ['/login', '/register', '/forgot-password', '/reset-password']) {
+    await page.goto(`${path}?returnUrl=%2Fbatteries`)
+    await expect(page).toHaveURL(new RegExp(`/auth${path}\\?returnUrl=%2Fbatteries$`))
+    await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
+  }
+  await page.getByRole('link', { name: 'Browse public forms' }).click()
+  await expect(page).toHaveURL(/\/forms$/)
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  expect(errors.filter((e) => !e.includes('401'))).toEqual([])
+})
+
 test('a wrong password shows a message and keeps the visitor on login', async ({ page }) => {
-  await page.goto('/login')
+  await page.goto('/auth/login')
   await fill(page.getByLabel('Email'), OTHER.email)
   await fill(page.getByLabel('Password'), 'not the right password')
   await page.getByRole('button', { name: 'Sign in' }).click()
 
   await expect(page.getByRole('alert')).toHaveText('Wrong email or password.')
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(/\/auth\/login$/)
   await shoot(page, 'auth-login-error')
 
   // A correct login resets the failed count, so reruns never lock the account.
@@ -98,7 +111,7 @@ test('a wrong password shows a message and keeps the visitor on login', async ({
 })
 
 test('register checks the password length and reports a taken email', async ({ page }) => {
-  await page.goto('/login')
+  await page.goto('/auth/login')
   await page.getByRole('link', { name: 'Create one' }).click()
   await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible()
 
@@ -114,7 +127,7 @@ test('register checks the password length and reports a taken email', async ({ p
 })
 
 test('sign out ends the session', async ({ page }) => {
-  await page.goto('/login')
+  await page.goto('/auth/login')
   await fill(page.getByLabel('Email'), OTHER.email)
   await fill(page.getByLabel('Password'), OTHER.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
@@ -124,12 +137,12 @@ test('sign out ends the session', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Form Types' })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out' }).click()
 
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(/\/auth\/login$/)
   await expect(page.getByRole('link', { name: 'Form Types' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /copy link|delete/i })).toHaveCount(0)
   for (const path of ['form-types', 'battery-types', 'activity']) {
     await page.goto(`/${path}`)
-    await expect(page).toHaveURL(new RegExp(`/login\\?returnUrl=%2F${path}$`))
+    await expect(page).toHaveURL(new RegExp(`/auth/login\\?returnUrl=%2F${path}$`))
   }
   await page.goto('/')
   await expect(page).toHaveURL(/\/forms$/)
@@ -158,7 +171,7 @@ test('a respondent opens a take link without an account', async ({ page }) => {
 
 test("another user cannot open the owner's results", async ({ page }) => {
   const form = await seedForm()
-  await page.goto('/login')
+  await page.goto('/auth/login')
   await fill(page.getByLabel('Email'), OTHER.email)
   await fill(page.getByLabel('Password'), OTHER.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
@@ -201,10 +214,10 @@ test('forgot password, reset with the emailed code, then change it on the accoun
   // The whole flow stays in the auth layout and keeps the guard's return URL.
   const sidebar = page.getByRole('navigation', { name: 'Main' })
   await page.goto('/activity')
-  await expect(page).toHaveURL(/\/login\?returnUrl=%2Factivity$/)
+  await expect(page).toHaveURL(/\/auth\/login\?returnUrl=%2Factivity$/)
   await page.getByRole('link', { name: 'Forgot password?' }).click()
   await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
-  await expect(page).toHaveURL(/\/forgot-password\?returnUrl=%2Factivity$/)
+  await expect(page).toHaveURL(/\/auth\/forgot-password\?returnUrl=%2Factivity$/)
   await expect(sidebar).toHaveCount(0)
   await fill(page.getByLabel('Email'), RESET.email)
   await page.getByRole('button', { name: 'Send code' }).click()
@@ -244,7 +257,7 @@ test('forgot password, reset with the emailed code, then change it on the accoun
   await shoot(page, 'auth-account')
 
   await page.getByRole('button', { name: 'Sign out' }).click()
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(/\/auth\/login$/)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await fill(page.getByLabel('Email'), RESET.email)
   await fill(page.getByLabel('Password'), RESET.password)

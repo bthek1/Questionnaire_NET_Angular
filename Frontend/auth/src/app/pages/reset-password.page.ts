@@ -1,11 +1,11 @@
 import { Component, inject, input, linkedSignal } from '@angular/core'
 import { email, form, FormField, FormRoot, minLength, required } from '@angular/forms/signals'
 import { RouterLink } from '@angular/router'
-import { AuthService } from '@/api/auth.service'
-import { MIN_PASSWORD } from '@/lib/auth-guard'
-import { mutation } from '@/lib/mutation'
-import { ButtonDirective } from '@/ui/button'
-import { FORM_FIELDS } from '@/ui/fields'
+import { AuthService } from '@shared/api/auth.service'
+import { MIN_PASSWORD } from '@shared/lib/sign-in'
+import { mutation } from '@shared/lib/mutation'
+import { ButtonDirective } from '@shared/ui/button'
+import { FORM_FIELDS } from '@shared/ui/fields'
 
 @Component({
   imports: [FormField, FormRoot, RouterLink, ButtonDirective, FORM_FIELDS],

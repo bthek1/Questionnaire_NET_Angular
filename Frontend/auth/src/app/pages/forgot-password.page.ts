@@ -1,10 +1,10 @@
 import { Component, inject, input, signal } from '@angular/core'
 import { email, form, FormField, FormRoot, required } from '@angular/forms/signals'
 import { RouterLink } from '@angular/router'
-import { AuthService } from '@/api/auth.service'
-import { mutation } from '@/lib/mutation'
-import { ButtonDirective } from '@/ui/button'
-import { FORM_FIELDS } from '@/ui/fields'
+import { AuthService } from '@shared/api/auth.service'
+import { mutation } from '@shared/lib/mutation'
+import { ButtonDirective } from '@shared/ui/button'
+import { FORM_FIELDS } from '@shared/ui/fields'
 
 @Component({
   imports: [FormField, FormRoot, RouterLink, ButtonDirective, FORM_FIELDS],

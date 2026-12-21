@@ -9,17 +9,13 @@ import { By } from '@angular/platform-browser'
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
 import { firstValueFrom } from 'rxjs'
-import { AuthService } from './api/auth.service'
+import { AuthService } from '@shared/api/auth.service'
+import { FullPageNavigation } from '@shared/lib/sign-in'
 import { routes } from './app.routes'
 import { AppShell } from './layouts/app-shell'
-import { AuthLayout } from './layouts/auth-layout'
 import { authGuard } from './lib/auth-guard'
 import { NewInstancePage } from './pages/instances/new.page'
-import { AccountPage } from './pages/auth/account.page'
-import { ForgotPasswordPage } from './pages/auth/forgot-password.page'
-import { LoginPage } from './pages/auth/login.page'
-import { ResetPasswordPage } from './pages/auth/reset-password.page'
-import { RegisterPage } from './pages/auth/register.page'
+import { AccountPage } from './pages/account/account.page'
 import { OldLinkPage } from './pages/take/old-link.page'
 import { TakePage } from './pages/take/take.page'
 import { TakeBatteryPage } from './pages/take-battery/take-battery.page'
@@ -62,6 +58,7 @@ async function landOn(
   if (signedIn) me.flush({ user: { id: 'u1', email: 'a@example.com' } })
   else me.flush(null, { status: 401, statusText: 'Unauthorized' })
   await loaded
+  const assign = vi.spyOn(TestBed.inject(FullPageNavigation), 'assign').mockReturnValue()
   const harness = await RouterTestingHarness.create()
   const landed = harness.navigateByUrl(url)
   if (answerOldLink) {
@@ -78,6 +75,8 @@ async function landOn(
     : null
   return {
     url: TestBed.inject(Router).url,
+    /** The page loaded in the auth app instead, if any. */
+    left: assign.mock.calls.at(-1)?.[0],
     layout: harness.routeDebugElement?.componentInstance as unknown,
     page: page?.componentInstance as unknown,
     text: (page?.nativeElement as HTMLElement | undefined)?.textContent ?? '',
@@ -138,8 +137,8 @@ describe('app routes', () => {
     '/architecture',
   ])('sends a signed-out visitor from %s to login, keeping the page', async (url) => {
     const landed = await landOn(url, false)
-    expect(landed.url).toBe(`/login?returnUrl=${encodeURIComponent(url)}`)
-    expect(landed.page).toBeInstanceOf(LoginPage)
+    expect(landed.left).toBe(`/auth/login?returnUrl=${encodeURIComponent(url)}`)
+    expect(landed.page).toBeUndefined()
   })
 
   it('starts a signed-out visitor at the public forms', async () => {
@@ -225,10 +224,6 @@ describe('app routes', () => {
   })
 
   it.each([
-    ['/login', false, AuthLayout],
-    ['/register', false, AuthLayout],
-    ['/forgot-password', true, AuthLayout],
-    ['/reset-password', true, AuthLayout],
     ['/forms', false, AppShell],
     ['/form-types', true, AppShell],
     ['/account', true, AppShell],
@@ -238,17 +233,16 @@ describe('app routes', () => {
     expect((await landOn(url, signedIn)).layout).toBeInstanceOf(layout)
   })
 
-  it('opens register signed out', async () => {
-    expect((await landOn('/register', false)).page).toBeInstanceOf(RegisterPage)
-  })
-
   it.each([
-    ['/forgot-password', ForgotPasswordPage],
-    ['/reset-password?email=a%40example.com', ResetPasswordPage],
-  ])('opens %s signed out and signed in', async (url, page) => {
-    expect((await landOn(url, false)).page).toBeInstanceOf(page)
+    '/login?returnUrl=%2Factivity',
+    '/register',
+    '/forgot-password',
+    // The router writes @ in a query as is.
+    '/reset-password?email=a@example.com',
+  ])('loads %s in the auth app, signed out and signed in', async (url) => {
+    expect((await landOn(url, false)).left).toBe(`/auth${url}`)
     TestBed.resetTestingModule()
-    expect((await landOn(url, true)).page).toBeInstanceOf(page)
+    expect((await landOn(url, true)).left).toBe(`/auth${url}`)
   })
 
   it('opens the activity page signed in', async () => {
@@ -270,17 +264,10 @@ describe('app routes', () => {
   })
 
   it('keeps the account page for signed-in users', async () => {
-    expect((await landOn('/account', false)).url).toBe('/login?returnUrl=%2Faccount')
+    expect((await landOn('/account', false)).left).toBe('/auth/login?returnUrl=%2Faccount')
     TestBed.resetTestingModule()
     expect((await landOn('/account', true)).page).toBeInstanceOf(AccountPage)
   })
-
-  it.each(['/login', '/register'])(
-    'sends a signed-in user from %s to the form types',
-    async (url) => {
-      expect((await landOn(url)).url).toBe('/form-types')
-    },
-  )
 
   it('shows Not Found for an unknown URL', async () => {
     const landed = await landOn('/no/such/page')

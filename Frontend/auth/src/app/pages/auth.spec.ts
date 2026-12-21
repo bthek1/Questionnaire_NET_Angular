@@ -1,7 +1,7 @@
 import type { Type } from '@angular/core'
 import { LoginPage } from './login.page'
 import { RegisterPage } from './register.page'
-import { renderPage } from '@/testing/page'
+import { renderPage } from '../testing'
 
 const user = { id: 'u1', email: 'ada@example.com' }
 
@@ -28,32 +28,24 @@ async function setup(
 
 describe('LoginPage', () => {
   it('signs in and returns to the page the guard came from', async () => {
-    const { type, submit, respond, navigateByUrl } = await setup(
-      LoginPage,
-      true,
-      '/forms/f1/results',
-    )
+    const { type, submit, respond, assign } = await setup(LoginPage, true, '/forms/f1/results')
     await type('email', '  ada@example.com ')
     await type('password', 'correct horse battery')
     await submit()
     const login = await respond('POST', '/auth/login?useCookies=true')
     expect(login.body).toEqual({ email: 'ada@example.com', password: 'correct horse battery' })
     await respond('POST', '/auth/token', { user })
-    expect(navigateByUrl).toHaveBeenCalledWith('/forms/f1/results')
+    expect(assign).toHaveBeenCalledWith('/forms/f1/results')
   })
 
   it('goes to the form types without a safe return URL', async () => {
-    const { type, submit, respond, navigateByUrl } = await setup(
-      LoginPage,
-      true,
-      'https://evil.example',
-    )
+    const { type, submit, respond, assign } = await setup(LoginPage, true, 'https://evil.example')
     await type('email', 'ada@example.com')
     await type('password', 'x')
     await submit()
     await respond('POST', '/auth/login?useCookies=true')
     await respond('POST', '/auth/token', { user })
-    expect(navigateByUrl).toHaveBeenCalledWith('/form-types')
+    expect(assign).toHaveBeenCalledWith('/form-types')
   })
 
   it('checks the fields before sending anything', async () => {
@@ -67,7 +59,7 @@ describe('LoginPage', () => {
   })
 
   it('shows why the login failed and stays on the page', async () => {
-    const { type, submit, http, settle, el, navigateByUrl } = await setup(LoginPage)
+    const { type, submit, http, settle, el, assign } = await setup(LoginPage)
     await type('email', 'ada@example.com')
     await type('password', 'wrong password')
     await submit()
@@ -77,7 +69,7 @@ describe('LoginPage', () => {
       .flush({ detail: 'Failed' }, { status: 401, statusText: 'Unauthorized' })
     await settle()
     expect(el.querySelector('[role=alert]')!.textContent).toContain('Wrong email or password.')
-    expect(navigateByUrl).not.toHaveBeenCalled()
+    expect(assign).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -90,7 +82,7 @@ describe('LoginPage', () => {
 
 describe('RegisterPage', () => {
   it('creates the account, signs in and returns', async () => {
-    const { type, submit, respond, navigateByUrl } = await setup(RegisterPage, true, '/batteries')
+    const { type, submit, respond, assign } = await setup(RegisterPage, true, '/batteries')
     await type('email', 'ada@example.com')
     await type('password', 'only lower case words')
     await submit()
@@ -98,7 +90,7 @@ describe('RegisterPage', () => {
     expect(register.body).toEqual({ email: 'ada@example.com', password: 'only lower case words' })
     await respond('POST', '/auth/login?useCookies=true')
     await respond('POST', '/auth/token', { user })
-    expect(navigateByUrl).toHaveBeenCalledWith('/batteries')
+    expect(assign).toHaveBeenCalledWith('/batteries')
   })
 
   it('asks for 12 characters before sending anything', async () => {
@@ -112,7 +104,7 @@ describe('RegisterPage', () => {
   })
 
   it('shows the server message, such as a taken email', async () => {
-    const { type, submit, http, settle, el, navigateByUrl } = await setup(RegisterPage)
+    const { type, submit, http, settle, el, assign } = await setup(RegisterPage)
     await type('email', 'ada@example.com')
     await type('password', 'only lower case words')
     await submit()
@@ -124,7 +116,7 @@ describe('RegisterPage', () => {
       )
     await settle()
     expect(el.querySelector('[role=alert]')!.textContent).toContain('is already taken.')
-    expect(navigateByUrl).not.toHaveBeenCalled()
+    expect(assign).not.toHaveBeenCalled()
   })
 
   it('says registration is off instead of showing the form', async () => {

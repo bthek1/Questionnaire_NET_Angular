@@ -63,7 +63,7 @@ The endpoints are MVC controller actions (issue #25), and every write behind the
 | Multi-tenancy | Shards + row-level security | A database per tenant on one PostgreSQL server, an auth database with the users and the names of the tenants, and a catalog that lists the tenant databases. A user belongs to one tenant. Queries also filter on `tenant_id` (`OwnedBy(user)`) | The connection separates the tenants, and the filter is the second check. There is no shard map, because all databases are on one server. Each tenant in use needs its own connections, so many busy tenants need PgBouncer. |
 | DI | Autofac modules, name scanning | Built-in ASP.NET Core DI | |
 | JSON | Newtonsoft.Json | System.Text.Json | |
-| API description | Swashbuckle | `Microsoft.AspNetCore.OpenApi` + `openapi-typescript` | Types are generated into `schema.d.ts` (FormApi) and `auth-schema.d.ts` (AuthApi); drift fails CI. |
+| API description | Swashbuckle | `Microsoft.AspNetCore.OpenApi` + `openapi-typescript` | Types are generated into `schema.d.ts` (FormApi) and `shared/api/auth-schema.d.ts` (AuthApi); drift fails CI. |
 | Errors | Not covered in the notes | RFC 9457 problem details | |
 | Migrations | Timestamped SQL scripts per shard | EF migrations; renames hand-written as SQL | |
 | Logging | Serilog | Built-in logging | |

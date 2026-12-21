@@ -1,0 +1,6 @@
+{
+  "/api/auth": {
+    "target": "http://localhost:8100",
+    "changeOrigin": true
+  }
+}

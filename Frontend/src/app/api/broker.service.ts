@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import type { Observable } from 'rxjs'
 import type { Broker } from '@/types'
-import { API_BASE_URL } from './http'
+import { API_BASE_URL } from '@shared/api/http'
 
 @Injectable({ providedIn: 'root' })
 export class BrokerService {

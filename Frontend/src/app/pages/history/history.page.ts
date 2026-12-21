@@ -14,7 +14,7 @@ import {
 } from '@/lib/command-log'
 import { localDateTime, relativeTime } from '@/lib/format'
 import { pagedList } from '@/lib/paged-list'
-import { ButtonDirective } from '@/ui/button'
+import { ButtonDirective } from '@shared/ui/button'
 import { LIST_CONTROLS } from '@/ui/list-controls'
 import { Skeleton } from '@/ui/skeleton'
 

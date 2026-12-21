@@ -17,7 +17,7 @@ import { historyUsers } from '@/lib/history-users'
 import { FORM_STATUS_LABEL, formStatus } from '@/lib/form-status'
 import { EditHistoryPanel } from '@/survey/edit-history-panel'
 import { SurveyRenderer } from '@/survey/survey-renderer'
-import { ButtonDirective } from '@/ui/button'
+import { ButtonDirective } from '@shared/ui/button'
 import { Skeleton } from '@/ui/skeleton'
 import { StatusBadge } from '@/ui/status-badge'
 

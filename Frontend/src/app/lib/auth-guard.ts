@@ -1,6 +1,7 @@
 import { inject } from '@angular/core'
 import { Router, type CanActivateFn, type CanMatchFn } from '@angular/router'
-import { AuthService } from '@/api/auth.service'
+import { AuthService } from '@shared/api/auth.service'
+import { AUTH_APP, FullPageNavigation } from '@shared/lib/sign-in'
 
 /** Owner pages: signed out goes to /login, which brings the user back here. */
 export const authGuard: CanActivateFn = (_route, state) =>
@@ -8,17 +9,11 @@ export const authGuard: CanActivateFn = (_route, state) =>
     ? true
     : inject(Router).createUrlTree(['/login'], { queryParams: { returnUrl: state.url } })
 
-/** Login and register: a signed-in user has nothing to do there. */
-export const guestGuard: CanActivateFn = () =>
-  inject(AuthService).user() ? inject(Router).createUrlTree(['/form-types']) : true
+/** Leaves for the same path in the auth app, query included, with a page load. */
+export const leaveForAuthApp: CanActivateFn = (_route, state) => {
+  inject(FullPageNavigation).assign(AUTH_APP + state.url)
+  return false
+}
 
 /** For a URL that shows a visitor another page than the owner. */
 export const signedOut: CanMatchFn = () => !inject(AuthService).user()
-
-// The backend's rule (NIST SP 800-63B): length only, no character classes.
-export const MIN_PASSWORD = 12
-
-/** Only paths inside the app, so a crafted link cannot send the user elsewhere. */
-export function safeReturnUrl(url: string | undefined): string {
-  return url?.startsWith('/') && !url.startsWith('//') ? url : '/form-types'
-}

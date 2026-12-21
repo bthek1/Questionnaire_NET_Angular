@@ -1,6 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core'
 import { Router, RouterLink } from '@angular/router'
-import { AuthService } from '@/api/auth.service'
+import { AuthService } from '@shared/api/auth.service'
 
 /**
  * Why a share link may not open. The API answers the same 404 for a private form as for a

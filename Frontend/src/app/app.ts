@@ -1,7 +1,7 @@
 import { Component } from '@angular/core'
 import { RouterOutlet } from '@angular/router'
 
-/** The layouts are routes: `AuthLayout` for the sign-in flow, `AppShell` for the rest. */
+/** `AppShell` is a layout route around every page. The sign-in pages are the auth app (Frontend/auth/). */
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet],

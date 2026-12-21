@@ -10,7 +10,7 @@ import {
 import { describeEvent, type FormEvent } from '@/lib/form-events'
 import { historyUsers, type HistoryUser } from '@/lib/history-users'
 import { historyGraph, type GraphRow } from '@/lib/history-graph'
-import { cn } from '@/lib/utils'
+import { cn } from '@shared/lib/utils'
 
 interface Label {
   label: string

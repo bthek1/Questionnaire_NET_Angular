@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import type { Observable } from 'rxjs'
 import type { CommandLogEntry, CommandLogQuery, Paged } from '@/types'
-import { API_BASE_URL } from './http'
+import { API_BASE_URL } from '@shared/api/http'
 
 /** The change history of owner edits (issue #26): who changed which row, when, and how. */
 @Injectable({ providedIn: 'root' })

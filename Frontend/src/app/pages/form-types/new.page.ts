@@ -10,9 +10,9 @@ import {
   LucideCircleQuestionMark,
 } from '@lucide/angular'
 import { FormTypesService } from '@/api/form-types.service'
-import { mutation } from '@/lib/mutation'
-import { ButtonDirective } from '@/ui/button'
-import { FORM_FIELDS } from '@/ui/fields'
+import { mutation } from '@shared/lib/mutation'
+import { ButtonDirective } from '@shared/ui/button'
+import { FORM_FIELDS } from '@shared/ui/fields'
 import { TEMPLATES } from './templates'
 
 const TITLE_MAX = 120

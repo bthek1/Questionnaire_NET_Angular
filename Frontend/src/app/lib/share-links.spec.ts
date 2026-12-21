@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing'
-import { AuthService } from '@/api/auth.service'
+import { AuthService } from '@shared/api/auth.service'
 import { setupHttp } from '@/api/testing'
 import { ShareLinks } from '@/lib/share-links'
 
