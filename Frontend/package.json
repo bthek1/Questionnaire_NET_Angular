@@ -16,7 +16,7 @@
     "test:e2e": "playwright test",
     "lint": "ng lint",
     "lint:fix": "ng lint --fix",
-    "format": "prettier --write forms/src auth/src shared e2e",
+    "format": "prettier --write forms/src auth/src embed/src shared e2e",
     "api-types": "openapi-typescript ../Backend/openapi/FormBuilder.FormApi.json -o forms/src/app/api/schema.d.ts --empty-objects-unknown && openapi-typescript ../Backend/openapi/FormBuilder.AuthApi.json -o shared/api/auth-schema.d.ts --empty-objects-unknown",
     "api-types:check": "openapi-typescript ../Backend/openapi/FormBuilder.FormApi.json -o forms/src/app/api/schema.d.ts --empty-objects-unknown --check && openapi-typescript ../Backend/openapi/FormBuilder.AuthApi.json -o shared/api/auth-schema.d.ts --empty-objects-unknown --check"
   },

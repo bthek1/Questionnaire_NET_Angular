@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FormBuilder.Mobile/FormBuilder.Mobile.csproj" />
+    <Project Path="src/FormBuilder.Mobile.Core/FormBuilder.Mobile.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FormBuilder.Mobile.Tests/FormBuilder.Mobile.Tests.csproj" />
+  </Folder>
+</Solution>

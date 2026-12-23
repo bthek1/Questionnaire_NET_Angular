@@ -36,6 +36,12 @@
     },
     {
       "path": "./auth/tsconfig.spec.json"
+    },
+    {
+      "path": "./embed/tsconfig.app.json"
+    },
+    {
+      "path": "./embed/tsconfig.spec.json"
     }
   ]
 }

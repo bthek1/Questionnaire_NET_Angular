@@ -1,0 +1,104 @@
+name: mobile
+
+# The MAUI app (Mobile/) and its survey bundle (Frontend/embed). Issue #29.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Mobile/**"
+      - "Frontend/embed/**"
+      - "Frontend/forms/src/app/survey/**"
+      - "Frontend/forms/src/app/lib/**"
+      - "Frontend/angular.json"
+      - "Frontend/package.json"
+      - "pnpm-lock.yaml"
+      - "Backend/openapi/**"
+      - ".github/workflows/mobile.yml"
+  pull_request:
+    paths:
+      - "Mobile/**"
+      - "Frontend/embed/**"
+      - "Frontend/forms/src/app/survey/**"
+      - "Frontend/forms/src/app/lib/**"
+      - "Frontend/angular.json"
+      - "Frontend/package.json"
+      - "pnpm-lock.yaml"
+      - "Backend/openapi/**"
+      - ".github/workflows/mobile.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    # View models, session and API client: plain .NET, no workload, no device.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: Mobile/global.json
+      - run: dotnet test tests/FormBuilder.Mobile.Tests --nologo -v q
+      - run: scripts/api.sh --check
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: Frontend/.nvmrc
+      # Same pnpm as the justfile: the version pinned in packageManager.
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Survey bundle
+        working-directory: Frontend
+        run: |
+          pnpm exec ng test embed --watch=false
+          pnpm exec ng build embed
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: "21"
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: Mobile/global.json
+      - working-directory: Mobile
+        run: dotnet workload install maui-android
+      # The runner's Android SDK, plus what this project needs on top of it.
+      - name: Build
+        working-directory: Mobile
+        run: |
+          dotnet build src/FormBuilder.Mobile -t:InstallAndroidDependencies -f net11.0-android \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True -v q --nologo
+          dotnet build src/FormBuilder.Mobile -f net11.0-android -v q --nologo
+          ls -l src/FormBuilder.Mobile/bin/Debug/net11.0-android/*-Signed.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/*-Signed.apk
+      # Hardware acceleration for the emulator: the runner has KVM, but only root may use it.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Smoke test on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: Mobile/scripts/smoke.sh Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/io.github.bthek1.inform-Signed.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-smoke
+          path: Mobile/test-results/

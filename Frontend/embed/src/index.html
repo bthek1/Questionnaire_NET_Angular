@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Inform</title>
+    <base href="/" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- The app serves this bundle itself and passes every request through the bridge. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'"
+    />
+  </head>
+  <body>
+    <app-embed></app-embed>
+    <!-- Served by HybridWebView. It defines window.HybridWebView; a plain browser gets a 404. -->
+    <script src="_framework/hybridwebview.js"></script>
+  </body>
+</html>

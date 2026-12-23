@@ -1,0 +1,46 @@
+{
+  "descriptionHash": "98E95312F2FF9F0F7E0AE0C556491038D51BED2A741667B60B0B6B86A38EBEC65A47E4DF65E7748F9E99CF86671EE05A1864AACBE02519232B0F56857B807B7D",
+  "descriptionLocation": "../../../../../Backend/openapi/FormBuilder.AuthApi.json",
+  "lockFileVersion": "1.0.0",
+  "kiotaVersion": "1.40.0",
+  "clientClassName": "AuthApiClient",
+  "typeAccessModifier": "Public",
+  "clientNamespaceName": "FormBuilder.Mobile.Core.Api.Auth",
+  "language": "CSharp",
+  "usesBackingStore": false,
+  "excludeBackwardCompatible": true,
+  "includeAdditionalData": true,
+  "disableSSLValidation": false,
+  "serializers": [
+    "Microsoft.Kiota.Serialization.Json.JsonSerializationWriterFactory",
+    "Microsoft.Kiota.Serialization.Text.TextSerializationWriterFactory",
+    "Microsoft.Kiota.Serialization.Form.FormSerializationWriterFactory",
+    "Microsoft.Kiota.Serialization.Multipart.MultipartSerializationWriterFactory"
+  ],
+  "deserializers": [
+    "Microsoft.Kiota.Serialization.Json.JsonParseNodeFactory",
+    "Microsoft.Kiota.Serialization.Text.TextParseNodeFactory",
+    "Microsoft.Kiota.Serialization.Form.FormParseNodeFactory"
+  ],
+  "structuredMimeTypes": [
+    "application/json",
+    "text/plain;q=0.9",
+    "application/x-www-form-urlencoded;q=0.2",
+    "multipart/form-data;q=0.1"
+  ],
+  "includePatterns": [
+    "/api/auth/health#GET",
+    "/api/auth/config#GET",
+    "/api/auth/token#POST",
+    "/api/auth/login#POST",
+    "/api/auth/logout#POST",
+    "/api/auth/register#POST",
+    "/api/auth/forgotPassword#POST",
+    "/api/auth/resetPassword#POST",
+    "/api/auth/manage/info",
+    "/api/auth/resendConfirmationEmail#POST"
+  ],
+  "excludePatterns": [],
+  "disabledValidationRules": [],
+  "allowedExternalOrigins": []
+}

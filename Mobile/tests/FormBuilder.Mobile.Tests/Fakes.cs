@@ -1,0 +1,36 @@
+using System.Net;
+using FormBuilder.Mobile.Core.Session;
+
+namespace FormBuilder.Mobile.Tests;
+
+public sealed class MemoryStore : ISecretStore
+{
+    public Dictionary<string, string> Values { get; } = [];
+    public int Writes { get; private set; }
+
+    public Task<string?> GetAsync(string key) => Task.FromResult(Values.GetValueOrDefault(key));
+
+    public Task SetAsync(string key, string value)
+    {
+        Writes++;
+        Values[key] = value;
+        return Task.CompletedTask;
+    }
+
+    public void Remove(string key) => Values.Remove(key);
+}
+
+// Answers each request from a function of its path, and records the paths.
+public sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
+{
+    public List<string> Paths { get; } = [];
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+    {
+        Paths.Add(request.RequestUri!.PathAndQuery);
+        return Task.FromResult(answer(request));
+    }
+
+    public static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK) =>
+        new(status) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
+}

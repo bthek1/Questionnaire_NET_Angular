@@ -1,0 +1,6 @@
+bin/
+obj/
+*.user
+.vs/
+# Appium screenshots and logs
+test-results/

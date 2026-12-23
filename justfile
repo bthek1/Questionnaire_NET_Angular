@@ -306,3 +306,76 @@ db-logs:
     docker compose -f {{net_dir}}/docker-compose.yml logs -f
 
 
+
+# ── Mobile (MAUI, Mobile/) ───────────────────────────────────────────────────
+# Mobile/global.json picks the .NET 11 SDK, so every recipe runs from Mobile/. See Docs/mobile.md.
+
+mobile_dir := "Mobile"
+mobile_app := "src/FormBuilder.Mobile"
+mobile_tfm := "net11.0-android"
+
+# Install the .NET 11 SDK, maui-android, OpenJDK 21, the Android SDK and the emulator (no sudo)
+[group('mobile')]
+mobile-setup:
+    {{mobile_dir}}/scripts/setup.sh
+
+# Build the survey bundle (Frontend/embed) that the app shows in its web view
+[group('mobile')]
+mobile-embed:
+    just fe exec ng build embed
+
+# Build the Android app (debug), with a fresh survey bundle
+[group('mobile')]
+mobile-build: mobile-embed
+    cd {{mobile_dir}} && dotnet build {{mobile_app}} -f {{mobile_tfm}} -v q --nologo
+
+# Build a release package for phones, as one build process (the trimmer runs out of memory beside other builds): just mobile-release https://forms.example.com
+[group('mobile')]
+mobile-release server: mobile-embed
+    cd {{mobile_dir}} && dotnet build {{mobile_app}} -f {{mobile_tfm}} -c Release -m:1 -r android-arm64 -p:ServerUrl={{server}} -v q --nologo
+    ls -l {{mobile_dir}}/{{mobile_app}}/bin/Release/{{mobile_tfm}}/android-arm64/*-Signed.apk
+
+# Unit tests of FormBuilder.Mobile.Core and of the survey bundle, under the test lock
+[group('mobile')]
+mobile-test:
+    cd {{mobile_dir}} && {{test_lock}} dotnet test tests/FormBuilder.Mobile.Tests --nologo -v q
+    {{test_lock}} just fe exec ng test embed --watch=false
+
+# The Core tests against real APIs: starts AuthApi on :8110 and FormApi on :8010, under the lock
+[group('mobile')]
+mobile-test-live:
+    {{test_lock}} {{mobile_dir}}/scripts/test-live.sh
+
+# Start the emulator without a window and wait for it to boot; Ctrl+C stops it
+[group('mobile')]
+mobile-emulator:
+    {{mobile_dir}}/scripts/emulator.sh
+
+# Core tests with line coverage (Kiota code excluded), and a per-file table. Target: 90%
+[group('mobile')]
+mobile-coverage:
+    rm -rf {{mobile_dir}}/test-results/coverage
+    cd {{mobile_dir}} && {{test_lock}} dotnet test tests/FormBuilder.Mobile.Tests --nologo -v q --collect:"XPlat Code Coverage" --results-directory test-results/coverage -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ExcludeByAttribute=GeneratedCodeAttribute
+    uv run --no-project --with rich {{mobile_dir}}/scripts/coverage.py {{mobile_dir}}/test-results/coverage
+
+# Build, install and start the app on the running emulator or phone
+[group('mobile')]
+mobile-run: mobile-embed
+    cd {{mobile_dir}} && dotnet build {{mobile_app}} -t:Run -f {{mobile_tfm}} -v q --nologo
+
+# Save the screen of the emulator or phone: just mobile-shot health
+[group('mobile')]
+mobile-shot name:
+    mkdir -p {{mobile_dir}}/test-results/screenshots
+    ${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb exec-out screencap -p > {{mobile_dir}}/test-results/screenshots/{{name}}.png
+    @echo {{mobile_dir}}/test-results/screenshots/{{name}}.png
+
+# Regenerate the mobile API clients from Backend/openapi (after just api-types)
+[group('mobile')]
+mobile-api:
+    {{mobile_dir}}/scripts/api.sh
+
+# Fail if the mobile API clients differ from Backend/openapi
+[group('mobile')]
+mobile-api-check:
+    {{mobile_dir}}/scripts/api.sh --check
