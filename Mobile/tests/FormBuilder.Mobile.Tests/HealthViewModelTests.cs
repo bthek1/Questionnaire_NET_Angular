@@ -8,13 +8,6 @@ namespace FormBuilder.Mobile.Tests;
 
 public class HealthViewModelTests
 {
-    private sealed class MemorySettings : ISettings
-    {
-        public Dictionary<string, string> Values { get; } = [];
-        public string? Get(string key) => Values.GetValueOrDefault(key);
-        public void Set(string key, string value) => Values[key] = value;
-    }
-
     private static readonly BuildInfo Debug = new("http://10.0.2.2:4200", AllowPlainHttp: true);
     private static readonly BuildInfo Release = new("https://forms.example.com", AllowPlainHttp: false);
 
@@ -83,5 +76,68 @@ public class HealthViewModelTests
 
         Assert.Equal("Only https:// addresses are allowed in this build.", vm.Error);
         Assert.Empty(handler.Paths);
+    }
+}
+
+public class LiveCheckTests
+{
+    private static readonly Guid Tenant = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid Token = Guid.Parse("22222222-2222-2222-2222-222222222222");
+
+    private static async Task<(HealthViewModel, FakeHandler)> Checked(Func<HttpRequestMessage, HttpResponseMessage> answer)
+    {
+        var handler = new FakeHandler(r => r.RequestUri!.AbsolutePath.EndsWith("/health")
+            ? FakeHandler.Json("{\"status\":\"ok\"}")
+            : answer(r));
+        var vm = new HealthViewModel(new Connections(new CookieJar(new MemoryStore()), _ => handler),
+            new MemorySettings(), new BuildInfo("http://10.0.2.2:4200", true));
+        await vm.CheckCommand.ExecuteAsync(null);
+        return (vm, handler);
+    }
+
+    private static HttpResponseMessage Page(string items) =>
+        FakeHandler.Json($"{{\"items\":[{items}],\"page\":1,\"pageSize\":1,\"total\":1}}");
+
+    private static HttpResponseMessage Stream(string body) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "text/event-stream") };
+
+    [Fact]
+    public async Task Shows_the_first_signal_of_an_open_public_form()
+    {
+        var (vm, handler) = await Checked(r => r.RequestUri!.AbsolutePath == "/api/public/forms"
+            ? Page($"{{\"shareToken\":\"{Token}\",\"tenantId\":\"{Tenant}\",\"submittedAt\":null}}")
+            : Stream("event: changed\ndata: {\"seq\":3,\"submitted\":false}\n\n"));
+
+        await vm.CheckLiveCommand.ExecuteAsync(null);
+
+        Assert.Equal("Live updates: seq 3", vm.LiveCheck);
+        Assert.Contains("status=pending", handler.Paths.Single(p => p.StartsWith("/api/public/forms")));
+        Assert.Contains($"/api/tenants/{Tenant}/forms/by-token/{Token}/commands/stream", handler.Paths);
+    }
+
+    [Fact]
+    public async Task Says_when_there_is_no_open_form()
+    {
+        var (vm, _) = await Checked(_ => Page(""));
+        await vm.CheckLiveCommand.ExecuteAsync(null);
+        Assert.Equal("No open public form to listen to", vm.LiveCheck);
+    }
+
+    [Fact]
+    public async Task Says_when_the_stream_fails()
+    {
+        var (vm, _) = await Checked(r => r.RequestUri!.AbsolutePath == "/api/public/forms"
+            ? Page($"{{\"shareToken\":\"{Token}\",\"tenantId\":\"{Tenant}\"}}")
+            : FakeHandler.Json("{}", HttpStatusCode.NotFound));
+        await vm.CheckLiveCommand.ExecuteAsync(null);
+        Assert.StartsWith("Live updates failed:", vm.LiveCheck);
+    }
+
+    [Fact]
+    public async Task Needs_a_connection_first()
+    {
+        var vm = new HealthViewModel(new Connections(new CookieJar(new MemoryStore())), new MemorySettings(), new BuildInfo("", true));
+        await vm.CheckLiveCommand.ExecuteAsync(null);
+        Assert.Equal("Check the connection first", vm.LiveCheck);
     }
 }

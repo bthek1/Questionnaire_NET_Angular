@@ -13,7 +13,13 @@ public sealed class CookieJar(ISecretStore store)
     // One container for the life of the app: the platform handler keeps the one it was given.
     public CookieContainer Container { get; } = new();
 
-    public async Task LoadAsync()
+    private Task? _loading;
+
+    // Once per app run; every request waits for it (SaveCookiesHandler), so nothing blocks the
+    // main thread at start and no request goes out before the saved cookies are in.
+    public Task LoadAsync() => _loading ??= LoadSavedAsync();
+
+    private async Task LoadSavedAsync()
     {
         if (await store.GetAsync(Key) is not { } json) return;
         try

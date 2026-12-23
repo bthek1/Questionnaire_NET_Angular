@@ -24,5 +24,5 @@ Overview, commands and the emulator setup: [Docs/mobile.md](../../Docs/mobile.md
 - Core: xUnit in `Mobile/tests/FormBuilder.Mobile.Tests/`, with `FakeHandler` for HTTP and `MemoryStore` for secrets. Assert the exact text a user sees.
 - A test against real APIs is a `[LiveApiFact]`: skipped unless `MOBILE_API_URL` is set, run by `just mobile-test-live`. It cleans up what it creates.
 - The survey bundle: Vitest specs next to the code in `Frontend/embed/src/`, run by `just mobile-test`.
-- On a device: `Mobile/scripts/smoke.sh <apk>` (CI runs it on an emulator). Check every changed screen with `just mobile-shot <name>` at phone size, in light and dark mode, and look at the image.
+- On a device: `just mobile-check` (`Mobile/scripts/device.py`; CI runs it on an emulator). A new screen gets a check there, found by visible text. Check every changed screen with `just mobile-shot <name>` at phone size, in light and dark mode, and look at the image.
 - After a change: `just mobile-test`, `just mobile-build`, `just mobile-api-check`, `just lint`.

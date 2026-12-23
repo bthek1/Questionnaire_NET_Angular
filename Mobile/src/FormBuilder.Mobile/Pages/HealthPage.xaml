@@ -29,6 +29,10 @@
                 <Label Grid.Row="1" Text="Auth API" FontAttributes="Bold" />
                 <Label Grid.Row="1" Grid.Column="1" AutomationId="auth-api" Text="{Binding AuthApi}" />
             </Grid>
+            <VerticalStackLayout Spacing="8" IsVisible="{Binding CanEditServer}">
+                <Button AutomationId="check-live" Text="Check live updates" Command="{Binding CheckLiveCommand}" />
+                <Label AutomationId="live-check" Text="{Binding LiveCheck}" />
+            </VerticalStackLayout>
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

@@ -62,6 +62,41 @@ public class CookieJarTests
     }
 
     [Fact]
+    public async Task The_first_request_waits_for_the_saved_cookies()
+    {
+        var store = new MemoryStore();
+        var saved = new CookieJar(store);
+        saved.Container.Add(new Cookie("session", "s", "/api/auth", Origin.Host));
+        await saved.SaveAsync();
+
+        var jar = new CookieJar(store);
+        string? sent = null;
+        var inner = new FakeHandler(r =>
+        {
+            sent = jar.Container.GetCookieHeader(r.RequestUri!);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        using var http = new HttpClient(new SaveCookiesHandler(jar) { InnerHandler = inner }) { BaseAddress = Origin };
+        await http.PostAsync("/api/auth/token", null);
+
+        Assert.Equal("session=s", sent);
+    }
+
+    [Fact]
+    public async Task Loading_twice_adds_the_cookies_once()
+    {
+        var store = new MemoryStore();
+        var saved = new CookieJar(store);
+        saved.Container.Add(new Cookie("session", "s", "/api/auth", Origin.Host));
+        await saved.SaveAsync();
+
+        var jar = new CookieJar(store);
+        await jar.LoadAsync();
+        await jar.LoadAsync();
+        Assert.Single(jar.Container.GetAllCookies());
+    }
+
+    [Fact]
     public async Task The_handler_saves_only_when_a_response_sets_a_cookie()
     {
         var store = new MemoryStore();

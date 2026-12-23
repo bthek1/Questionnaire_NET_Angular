@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FormBuilder.Mobile.Core.Api;
+using FormBuilder.Mobile.Core.Live;
 
 namespace FormBuilder.Mobile.Core.ViewModels;
 
@@ -46,6 +47,53 @@ public sealed partial class HealthViewModel(Connections connections, ISettings s
         FormApi = await Status(async () => (await api.Form.Api.Health.GetAsync(cancellationToken: cancel))?.Status);
         AuthApi = await Status(async () => (await api.Auth.Api.Auth.Health.GetAsync(cancellationToken: cancel))?.Status);
     }
+
+    [ObservableProperty]
+    public partial string LiveCheck { get; set; } = "Not checked";
+
+    // Debug builds: can the platform's HTTP stack hold the live stream open? Read only: it listens
+    // to the first open public form and changes nothing.
+    [RelayCommand]
+    private async Task CheckLiveAsync(CancellationToken cancel)
+    {
+        if (connections.Current is not { } api)
+        {
+            LiveCheck = "Check the connection first";
+            return;
+        }
+        LiveCheck = "Listening...";
+        try
+        {
+            var page = await api.Form.Api.Public.Forms.GetAsync(c =>
+            {
+                c.QueryParameters.Status = "pending";
+                c.QueryParameters.PageSize = 1;
+            }, cancel);
+            if (page?.Items?.FirstOrDefault(f => f.ShareToken is { } t && t != Guid.Empty && f.TenantId is not null) is not { } form)
+            {
+                LiveCheck = "No open public form to listen to";
+                return;
+            }
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            wait.CancelAfter(LiveTimeout);
+            await foreach (var signal in FormSignals.ReadAsync(api.Http, FormSignals.StreamPath(form.TenantId!.Value, form.ShareToken!.Value), wait.Token))
+            {
+                LiveCheck = $"Live updates: seq {signal.Seq}";
+                return;
+            }
+            LiveCheck = "The stream closed without a signal";
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            LiveCheck = $"No signal in {LiveTimeout.TotalSeconds:0} s";
+        }
+        catch (Exception e) when (e is HttpRequestException or Microsoft.Kiota.Abstractions.ApiException)
+        {
+            LiveCheck = $"Live updates failed: {e.Message}";
+        }
+    }
+
+    internal static TimeSpan LiveTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
     private static async Task<string> Status(Func<Task<string?>> read)
     {

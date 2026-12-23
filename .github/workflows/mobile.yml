@@ -47,7 +47,7 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -65,8 +65,10 @@ jobs:
         with:
           distribution: microsoft
           java-version: "21"
+      # .NET 10 for the APIs (root global.json), .NET 11 for the app (Mobile/global.json).
       - uses: actions/setup-dotnet@v4
         with:
+          dotnet-version: "10.0.x"
           global-json-file: Mobile/global.json
       - working-directory: Mobile
         run: dotnet workload install maui-android
@@ -82,13 +84,30 @@ jobs:
         with:
           name: android-debug-apk
           path: Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/*-Signed.apk
+      # The server the app talks to: Postgres, both APIs and the Forms dev server as the proxy, at
+      # http://10.0.2.2:4200 from the emulator (the debug build's default), and one open public form.
+      - name: Server
+        run: |
+          docker compose -f Backend/docker-compose.yml up -d --wait db
+          dotnet build Backend -v q --nologo
+          dotnet run --no-build --project Backend/src/FormBuilder.AuthApi -- migrate
+          dotnet run --no-build --project Backend/src/FormBuilder.FormApi -- migrate
+          # The launch profiles give the ports of just dev: AuthApi :8100, FormApi :8000.
+          nohup dotnet run --no-build --project Backend/src/FormBuilder.AuthApi > auth.log 2>&1 &
+          nohup dotnet run --no-build --project Backend/src/FormBuilder.FormApi > form.log 2>&1 &
+          (cd Frontend && nohup pnpm exec ng serve forms > ../ng.log 2>&1 &)
+          for _ in $(seq 180); do
+            curl -sf localhost:4200/api/health > /dev/null && curl -sf localhost:4200/api/auth/health > /dev/null && break
+            sleep 1
+          done
+          Mobile/scripts/seed.sh http://localhost:4200
       # Hardware acceleration for the emulator: the runner has KVM, but only root may use it.
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Smoke test on an emulator
+      - name: App checks on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
@@ -96,9 +115,11 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: Mobile/scripts/smoke.sh Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/io.github.bthek1.inform-Signed.apk
+          script: python3 Mobile/scripts/device.py Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/io.github.bthek1.inform-Signed.apk --server http://10.0.2.2:4200 --live
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-smoke
-          path: Mobile/test-results/
+          name: android-checks
+          path: |
+            Mobile/test-results/
+            *.log

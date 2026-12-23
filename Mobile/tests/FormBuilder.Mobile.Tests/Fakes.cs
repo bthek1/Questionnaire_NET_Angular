@@ -1,4 +1,5 @@
 using System.Net;
+using FormBuilder.Mobile.Core;
 using FormBuilder.Mobile.Core.Session;
 
 namespace FormBuilder.Mobile.Tests;
@@ -33,4 +34,11 @@ public sealed class FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> an
 
     public static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
+}
+
+public sealed class MemorySettings : ISettings
+{
+    public Dictionary<string, string> Values { get; } = [];
+    public string? Get(string key) => Values.GetValueOrDefault(key);
+    public void Set(string key, string value) => Values[key] = value;
 }

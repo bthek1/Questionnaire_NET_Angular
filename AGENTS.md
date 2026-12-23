@@ -73,6 +73,7 @@ just mobile-test-live  # Core tests against own AuthApi :8110 and FormApi :8010
 just mobile-coverage   # Core line coverage table (98.3% at last run, target 90%)
 just mobile-api        # regenerate the Kiota clients; just mobile-api-check fails on drift
 just mobile-emulator   # headless emulator (needs /dev/kvm); just mobile-run installs and starts the app
+just mobile-check      # the app on the emulator: first screen, APIs, live stream, survey (needs just dev)
 ```
 
 - The release build (`just mobile-release <server>`) runs with `-m:1`: the trimmer was OOM-killed (exit 137) beside other work.
@@ -251,7 +252,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 667 frontend unit tests: 634 in the Forms run (`shared/` included, 54 files) and 33 in the auth app (4 files); 575 backend tests; 59 Playwright tests plus the `setup` project; 23 mobile Core tests (the 2 `LiveApiTests` run only with `MOBILE_API_URL`) and 2 survey bundle specs.
+- **Counts**: 667 frontend unit tests: 634 in the Forms run (`shared/` included, 54 files) and 33 in the auth app (4 files); 575 backend tests; 59 Playwright tests plus the `setup` project; 29 mobile Core tests (the 2 `LiveApiTests` run only with `MOBILE_API_URL`) and 2 survey bundle specs.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `forms/src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `forms/src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=forms/src/app/pages/**/*.spec.ts'`, then `just test '--include=forms/src/app/{lib,api,ui,survey,builder,layouts}/**/*.spec.ts' '--include=forms/src/app/*.spec.ts' '--include=../../shared/**/*.spec.ts'`, then `just test-auth`. `ng test` resolves `--include` from the workspace root for a path under the project's own `src/`, and from that `src/` for any other, hence `../../shared`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.

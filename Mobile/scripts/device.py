@@ -1,0 +1,152 @@
+"""Checks the app on a running emulator or phone through adb and uiautomator. Used by CI and by hand.
+
+    python3 Mobile/scripts/device.py <apk> [--server URL] [--live]
+
+Installs and starts the app, and checks in order:
+  1. the first screen shows (and how long a cold start takes),
+  2. with --server: both APIs answer "ok" through the app's own HTTP stack,
+  3. with --live: the live stream of an open public form gives a signal,
+  4. the survey tab: SurveyJS renders in the web view, can be answered and completed, and its
+     messages reach the native side.
+Screenshots go to Mobile/test-results/screenshots/. Exit code 1 on the first failed check.
+"""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+PACKAGE = "io.github.bthek1.inform"
+ADB = str(Path(os.environ.get("ANDROID_HOME", Path.home() / "Android/Sdk")) / "platform-tools/adb")
+SHOTS = Path(__file__).resolve().parent.parent / "test-results/screenshots"
+
+
+def adb(*args: str, check: bool = True) -> str:
+    return subprocess.run([ADB, *args], capture_output=True, text=True, check=check).stdout
+
+
+def nodes() -> list[ET.Element]:
+    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
+    xml = adb("shell", "cat", "/sdcard/ui.xml", check=False)
+    try:
+        return list(ET.fromstring(xml).iter("node"))
+    except ET.ParseError:
+        return []
+
+
+def label(node: ET.Element) -> str:
+    return node.get("text") or node.get("content-desc") or ""
+
+
+def wait_for(pattern: str, seconds: float = 30) -> ET.Element:
+    """The first node whose text or description matches, waiting up to `seconds`."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        for node in nodes():
+            if re.search(pattern, label(node)):
+                return node
+        time.sleep(0.5)
+    fail(f"Nothing on screen matched {pattern!r} in {seconds:.0f} s")
+
+
+def tap(node: ET.Element) -> None:
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
+    adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+
+
+def shot(name: str) -> None:
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    (SHOTS / f"{name}.png").write_bytes(subprocess.run([ADB, "exec-out", "screencap", "-p"], capture_output=True, check=True).stdout)
+
+
+def crashed() -> bool:
+    log = adb("logcat", "-d", check=False)
+    return any(PACKAGE in block for block in log.split("FATAL EXCEPTION")[1:])
+
+
+APP_LOG = re.compile(rf"{PACKAGE}|monodroid|mono-rt|DOTNET|AndroidRuntime|ActivityTaskManager|HybridWebView|chromium")
+
+
+def fail(message: str):
+    print(f"FAIL: {message}")
+    shot("failed")
+    print("Installed:", adb("shell", "pm", "list", "packages", PACKAGE, check=False).strip() or "no")
+    print("Process:", adb("shell", "pidof", PACKAGE, check=False).strip() or "not running")
+    lines = [line for line in adb("logcat", "-d", check=False).splitlines() if APP_LOG.search(line)]
+    print("\n".join(lines[-80:]))
+    sys.exit(1)
+
+
+def ok(message: str) -> None:
+    print(f"ok: {message}")
+    if crashed():
+        fail("the app crashed")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("apk")
+    parser.add_argument("--server", help="the address the app checks, as the device sees it")
+    parser.add_argument("--live", action="store_true", help="also check the live stream (needs an open public form)")
+    args = parser.parse_args()
+
+    print(adb("install", "-r", args.apk).strip().splitlines()[-1])
+    adb("logcat", "-c")
+    activity = adb("shell", "cmd", "package", "resolve-activity", "--brief", PACKAGE).strip().splitlines()[-1]
+    if "/" not in activity:
+        fail(f"no launcher activity: {activity}")
+    # -W waits until the first frame is drawn and prints the launch time (TotalTime, in ms).
+    launch = adb("shell", "am", "start", "-W", "-n", activity, check=False)
+    print("\n".join(line for line in launch.splitlines() if re.match(r"(Status|LaunchState|TotalTime|Error)", line)))
+    wait_for(r"^Check connection$", 60)
+    total = re.search(r"TotalTime: (\d+)", launch)
+    ok(f"first screen shown; cold start {total.group(1) if total else 'unknown'} ms (debug build)")
+    shot("server")
+
+    if args.server:
+        field = next(n for n in nodes() if n.get("class") == "android.widget.EditText")
+        tap(field)
+        adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+        for _ in range(len(label(field))):
+            adb("shell", "input", "keyevent", "KEYCODE_DEL")
+        adb("shell", "input", "text", args.server)
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")  # close the keyboard
+        tap(wait_for(r"^Check connection$"))
+        end = time.monotonic() + 30
+        while sum(label(n) == "ok" for n in nodes()) < 2:
+            if time.monotonic() > end:
+                fail("the APIs did not both answer ok: " + ", ".join(label(n) for n in nodes() if "eachable" in label(n)))
+            time.sleep(0.5)
+        ok(f"both APIs answer through the app at {args.server}")
+        shot("server-ok")
+        if args.live:
+            tap(wait_for(r"^Check live updates$"))
+            node = wait_for(r"^(Live updates: seq|No open|No signal|Live updates failed|The stream)", 30)
+            if not label(node).startswith("Live updates: seq"):
+                fail(f"live check: {label(node)}")
+            ok(f"live stream through the app: {label(node)}")
+            shot("live-ok")
+
+    tap(wait_for(r"^Survey check$"))
+    wait_for(r'"type":"ready"', 60)
+    ok("the survey rendered in the web view and told the app")
+    shot("survey")
+    tap(wait_for(r"Your name", 10))
+    field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
+    if field is None:
+        fail("no text field in the survey")
+    tap(field)
+    adb("shell", "input", "text", "Ann")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap(wait_for(r"^Complete$"))
+    wait_for(r'"type":"completed".*"name":"Ann"', 30)
+    ok("the survey completed and sent its answers to the app")
+    shot("survey-done")
+
+
+if __name__ == "__main__":
+    main()
