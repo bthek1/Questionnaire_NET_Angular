@@ -228,14 +228,14 @@ export interface paths {
         patch: operations["UpdateForm"];
         trace?: never;
     };
-    "/api/forms/{id}/events": {
+    "/api/forms/{id}/commands": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["ListFormEvents"];
+        get: operations["ListRespondentCommands"];
         put?: never;
         post?: never;
         delete?: never;
@@ -468,30 +468,30 @@ export interface paths {
         patch: operations["RenameFormByToken"];
         trace?: never;
     };
-    "/api/tenants/{tenant}/forms/by-token/{token}/events": {
+    "/api/tenants/{tenant}/forms/by-token/{token}/commands": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["ListFormEventsByToken"];
+        get: operations["ListRespondentCommandsByToken"];
         put?: never;
-        post: operations["AppendFormEvents"];
+        post: operations["AppendRespondentCommands"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/tenants/{tenant}/forms/by-token/{token}/events/stream": {
+    "/api/tenants/{tenant}/forms/by-token/{token}/commands/stream": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["StreamFormEventsByToken"];
+        get: operations["StreamRespondentCommandsByToken"];
         put?: never;
         post?: never;
         delete?: never;
@@ -552,8 +552,8 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        AppendFormEventsRequest: {
-            events: null | components["schemas"]["FormEventInput"][];
+        AppendRespondentCommandsRequest: {
+            commands: null | components["schemas"]["RespondentCommandInput"][];
         };
         BatteryDto: {
             /** Format: uuid */
@@ -759,8 +759,8 @@ export interface components {
             /** Format: date-time */
             lastAt: string;
             /** Format: int32 */
-            eventCount: number;
-            events: components["schemas"]["FormEventDto"][];
+            commandCount: number;
+            commands: components["schemas"]["RespondentCommandDto"][];
         };
         FormCountDto: {
             /** Format: uuid */
@@ -791,24 +791,6 @@ export interface components {
             updatedAt: string;
             /** Format: uuid */
             tenantId: string;
-        };
-        FormEventDto: {
-            /** Format: int32 */
-            seq: number;
-            type: string;
-            /** Format: date-time */
-            at: string;
-            payload: components["schemas"]["JsonElement"];
-            visitor: null | string;
-            mine: boolean;
-        };
-        FormEventInput: {
-            /** Format: int32 */
-            seq: null | number;
-            type: null | string;
-            /** Format: date-time */
-            at: null | string;
-            payload: components["schemas"]["JsonElement"];
         };
         FormSignalDto: {
             /** Format: int32 */
@@ -899,6 +881,24 @@ export interface components {
         };
         RenameRequest: {
             name?: null | string;
+        };
+        RespondentCommandDto: {
+            /** Format: int32 */
+            seq: number;
+            command: string;
+            /** Format: date-time */
+            at: string;
+            payload: components["schemas"]["JsonElement"];
+            visitor: null | string;
+            mine: boolean;
+        };
+        RespondentCommandInput: {
+            /** Format: int32 */
+            seq: null | number;
+            command: null | string;
+            /** Format: date-time */
+            at: null | string;
+            payload: components["schemas"]["JsonElement"];
         };
         ShareLinkDto: {
             /** Format: uuid */
@@ -1768,7 +1768,7 @@ export interface operations {
             };
         };
     };
-    ListFormEvents: {
+    ListRespondentCommands: {
         parameters: {
             query?: never;
             header?: never;
@@ -1785,7 +1785,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FormEventDto"][];
+                    "application/json": components["schemas"]["RespondentCommandDto"][];
                 };
             };
             /** @description Not Found */
@@ -2492,7 +2492,7 @@ export interface operations {
             };
         };
     };
-    ListFormEventsByToken: {
+    ListRespondentCommandsByToken: {
         parameters: {
             query?: {
                 after?: number;
@@ -2512,7 +2512,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FormEventDto"][];
+                    "application/json": components["schemas"]["RespondentCommandDto"][];
                 };
             };
             /** @description Not Found */
@@ -2526,7 +2526,7 @@ export interface operations {
             };
         };
     };
-    AppendFormEvents: {
+    AppendRespondentCommands: {
         parameters: {
             query?: never;
             header?: never;
@@ -2538,7 +2538,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AppendFormEventsRequest"];
+                "application/json": components["schemas"]["AppendRespondentCommandsRequest"];
             };
         };
         responses: {
@@ -2578,7 +2578,7 @@ export interface operations {
             };
         };
     };
-    StreamFormEventsByToken: {
+    StreamRespondentCommandsByToken: {
         parameters: {
             query?: never;
             header?: never;

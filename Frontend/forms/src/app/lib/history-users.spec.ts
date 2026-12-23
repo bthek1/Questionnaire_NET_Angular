@@ -1,9 +1,10 @@
-import type { FormEvent } from './form-events'
+import type { RespondentCommand } from './respondent-commands'
 import { historyUsers } from './history-users'
 
-const event = (seq: number, who: Partial<FormEvent> = {}) =>
-  ({ seq, at: '', type: 'opened', payload: {}, ...who }) as FormEvent
-const labels = (events: FormEvent[]) => [...historyUsers(events).values()].map((u) => u.label)
+const event = (seq: number, who: Partial<RespondentCommand> = {}) =>
+  ({ seq, at: '', command: 'OpenForm', payload: {}, ...who }) as RespondentCommand
+const labels = (events: RespondentCommand[]) =>
+  [...historyUsers(events).values()].map((u) => u.label)
 
 describe('historyUsers', () => {
   it('numbers users by first appearance, and the own browser keeps its number', () => {

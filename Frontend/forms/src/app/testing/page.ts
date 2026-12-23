@@ -8,7 +8,7 @@ import { AuthService } from '@shared/api/auth.service'
 import { of } from 'rxjs'
 import { apiInterceptor } from '@/api/http'
 import { SurveyRenderer, type ValueChange } from '@/survey/survey-renderer'
-import type { Step } from '@/lib/form-events'
+import type { Step } from '@/lib/respondent-commands'
 
 /** Stands in for SurveyRenderer so page specs do not render SurveyJS in jsdom. */
 @Component({

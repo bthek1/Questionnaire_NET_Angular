@@ -6,7 +6,7 @@ export interface Step {
   pageNo: number
 }
 
-interface EventBase {
+interface CommandBase {
   seq: number
   /** Client time, ISO 8601. */
   at: string
@@ -20,57 +20,57 @@ interface EventBase {
 }
 
 /**
- * One respondent interaction. The log is append-only: a jump back is a new `jumped`
- * event, never a deletion. Backend/src/FormBuilder.FormApi/Data/FormEventFold.cs mirrors
- * `fold`, and both read testdata/form-events.json, so change them together.
+ * One respondent interaction, as the API names it. The log is append-only: a jump back is
+ * a new `JumpTo` command, never a deletion. Backend/src/FormBuilder.FormApi/Data/FormEventFold.cs
+ * mirrors `fold`, and both read testdata/respondent-commands.json, so change them together.
  */
-export type FormEvent = EventBase &
+export type RespondentCommand = CommandBase &
   (
-    | { type: 'started'; payload: { data: Answers; pageNo: number; formHash: string } }
+    | { command: 'StartForm'; payload: { data: Answers; pageNo: number; formHash: string } }
     | {
-        type: 'value_changed'
+        command: 'ChangeAnswer'
         // title and derived are for display only; fold ignores them.
         payload: { name: string; value?: unknown; title?: string; derived?: boolean }
       }
-    | { type: 'page_changed'; payload: { pageNo: number } }
-    | { type: 'jumped'; payload: { toSeq: number } }
-    | { type: 'completed'; payload: Record<string, never> }
-    // A later page load resumed the log; `started` marks the first one.
-    | { type: 'opened'; payload: Record<string, never> }
+    | { command: 'ChangePage'; payload: { pageNo: number } }
+    | { command: 'JumpTo'; payload: { toSeq: number } }
+    | { command: 'CompleteForm'; payload: Record<string, never> }
+    // A later page load resumed the log; `StartForm` marks the first one.
+    | { command: 'OpenForm'; payload: Record<string, never> }
     // The page unloaded or the respondent left the survey. Best effort: sent by beacon.
-    | { type: 'closed'; payload: Record<string, never> }
+    | { command: 'CloseForm'; payload: Record<string, never> }
   )
 
-export type FormEventType = FormEvent['type']
-export type PayloadOf<T extends FormEventType> = Extract<FormEvent, { type: T }>['payload']
+export type CommandName = RespondentCommand['command']
+export type PayloadOf<T extends CommandName> = Extract<RespondentCommand, { command: T }>['payload']
 
 /** The state after each event: `fold(events)[i]` belongs to `events[i]`. */
-export function fold(events: readonly FormEvent[]): Step[] {
+export function fold(events: readonly RespondentCommand[]): Step[] {
   const bySeq = new Map<number, Step>()
   const steps: Step[] = []
   let cur: Step = { data: {}, pageNo: 0 }
   for (const e of events) {
-    switch (e.type) {
-      case 'started':
+    switch (e.command) {
+      case 'StartForm':
         cur = { data: structuredClone(e.payload.data), pageNo: e.payload.pageNo }
         break
-      case 'value_changed': {
+      case 'ChangeAnswer': {
         const data = { ...cur.data }
         if (isEmpty(e.payload.value)) delete data[e.payload.name]
         else data[e.payload.name] = structuredClone(e.payload.value)
         cur = { ...cur, data }
         break
       }
-      case 'page_changed':
+      case 'ChangePage':
         cur = { ...cur, pageNo: e.payload.pageNo }
         break
-      case 'jumped':
+      case 'JumpTo':
         // A jump to an unknown or later seq keeps the state, so a damaged log still replays.
         cur = bySeq.get(e.payload.toSeq) ?? cur
         break
-      case 'completed':
-      case 'opened':
-      case 'closed':
+      case 'CompleteForm':
+      case 'OpenForm':
+      case 'CloseForm':
         break
     }
     bySeq.set(e.seq, cur)
@@ -90,14 +90,14 @@ export function isEmpty(value: unknown): boolean {
 }
 
 /** The next event in the log: seq follows the last one, `at` is now. */
-export function nextEvent<T extends FormEventType>(
-  events: readonly FormEvent[],
-  type: T,
+export function nextCommand<T extends CommandName>(
+  events: readonly RespondentCommand[],
+  command: T,
   payload: PayloadOf<T>,
   now: Date = new Date(),
-): FormEvent {
+): RespondentCommand {
   const seq = events.length ? events[events.length - 1].seq + 1 : 0
-  return { seq, at: now.toISOString(), type, payload } as FormEvent
+  return { seq, at: now.toISOString(), command, payload } as RespondentCommand
 }
 
 /**
@@ -150,31 +150,33 @@ export function formatValue(value: unknown, max = 40): string {
 }
 
 /** The codes of the browsers in a log, in order of appearance. */
-export function browserCodes(events: readonly FormEvent[]): string[] {
+export function browserCodes(events: readonly RespondentCommand[]): string[] {
   return [...new Set(events.flatMap((e) => e.visitor || []))]
 }
 
 /**
  * A short label and detail for one event, or undefined for events a person need not
- * see: `jumped` (the history graph draws it) and derived answers.
+ * see: `JumpTo` (the history graph draws it) and derived answers.
  */
-export function describeEvent(e: FormEvent): { label: string; detail: string } | undefined {
-  switch (e.type) {
-    case 'started':
+export function describeCommand(
+  e: RespondentCommand,
+): { label: string; detail: string } | undefined {
+  switch (e.command) {
+    case 'StartForm':
       return { label: 'Start', detail: '' }
-    case 'value_changed':
+    case 'ChangeAnswer':
       // Expression results change with every answer they read; listing them is noise.
       if (e.payload.derived) return undefined
       return { label: e.payload.title || e.payload.name, detail: formatValue(e.payload.value) }
-    case 'page_changed':
+    case 'ChangePage':
       return { label: `Page ${e.payload.pageNo + 1}`, detail: '' }
-    case 'jumped':
+    case 'JumpTo':
       return undefined
-    case 'completed':
+    case 'CompleteForm':
       return { label: 'Completed', detail: '' }
-    case 'opened':
+    case 'OpenForm':
       return { label: 'Opened', detail: '' }
-    case 'closed':
+    case 'CloseForm':
       return { label: 'Closed', detail: '' }
   }
 }

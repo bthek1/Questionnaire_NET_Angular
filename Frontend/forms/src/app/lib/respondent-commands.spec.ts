@@ -1,23 +1,27 @@
-import fixtures from '../../../../../testdata/form-events.json'
+import fixtures from '../../../../../testdata/respondent-commands.json'
 import {
   browserCodes,
-  describeEvent,
+  describeCommand,
   diffAnswers,
   fold,
   formHash,
   formatValue,
-  nextEvent,
-  type FormEvent,
+  nextCommand,
+  type RespondentCommand,
   type Step,
-} from './form-events'
+} from './respondent-commands'
 
-const cases = fixtures as unknown as { name: string; events: FormEvent[]; steps: Step[] }[]
+const cases = fixtures as unknown as {
+  name: string
+  commands: RespondentCommand[]
+  steps: Step[]
+}[]
 
 describe('browserCodes', () => {
-  const event = (seq: number, visitor?: string | null): FormEvent => ({
+  const event = (seq: number, visitor?: string | null): RespondentCommand => ({
     seq,
     at: '2026-01-01T00:00:00Z',
-    type: 'opened',
+    command: 'OpenForm',
     payload: {},
     visitor,
   })
@@ -31,7 +35,7 @@ describe('browserCodes', () => {
 
 describe('fold', () => {
   it.each(cases.map((c) => [c.name, c] as const))('%s', (_, c) => {
-    expect(fold(c.events)).toEqual(c.steps)
+    expect(fold(c.commands)).toEqual(c.steps)
   })
 
   it('returns no steps for an empty log', () => {
@@ -39,14 +43,14 @@ describe('fold', () => {
   })
 
   it('does not share state with the events it reads', () => {
-    const events: FormEvent[] = [
+    const events: RespondentCommand[] = [
       {
         seq: 0,
         at: '',
-        type: 'started',
+        command: 'StartForm',
         payload: { data: { a: { b: 1 } }, pageNo: 0, formHash: '' },
       },
-      { seq: 1, at: '', type: 'value_changed', payload: { name: 'l', value: [1] } },
+      { seq: 1, at: '', command: 'ChangeAnswer', payload: { name: 'l', value: [1] } },
     ]
     const [first, second] = fold(events)
     ;(first.data['a'] as { b: number }).b = 2
@@ -56,21 +60,21 @@ describe('fold', () => {
   })
 })
 
-describe('nextEvent', () => {
+describe('nextCommand', () => {
   const now = new Date('2026-02-03T04:05:06Z')
 
   it('starts at seq 0', () => {
-    expect(nextEvent([], 'page_changed', { pageNo: 1 }, now)).toEqual({
+    expect(nextCommand([], 'ChangePage', { pageNo: 1 }, now)).toEqual({
       seq: 0,
       at: '2026-02-03T04:05:06.000Z',
-      type: 'page_changed',
+      command: 'ChangePage',
       payload: { pageNo: 1 },
     })
   })
 
   it('follows the last seq, even after a gap', () => {
-    const events = cases[4].events
-    expect(nextEvent(events, 'completed', {}, now).seq).toBe(7)
+    const events = cases[4].commands
+    expect(nextCommand(events, 'CompleteForm', {}, now).seq).toBe(7)
   })
 })
 
@@ -123,20 +127,20 @@ describe('formatValue', () => {
   })
 })
 
-describe('describeEvent', () => {
+describe('describeCommand', () => {
   const at = '2026-01-01T00:00:00Z'
 
   it('labels each visible event type', () => {
-    const events: FormEvent[] = [
-      { seq: 0, at, type: 'started', payload: { data: {}, pageNo: 0, formHash: 'h' } },
-      { seq: 1, at, type: 'value_changed', payload: { name: 'q1', title: 'Mood', value: true } },
-      { seq: 2, at, type: 'value_changed', payload: { name: 'q2', value: ['a', 'b'] } },
-      { seq: 3, at, type: 'page_changed', payload: { pageNo: 1 } },
-      { seq: 4, at, type: 'completed', payload: {} },
-      { seq: 5, at, type: 'opened', payload: {} },
-      { seq: 6, at, type: 'closed', payload: {} },
+    const events: RespondentCommand[] = [
+      { seq: 0, at, command: 'StartForm', payload: { data: {}, pageNo: 0, formHash: 'h' } },
+      { seq: 1, at, command: 'ChangeAnswer', payload: { name: 'q1', title: 'Mood', value: true } },
+      { seq: 2, at, command: 'ChangeAnswer', payload: { name: 'q2', value: ['a', 'b'] } },
+      { seq: 3, at, command: 'ChangePage', payload: { pageNo: 1 } },
+      { seq: 4, at, command: 'CompleteForm', payload: {} },
+      { seq: 5, at, command: 'OpenForm', payload: {} },
+      { seq: 6, at, command: 'CloseForm', payload: {} },
     ]
-    expect(events.map(describeEvent)).toEqual([
+    expect(events.map(describeCommand)).toEqual([
       { label: 'Start', detail: '' },
       { label: 'Mood', detail: 'Yes' },
       { label: 'q2', detail: 'a, b' },
@@ -148,13 +152,15 @@ describe('describeEvent', () => {
   })
 
   it('hides jumps and derived answers', () => {
-    expect(describeEvent({ seq: 0, at, type: 'jumped', payload: { toSeq: 0 } })).toBeUndefined()
-    const derived: FormEvent = {
+    expect(
+      describeCommand({ seq: 0, at, command: 'JumpTo', payload: { toSeq: 0 } }),
+    ).toBeUndefined()
+    const derived: RespondentCommand = {
       seq: 1,
       at,
-      type: 'value_changed',
+      command: 'ChangeAnswer',
       payload: { name: 'score', value: 3, derived: true },
     }
-    expect(describeEvent(derived)).toBeUndefined()
+    expect(describeCommand(derived)).toBeUndefined()
   })
 })

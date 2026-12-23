@@ -27,7 +27,7 @@ public sealed class StreamReader(HttpResponseMessage response, IAsyncEnumerator<
         return new StreamReader(r, parser.EnumerateAsync().GetAsyncEnumerator());
     }
 
-    public static string Url(Guid token, string tenant = ApiTest.Public) => $"{tenant}/forms/by-token/{token}/events/stream";
+    public static string Url(Guid token, string tenant = ApiTest.Public) => $"{tenant}/forms/by-token/{token}/commands/stream";
 
     // The next message, or null at the end of the stream.
     public async Task<(string Type, FormSignalDto Data)?> Next() =>
@@ -52,9 +52,9 @@ public class FormStreamTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     private Task<HttpResponseMessage> Append(Guid token, object value, params int[] seqs) =>
-        Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{token}/events", new
+        Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{token}/commands", new
         {
-            events = seqs.Select(seq => new { seq, type = "value_changed", at = "2026-01-01T00:00:00Z", payload = new { name = "q1", value } }),
+            commands = seqs.Select(seq => new { seq, command = "ChangeAnswer", at = "2026-01-01T00:00:00Z", payload = new { name = "q1", value } }),
         });
 
     private ApiHosts Host(string setting, string value) =>

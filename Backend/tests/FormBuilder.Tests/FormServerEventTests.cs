@@ -60,13 +60,13 @@ public class FormServerEventTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal("[]", (await Body(await Client.GetAsync("/api/forms/activity"))).ToJsonString());
         await using (var db = Db()) Assert.Null((await db.Forms.SingleAsync()).StartedAt);
 
-        var events = new[] { new { seq = 0, type = "started", at = "2026-01-01T00:00:00Z", payload = new { data = new { q1 = 1 }, pageNo = 0 } } };
-        Assert.Equal(204, (int)(await Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{token}/events", new { events })).StatusCode);
+        var events = new[] { new { seq = 0, command = "StartForm", at = "2026-01-01T00:00:00Z", payload = new { data = new { q1 = 1 }, pageNo = 0 } } };
+        Assert.Equal(204, (int)(await Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{token}/commands", new { commands = events })).StatusCode);
         await Submit(token);
 
-        foreach (var url in new[] { $"{Public}/forms/by-token/{token}/events", $"/api/forms/{id}/events" })
-            Assert.Equal("started", (string?)(await Body(await Client.GetAsync(url))).AsArray().Single()!["type"]);
-        Assert.Equal(1, (int)(await Body(await Client.GetAsync("/api/forms/activity")))[0]!["eventCount"]!);
+        foreach (var url in new[] { $"{Public}/forms/by-token/{token}/commands", $"/api/forms/{id}/commands" })
+            Assert.Equal("StartForm", (string?)(await Body(await Client.GetAsync(url))).AsArray().Single()!["command"]);
+        Assert.Equal(1, (int)(await Body(await Client.GetAsync("/api/forms/activity")))[0]!["commandCount"]!);
         await using var after = Db();
         var form = await after.Forms.SingleAsync();
         Assert.Equal((true, 0), (form.EventsMatch, form.EventGaps));
@@ -80,7 +80,7 @@ public class FormServerEventTests(PostgresFixture fx) : ApiTest(fx)
         var (id, token) = await CreateForm();
 
         var events = new[] { new { seq = 0, type, at = "2026-01-01T00:00:00Z", payload = new { } } };
-        Assert.Equal(400, (int)(await Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{token}/events", new { events })).StatusCode);
+        Assert.Equal(400, (int)(await Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{token}/commands", new { commands = events })).StatusCode);
 
         Assert.Single(await ServerRows(id));
     }

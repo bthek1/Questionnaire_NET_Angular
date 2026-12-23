@@ -197,23 +197,23 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 
 `RecordedSurvey` (`Frontend/forms/src/app/survey/recorded-survey.ts`) records each respondent interaction. Each event is `{ seq, type, at, payload }`. `seq` counts from 0 per form, and `at` is the client time. The server stores it as a respondent row of `command_log` (`payload_json`, with the type as a command, issue #31). The form's `CreateForm` and `SubmitForm` rows have no `seq` and never reach the frontend as events ([Server events](../../Backend/README.md#server-events)).
 
-| `type` | `payload` | Fold effect |
+| `command` | `payload` | Fold effect |
 |---|---|---|
-| `started` | `{ data, pageNo, formHash }` | State becomes `data` on `pageNo`. `formHash` is FNV-1a over the key-sorted definition |
-| `value_changed` | `{ name, value?, title?, derived? }` | Sets `data[name]`. A missing, `null`, `""`, `[]` or `{}` value removes the key, as SurveyJS does. `derived: true` marks an expression or trigger result; the panel hides it |
-| `page_changed` | `{ pageNo }` | Sets the page |
-| `jumped` | `{ toSeq }` | State becomes the state after event `toSeq`. An unknown or later seq keeps the state |
-| `completed` | `{}` | No change |
-| `opened` | `{}` | No change. A later page load resumed the log (reload, share link, back/forward cache). `started` marks the first open |
-| `closed` | `{}` | No change. Recorded on `pagehide` or when the respondent leaves the survey in the app, then sent by beacon. Never after `completed` |
+| `StartForm` | `{ data, pageNo, formHash }` | State becomes `data` on `pageNo`. `formHash` is FNV-1a over the key-sorted definition |
+| `ChangeAnswer` | `{ name, value?, title?, derived? }` | Sets `data[name]`. A missing, `null`, `""`, `[]` or `{}` value removes the key, as SurveyJS does. `derived: true` marks an expression or trigger result; the panel hides it |
+| `ChangePage` | `{ pageNo }` | Sets the page |
+| `JumpTo` | `{ toSeq }` | State becomes the state after event `toSeq`. An unknown or later seq keeps the state |
+| `CompleteForm` | `{}` | No change |
+| `OpenForm` | `{}` | No change. A later page load resumed the log (reload, share link, back/forward cache). `StartForm` marks the first open |
+| `CloseForm` | `{}` | No change. Recorded on `pagehide` or when the respondent leaves the survey in the app, then sent by beacon. Never after `CompleteForm` |
 
-- `closed` is best effort. A browser that is killed without `pagehide` (common on phones) leaves a session with no `closed`. Tab switches are not closes.
-- The log is append-only. Time travel appends `jumped` and never deletes events, so the replay shows the respondent going back. `jumped` is appended only when the respondent changes an answer or completes from the earlier point; looking at it logs nothing.
-- After a restore, SurveyJS recomputes expressions. `RecordedSurvey` records the difference as `derived` `value_changed` events, so the fold still matches the model.
-- The first stored event sets `forms.started_at`. Form status is `formStatus()` in `Frontend/forms/src/app/lib/form-status.ts`: Pending (no events), In progress (`startedAt`, no `submittedAt`), Submitted. Opening the share link records `started`, so an opened form is already In progress.
+- `CloseForm` is best effort. A browser that is killed without `pagehide` (common on phones) leaves a session with no `CloseForm`. Tab switches are not closes.
+- The log is append-only. Time travel appends `JumpTo` and never deletes events, so the replay shows the respondent going back. `JumpTo` is appended only when the respondent changes an answer or completes from the earlier point; looking at it logs nothing.
+- After a restore, SurveyJS recomputes expressions. `RecordedSurvey` records the difference as `derived` `ChangeAnswer` events, so the fold still matches the model.
+- The first stored event sets `forms.started_at`. Form status is `formStatus()` in `Frontend/forms/src/app/lib/form-status.ts`: Pending (no events), In progress (`startedAt`, no `submittedAt`), Submitted. Opening the share link records `StartForm`, so an opened form is already In progress.
 - `fold(events).at(-1).data` must equal the submitted `answers`. The backend checks this at submit (`forms.events_match`, `forms.event_gaps`).
-- Event text for people comes from `describeEvent` in `Frontend/forms/src/app/lib/form-events.ts`: the history panel and the activity page (`/activity`) both use it, and it hides `jumped` and `derived` events. Do not write a second label switch.
-- `fold` exists twice: `Frontend/forms/src/app/lib/form-events.ts` and `Backend/src/FormBuilder.FormApi/Data/FormEventFold.cs`. Both run the cases in `testdata/form-events.json`. To add a type, follow [add-form-event-type.prompt.md](../prompts/add-form-event-type.prompt.md).
+- Event text for people comes from `describeCommand` in `Frontend/forms/src/app/lib/respondent-commands.ts`: the history panel and the activity page (`/activity`) both use it, and it hides `JumpTo` and `derived` events. Do not write a second label switch.
+- `fold` exists twice: `Frontend/forms/src/app/lib/respondent-commands.ts` and `Backend/src/FormBuilder.FormApi/Data/FormEventFold.cs`. Both run the cases in `testdata/respondent-commands.json`. To add a type, follow [add-respondent-command.prompt.md](../prompts/add-respondent-command.prompt.md).
 
 ---
 

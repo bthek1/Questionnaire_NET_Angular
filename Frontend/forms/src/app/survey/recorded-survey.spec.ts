@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
 import type { Model } from 'survey-core'
 import { apiInterceptor } from '@/api/http'
-import { fold, formHash, type FormEvent } from '@/lib/form-events'
+import { fold, formHash, type RespondentCommand } from '@/lib/respondent-commands'
 import { RecordedSurvey } from './recorded-survey'
 import { SurveyRenderer } from './survey-renderer'
 
@@ -38,11 +38,11 @@ const json = {
 }
 
 const TOKEN = 'tok'
-const EVENTS_URL = `/api/tenants/org/forms/by-token/${TOKEN}/events`
+const COMMANDS_URL = `/api/tenants/org/forms/by-token/${TOKEN}/commands`
 
 interface Options {
   /** With a token the log is stored: answer its GET with these events or an error status. */
-  stored?: FormEvent[] | number
+  stored?: RespondentCommand[] | number
 }
 
 async function setup(surveyJson: object = json, { stored }: Options = {}) {
@@ -62,9 +62,9 @@ async function setup(surveyJson: object = json, { stored }: Options = {}) {
   fixture.detectChanges()
   await settle()
   if (typeof stored === 'number') {
-    http.expectOne(EVENTS_URL).flush({ detail: 'error' }, { status: stored, statusText: 'Error' })
+    http.expectOne(COMMANDS_URL).flush({ detail: 'error' }, { status: stored, statusText: 'Error' })
   } else if (stored) {
-    http.expectOne(EVENTS_URL).flush(stored)
+    http.expectOne(COMMANDS_URL).flush(stored)
   }
   await settle()
 
@@ -90,14 +90,14 @@ async function setup(surveyJson: object = json, { stored }: Options = {}) {
   /** Answers the pending append and returns the seqs it carried. */
   const appended = async (status = 204) => {
     await settle()
-    const req = http.expectOne({ method: 'POST', url: EVENTS_URL })
-    const seqs = (req.request.body as { events: FormEvent[] }).events.map((e) => e.seq)
+    const req = http.expectOne({ method: 'POST', url: COMMANDS_URL })
+    const seqs = (req.request.body as { commands: RespondentCommand[] }).commands.map((e) => e.seq)
     if (status === 204) req.flush(null, { status: 204, statusText: 'No Content' })
     else {
       req.flush({ detail: 'error' }, { status, statusText: 'Error' })
       await settle()
       // A refused send asks what others stored. Here: nothing.
-      http.expectOne((r) => r.method === 'GET' && r.url === EVENTS_URL).flush([])
+      http.expectOne((r) => r.method === 'GET' && r.url === COMMANDS_URL).flush([])
     }
     await settle()
     return seqs
@@ -111,7 +111,7 @@ describe('RecordedSurvey', () => {
     expect(log()).toEqual([
       expect.objectContaining({
         seq: 0,
-        type: 'started',
+        command: 'StartForm',
         payload: { data: { name: 'Anon', double: 0 }, pageNo: 0, formHash: formHash(json) },
       }),
     ])
@@ -152,7 +152,7 @@ describe('RecordedSurvey', () => {
   it('records expression results but does not list them', async () => {
     const { model, log, rows } = await setup()
     model().setValue('age', 4)
-    expect(log().map((e) => e.type === 'value_changed' && e.payload.name)).toContain('double')
+    expect(log().map((e) => e.command === 'ChangeAnswer' && e.payload.name)).toContain('double')
     expect(rows()).toHaveLength(2)
   })
 
@@ -186,9 +186,9 @@ describe('RecordedSurvey', () => {
     model().setValue('tags', ['b'])
 
     expect(log().slice(-2)).toEqual([
-      expect.objectContaining({ type: 'jumped', payload: { toSeq: 2 } }),
+      expect.objectContaining({ command: 'JumpTo', payload: { toSeq: 2 } }),
       expect.objectContaining({
-        type: 'value_changed',
+        command: 'ChangeAnswer',
         payload: expect.objectContaining({ name: 'tags', value: ['b'] }),
       }),
     ])
@@ -298,14 +298,14 @@ describe('RecordedSurvey', () => {
     model().setValue('name', 'Ada')
     rows()[1].click()
     model().nextPage()
-    expect(log().at(-1)!.type).toBe('value_changed')
+    expect(log().at(-1)!.command).toBe('ChangeAnswer')
     model().setValue('ok', true)
 
     expect(
       log()
         .slice(-3)
-        .map((e) => e.type),
-    ).toEqual(['jumped', 'page_changed', 'value_changed'])
+        .map((e) => e.command),
+    ).toEqual(['JumpTo', 'ChangePage', 'ChangeAnswer'])
     expect(last()).toEqual({ data: model().data, pageNo: 1 })
   })
 
@@ -320,8 +320,8 @@ describe('RecordedSurvey', () => {
     expect(
       log()
         .slice(-2)
-        .map((e) => e.type),
-    ).toEqual(['jumped', 'completed'])
+        .map((e) => e.command),
+    ).toEqual(['JumpTo', 'CompleteForm'])
     expect(last().data).toEqual({ name: 'Anon', age: 4, double: 8 })
     expect(completed).toEqual([last().data])
   })
@@ -338,8 +338,8 @@ describe('RecordedSurvey', () => {
     expect(
       log()
         .slice(-2)
-        .map((e) => e.type),
-    ).toEqual(['jumped', 'value_changed'])
+        .map((e) => e.command),
+    ).toEqual(['JumpTo', 'ChangeAnswer'])
     expect(last()).toEqual({ data: model().data, pageNo: 0 })
   })
 
@@ -380,7 +380,7 @@ describe('RecordedSurvey', () => {
     const { model, log, rows } = await setup()
     model().nextPage()
     expect(log().at(-1)).toEqual(
-      expect.objectContaining({ type: 'page_changed', payload: { pageNo: 1 } }),
+      expect.objectContaining({ command: 'ChangePage', payload: { pageNo: 1 } }),
     )
     expect(rows()[0].textContent).toContain('Page 2')
   })
@@ -390,7 +390,7 @@ describe('RecordedSurvey', () => {
     model().setValue('age', 2)
     model().doComplete()
     await settle()
-    expect(log().at(-1)!.type).toBe('completed')
+    expect(log().at(-1)!.command).toBe('CompleteForm')
     expect(completed).toEqual([{ name: 'Anon', age: 2, double: 4 }])
   })
 
@@ -401,9 +401,9 @@ describe('RecordedSurvey', () => {
     fixture.detectChanges()
     TestBed.tick()
     expect(model().data).toEqual({ name: 'Anon', age: 5, double: 10 })
-    expect(log().filter((e) => e.type === 'started')).toHaveLength(1)
+    expect(log().filter((e) => e.command === 'StartForm')).toHaveLength(1)
     // A rebuild in the same page load is not a new open.
-    expect(log().some((e) => e.type === 'opened')).toBe(false)
+    expect(log().some((e) => e.command === 'OpenForm')).toBe(false)
   })
 
   it('logs what an expression recomputed to after a jump, once the jump is logged', async () => {
@@ -417,13 +417,13 @@ describe('RecordedSurvey', () => {
     model().setValue('name', 'Bo')
     expect(last().data).toEqual(model().data)
     expect(log().slice(-3)).toEqual([
-      expect.objectContaining({ type: 'jumped', payload: { toSeq: 1 } }),
+      expect.objectContaining({ command: 'JumpTo', payload: { toSeq: 1 } }),
       expect.objectContaining({
-        type: 'value_changed',
+        command: 'ChangeAnswer',
         payload: { name: 'double', value: 0, derived: true },
       }),
       expect.objectContaining({
-        type: 'value_changed',
+        command: 'ChangeAnswer',
         payload: expect.objectContaining({ name: 'name' }),
       }),
     ])
@@ -468,7 +468,7 @@ describe('RecordedSurvey', () => {
       TestBed.resetTestingModule()
       const second = await setup(json, { stored: log })
       expect(second.log().slice(0, -1)).toEqual(log)
-      expect(second.log().at(-1)).toEqual(expect.objectContaining({ seq: 5, type: 'opened' }))
+      expect(second.log().at(-1)).toEqual(expect.objectContaining({ seq: 5, command: 'OpenForm' }))
       expect(second.model().data).toEqual({ name: 'Anon', age: 4, double: 8, ok: true })
       expect(second.model().currentPageNo).toBe(1)
       expect(second.rows()[0].textContent).toContain('Opened')
@@ -504,7 +504,7 @@ describe('RecordedSurvey', () => {
       rows()[1].click()
       void fixture.componentInstance.flush()
       await settle()
-      http.expectNone({ method: 'POST', url: EVENTS_URL })
+      http.expectNone({ method: 'POST', url: COMMANDS_URL })
 
       model().setValue('name', 'Bo')
       void fixture.componentInstance.flush()
@@ -533,8 +533,8 @@ describe('RecordedSurvey', () => {
       const { model, fixture, http, log } = await setup(json, { stored: 500 })
       model().setValue('age', 1)
       expect(await fixture.componentInstance.flush()).toBe(true)
-      http.expectNone({ method: 'POST', url: EVENTS_URL })
-      expect(log().map((e) => e.type)).toEqual(['started', 'value_changed', 'value_changed'])
+      http.expectNone({ method: 'POST', url: COMMANDS_URL })
+      expect(log().map((e) => e.command)).toEqual(['StartForm', 'ChangeAnswer', 'ChangeAnswer'])
     })
 
     it('beacons the queue when the page is hidden and when it is destroyed', async () => {
@@ -545,22 +545,22 @@ describe('RecordedSurvey', () => {
       Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
       document.dispatchEvent(new Event('visibilitychange'))
       expect(fetch).toHaveBeenCalledWith(
-        EVENTS_URL,
+        COMMANDS_URL,
         expect.objectContaining({ method: 'POST', keepalive: true }),
       )
       const body = JSON.parse(
         (fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body as string,
       )
-      expect(body.events.map((e: FormEvent) => e.seq)).toEqual([0])
+      expect(body.commands.map((e: RespondentCommand) => e.seq)).toEqual([0])
 
       fixture.destroy()
       expect(fetch).toHaveBeenCalledTimes(2)
       const last = JSON.parse(
         (fetch.mock.calls[1] as unknown as [string, RequestInit])[1].body as string,
-      ) as { events: FormEvent[] }
-      expect(last.events.map((e) => [e.seq, e.type])).toEqual([
-        [0, 'started'],
-        [1, 'closed'],
+      ) as { commands: RespondentCommand[] }
+      expect(last.commands.map((e) => [e.seq, e.command])).toEqual([
+        [0, 'StartForm'],
+        [1, 'CloseForm'],
       ])
     })
 
@@ -568,18 +568,18 @@ describe('RecordedSurvey', () => {
       const fetch = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })))
       vi.stubGlobal('fetch', fetch)
       const { log } = await setup(json, { stored: [] })
-      const types = () => log().map((e) => e.type)
+      const types = () => log().map((e) => e.command)
 
       window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
       window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
-      expect(types()).toEqual(['started', 'closed'])
+      expect(types()).toEqual(['StartForm', 'CloseForm'])
       expect(fetch).toHaveBeenCalledTimes(2)
 
       window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }))
-      expect(types()).toEqual(['started', 'closed'])
+      expect(types()).toEqual(['StartForm', 'CloseForm'])
       window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
       window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
-      expect(types()).toEqual(['started', 'closed', 'opened'])
+      expect(types()).toEqual(['StartForm', 'CloseForm', 'OpenForm'])
     })
 
     it('does not record closed after completed', async () => {
@@ -592,7 +592,7 @@ describe('RecordedSurvey', () => {
       await settle()
       await appended()
       fixture.destroy()
-      expect(log().map((e) => e.type)).toEqual(['started', 'completed'])
+      expect(log().map((e) => e.command)).toEqual(['StartForm', 'CompleteForm'])
     })
   })
 
@@ -631,7 +631,7 @@ describe('RecordedSurvey', () => {
           expect(
             log()
               .slice(before)
-              .some((e) => e.type === 'jumped'),
+              .some((e) => e.command === 'JumpTo'),
           ).toBe(false)
           continue
         }

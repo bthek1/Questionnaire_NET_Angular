@@ -7,9 +7,9 @@ namespace FormBuilder.Tests;
 
 public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
 {
-    private const string Changed = "Someone else changed this form. Load the new events and send yours again.";
+    private const string Changed = "Someone else changed this form. Load the new commands and send yours again.";
 
-    private static string Events(Guid t) => $"{Public}/forms/by-token/{t}/events";
+    private static string Events(Guid t) => $"{Public}/forms/by-token/{t}/commands";
 
     private async Task<Form> SeedForm(DateTime? submittedAt = null)
     {
@@ -17,11 +17,11 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         return await Seed(new Form { FormTypeId = type.Id, SubmittedAt = submittedAt });
     }
 
-    private static object Event(int seq, string type = "value_changed", object? payload = null, string at = "2026-01-01T00:00:00Z") =>
-        new { seq, type, at, payload = payload ?? new { name = "q1", value = seq } };
+    private static object Event(int seq, string command = "ChangeAnswer", object? payload = null, string at = "2026-01-01T00:00:00Z") =>
+        new { seq, command, at, payload = payload ?? new { name = "q1", value = seq } };
 
     private Task<HttpResponseMessage> Append(Guid token, params object[] events) =>
-        Client.PostAsJsonAsync(Events(token), new { events });
+        Client.PostAsJsonAsync(Events(token), new { commands = events });
 
     private async Task<int> Stored(Guid formId)
     {
@@ -35,13 +35,13 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         var form = await SeedForm();
         var r = await Append(form.ShareToken,
             Event(1, payload: new { name = "q1", value = "a", title = "Question 1" }),
-            Event(0, "started", new { data = new { }, pageNo = 0, formHash = "abc" }));
+            Event(0, "StartForm", new { data = new { }, pageNo = 0, formHash = "abc" }));
         Assert.Equal(204, (int)r.StatusCode);
 
         var body = (await Body(await Client.GetAsync(Events(form.ShareToken)))).AsArray();
         Assert.Equal([0, 1], body.Select(e => (int)e!["seq"]!));
-        Assert.Equal(["seq", "type", "at", "payload", "visitor", "mine"], body[0]!.AsObject().Select(p => p.Key));
-        Assert.Equal("started", (string?)body[0]!["type"]);
+        Assert.Equal(["seq", "command", "at", "payload", "visitor", "mine"], body[0]!.AsObject().Select(p => p.Key));
+        Assert.Equal("StartForm", (string?)body[0]!["command"]);
         Assert.True(JsonEquals(body[1]!["payload"], """{"name": "q1", "value": "a", "title": "Question 1"}"""));
         Assert.Equal("2026-01-01T00:00:00Z", (string?)body[1]!["at"]);
     }
@@ -71,7 +71,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         foreach (var other in new[]
         {
             Event(0, payload: new { name = "q1", value = "second" }),
-            Event(0, "page_changed", new { name = "q1", value = "first" }),
+            Event(0, "ChangePage", new { name = "q1", value = "first" }),
             Event(0, payload: new { name = "q1", value = "first" }, at: "2026-01-01T00:00:01Z"),
         })
             await AssertProblem(await Append(form.ShareToken, other, Event(1)), 409, Changed);
@@ -200,8 +200,8 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
     public async Task After_the_submit_only_the_owner_reads_the_log()
     {
         var form = await SeedForm();
-        await Append(form.ShareToken, Event(0, "started", new { data = new { q1 = "secret" } }),
-            Event(1, payload: new { name = "q1", value = "secret" }), Event(2, "completed", new { }));
+        await Append(form.ShareToken, Event(0, "StartForm", new { data = new { q1 = "secret" } }),
+            Event(1, payload: new { name = "q1", value = "secret" }), Event(2, "CompleteForm", new { }));
         var other = await SignedInClient("other@example.com");
         Assert.Equal(3, (await Body(await Anonymous.GetAsync(Events(form.ShareToken)))).AsArray().Count);
 
@@ -211,20 +211,20 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         foreach (var client in new[] { Anonymous, other })
         {
             var log = await Body(await client.GetAsync(Events(form.ShareToken)));
-            Assert.Equal("completed", (string?)Assert.Single(log.AsArray())!["type"]);
+            Assert.Equal("CompleteForm", (string?)Assert.Single(log.AsArray())!["command"]);
             Assert.DoesNotContain("secret", log.ToJsonString());
         }
     }
 
     [Theory]
-    [InlineData("{}", "events", "The Events field is required.")]
-    [InlineData("""{"events": [{"type": "started", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "events[0].seq", "The Seq field is required.")]
-    [InlineData("""{"events": [{"seq": -1, "type": "started", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "events[0].seq", "The field Seq must be between 0 and 2147483647.")]
-    [InlineData("""{"events": [{"seq": 0, "type": "deleted", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "events[0].type", "The Type field must be started, value_changed, page_changed, jumped, completed, opened or closed.")]
-    [InlineData("""{"events": [{"seq": 0, "type": "started", "payload": {}}]}""", "events[0].at", "The At field is required.")]
-    [InlineData("""{"events": [{"seq": 0, "type": "started", "at": "2026-01-01T00:00:00Z"}]}""", "events[0].payload", "The Payload field is required.")]
-    [InlineData("""{"events": [{"seq": 0, "type": "started", "at": "2026-01-01T00:00:00Z", "payload": [1]}]}""", "events[0].payload", "The payload must be a JSON object.")]
-    [InlineData("""{"events": [{"seq": 0, "type": "started", "at": "2026-01-01T00:00:00Z", "payload": {}}, {"seq": 0, "type": "completed", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "events", "Each seq may appear only once in a batch.")]
+    [InlineData("{}", "commands", "The Commands field is required.")]
+    [InlineData("""{"commands": [{"command": "StartForm", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "commands[0].seq", "The Seq field is required.")]
+    [InlineData("""{"commands": [{"seq": -1, "command": "StartForm", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "commands[0].seq", "The field Seq must be between 0 and 2147483647.")]
+    [InlineData("""{"commands": [{"seq": 0, "command": "deleted", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "commands[0].command", "The Command field must be StartForm, ChangeAnswer, ChangePage, JumpTo, CompleteForm, OpenForm or CloseForm.")]
+    [InlineData("""{"commands": [{"seq": 0, "command": "StartForm", "payload": {}}]}""", "commands[0].at", "The At field is required.")]
+    [InlineData("""{"commands": [{"seq": 0, "command": "StartForm", "at": "2026-01-01T00:00:00Z"}]}""", "commands[0].payload", "The Payload field is required.")]
+    [InlineData("""{"commands": [{"seq": 0, "command": "StartForm", "at": "2026-01-01T00:00:00Z", "payload": [1]}]}""", "commands[0].payload", "The payload must be a JSON object.")]
+    [InlineData("""{"commands": [{"seq": 0, "command": "StartForm", "at": "2026-01-01T00:00:00Z", "payload": {}}, {"seq": 0, "command": "CompleteForm", "at": "2026-01-01T00:00:00Z", "payload": {}}]}""", "commands", "Each seq may appear only once in a batch.")]
     public async Task Invalid_batches_return_400_with_the_field_error(string payload, string field, string message)
     {
         var form = await SeedForm();
@@ -240,7 +240,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         var form = await SeedForm();
         var events = Enumerable.Range(0, 501).Select(i => Event(i)).ToArray();
         var errors = await Errors(await Append(form.ShareToken, events));
-        Assert.Equal("A batch holds at most 500 events.", (string?)errors["events"]![0]);
+        Assert.Equal("A batch holds at most 500 commands.", (string?)errors["commands"]![0]);
     }
 
     [Fact]
@@ -248,7 +248,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
     {
         var form = await SeedForm();
         var errors = await Errors(await Append(form.ShareToken, Event(0, payload: new { name = "q1", value = new string('x', 64 * 1024) })));
-        Assert.Equal("The payload may be at most 64 KB.", (string?)errors["events[0].payload"]![0]);
+        Assert.Equal("The payload may be at most 64 KB.", (string?)errors["commands[0].payload"]![0]);
     }
 
     [Fact]
@@ -259,12 +259,12 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         await using (var db = Db())
         {
             db.CommandLog.AddRange(Enumerable.Range(0, 5000).Select(i =>
-                RespondentRow(form.Id, i, "page_changed", """{"pageNo": 0}""", at, at)));
+                RespondentRow(form.Id, i, "ChangePage", """{"pageNo": 0}""", at, at)));
             await db.SaveChangesAsync();
         }
 
-        await AssertProblem(await Append(form.ShareToken, Event(5000)), 400, "A form stores at most 5000 events.");
-        Assert.Equal(204, (int)(await Append(form.ShareToken, Event(4999, "page_changed", new { pageNo = 0 }))).StatusCode);
+        await AssertProblem(await Append(form.ShareToken, Event(5000)), 400, "A form stores at most 5000 commands.");
+        Assert.Equal(204, (int)(await Append(form.ShareToken, Event(4999, "ChangePage", new { pageNo = 0 }))).StatusCode);
         Assert.Equal(5000, await Stored(form.Id));
     }
 
@@ -276,9 +276,9 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         await Append(form.ShareToken, Event(1), Event(0));
         await Append(other.ShareToken, Event(0));
 
-        var body = (await Body(await Client.GetAsync($"/api/forms/{form.Id}/events"))).AsArray();
+        var body = (await Body(await Client.GetAsync($"/api/forms/{form.Id}/commands"))).AsArray();
         Assert.Equal([0, 1], body.Select(e => (int)e!["seq"]!));
-        await AssertProblem(await Client.GetAsync($"/api/forms/{Guid.NewGuid()}/events"), 404, "Form not found.");
+        await AssertProblem(await Client.GetAsync($"/api/forms/{Guid.NewGuid()}/commands"), 404, "Form not found.");
     }
 
     private Task<HttpResponseMessage> SubmitForm(Guid token, object answers) =>
@@ -291,7 +291,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     private static object Started(object? data = null) =>
-        Event(0, "started", new { data = data ?? new { }, pageNo = 0, formHash = "x" });
+        Event(0, "StartForm", new { data = data ?? new { }, pageNo = 0, formHash = "x" });
 
     [Fact]
     public async Task Submit_records_a_match_when_the_log_folds_to_the_answers()
@@ -300,7 +300,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         await Append(form.ShareToken, Started(new { name = "Anon" }),
             Event(1, payload: new { name = "mood", value = 3 }),
             Event(2, payload: new { name = "tags", value = new[] { "a" } }),
-            Event(3, "completed", new { }));
+            Event(3, "CompleteForm", new { }));
         Assert.Equal(200, (int)(await SubmitForm(form.ShareToken, new { tags = new[] { "a" }, mood = 3, name = "Anon" })).StatusCode);
 
         var saved = await Reload(form.Id);

@@ -3,24 +3,24 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
 import type { Model } from 'survey-core'
-import type { FormEvent } from '@/lib/form-events'
+import type { RespondentCommand } from '@/lib/respondent-commands'
 import { FakeEventSource } from '@/testing/event-source'
 import { RecordedSurvey } from './recorded-survey'
 import { SurveyRenderer } from './survey-renderer'
 
 // When an open form sends and loads: on changes, on signals from the stream, and on its timers.
 
-const URL = '/api/tenants/org/forms/by-token/tok/events'
+const URL = '/api/tenants/org/forms/by-token/tok/commands'
 const json = {
   elements: [
     { type: 'text', name: 'a' },
     { type: 'text', name: 'b' },
   ],
 }
-const other = (seq: number, name: string, value: string): FormEvent => ({
+const other = (seq: number, name: string, value: string): RespondentCommand => ({
   seq,
   at: '2026-01-01T00:00:00Z',
-  type: 'value_changed',
+  command: 'ChangeAnswer',
   payload: { name, value },
 })
 
@@ -57,7 +57,7 @@ function setHidden(hidden: boolean) {
   })
 }
 
-/** A form that is open, with its `started` event stored as seq 0. */
+/** A form that is open, with its `StartForm` event stored as seq 0. */
 async function setup() {
   TestBed.configureTestingModule({
     providers: [provideHttpClient(), provideHttpClientTesting()],
@@ -74,7 +74,7 @@ async function setup() {
     await vi.advanceTimersByTimeAsync(0)
   }
   const loads = () => http.match((r) => r.method === 'GET' && r.url === URL)
-  const load = async (events: FormEvent[], after: number) => {
+  const load = async (events: RespondentCommand[], after: number) => {
     const [req, ...rest] = loads()
     expect(rest).toHaveLength(0)
     expect(req.request.params.get('after')).toBe(String(after))
@@ -86,7 +86,7 @@ async function setup() {
   const sent = async (status = 204) => {
     const [req, ...rest] = sends()
     expect(rest).toHaveLength(0)
-    const seqs = (req.request.body as { events: FormEvent[] }).events.map((e) => e.seq)
+    const seqs = (req.request.body as { commands: RespondentCommand[] }).commands.map((e) => e.seq)
     req.flush(null, { status, statusText: 'x' })
     await wait()
     return seqs
@@ -259,7 +259,7 @@ describe('without signals', () => {
     expect(FakeEventSource.open).toHaveLength(1)
     await wait()
     const http = TestBed.inject(HttpTestingController)
-    // The `closed` and `opened` events go out first, then the page looks for news.
+    // The `CloseForm` and `OpenForm` events go out first, then the page looks for news.
     http.expectOne({ method: 'POST', url: URL }).flush(null, { status: 204, statusText: 'x' })
     await wait()
     await load([], 2)

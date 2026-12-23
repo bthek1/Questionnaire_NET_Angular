@@ -1,12 +1,12 @@
-import type { FormEvent } from './form-events'
+import type { RespondentCommand } from './respondent-commands'
 
-/** Matches FormEventLimits.BatchSize on the backend. */
+/** Matches RespondentLimits.BatchSize on the backend. */
 export const BATCH_SIZE = 500
 
-export interface EventSink {
-  send(events: FormEvent[]): Promise<void>
+export interface CommandSink {
+  send(events: RespondentCommand[]): Promise<void>
   /** Fire and forget, and survives the page closing (fetch keepalive). */
-  beacon(events: FormEvent[]): void
+  beacon(events: RespondentCommand[]): void
   /**
    * Loads what others stored, and may `replace` the queue. Resolves true when there was
    * something new, so a refused batch is worth sending again.
@@ -22,19 +22,19 @@ const MAX_RETRIES = 5
  * with the next flush; the backend ignores events it already stored, so resending is safe.
  * It refuses a batch when someone else took its seqs: the queue then pulls and tries again.
  */
-export class EventBuffer {
-  private pending: FormEvent[] = []
+export class CommandBuffer {
+  private pending: RespondentCommand[] = []
   private queue: Promise<boolean> = Promise.resolve(true)
   /** Failed sends so far, for reporting. */
   failures = 0
 
-  constructor(private readonly sink: EventSink) {}
+  constructor(private readonly sink: CommandSink) {}
 
   get size() {
     return this.pending.length
   }
 
-  push(event: FormEvent) {
+  push(event: RespondentCommand) {
     this.pending.push(event)
   }
 
@@ -52,7 +52,7 @@ export class EventBuffer {
   }
 
   /** The unsent events with new seqs. Only `sink.pull` may call it. */
-  replace(pending: FormEvent[]) {
+  replace(pending: RespondentCommand[]) {
     this.pending = [...pending]
   }
 

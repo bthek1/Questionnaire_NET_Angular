@@ -11,21 +11,21 @@ import {
 import { rxResource } from '@angular/core/rxjs-interop'
 import { firstValueFrom, of } from 'rxjs'
 import { PublicService, type ShareLink } from '@/api/public.service'
-import { EventBuffer } from '@/lib/event-buffer'
+import { CommandBuffer } from '@/lib/command-buffer'
 import { FormStream } from '@/lib/form-stream'
-import { mergeEvents } from '@/lib/merge-events'
+import { mergeCommands } from '@/lib/merge-commands'
 import { historyPath } from '@/lib/history-graph'
 import {
   diffAnswers,
   fold,
   formHash,
   formatValue,
-  nextEvent,
-  type FormEvent,
-  type FormEventType,
+  nextCommand,
+  type RespondentCommand,
+  type CommandName,
   type PayloadOf,
   type Step,
-} from '@/lib/form-events'
+} from '@/lib/respondent-commands'
 import { ButtonDirective } from '@shared/ui/button'
 import { RecordingNotice } from '@/ui/recording-notice'
 import { EditHistoryPanel } from './edit-history-panel'
@@ -169,7 +169,7 @@ export class RecordedSurvey {
   readonly priorAnswers = input<Record<string, unknown> | undefined>(undefined)
   /** Stores the log under this form and resumes from it. Without one the log stays local. */
   readonly link = input<ShareLink | undefined>(undefined)
-  /** The answers, after a `completed` event is recorded and the log is sent. */
+  /** The answers, after a `CompleteForm` event is recorded and the log is sent. */
   readonly complete = output<object>()
   /** Someone else submitted the form while it was open here. */
   readonly submittedElsewhere = output<Form>()
@@ -177,24 +177,24 @@ export class RecordedSurvey {
   private readonly api = inject(PublicService)
   protected readonly stored = rxResource({
     params: () => this.link(),
-    stream: ({ params }) => (params ? this.api.listEvents(params) : of([])),
+    stream: ({ params }) => (params ? this.api.listCommands(params) : of([])),
   })
   // A failed load leaves the stored seqs unknown; sending new ones could collide with them.
   // Set in onReady, not computed: the resource is torn down before the destroy hook records
-  // `closed`, and a computed would then read false.
+  // `CloseForm`, and a computed would then read false.
   private persist = false
-  private readonly buffer = new EventBuffer({
+  private readonly buffer = new CommandBuffer({
     send: async (events) => {
-      await firstValueFrom(this.api.appendEvents(this.link()!, events))
+      await firstValueFrom(this.api.appendCommands(this.link()!, events))
       this.storedThrough = events.at(-1)!.seq
     },
     pull: () => this.pull(),
     beacon: (events) =>
-      void fetch(this.api.eventsUrl(this.link()!), {
+      void fetch(this.api.commandsUrl(this.link()!), {
         method: 'POST',
         keepalive: true,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ events }),
+        body: JSON.stringify({ commands: events }),
       }).catch(() => undefined),
   })
 
@@ -219,10 +219,10 @@ export class RecordedSurvey {
 
   // By template reference, so page specs can swap in a stub renderer.
   private readonly renderer = viewChild.required<SurveyRenderer>('renderer')
-  protected readonly events = signal<FormEvent[]>([])
+  protected readonly events = signal<RespondentCommand[]>([])
   private readonly steps = computed(() => fold(this.events()))
   protected readonly edits = computed(
-    () => this.events().filter((e) => e.type === 'value_changed' && !e.payload.derived).length,
+    () => this.events().filter((e) => e.command === 'ChangeAnswer' && !e.payload.derived).length,
   )
   protected readonly historyOpen = signal(false)
   protected readonly viewing = signal<Viewing | undefined>(undefined)
@@ -232,13 +232,13 @@ export class RecordedSurvey {
   protected readonly viewingLabel = computed(() => {
     const seq = this.viewing()?.seq
     const e = this.events().find((e) => e.seq === seq)
-    if (e?.type === 'value_changed') {
+    if (e?.command === 'ChangeAnswer') {
       return ` (${e.payload.title || e.payload.name}: ${formatValue(e.payload.value)})`
     }
-    if (e?.type === 'page_changed') return ` (Page ${e.payload.pageNo + 1})`
-    return e?.type === 'started' ? ' (Start)' : ''
+    if (e?.command === 'ChangePage') return ` (Page ${e.payload.pageNo + 1})`
+    return e?.command === 'StartForm' ? ' (Start)' : ''
   })
-  // True between this page load's first or `opened` event and its `closed` or `completed`.
+  // True between this page load's first or `OpenForm` event and its `CloseForm` or `CompleteForm`.
   private isOpen = false
 
   /** The log so far, for callers that store or check it. */
@@ -297,10 +297,11 @@ export class RecordedSurvey {
     this.stream.close()
   }
 
-  record<T extends FormEventType>(type: T, payload: PayloadOf<T>) {
+  record<T extends CommandName>(command: T, payload: PayloadOf<T>) {
     const viewing = this.viewing()
-    if (viewing && (type === 'value_changed' || type === 'completed')) this.continueFrom(viewing)
-    const event = nextEvent(this.events(), type, payload)
+    if (viewing && (command === 'ChangeAnswer' || command === 'CompleteForm'))
+      this.continueFrom(viewing)
+    const event = nextCommand(this.events(), command, payload)
     this.events.update((events) => [...events, event])
     if (!this.persist) return
     this.buffer.push(event)
@@ -336,9 +337,9 @@ export class RecordedSurvey {
         sent = await this.buffer.flush()
         // After the send: the signal for this page's own events asks for nothing new.
         if (this.isBehind()) await this.buffer.pull()
-        // Another page's `completed` arrives just before its submit; a refused send can come
+        // Another page's `CompleteForm` arrives just before its submit; a refused send can come
         // after it. `finished` is set when this page completed the form.
-        const completed = this.events().at(-1)?.type === 'completed'
+        const completed = this.events().at(-1)?.command === 'CompleteForm'
         if ((!sent || completed || this.submittedSignal) && !this.finished) {
           await this.checkSubmitted()
         }
@@ -365,14 +366,14 @@ export class RecordedSurvey {
     if (this.travel()) return false
     const asked = this.latestSeq
     const incoming = await firstValueFrom(
-      this.api.listEvents(this.link()!, this.storedThrough),
+      this.api.listCommands(this.link()!, this.storedThrough),
     ).catch(() => undefined)
     if (!incoming || this.travel()) return false
     // Everything the server had is here, unless it said more in the meantime.
     if (this.latestSeq === asked) this.latestSeq = -1
     if (!incoming.length) return false
     const before = this.steps().at(-1)!.data
-    const merged = mergeEvents(this.events(), this.storedThrough, incoming)
+    const merged = mergeCommands(this.events(), this.storedThrough, incoming)
     this.storedThrough = merged.storedThrough
     this.buffer.replace(merged.pending)
     this.events.set(merged.events)
@@ -395,7 +396,7 @@ export class RecordedSurvey {
       this.storedThrough = this.stored.value().at(-1)?.seq ?? -1
     }
     if (this.events().length === 0) {
-      this.record('started', { ...step, formHash: formHash(this.surveyJson()) })
+      this.record('StartForm', { ...step, formHash: formHash(this.surveyJson()) })
       this.isOpen = true
     } else {
       this.open()
@@ -408,13 +409,13 @@ export class RecordedSurvey {
 
   protected onValueChanged(change: ValueChange) {
     const { name, value, title, derived } = change
-    this.record('value_changed', { name, value, title, ...(derived ? { derived } : {}) })
+    this.record('ChangeAnswer', { name, value, title, ...(derived ? { derived } : {}) })
   }
 
   protected onPageChanged(pageNo: number) {
     const viewing = this.viewing()
     if (viewing) this.viewing.set({ ...viewing, pageNo })
-    else this.record('page_changed', { pageNo })
+    else this.record('ChangePage', { pageNo })
   }
 
   /** Shows the state after event `seq`. Logs nothing until the respondent changes something. */
@@ -428,9 +429,9 @@ export class RecordedSurvey {
       .slice(index + 1)
       .every(
         (e) =>
-          e.type === 'opened' ||
-          e.type === 'closed' ||
-          (e.type === 'value_changed' && !!e.payload.derived),
+          e.command === 'OpenForm' ||
+          e.command === 'CloseForm' ||
+          (e.command === 'ChangeAnswer' && !!e.payload.derived),
       )
     if (latest) return this.showLatest()
     this.travelTo(index, seq, () => {
@@ -469,7 +470,7 @@ export class RecordedSurvey {
     let frames = animate
       ? historyPath(events, from, index).filter(({ index: i }) => {
           const e = events[i]
-          return e.type === 'page_changed' || (e.type === 'value_changed' && !e.payload.derived)
+          return e.command === 'ChangePage' || (e.command === 'ChangeAnswer' && !e.payload.derived)
         })
       : []
     const stride = Math.ceil(frames.length / MAX_FRAMES)
@@ -500,29 +501,29 @@ export class RecordedSurvey {
   /** The respondent changed something while looking back: the jump becomes part of the log. */
   private continueFrom(viewing: Viewing) {
     this.viewing.set(undefined)
-    this.record('jumped', { toSeq: viewing.seq })
-    for (const change of viewing.derived) this.record('value_changed', { ...change, derived: true })
+    this.record('JumpTo', { toSeq: viewing.seq })
+    for (const change of viewing.derived) this.record('ChangeAnswer', { ...change, derived: true })
     if (viewing.pageNo !== viewing.step.pageNo) {
-      this.record('page_changed', { pageNo: viewing.pageNo })
+      this.record('ChangePage', { pageNo: viewing.pageNo })
     }
   }
 
   private open() {
-    if (this.isOpen || this.events().at(-1)?.type === 'completed') return
-    this.record('opened', {})
+    if (this.isOpen || this.events().at(-1)?.command === 'CompleteForm') return
+    this.record('OpenForm', {})
     this.isOpen = true
   }
 
   private close() {
     if (!this.isOpen) return
     this.isOpen = false
-    this.record('closed', {})
+    this.record('CloseForm', {})
   }
 
   private restoreTo(step: Step) {
     const actual = this.renderer().restore(step)
     for (const change of diffAnswers(step.data, actual.data)) {
-      this.record('value_changed', { ...change, derived: true })
+      this.record('ChangeAnswer', { ...change, derived: true })
     }
   }
 
@@ -533,10 +534,10 @@ export class RecordedSurvey {
     // here only: on each merge, two open pages could answer each other for ever.
     if (this.merges) {
       for (const change of diffAnswers(this.steps().at(-1)!.data, data as Step['data'])) {
-        this.record('value_changed', { ...change, derived: true })
+        this.record('ChangeAnswer', { ...change, derived: true })
       }
     }
-    this.record('completed', {})
+    this.record('CompleteForm', {})
     this.finish()
     // Send the log before the answers, so the server can compare the two at submit.
     const merges = this.merges

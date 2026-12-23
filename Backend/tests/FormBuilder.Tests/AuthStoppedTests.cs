@@ -42,10 +42,10 @@ public class AuthStoppedTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(200, (int)(await visitor.GetAsync(url)).StatusCode);
         var events = new object[]
         {
-            new { seq = 0, type = "started", at = "2026-01-01T00:00:00Z", payload = new { data = new { }, pageNo = 0, formHash = "abc" } },
-            new { seq = 1, type = "value_changed", at = "2026-01-01T00:00:01Z", payload = new { name = "q1", value = "Ada" } },
+            new { seq = 0, command = "StartForm", at = "2026-01-01T00:00:00Z", payload = new { data = new { }, pageNo = 0, formHash = "abc" } },
+            new { seq = 1, command = "ChangeAnswer", at = "2026-01-01T00:00:01Z", payload = new { name = "q1", value = "Ada" } },
         };
-        Assert.Equal(204, (int)(await visitor.PostAsJsonAsync($"{url}/events", new { events })).StatusCode);
+        Assert.Equal(204, (int)(await visitor.PostAsJsonAsync($"{url}/commands", new { commands = events })).StatusCode);
         Assert.Equal(200, (int)(await visitor.PatchAsJsonAsync($"{url}/submit", new { answers = new { q1 = "Ada" } })).StatusCode);
 
         await using var db = Db();

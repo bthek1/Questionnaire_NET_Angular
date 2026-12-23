@@ -80,11 +80,11 @@ export async function typeAnswer(page: Page, label: string, value: string) {
   await expect(box).toHaveValue(value)
 }
 
-/** Resolves once the batch that holds `value` is stored. The page's first batch holds only `started`. */
+/** Resolves once the batch that holds `value` is stored. The page's first batch holds only `StartForm`. */
 export const answerStored = (page: Page, value: string) =>
   page.waitForResponse(
     (r) =>
-      r.url().endsWith('/events') &&
+      r.url().endsWith('/commands') &&
       r.status() === 204 &&
       !!r.request().postData()?.includes(value),
   )

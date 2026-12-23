@@ -1,21 +1,21 @@
 import { HttpClient } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import { map, type Observable } from 'rxjs'
-import type { FormEvent } from '@/lib/form-events'
+import type { RespondentCommand } from '@/lib/respondent-commands'
 import type {
   CreateFormRequest,
   Form,
   FormActivityDto,
   FormCount,
-  FormEventDto,
+  RespondentCommandDto,
   FormListQuery,
   Paged,
   UpdateFormRequest,
 } from '@/types'
 import { API_BASE_URL } from '@shared/api/http'
 
-/** An activity group with its events typed by `type`, like `listEvents`. */
-export type FormActivity = Omit<FormActivityDto, 'events'> & { events: FormEvent[] }
+/** An activity group with its commands typed by `command`, like `listCommands`. */
+export type FormActivity = Omit<FormActivityDto, 'commands'> & { commands: RespondentCommand[] }
 
 /** The signed-in user's forms. Filling one in with its share link is in PublicService. */
 @Injectable({ providedIn: 'root' })
@@ -50,12 +50,12 @@ export class FormsService {
   }
 
   /** The interaction log of everyone who filled in the form, for the replay. */
-  listEventsForForm(id: string): Observable<FormEvent[]> {
+  listCommandsForForm(id: string): Observable<RespondentCommand[]> {
     return (
       this.http
-        // The API keeps payloads as plain JSON; form-events.ts gives each type its shape.
-        .get<FormEventDto[]>(`${this.url}/${id}/events`)
-        .pipe(map((events) => events as FormEvent[]))
+        // The API keeps payloads as plain JSON; respondent-commands.ts gives each command its shape.
+        .get<RespondentCommandDto[]>(`${this.url}/${id}/commands`)
+        .pipe(map((commands) => commands as RespondentCommand[]))
     )
   }
 

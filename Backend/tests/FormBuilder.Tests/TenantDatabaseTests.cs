@@ -205,6 +205,8 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         {
             var path = Routes.PathOf(e);
             if (!new[] { "/api/form", "/api/batter", "/api/tenants/{tenant:guid}/" }.Any(path.StartsWith)) continue;
+            // The routes before issue #31 Phase 3 answer 410 and read nothing.
+            if (path.EndsWith("/events") || path.EndsWith("/events/stream")) continue;
             var method = e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.Single();
             path = path.Replace("{tenant:guid}", id.ToString()).Replace("{id:guid}", Guid.NewGuid().ToString()).Replace("{token:guid}", Guid.NewGuid().ToString());
             var r = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));

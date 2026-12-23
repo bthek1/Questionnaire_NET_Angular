@@ -81,7 +81,7 @@ public class SharedFormTests(PostgresFixture fx) : ApiTest(fx)
         var form = await Seed(new Form { FormTypeId = type.Id });
         var other = await SignedInClient("other@example.com");
 
-        foreach (var url in new[] { $"/api/forms/{form.Id}", $"/api/forms/{form.Id}/events", $"/api/forms/{form.Id}/pdf" })
+        foreach (var url in new[] { $"/api/forms/{form.Id}", $"/api/forms/{form.Id}/commands", $"/api/forms/{form.Id}/pdf" })
         {
             // 401, so an owner whose session ended is sent to login.
             Assert.Equal(401, (int)(await Anonymous.GetAsync(url)).StatusCode);

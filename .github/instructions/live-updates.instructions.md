@@ -1,5 +1,5 @@
 ---
-applyTo: "Backend/src/FormBuilder.FormApi/Live/**,Backend/src/FormBuilder.FormApi/Api/Controllers/FormEventsController.cs,Backend/src/FormBuilder.FormApi/Commands/FormEvents/**,Backend/src/FormBuilder.FormApi/Commands/Forms/SubmitForm.cs,Frontend/forms/src/app/lib/form-stream.ts,Frontend/forms/src/app/lib/event-buffer.ts,Frontend/forms/src/app/survey/recorded-survey.ts"
+applyTo: "Backend/src/FormBuilder.FormApi/Live/**,Backend/src/FormBuilder.FormApi/Api/Controllers/RespondentCommandsController.cs,Backend/src/FormBuilder.FormApi/Commands/Respondents/**,Backend/src/FormBuilder.FormApi/Commands/Forms/SubmitForm.cs,Frontend/forms/src/app/lib/form-stream.ts,Frontend/forms/src/app/lib/command-buffer.ts,Frontend/forms/src/app/survey/recorded-survey.ts"
 description: "Use when changing live updates between open forms: SSE streams, signals, RabbitMQ exchanges and queues, or when a page sends and loads events."
 ---
 
@@ -10,12 +10,12 @@ Design, messages and failure cases: [Backend/README.md](../../Backend/README.md#
 ## Rules
 
 - **Commit, then signal.** Call `IFormSignals.Publish` after the commit. A browser that loads earlier finds nothing, and is not told again.
-- **A signal never holds answers, names or visitor ids.** It says "form X of tenant T has seq N". The browser loads the rest from `GET .../events?after=`, the one place that decides who may see what.
+- **A signal never holds answers, names or visitor ids.** It says "form X of tenant T has seq N". The browser loads the rest from `GET .../commands?after=`, the one place that decides who may see what.
 - **A signal may be lost, repeated or out of order.** Compare with the highest seq (`isBehind` in `recorded-survey.ts`), and do not count signals. Something that must not be lost needs the outbox ([messaging.instructions.md](messaging.instructions.md)).
 - **A request never waits for the broker.** `RabbitMqFormSignals` publishes from one background loop. Do not publish from a handler: a RabbitMQ channel does not allow concurrent publishing.
 - **The app must work without `RABBITMQ_URL`.** Register broker code only in `LiveSetup.AddLiveSignals`; `LiveModule` picks `IFormSignals` and `Outbox` from what is registered there.
 - **A new write to the respondent log must publish.** Otherwise other pages see it only after their 30 s load.
-- **A stream checks access only when it opens.** Making a form type private does not close its open streams. This is safe only while a signal holds no answers, and while `GET .../events` starts from `ReachableIn(tenant.Id, user)`.
+- **A stream checks access only when it opens.** Making a form type private does not close its open streams. This is safe only while a signal holds no answers, and while `GET .../commands` starts from `ReachableIn(tenant.Id, user)`.
 - Do not hold a `DbContext` query or connection open in a stream.
 
 To add a message type, a queue or a consumer, follow [messaging.instructions.md](messaging.instructions.md).
@@ -29,7 +29,7 @@ To add a message type, a queue or a consumer, follow [messaging.instructions.md]
 - Backend: `StreamReader` (`FormStreamTests.cs`) reads a stream like a browser. `RabbitMqTests.cs` runs two `ApiFactory` hosts on one broker; stop the broker with `rabbitmqctl stop_app`, because a container restart changes its port.
 - Frontend: `FakeEventSource` (`forms/src/app/testing/event-source.ts`) with `vi.stubGlobal('EventSource', FakeEventSource)`. Timing belongs in `live-survey.spec.ts` (fake timers). Several people on one form belong in `shared-survey.spec.ts`.
 - E2E: `live-sync.spec.ts`. Keep waits under 30 s: a longer one also passes when signals are broken.
-- Wait for a stored answer with `answerStored(page, value)`. The first batch of a page holds only `started`.
+- Wait for a stored answer with `answerStored(page, value)`. The first batch of a page holds only `StartForm`.
 
 ## Verify
 

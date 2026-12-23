@@ -385,10 +385,10 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
 
     protected static JsonSerializerOptions Web { get; } = new(JsonSerializerDefaults.Web);
 
-    // A row of the respondent log (issue #31), seeded without the API. The type is the event type of the wire.
-    protected static CommandLogEntry RespondentRow(Guid formId, int seq, string type, string payloadJson, DateTime clientAt, DateTime serverAt) => new()
+    // A row of the respondent log (issue #31), seeded without the API.
+    protected static CommandLogEntry RespondentRow(Guid formId, int seq, string command, string payloadJson, DateTime clientAt, DateTime serverAt) => new()
     {
-        TenantId = PostgresFixture.TenantId, At = serverAt, Command = RespondentCommands.ByEventType[type],
+        TenantId = PostgresFixture.TenantId, At = serverAt, Command = command,
         Entity = "form", EntityId = formId, Action = CommandLogEntry.Recorded,
         Seq = seq, ClientAt = clientAt, PayloadJson = payloadJson,
     };

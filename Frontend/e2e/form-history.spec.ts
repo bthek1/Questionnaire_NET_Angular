@@ -11,7 +11,7 @@ import {
   publicApi,
   publicPage,
 } from './helpers'
-import { fold, type FormEvent } from '../forms/src/app/lib/form-events'
+import { fold, type RespondentCommand } from '../forms/src/app/lib/respondent-commands'
 
 // The respondent's edit history: the side panel lists every answer, and a click on a row
 // moves the survey back to that point.
@@ -116,9 +116,9 @@ test('the history panel lists edits and a click moves the survey back', async ({
   const saved = await get<{ answers: Record<string, unknown> }>(request, `/forms/${form.id}`)
   expect(saved.answers).toEqual({ name: 'Ada', mood: 'good' })
   // Looking back twice logged one jump, at the submit from #2, with the page moved since.
-  const log = await get<FormEvent[]>(request, `/forms/${form.id}/events`)
-  expect(log.filter((e) => e.type === 'jumped').map((e) => e.payload)).toEqual([{ toSeq: 2 }])
-  expect(log.slice(-3).map((e) => e.type)).toEqual(['jumped', 'page_changed', 'completed'])
+  const log = await get<RespondentCommand[]>(request, `/forms/${form.id}/commands`)
+  expect(log.filter((e) => e.command === 'JumpTo').map((e) => e.payload)).toEqual([{ toSeq: 2 }])
+  expect(log.slice(-3).map((e) => e.command)).toEqual(['JumpTo', 'ChangePage', 'CompleteForm'])
   expect(fold(log).at(-1)!.data).toEqual(saved.answers)
   expect(errors).toEqual([])
 })
@@ -185,7 +185,7 @@ test('a reload restores answers, page and history from the stored log', async ({
   await expect(rows(page)).toHaveCount(4)
 
   // Page hide sends the queue with a keepalive fetch; a reload hides the page.
-  // The unload records closed, and the reloaded page records opened.
+  // The unload records CloseForm, and the reloaded page records OpenForm.
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Notes' })).toBeVisible()
   await expect(rows(page)).toHaveCount(6)
@@ -201,17 +201,17 @@ test('a reload restores answers, page and history from the stored log', async ({
   await page.getByRole('button', { name: 'Complete' }).click()
   await expect(page.getByRole('heading', { name: 'Thank you!' })).toBeVisible()
 
-  const log = await get<{ seq: number; type: string }[]>(
+  const log = await get<{ seq: number; command: string }[]>(
     request,
-    publicApi(`/forms/by-token/${form.shareToken}/events`),
+    publicApi(`/forms/by-token/${form.shareToken}/commands`),
   )
   expect(log.map((e) => e.seq)).toEqual(log.map((_, i) => i))
-  expect(log[0].type).toBe('started')
-  expect(log.map((e) => e.type).filter((t) => t === 'closed' || t === 'opened')).toEqual([
-    'closed',
-    'opened',
+  expect(log[0].command).toBe('StartForm')
+  expect(log.map((e) => e.command).filter((t) => t === 'CloseForm' || t === 'OpenForm')).toEqual([
+    'CloseForm',
+    'OpenForm',
   ])
-  expect(log.at(-1)!.type).toBe('completed')
+  expect(log.at(-1)!.command).toBe('CompleteForm')
   const bytes = JSON.stringify(log).length
   test.info().annotations.push({
     type: 'event log size',
@@ -251,7 +251,7 @@ test('the owner replays a response, and the replay ends in the submitted answers
   await expect(page.getByRole('heading', { name: 'Thank you!' })).toBeVisible()
 
   const saved = await get<{ answers: Record<string, unknown> }>(request, `/forms/${form.id}`)
-  const log = await get<FormEvent[]>(request, `/forms/${form.id}/events`)
+  const log = await get<RespondentCommand[]>(request, `/forms/${form.id}/commands`)
   // The reliability check: the stored log folds to exactly what was submitted.
   expect(fold(log).at(-1)!.data).toEqual(saved.answers)
   expect(saved.answers).toEqual({ name: 'Ada', mood: 'bad', notes: 'Felt better' })
@@ -345,17 +345,17 @@ test('each battery slot keeps its own log, resumes after a reload and replays', 
   await expect(page.getByRole('heading', { name: 'All done!' })).toBeVisible()
 
   const saved = await get<{ answers: Record<string, unknown> }>(request, `/forms/${first.formId}`)
-  const log = await get<FormEvent[]>(request, `/forms/${first.formId}/events`)
+  const log = await get<RespondentCommand[]>(request, `/forms/${first.formId}/commands`)
   expect(fold(log).at(-1)!.data).toEqual(saved.answers)
   expect(saved.answers).toEqual({ a: 'final' })
-  // Completing a slot moves to the next one without a closed event: the log ends at submit.
-  expect(log.map((e) => e.type)).toEqual([
-    'started',
-    'value_changed',
-    'closed',
-    'opened',
-    'value_changed',
-    'completed',
+  // Completing a slot moves to the next one without a CloseForm command: the log ends at submit.
+  expect(log.map((e) => e.command)).toEqual([
+    'StartForm',
+    'ChangeAnswer',
+    'CloseForm',
+    'OpenForm',
+    'ChangeAnswer',
+    'CompleteForm',
   ])
 
   await page.goto(`/forms/${first.formId}/replay`)

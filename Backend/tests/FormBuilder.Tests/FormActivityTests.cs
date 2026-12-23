@@ -19,7 +19,7 @@ public class FormActivityTests(PostgresFixture fx) : ApiTest(fx)
         await using var db = Db();
         for (var seq = 0; seq < count; seq++)
         {
-            db.CommandLog.Add(RespondentRow(formId, seq, "value_changed", $$"""{"name": "q1", "value": {{seq}}}""",
+            db.CommandLog.Add(RespondentRow(formId, seq, "ChangeAnswer", $$"""{"name": "q1", "value": {{seq}}}""",
                 T0.AddMinutes(startMinute + seq + clientSkewMinutes), T0.AddMinutes(startMinute + seq)));
         }
         await db.SaveChangesAsync();
@@ -37,15 +37,15 @@ public class FormActivityTests(PostgresFixture fx) : ApiTest(fx)
 
         Assert.Equal(["Bo", "Ada"], body.Select(g => (string?)g!["name"]));
         Assert.Equal(
-            ["formId", "name", "formTypeId", "formTypeTitle", "startedAt", "submittedAt", "lastAt", "eventCount", "events"],
+            ["formId", "name", "formTypeId", "formTypeTitle", "startedAt", "submittedAt", "lastAt", "commandCount", "commands"],
             body[0]!.AsObject().Select(p => p.Key));
         var ada = body[1]!;
         Assert.Equal(older.Id, (Guid)ada["formId"]!);
         Assert.Equal("Mood Check", (string?)ada["formTypeTitle"]);
         Assert.Equal("2026-01-01T00:01:00Z", (string?)ada["lastAt"]);
-        Assert.Equal(2, (int)ada["eventCount"]!);
-        Assert.Equal([1, 0], ada["events"]!.AsArray().Select(e => (int)e!["seq"]!));
-        Assert.True(JsonEquals(ada["events"]![0]!["payload"], """{"name": "q1", "value": 1}"""));
+        Assert.Equal(2, (int)ada["commandCount"]!);
+        Assert.Equal([1, 0], ada["commands"]!.AsArray().Select(e => (int)e!["seq"]!));
+        Assert.True(JsonEquals(ada["commands"]![0]!["payload"], """{"name": "q1", "value": 1}"""));
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class FormActivityTests(PostgresFixture fx) : ApiTest(fx)
 
         Assert.Equal(["Bo", "Ada"], body.Select(g => (string?)g!["name"]));
         Assert.Equal("2026-01-01T00:10:00Z", (string?)body[0]!["lastAt"]);
-        Assert.Equal("2025-12-31T00:10:00Z", (string?)body[0]!["events"]![0]!["at"]);
+        Assert.Equal("2025-12-31T00:10:00Z", (string?)body[0]!["commands"]![0]!["at"]);
     }
 
     [Fact]
@@ -87,13 +87,13 @@ public class FormActivityTests(PostgresFixture fx) : ApiTest(fx)
     public async Task Each_form_carries_at_most_its_newest_events()
     {
         var form = await SeedForm("Ada");
-        await SeedEvents(form.Id, FormActivityController.EventsPerForm + 5);
+        await SeedEvents(form.Id, FormActivityController.CommandsPerForm + 5);
 
         var group = (await Body(await Client.GetAsync(Url))).AsArray().Single()!;
 
-        Assert.Equal(FormActivityController.EventsPerForm + 5, (int)group["eventCount"]!);
-        var seqs = group["events"]!.AsArray().Select(e => (int)e!["seq"]!).ToList();
-        Assert.Equal(Enumerable.Range(5, FormActivityController.EventsPerForm).Reverse(), seqs);
+        Assert.Equal(FormActivityController.CommandsPerForm + 5, (int)group["commandCount"]!);
+        var seqs = group["commands"]!.AsArray().Select(e => (int)e!["seq"]!).ToList();
+        Assert.Equal(Enumerable.Range(5, FormActivityController.CommandsPerForm).Reverse(), seqs);
     }
 
     [Fact]

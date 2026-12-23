@@ -22,7 +22,7 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
 
     private static object Started => new
     {
-        events = new[] { new { seq = 0, type = "started", at = "2026-01-02T03:04:05Z", payload = new { answers = new { } } } },
+        commands = new[] { new { seq = 0, command = "StartForm", at = "2026-01-02T03:04:05Z", payload = new { answers = new { } } } },
     };
 
     [Fact]
@@ -57,9 +57,9 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
             [
                 await client.GetAsync(f),
                 await client.GetAsync($"{f}/prior-answers"),
-                await client.GetAsync($"{f}/events"),
-                await client.GetAsync($"{f}/events/stream", HttpCompletionOption.ResponseHeadersRead),
-                await client.PostAsJsonAsync($"{f}/events", Started),
+                await client.GetAsync($"{f}/commands"),
+                await client.GetAsync($"{f}/commands/stream", HttpCompletionOption.ResponseHeadersRead),
+                await client.PostAsJsonAsync($"{f}/commands", Started),
                 await client.PatchAsJsonAsync(f, new { name = "Taken" }),
                 await client.PatchAsJsonAsync($"{f}/submit", new { answers = new { q1 = "x" } }),
                 await client.GetAsync(b),
@@ -85,8 +85,8 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
 
         Assert.Equal(200, (int)(await colleague.GetAsync(url)).StatusCode);
         Assert.Equal(200, (int)(await colleague.GetAsync($"{url}/prior-answers")).StatusCode);
-        Assert.Equal(204, (int)(await colleague.PostAsJsonAsync($"{url}/events", Started)).StatusCode);
-        Assert.Single((await Body(await Client.GetAsync($"{url}/events"))).AsArray());
+        Assert.Equal(204, (int)(await colleague.PostAsJsonAsync($"{url}/commands", Started)).StatusCode);
+        Assert.Single((await Body(await Client.GetAsync($"{url}/commands"))).AsArray());
         Assert.Equal(200, (int)(await colleague.PatchAsJsonAsync($"{url}/submit", new { answers = new { q1 = "Ada" } })).StatusCode);
 
         var seen = await Body(await Client.GetAsync($"/api/forms/{form.Id}"));
@@ -166,15 +166,15 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
     {
         var type = await Seed(NewType());
         var form = await Seed(new Form { FormTypeId = type.Id });
-        var url = $"{Public}/forms/by-token/{form.ShareToken}/events";
+        var url = $"{Public}/forms/by-token/{form.ShareToken}/commands";
         Assert.Equal(204, (int)(await Anonymous.PostAsJsonAsync(url, Started)).StatusCode);
 
         await Patch($"/api/form-types/{type.Id}", new { isPublic = false });
-        var late = new { events = new[] { new { seq = 1, type = "value_changed", at = "2026-01-02T03:04:06Z", payload = new { name = "q1", value = "late" } } } };
+        var late = new { commands = new[] { new { seq = 1, command = "ChangeAnswer", at = "2026-01-02T03:04:06Z", payload = new { name = "q1", value = "late" } } } };
 
         await AssertProblem(await Anonymous.PostAsJsonAsync(url, late), 404, "Form not found.");
         await AssertProblem(await Anonymous.GetAsync(url), 404, "Form not found.");
-        Assert.Single((await Body(await Client.GetAsync($"/api/forms/{form.Id}/events"))).AsArray());
+        Assert.Single((await Body(await Client.GetAsync($"/api/forms/{form.Id}/commands"))).AsArray());
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
         var form = await Seed(new Form { FormTypeId = type.Id, AnswersJson = """{"q1": "Ada"}""", SubmittedAt = DateTime.UtcNow });
 
         foreach (var (_, client) in await Outsiders())
-        foreach (var path in new[] { "", "/events", "/events/stream" })
+        foreach (var path in new[] { "", "/commands", "/commands/stream" })
             await AssertProblem(await client.GetAsync($"{Public}/forms/by-token/{form.ShareToken}{path}"), 404, "Form not found.");
 
         Assert.Equal("Ada", (string?)(await Body(await Client.GetAsync($"{Public}/forms/by-token/{form.ShareToken}")))["answers"]!["q1"]);

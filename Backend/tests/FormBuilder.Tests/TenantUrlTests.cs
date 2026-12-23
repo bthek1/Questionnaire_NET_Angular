@@ -32,15 +32,15 @@ public class TenantUrlTests(PostgresFixture fx) : ApiTest(fx)
     {
         var (form, battery) = await SeedRows();
         var (other, theirPage) = await OtherTenant();
-        var events = new { events = new[] { new { seq = 0, type = "started", at = "2026-01-02T03:04:05Z", payload = new { answers = new { } } } } };
+        var events = new { commands = new[] { new { seq = 0, command = "StartForm", at = "2026-01-02T03:04:05Z", payload = new { answers = new { } } } } };
         (HttpMethod Method, string Path, object? Body)[] calls =
         [
             (HttpMethod.Get, $"/forms/by-token/{form.ShareToken}", null),
             (HttpMethod.Get, $"/forms/by-token/{form.ShareToken}/prior-answers", null),
-            (HttpMethod.Get, $"/forms/by-token/{form.ShareToken}/events", null),
-            (HttpMethod.Get, $"/forms/by-token/{form.ShareToken}/events/stream", null),
+            (HttpMethod.Get, $"/forms/by-token/{form.ShareToken}/commands", null),
+            (HttpMethod.Get, $"/forms/by-token/{form.ShareToken}/commands/stream", null),
             (HttpMethod.Get, $"/batteries/by-token/{battery.ShareToken}", null),
-            (HttpMethod.Post, $"/forms/by-token/{form.ShareToken}/events", events),
+            (HttpMethod.Post, $"/forms/by-token/{form.ShareToken}/commands", events),
             (HttpMethod.Patch, $"/forms/by-token/{form.ShareToken}", new { name = "Own" }),
             (HttpMethod.Patch, $"/batteries/by-token/{battery.ShareToken}", new { name = "Own" }),
             (HttpMethod.Patch, $"/forms/by-token/{form.ShareToken}/submit", new { answers = new { } }),

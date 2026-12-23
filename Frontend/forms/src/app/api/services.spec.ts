@@ -123,9 +123,9 @@ describe('FormsService', () => {
   it('lists the event log by form id', async () => {
     const { result } = await expectRequest(
       http,
-      api().listEventsForForm('a'),
+      api().listCommandsForForm('a'),
       'GET',
-      `${base}/a/events`,
+      `${base}/a/commands`,
       [],
     )
     expect(result).toEqual([])
@@ -296,30 +296,30 @@ describe('PublicService', () => {
   })
 
   it('lists and appends the event log by token', async () => {
-    const event = { seq: 0, at: 'now', type: 'completed', payload: {} } as const
-    const listed = await expectRequest(http, api().listEvents(link), 'GET', `${form}/events`, [
+    const event = { seq: 0, at: 'now', command: 'CompleteForm', payload: {} } as const
+    const listed = await expectRequest(http, api().listCommands(link), 'GET', `${form}/commands`, [
       event,
     ])
     expect(listed.result).toEqual([event])
 
     const later = await expectRequest(
       http,
-      api().listEvents(link, 4),
+      api().listCommands(link, 4),
       'GET',
-      `${form}/events?after=4`,
+      `${form}/commands?after=4`,
       [],
     )
     expect(later.result).toEqual([])
 
     const { req } = await expectRequest(
       http,
-      api().appendEvents(link, [event]),
+      api().appendCommands(link, [event]),
       'POST',
-      `${form}/events`,
+      `${form}/commands`,
     )
-    expect(req.body).toEqual({ events: [event] })
-    expect(api().eventsUrl(link)).toBe(`${form}/events`)
-    expect(api().streamUrl(link)).toBe(`${form}/events/stream`)
+    expect(req.body).toEqual({ commands: [event] })
+    expect(api().commandsUrl(link)).toBe(`${form}/commands`)
+    expect(api().streamUrl(link)).toBe(`${form}/commands/stream`)
   })
 })
 

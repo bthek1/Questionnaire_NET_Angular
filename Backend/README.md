@@ -116,11 +116,11 @@ Issue #26. Every successful owner edit writes one row per changed row into `comm
 | `IAuditedCommand` | Marks a command for the log. `Editor` is the user, or null for a visitor write (a create or rename on the public page, logged with `visitor_id` and no `user_id`). `Entity` is the kind of row it changes; changes to other kinds in the same command (the slot forms of a battery) are not logged. `DeletedId` names the row of a set-based delete, which the change tracker never sees |
 | `AuditInterceptor` | A `SaveChangesInterceptor` that, while an audited command runs, reads the `Added`, `Modified` and `Deleted` entries into the scoped `AuditCollector` |
 | `CommandAudit` | Opens a transaction, reads the title of a row about to be deleted, runs the handler, and on `Done` inserts the rows and commits. Any other outcome, or an exception, rolls back. So an edit without its row, or a row without its edit, cannot happen |
-| `ISelfLoggedCommand` | Marks `AppendFormEvents` and `SubmitForm`, which write their rows in the SQL statement of their change: the append runs every few hundred ms, and a submit must win once under concurrency |
+| `ISelfLoggedCommand` | Marks `AppendRespondentCommands` and `SubmitForm`, which write their rows in the SQL statement of their change: the append runs every few hundred ms, and a submit must win once under concurrency |
 | `AuditFields` | What a row keeps. Values of `title`, `name`, `description`, `isPublic`, `formTypeId`, `formTypeIds` and `batteryTypeId`, as text. Only the sizes in bytes of `formJson`. Only the name of `answers`, `metrics` and any field not on these lists, so a new column never puts its content in the log. Bookkeeping fields (`updatedAt`, `shareToken`, ...) are left out. JSON is compared by value: `jsonb` reads back reformatted, and a save that changes nothing writes no row |
 
-- Every command writes a row (issue #31). Audited: the 11 owner commands, and the two share-token renames, which visitors make. Self-logged: `SubmitForm` and `AppendFormEvents`. `CommandLogTests.Every_command_writes_a_row` makes a new command choose.
-- Issue #31 merged the respondent log into `command_log`. `AppendFormEvents` writes each event as a respondent command row (`StartForm`, `ChangeAnswer`, `ChangePage`, `JumpTo`, `CompleteForm`, `OpenForm`, `CloseForm`; `RespondentCommands` maps the event types) with `seq`, `client_at`, `payload_json` and `visitor_id`, in one SQL statement. A partial unique index on `(entity_id, seq)` keeps a resend idempotent. `SubmitForm` writes a `SubmitForm` row, with `visitor_id` and no `user_id`. Read the respondent log through `db.RespondentLog` (the rows with a `seq`). The trigger `tr_forms_delete_respondent_log` deletes the respondent rows of a deleted form, because they hold answers; the owner's rows stay. The migration `RespondentCommands` copied the old table `form_events`, and `DropFormEvents` dropped it (its `Down` refills the table from `command_log`).
+- Every command writes a row (issue #31). Audited: the 11 owner commands, and the two share-token renames, which visitors make. Self-logged: `SubmitForm` and `AppendRespondentCommands`. `CommandLogTests.Every_command_writes_a_row` makes a new command choose.
+- Issue #31 merged the respondent log into `command_log`. `AppendRespondentCommands` writes each event as a respondent command row (`StartForm`, `ChangeAnswer`, `ChangePage`, `JumpTo`, `CompleteForm`, `OpenForm`, `CloseForm`; `RespondentCommands` maps the event types) with `seq`, `client_at`, `payload_json` and `visitor_id`, in one SQL statement. A partial unique index on `(entity_id, seq)` keeps a resend idempotent. `SubmitForm` writes a `SubmitForm` row, with `visitor_id` and no `user_id`. Read the respondent log through `db.RespondentLog` (the rows with a `seq`). The trigger `tr_forms_delete_respondent_log` deletes the respondent rows of a deleted form, because they hold answers; the owner's rows stay. The migration `RespondentCommands` copied the old table `form_events`, and `DropFormEvents` dropped it (its `Down` refills the table from `command_log`).
 - Cost: one more `INSERT` in the same transaction (`PATCH /api/form-types/{id}`: SELECT, UPDATE, INSERT). A delete adds one `SELECT` for the title.
 - `GET /api/command-log` takes `page`, `pageSize`, `sort` (`at` or `-at`, newest first by default), `search` (in the label), `entity`, `entityId`, `userId` and `kind`: `owner` (the default, rows with a `user_id`), `visitor` (no `user_id` and no `seq`) or `respondent` (a `seq`). A visitor or respondent row has `visitor`, the short code of [Visitor signature](#visitor-signature), never the raw id, and never its `payload_json`, which holds the answers. `/history` counts respondent rows per send (one browser, form and time) and links to the replay. `exists` says whether the row is still there (one SQL query with an `EXISTS` per kind).
 - No retention yet. `just audit-report` prints rows and bytes per tenant and per command, and the largest rows. Last run on the dev database: 597 rows, about 200 bytes each, 508 KB with the indexes, mostly from e2e runs.
@@ -312,14 +312,14 @@ Issue #15 records what a respondent does while they fill in a form, so the owner
 | Piece | What it is | Where |
 |---|---|---|
 | Respondent rows of `command_log` | `entity_id` (the form), `seq` (0 or more), `command` (the event type as a command, `RespondentCommands`), `payload_json` (`jsonb`), `client_at`, `at` (server time), `visitor_id` (see [Visitor signature](#visitor-signature)). Unique `(entity_id, seq)` where `seq` is set; deleted with the form by a trigger. `db.RespondentLog` reads them (issue #31) | `Data/Entities.cs`, `TenantDbContext` |
-| `GET .../forms/by-token/{token}/events` | The log in `seq` order, for a respondent to resume. `?after=seq` returns only later events. After the submit, only the owner gets the whole log; anyone else gets just `completed` | `Api/Controllers/FormEventsController.cs` |
-| `GET /api/forms/{id}/events` | The same log, for the owner's replay page | `Api/Controllers/FormEventsController.cs` |
-| `POST .../forms/by-token/{token}/events` | Appends `{ events: [{ seq, type, at, payload }] }`, then 204. 404 for an unknown token, 409 after submit or when a `seq` already holds a different event | `Commands/FormEvents/AppendFormEvents.cs` |
-| `GET /api/forms/activity?limit=20` | The owner's forms with events, newest `server_at` first (`limit` 1 to 100), each with `eventCount`, `lastAt` and its newest 10 events, newest first. Forms without events are left out | `Api/Controllers/FormActivityController.cs` |
-| Fold | Replays a log to the answers after each event. A copy of `fold` in `Frontend/forms/src/app/lib/form-events.ts`; both run the cases in `testdata/form-events.json` | `Data/FormEventFold.cs` |
+| `GET .../forms/by-token/{token}/commands` | The log in `seq` order, for a respondent to resume. `?after=seq` returns only later events. After the submit, only the owner gets the whole log; anyone else gets just `CompleteForm` | `Api/Controllers/RespondentCommandsController.cs` |
+| `GET /api/forms/{id}/commands` | The same log, for the owner's replay page | `Api/Controllers/RespondentCommandsController.cs` |
+| `POST .../forms/by-token/{token}/commands` | Appends `{ commands: [{ seq, command, at, payload }] }`, then 204. The routes before issue #31 Phase 3 (`.../events`) answer 410 with "This page is out of date. Reload it to go on." (`OldFormEventsController`, outside the OpenAPI document). 404 for an unknown token, 409 after submit or when a `seq` already holds a different event | `Commands/Respondents/AppendRespondentCommands.cs` |
+| `GET /api/forms/activity?limit=20` | The owner's forms with events, newest `server_at` first (`limit` 1 to 100), each with `commandCount`, `lastAt` and its newest 10 events, newest first. Forms without events are left out | `Api/Controllers/FormActivityController.cs` |
+| Fold | Replays a log to the answers after each event. A copy of `fold` in `Frontend/forms/src/app/lib/respondent-commands.ts`; both run the cases in `testdata/respondent-commands.json` | `Data/FormEventFold.cs` |
 | Submit check | Folds the stored log at submit and sets `forms.events_match` and `forms.event_gaps`. A mismatch logs a warning. It never blocks the submit | `FormEventCheck.RecordAsync` |
 
-Several people can fill in one form at the same time. Their browsers number events alike, so the server keeps the first event for a `seq` and answers 409 to a different one. The browser then loads the events after its last stored `seq`, moves its own behind them and sends them again (`Frontend/forms/src/app/lib/merge-events.ts`). The answer sent last wins.
+Several people can fill in one form at the same time. Their browsers number events alike, so the server keeps the first event for a `seq` and answers 409 to a different one. The browser then loads the events after its last stored `seq`, moves its own behind them and sends them again (`Frontend/forms/src/app/lib/merge-commands.ts`). The answer sent last wins.
 
 The POST is idempotent. The client resends a failed batch with the same `seq` values, and `ON CONFLICT (entity_id, seq) DO NOTHING` skips the rows already stored. The insert selects from `forms ... WHERE submitted_at IS NULL`, so a submit that lands between the 409 check and the insert still blocks it. The same statement sets `forms.started_at` when it stores the first event; an empty batch, a resend or a rejected batch leaves it unchanged. The migration `AddFormStartedAt` backfilled it from the earliest `server_at`.
 
@@ -327,7 +327,7 @@ The POST is idempotent. The client resends a failed batch with the same `seq` va
 
 An open form hears about other people's changes through Server-Sent Events (issue #20).
 
-`GET /api/tenants/{tenant}/forms/by-token/{token}/events/stream` sends `changed` with `{ seq, submitted }`. The browser then loads the events with `?after=`, so a message never holds an answer and the [visitor access](#visitor-access) rules stay in one endpoint.
+`GET /api/tenants/{tenant}/forms/by-token/{token}/commands/stream` sends `changed` with `{ seq, submitted }`. The browser then loads the events with `?after=`, so a message never holds an answer and the [visitor access](#visitor-access) rules stay in one endpoint.
 
 | Message | When |
 |---|---|
@@ -422,7 +422,7 @@ Since issue #31 the server's own events are the command rows of the form, withou
 | `SubmitForm` | The submit succeeds, with or without a browser log. At most one per form: the submit is one conditional `UPDATE` | The same SQL statement as the update in `SubmitForm` |
 
 - They have no `seq`, because the browser numbers its own events from 0, so `db.RespondentLog` leaves them out. The fold, the replay, the resume, the activity page, the event limit and `started_at` use respondent rows only.
-- `completed` means the respondent pressed Complete. A `SubmitForm` row means the server stored the answers. A `completed` without a `SubmitForm` points to a failed submit.
+- `CompleteForm` means the respondent pressed Complete. A `SubmitForm` row means the server stored the answers. A `CompleteForm` without a `SubmitForm` points to a failed submit.
 - A browser cannot send `created` or `submitted` (400).
 
 ### Visitor signature
@@ -432,9 +432,9 @@ Every visitor and respondent row of `command_log` stores `visitor_id`: a random 
 | Piece | What it does | Where |
 |---|---|---|
 | Cookie `visitor` | A random UUID. Set by the first write that records an event, never by a read. `HttpOnly`, `SameSite=Strict`, `Secure` outside Development, 180 days without renewal | `Data/VisitorIdentity.cs` |
-| Column `command_log.visitor_id` | The UUID from the cookie. Null on owner rows and on events from before the migration `AddFormEventVisitor` | `CommandAudit`, and the SQL in `AppendFormEvents` and `SubmitForm` |
-| Field `visitor` in the API | 8 hex characters of SHA-256 over a scope and the visitor id. The scope is the tenant id for the owner (`/forms/{id}/events`, `/forms/activity` and `/command-log`) and the form id for a respondent (the share-token log), so codes from the two cannot be matched | `VisitorIdentity.Code`, `FormEventDto` |
-| Field `mine` in the API | True when this browser caused the event. The history panel names the users "You", "User 2" from it (`Frontend/forms/src/app/lib/history-users.ts`) | `FormEventDto` |
+| Column `command_log.visitor_id` | The UUID from the cookie. Null on owner rows and on events from before the migration `AddFormEventVisitor` | `CommandAudit`, and the SQL in `AppendRespondentCommands` and `SubmitForm` |
+| Field `visitor` in the API | 8 hex characters of SHA-256 over a scope and the visitor id. The scope is the tenant id for the owner (`/forms/{id}/commands`, `/forms/activity` and `/command-log`) and the form id for a respondent (the share-token log), so codes from the two cannot be matched | `VisitorIdentity.Code`, `RespondentCommandDto` |
+| Field `mine` in the API | True when this browser caused the event. The history panel names the users "You", "User 2" from it (`Frontend/forms/src/app/lib/history-users.ts`) | `RespondentCommandDto` |
 
 - A new visitor or respondent write to `command_log` must set `visitor_id` from `VisitorIdentity.GetOrCreate()` (`CommandAudit` does it for an audited command). `just events-report` counts the rows without one; the target is 0.
 - Never return the raw id. The code differs per tenant, so two tenants cannot match their visitors.
@@ -445,16 +445,16 @@ Every visitor and respondent row of `command_log` stores `visitor_id`: a random 
 
 ### Limits
 
-`FormEventLimits` in `Api/Requests.cs`:
+`RespondentLimits` in `Api/Requests.cs`:
 
 | Limit | Value | Error |
 |---|---|---|
-| Events per batch | 500 | 400 validation problem on `events` |
-| Events per form | 5000 | 400 problem |
-| Payload size | 64 KB | 400 validation problem on `events[i].payload` |
-| Event types | `started`, `value_changed`, `page_changed`, `jumped`, `completed`, `opened`, `closed` | 400 validation problem on `events[i].type` |
+| Commands per batch | 500 | 400 validation problem on `commands` |
+| Commands per form | 5000 | 400 problem |
+| Payload size | 64 KB | 400 validation problem on `commands[i].payload` |
+| Commands | `StartForm`, `ChangeAnswer`, `ChangePage`, `JumpTo`, `CompleteForm`, `OpenForm`, `CloseForm` | 400 validation problem on `commands[i].command` |
 
-Payload shapes are in [survey-json.instructions.md](../.github/instructions/survey-json.instructions.md#form-event-log). To add an event type, follow [add-form-event-type.prompt.md](../.github/prompts/add-form-event-type.prompt.md).
+Payload shapes are in [survey-json.instructions.md](../.github/instructions/survey-json.instructions.md#form-event-log). To add a respondent command, follow [add-respondent-command.prompt.md](../.github/prompts/add-respondent-command.prompt.md).
 
 `events_match` is null when the form has no log (it started before issue #15). `event_gaps` counts missing `seq` values, which means a lost batch. `just events-report` prints both as rates; the target is 0% for each. It also prints the events without a [visitor signature](#visitor-signature) and the forms with events from more than one browser.
 
@@ -582,7 +582,7 @@ How the harness works (`Infrastructure.cs`):
 | `ContractTests.cs` | `ContractTests` | contract edge cases: 404 problems on every resource, malformed JSON, a body or query that cannot be read is a plain 400 (also on AuthApi), a body is read by its JSON content type and anything else is 415, OpenAPI documents of both APIs (typed schemas, match the committed files, naming each operation that differs), non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
 | `FormEventTests.cs` | `FormEventTests` | the three event endpoints (order, 404, 409, idempotent resend, validation problems, limits, cascade delete), `started_at` (set by the first stored event, not by empty or rejected batches) and the submit check (match, mismatch, gaps, no log) |
 | `FormServerEventTests.cs` | `FormServerEventTests` | the `CreateForm` and `SubmitForm` rows of a form: one per submit, also under concurrency, kept out of the respondent log and the activity, `created` and `submitted` refused from a browser |
-| `RespondentCommandTests.cs` | `RespondentCommandTests` | issue #31: a batch is one row per event, resends and taken `seq`s, the submit and visitor create rows, a deleted form takes its answers with it, the copy migration and the refill on rolling back `DropFormEvents` |
+| `RespondentCommandTests.cs` | `RespondentCommandTests` | issue #31: a batch is one row per event, resends and taken `seq`s, the submit and visitor create rows, a deleted form takes its answers with it, the copy migration and the refill on rolling back `DropFormEvents`, the old `.../events` routes answer 410 |
 | `FormEventVisitorTests.cs` | `FormEventVisitorTests` | the visitor signature: every respondent command and visitor create, one per browser, kept by a resend and a sign-in, cookie flags, invalid cookies, the owner's codes, raw id never returned |
 | `FormActivityTests.cs` | `FormActivityTests` | `GET /api/forms/activity`: grouping and order, exact fields, the 10-event cap, forms without events, `limit` and its validation message, owner scoping |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer formatting (Yes/No, lists, objects), choice matching, date format, file name, the PDF endpoint |

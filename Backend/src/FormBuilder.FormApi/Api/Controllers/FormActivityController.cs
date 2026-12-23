@@ -10,10 +10,10 @@ namespace FormBuilder.FormApi.Api;
 // client clocks can be wrong, and a late batch should still move its form to the top.
 [ApiController]
 [Route("api/forms/activity")]
-[Tags("Form events")]
+[Tags("Respondent commands")]
 public sealed class FormActivityController : ControllerBase
 {
-    public const int EventsPerForm = 10;
+    public const int CommandsPerForm = 10;
 
     [HttpGet]
     [EndpointName("ListFormActivity")]
@@ -36,7 +36,7 @@ public sealed class FormActivityController : ControllerBase
         // EF cannot translate a Take inside a GroupBy; the (entity_id, seq) index serves this count.
         var events = (await db.RespondentLog
                 .Where(e => ids.Contains(e.EntityId)
-                    && db.RespondentLog.Count(o => o.EntityId == e.EntityId && o.Seq > e.Seq) < EventsPerForm)
+                    && db.RespondentLog.Count(o => o.EntityId == e.EntityId && o.Seq > e.Seq) < CommandsPerForm)
                 .ToListAsync())
             .ToLookup(e => e.EntityId);
 
@@ -45,7 +45,7 @@ public sealed class FormActivityController : ControllerBase
             var f = forms[x.FormId];
             return new FormActivityDto(f.Id, f.Name, f.FormTypeId, f.Title, f.StartedAt, f.SubmittedAt,
                 x.LastAt, x.Count,
-                [.. events[x.FormId].OrderByDescending(e => e.Seq).Select(e => FormEventDto.ForOwner(e, User.TenantId(), visitor.Current))]);
+                [.. events[x.FormId].OrderByDescending(e => e.Seq).Select(e => RespondentCommandDto.ForOwner(e, User.TenantId(), visitor.Current))]);
         }).ToList());
     }
 }

@@ -12,7 +12,7 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { RouterLink } from '@angular/router'
 import { FormsService } from '@/api/forms.service'
 import { localDateTime } from '@/lib/format'
-import { browserCodes, fold, formHash } from '@/lib/form-events'
+import { browserCodes, fold, formHash } from '@/lib/respondent-commands'
 import { historyUsers } from '@/lib/history-users'
 import { FORM_STATUS_LABEL, formStatus } from '@/lib/form-status'
 import { EditHistoryPanel } from '@/survey/edit-history-panel'
@@ -188,7 +188,7 @@ export class ReplayPage {
   })
   protected readonly log = rxResource({
     params: () => this.id(),
-    stream: ({ params }) => this.api.listEventsForForm(params),
+    stream: ({ params }) => this.api.listCommandsForForm(params),
   })
   protected readonly events = computed(() => (this.log.hasValue() ? this.log.value() : []))
   protected readonly browsers = computed(() => browserCodes(this.events()))
@@ -215,7 +215,7 @@ export class ReplayPage {
       : q.formType?.formJson
   })
   protected readonly formChanged = computed(() => {
-    const started = this.events().find((e) => e.type === 'started')
+    const started = this.events().find((e) => e.command === 'StartForm')
     const json = this.json()
     return !!started && !!json && started.payload.formHash !== formHash(json)
   })
@@ -231,7 +231,7 @@ export class ReplayPage {
       if (!renderer || !step) return
       renderer.restore(step)
       const event = this.current()
-      if (event?.type === 'value_changed' && !event.payload.derived)
+      if (event?.command === 'ChangeAnswer' && !event.payload.derived)
         renderer.reveal(event.payload.name)
     })
 

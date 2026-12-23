@@ -1,7 +1,7 @@
-import type { FormEvent } from './form-events'
+import type { RespondentCommand } from './respondent-commands'
 
 export interface GraphRow {
-  event: FormEvent
+  event: RespondentCommand
   /** The column of the node. Lane 0 is the path to the latest event. */
   lane: number
   /** False when a later jump back left this event behind. */
@@ -26,13 +26,13 @@ export interface HistoryGraph {
 }
 
 /**
- * The index of each event's parent: the event before it, except a `jumped`, whose parent is
+ * The index of each event's parent: the event before it, except a `JumpTo`, whose parent is
  * its target. Every chain of parents ends at index 0.
  */
-export function parentIndexes(events: readonly FormEvent[]): (number | undefined)[] {
+export function parentIndexes(events: readonly RespondentCommand[]): (number | undefined)[] {
   const indexOf = new Map(events.map((e, i) => [e.seq, i]))
   return events.map((e, i) => {
-    if (e.type === 'jumped') {
+    if (e.command === 'JumpTo') {
       const to = indexOf.get(e.payload.toSeq)
       // An unknown or later target keeps the state, as in fold.
       if (to !== undefined && to < i) return to
@@ -52,7 +52,11 @@ export interface PathStep {
  * The events passed between event `from` and event `to`, both by index, without the two ends:
  * back along the parents to where the two branches meet, then forward to `to`.
  */
-export function historyPath(events: readonly FormEvent[], from: number, to: number): PathStep[] {
+export function historyPath(
+  events: readonly RespondentCommand[],
+  from: number,
+  to: number,
+): PathStep[] {
   const parent = parentIndexes(events)
   const up = (i: number) => {
     const chain: number[] = []
@@ -73,13 +77,13 @@ export function historyPath(events: readonly FormEvent[], from: number, to: numb
 
 /**
  * The log as a `git log --graph`, newest first. An event's parent is the event before it,
- * except a `jumped`, whose parent is its target: going back starts a new branch there.
+ * except a `JumpTo`, whose parent is its target: going back starts a new branch there.
  * Lane 0 holds the path to the latest event, and what a jump left behind sits in side lanes.
  * Events for which `shown` is false get no row and only link their neighbours.
  */
 export function historyGraph(
-  events: readonly FormEvent[],
-  shown: (e: FormEvent) => boolean,
+  events: readonly RespondentCommand[],
+  shown: (e: RespondentCommand) => boolean,
 ): HistoryGraph {
   const parent = parentIndexes(events)
   const isShown = events.map(shown)

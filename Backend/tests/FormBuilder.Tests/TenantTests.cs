@@ -65,16 +65,16 @@ public class TenantTests(PostgresFixture fx) : ApiTest(fx)
         var colleague = await ColleagueClient();
         var type = await Seed(NewType());
         var form = await Seed(new Form { FormTypeId = type.Id, Name = "Shared" });
-        var events = new { events = new object[] {
-            new { seq = 0, type = "started", at = DateTimeOffset.UtcNow, payload = new { } },
-            new { seq = 1, type = "value_changed", at = DateTimeOffset.UtcNow, payload = new { name = "q1", value = "secret" } } } };
-        await Answers(204, Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{form.ShareToken}/events", events));
+        var events = new { commands = new object[] {
+            new { seq = 0, command = "StartForm", at = DateTimeOffset.UtcNow, payload = new { } },
+            new { seq = 1, command = "ChangeAnswer", at = DateTimeOffset.UtcNow, payload = new { name = "q1", value = "secret" } } } };
+        await Answers(204, Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{form.ShareToken}/commands", events));
         await Answers(200, Anonymous.PatchAsJsonAsync($"{Public}/forms/by-token/{form.ShareToken}/submit", new { answers = new { q1 = "secret" } }));
 
         // Results, replay, activity, lists and the share link hold the same for both.
         foreach (var url in new[]
                  {
-                     $"/api/forms/{form.Id}", $"/api/forms/{form.Id}/events", "/api/forms/activity", "/api/forms",
+                     $"/api/forms/{form.Id}", $"/api/forms/{form.Id}/commands", "/api/forms/activity", "/api/forms",
                      $"{Public}/forms/by-token/{form.ShareToken}",
                  })
         {

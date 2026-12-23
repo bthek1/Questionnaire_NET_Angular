@@ -62,11 +62,11 @@
     <text x="110" y="344" text-anchor="middle" class="s">answer, page, jump, ...</text>
 
     <rect x="210" y="290" width="160" height="80" rx="8" class="box b"/>
-    <text x="290" y="324" text-anchor="middle" class="t">EventBuffer</text>
+    <text x="290" y="324" text-anchor="middle" class="t">CommandBuffer</text>
     <text x="290" y="344" text-anchor="middle" class="s">batches of 500, resend</text>
 
     <rect x="390" y="290" width="160" height="80" rx="8" class="box b"/>
-    <text x="470" y="324" text-anchor="middle" class="t">POST .../events</text>
+    <text x="470" y="324" text-anchor="middle" class="t">POST .../commands</text>
     <text x="470" y="344" text-anchor="middle" class="s">by token, 300 ms after edit</text>
 
     <rect x="570" y="290" width="160" height="80" rx="8" class="box b"/>

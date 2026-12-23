@@ -1,23 +1,28 @@
 import { TestBed } from '@angular/core/testing'
-import type { FormEvent } from '@/lib/form-events'
+import type { RespondentCommand } from '@/lib/respondent-commands'
 import { EditHistoryPanel } from './edit-history-panel'
 
 const at = '2026-12-10T09:00:00.000Z'
 // 0 start, 1 name, 2 mood good, 3 mood bad, 4 back to 2, 5 an expression, 6 notes:
 // "bad" is overwritten, and #4 and #5 get no row.
-const events: FormEvent[] = [
-  { seq: 0, at, type: 'started', payload: { data: {}, pageNo: 0, formHash: '0' } },
+const events: RespondentCommand[] = [
+  { seq: 0, at, command: 'StartForm', payload: { data: {}, pageNo: 0, formHash: '0' } },
   {
     seq: 1,
     at,
-    type: 'value_changed',
+    command: 'ChangeAnswer',
     payload: { name: 'name', value: 'Ada', title: 'Your name' },
   },
-  { seq: 2, at, type: 'value_changed', payload: { name: 'mood', value: 'good', title: 'Mood' } },
-  { seq: 3, at, type: 'value_changed', payload: { name: 'mood', value: 'bad', title: 'Mood' } },
-  { seq: 4, at, type: 'jumped', payload: { toSeq: 2 } },
-  { seq: 5, at, type: 'value_changed', payload: { name: 'x', value: 1, derived: true } },
-  { seq: 6, at, type: 'value_changed', payload: { name: 'notes', value: 'Fine', title: 'Notes' } },
+  { seq: 2, at, command: 'ChangeAnswer', payload: { name: 'mood', value: 'good', title: 'Mood' } },
+  { seq: 3, at, command: 'ChangeAnswer', payload: { name: 'mood', value: 'bad', title: 'Mood' } },
+  { seq: 4, at, command: 'JumpTo', payload: { toSeq: 2 } },
+  { seq: 5, at, command: 'ChangeAnswer', payload: { name: 'x', value: 1, derived: true } },
+  {
+    seq: 6,
+    at,
+    command: 'ChangeAnswer',
+    payload: { name: 'notes', value: 'Fine', title: 'Notes' },
+  },
 ]
 
 function render(inputs: Record<string, unknown> = {}) {
@@ -96,14 +101,19 @@ describe('EditHistoryPanel', () => {
     // Going back a long way: 0 start, 1 a, 2 b, 3 c, 4 d, 5 back to 1, 6 e.
     // The past timeline b, c, d is taller than the one row (e) above its fork (a).
     const v = (seq: number, name: string) =>
-      ({ seq, at, type: 'value_changed', payload: { name, value: 1, title: name } }) as FormEvent
+      ({
+        seq,
+        at,
+        command: 'ChangeAnswer',
+        payload: { name, value: 1, title: name },
+      }) as RespondentCommand
     fixture.componentRef.setInput('events', [
       events[0],
       v(1, 'a'),
       v(2, 'b'),
       v(3, 'c'),
       v(4, 'd'),
-      { seq: 5, at, type: 'jumped', payload: { toSeq: 1 } },
+      { seq: 5, at, command: 'JumpTo', payload: { toSeq: 1 } },
       v(6, 'e'),
     ])
     const tops = points().map((p) => [p.title.slice(0, 2), p.style.top])
@@ -126,7 +136,12 @@ describe('EditHistoryPanel', () => {
   it('gives past timelines that would overlap their own lanes', () => {
     const { fixture, points } = render()
     const v = (seq: number, name: string) =>
-      ({ seq, at, type: 'value_changed', payload: { name, value: 1, title: name } }) as FormEvent
+      ({
+        seq,
+        at,
+        command: 'ChangeAnswer',
+        payload: { name, value: 1, title: name },
+      }) as RespondentCommand
     // 0 start, 1 a, 2 b, 3 c, 4 back to 1, 5 d, 6 e, 7 back to 5, 8 f:
     // b, c fork from a; e forks from d, higher up, at the same height as c.
     fixture.componentRef.setInput('events', [
@@ -134,10 +149,10 @@ describe('EditHistoryPanel', () => {
       v(1, 'a'),
       v(2, 'b'),
       v(3, 'c'),
-      { seq: 4, at, type: 'jumped', payload: { toSeq: 1 } },
+      { seq: 4, at, command: 'JumpTo', payload: { toSeq: 1 } },
       v(5, 'd'),
       v(6, 'e'),
-      { seq: 7, at, type: 'jumped', payload: { toSeq: 5 } },
+      { seq: 7, at, command: 'JumpTo', payload: { toSeq: 5 } },
       v(8, 'f'),
     ])
     const left = Object.fromEntries(points().map((p) => [p.title.slice(0, 2), p.style.left]))

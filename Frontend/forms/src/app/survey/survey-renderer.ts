@@ -1,6 +1,6 @@
 import { Component, computed, effect, input, output, untracked } from '@angular/core'
 import { Model } from 'survey-core'
-import type { Step } from '@/lib/form-events'
+import type { Step } from '@/lib/respondent-commands'
 import {
   BorderlessLight,
   DefaultLight,

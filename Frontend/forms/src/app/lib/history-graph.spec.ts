@@ -1,25 +1,30 @@
-import type { FormEvent } from './form-events'
+import type { RespondentCommand } from './respondent-commands'
 import { historyGraph, historyPath } from './history-graph'
 
 let seq = 0
 const at = '2026-12-10T00:00:00.000Z'
-const start = (): FormEvent => ({
+const start = (): RespondentCommand => ({
   seq: seq++,
   at,
-  type: 'started',
+  command: 'StartForm',
   payload: { data: {}, pageNo: 0, formHash: '0' },
 })
-const set = (name: string, derived?: boolean): FormEvent => ({
+const set = (name: string, derived?: boolean): RespondentCommand => ({
   seq: seq++,
   at,
-  type: 'value_changed',
+  command: 'ChangeAnswer',
   payload: { name, value: 1, ...(derived ? { derived } : {}) },
 })
-const jump = (toSeq: number): FormEvent => ({ seq: seq++, at, type: 'jumped', payload: { toSeq } })
+const jump = (toSeq: number): RespondentCommand => ({
+  seq: seq++,
+  at,
+  command: 'JumpTo',
+  payload: { toSeq },
+})
 
-const shown = (e: FormEvent) =>
-  e.type !== 'jumped' && !(e.type === 'value_changed' && e.payload.derived)
-const summary = (events: FormEvent[]) =>
+const shown = (e: RespondentCommand) =>
+  e.command !== 'JumpTo' && !(e.command === 'ChangeAnswer' && e.payload.derived)
+const summary = (events: RespondentCommand[]) =>
   historyGraph(events, shown).rows.map((r) => [r.event.seq, r.lane, r.current])
 
 beforeEach(() => (seq = 0))

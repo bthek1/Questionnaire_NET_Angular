@@ -18,12 +18,22 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
         "GET /api/tenants/{tenant:guid}/forms/by-token/{token:guid}",
         "GET /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/prior-answers",
         "PATCH /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/submit",
-        "GET /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/events",
-        "POST /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/events",
-        "GET /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/events/stream",
+        "GET /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/commands",
+        "POST /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/commands",
+        "GET /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/commands/stream",
         "PATCH /api/tenants/{tenant:guid}/forms/by-token/{token:guid}",
         "GET /api/tenants/{tenant:guid}/batteries/by-token/{token:guid}",
         "PATCH /api/tenants/{tenant:guid}/batteries/by-token/{token:guid}",
+    ];
+
+    // Issue #31: the respondent routes before Phase 3. They answer 410 to everyone, so a page
+    // loaded before then reloads; they read nothing.
+    private static readonly string[] Gone =
+    [
+        "GET /api/forms/{id:guid}/events",
+        "GET /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/events",
+        "POST /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/events",
+        "GET /api/tenants/{tenant:guid}/forms/by-token/{token:guid}/events/stream",
     ];
 
     // The public page of a tenant: its forms and batteries without answers, the titles of the
@@ -73,7 +83,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var anonymous = Endpoints().Where(e => e.Anonymous).Select(e => e.Key).Order();
 
-        Assert.Equal([.. ShareToken.Concat(Visitor).Concat(SignedOutAuth).Concat(Other).Order()], anonymous);
+        Assert.Equal([.. ShareToken.Concat(Visitor).Concat(SignedOutAuth).Concat(Other).Concat(Gone).Order()], anonymous);
     }
 
     [Fact]
@@ -110,7 +120,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var named = Endpoints().Where(e => e.Key.Contains("{tenant")).Select(e => e.Key).Order();
 
-        Assert.Equal(ShareToken.Concat(Visitor).Where(x => x.Contains("{tenant")).Order(), named);
+        Assert.Equal(ShareToken.Concat(Visitor).Concat(Gone).Where(x => x.Contains("{tenant")).Order(), named);
         Assert.DoesNotContain(Endpoints(), e => !e.Anonymous && e.Key.Contains("tenants"));
     }
 
@@ -120,7 +130,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var named = Endpoints().Where(e => e.Key.Contains("{tenant")).ToList();
 
-        Assert.Equal(16, named.Count);
+        Assert.Equal(19, named.Count);
         foreach (var client in new[] { Anonymous, Client })
         foreach (var e in named)
         {
@@ -217,7 +227,7 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
     {
         var request = new HttpRequestMessage(new HttpMethod(method), url);
         if (method is "POST" or "PATCH")
-            request.Content = new StringContent("""{"events": [], "title": "x"}""", System.Text.Encoding.UTF8, "application/json");
+            request.Content = new StringContent("""{"commands": [], "title": "x"}""", System.Text.Encoding.UTF8, "application/json");
         return client.SendAsync(request);
     }
 }

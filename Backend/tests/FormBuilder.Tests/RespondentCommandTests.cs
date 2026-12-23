@@ -10,10 +10,10 @@ namespace FormBuilder.Tests;
 // Issue #31: respondent commands, submits and visitor writes are rows of command_log.
 public class RespondentCommandTests(PostgresFixture fx) : ApiTest(fx)
 {
-    private static string Events(Guid t) => $"{Public}/forms/by-token/{t}/events";
+    private static string Events(Guid t) => $"{Public}/forms/by-token/{t}/commands";
 
-    private static object Event(int seq, string type = "value_changed", object? payload = null) =>
-        new { seq, type, at = "2026-01-01T00:00:00Z", payload = payload ?? new { name = "q1", value = seq } };
+    private static object Event(int seq, string command = "ChangeAnswer", object? payload = null) =>
+        new { seq, command, at = "2026-01-01T00:00:00Z", payload = payload ?? new { name = "q1", value = seq } };
 
     private async Task<Form> SeedForm(string name = "Ada")
     {
@@ -33,11 +33,11 @@ public class RespondentCommandTests(PostgresFixture fx) : ApiTest(fx)
         var form = await SeedForm();
         var r = await Anonymous.PostAsJsonAsync(Events(form.ShareToken), new
         {
-            events = new[]
+            commands = new[]
             {
-                Event(0, "started", new { data = new { }, pageNo = 0, formHash = "abc" }),
+                Event(0, "StartForm", new { data = new { }, pageNo = 0, formHash = "abc" }),
                 Event(1, payload: new { name = "q1", value = "secret answer" }),
-                Event(2, "page_changed", new { pageNo = 1 }),
+                Event(2, "ChangePage", new { pageNo = 1 }),
             },
         });
         Assert.Equal(204, (int)r.StatusCode);
@@ -56,10 +56,10 @@ public class RespondentCommandTests(PostgresFixture fx) : ApiTest(fx)
     public async Task A_resent_batch_and_a_taken_seq_add_no_rows()
     {
         var form = await SeedForm();
-        var batch = new { events = new[] { Event(0, "started", new { data = new { } }), Event(1) } };
+        var batch = new { commands = new[] { Event(0, "StartForm", new { data = new { } }), Event(1) } };
         Assert.Equal(204, (int)(await Client.PostAsJsonAsync(Events(form.ShareToken), batch)).StatusCode);
         Assert.Equal(204, (int)(await Client.PostAsJsonAsync(Events(form.ShareToken), batch)).StatusCode);
-        var taken = new { events = new[] { Event(1, payload: new { name = "q1", value = "other" }) } };
+        var taken = new { commands = new[] { Event(1, payload: new { name = "q1", value = "other" }) } };
         Assert.Equal(409, (int)(await Client.PostAsJsonAsync(Events(form.ShareToken), taken)).StatusCode);
 
         Assert.Equal([0, 1], (await Respondent(form.Id)).Select(x => x.Seq!.Value));
@@ -121,7 +121,7 @@ public class RespondentCommandTests(PostgresFixture fx) : ApiTest(fx)
         {
             var body = await Body(await Client.PostAsJsonAsync("/api/forms", new { formTypeId = t }));
             ids.Add((Guid)body["id"]!);
-            var batch = new { events = new[] { Event(0, "started", new { data = new { } }), Event(1, payload: new { name = "q1", value = "secret answer" }) } };
+            var batch = new { commands = new[] { Event(0, "StartForm", new { data = new { } }), Event(1, payload: new { name = "q1", value = "secret answer" }) } };
             Assert.Equal(204, (int)(await Anonymous.PostAsJsonAsync(Events((Guid)body["shareToken"]!), batch)).StatusCode);
         }
 
@@ -225,4 +225,23 @@ public class RespondentCommandTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     private sealed record RefilledEvent(int? Seq, string Type, string PayloadJson, DateTime ServerAt, Guid? VisitorId);
+
+    // A page loaded before issue #31 Phase 3 still calls the old routes. It is told to reload.
+    [Fact]
+    public async Task The_old_event_routes_are_gone()
+    {
+        var form = await SeedForm();
+        var old = $"{Public}/forms/by-token/{form.ShareToken}/events";
+        var batch = new { events = new[] { new { seq = 0, type = "started", at = "2026-01-01T00:00:00Z", payload = new { } } } };
+
+        foreach (var r in new[]
+        {
+            await Anonymous.PostAsJsonAsync(old, batch),
+            await Anonymous.GetAsync(old),
+            await Anonymous.GetAsync($"{old}/stream"),
+            await Client.GetAsync($"/api/forms/{form.Id}/events"),
+        })
+            await AssertProblem(r, 410, "This page is out of date. Reload it to go on.");
+        Assert.Empty(await Respondent(form.Id));
+    }
 }

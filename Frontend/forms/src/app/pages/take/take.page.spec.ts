@@ -8,7 +8,7 @@ import type { Form } from '@/types'
 const TOKEN = 'token-abc'
 const BY_TOKEN = `/tenants/org/forms/by-token/${TOKEN}`
 const PRIOR = `${BY_TOKEN}/prior-answers`
-const EVENTS = `${BY_TOKEN}/events`
+const COMMANDS = `${BY_TOKEN}/commands`
 
 function instance(overrides: Partial<Form> = {}): Form {
   return makeInstance({
@@ -30,7 +30,7 @@ async function setup(q: Form | number = instance()) {
   await page.respond('GET', PRIOR, { answers: {} })
   await page.respond('GET', BY_TOKEN, q)
   // RecordedSurvey loads the stored log only when it renders the survey.
-  for (const req of page.http.match({ method: 'GET', url: `/api${EVENTS}` })) req.flush([])
+  for (const req of page.http.match({ method: 'GET', url: `/api${COMMANDS}` })) req.flush([])
   await page.settle()
   // The real renderer reports ready before any answer; RecordedSurvey starts the log then.
   page.survey()?.ready.emit({ data: {}, pageNo: 0 })
@@ -79,7 +79,7 @@ describe('TakePage', () => {
     expect(page.text()).toContain('Mood Check')
     expect(page.survey()).toBeUndefined()
     await page.respond('GET', PRIOR, { answers: { mood: 3 } })
-    await page.respond('GET', EVENTS, [])
+    await page.respond('GET', COMMANDS, [])
     expect(page.survey()?.priorAnswers()).toEqual({ mood: 3 })
   })
 
@@ -102,11 +102,10 @@ describe('TakePage', () => {
     survey()!.complete.emit({ mood: 4 })
     await settle()
     // The log goes first, so the server can compare it with the answers.
-    const sent = await respond('POST', EVENTS)
-    expect((sent.body as { events: { type: string }[] }).events.map((e) => e.type)).toEqual([
-      'started',
-      'completed',
-    ])
+    const sent = await respond('POST', COMMANDS)
+    expect(
+      (sent.body as { commands: { command: string }[] }).commands.map((e) => e.command),
+    ).toEqual(['StartForm', 'CompleteForm'])
     const req = await respond('PATCH', `${BY_TOKEN}/submit`, instance({ submittedAt: 'now' }))
     expect(req.body).toEqual({ answers: { mood: 4 }, metrics: { mood_score: 8 } })
     expect(text()).toContain('Thank you!')
@@ -119,7 +118,7 @@ describe('TakePage', () => {
     const { survey, respond, settle } = await setup(q)
     survey()!.complete.emit({ a: 1 })
     await settle()
-    await respond('POST', EVENTS)
+    await respond('POST', COMMANDS)
     const req = await respond('PATCH', `${BY_TOKEN}/submit`, q)
     expect(req.body).toEqual({ answers: { a: 1 }, metrics: {} })
   })
@@ -128,13 +127,13 @@ describe('TakePage', () => {
     const { survey, respond, text, settle, fixture } = await setup()
     survey()!.complete.emit({ mood: 1 })
     await settle()
-    await respond('POST', EVENTS)
+    await respond('POST', COMMANDS)
     await respond('PATCH', `${BY_TOKEN}/submit`, 500)
     await respond('GET', BY_TOKEN, instance())
     expect(text()).toContain('Something went wrong submitting your response.')
     ;(fixture.nativeElement as HTMLElement).querySelector('button')!.click()
     await settle()
-    await respond('GET', EVENTS, [])
+    await respond('GET', COMMANDS, [])
     expect(survey()).toBeDefined()
   })
 
@@ -142,7 +141,7 @@ describe('TakePage', () => {
     const { survey, respond, text, settle } = await setup()
     survey()!.complete.emit({ mood: 1 })
     await settle()
-    await respond('POST', EVENTS)
+    await respond('POST', COMMANDS)
     await respond('PATCH', `${BY_TOKEN}/submit`, 409)
     await respond('GET', BY_TOKEN, instance({ submittedAt: '2026-01-01T00:00:00Z' }))
     expect(text()).toContain('Already submitted')

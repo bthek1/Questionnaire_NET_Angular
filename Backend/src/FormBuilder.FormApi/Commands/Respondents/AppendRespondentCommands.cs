@@ -7,20 +7,20 @@ using FormBuilder.FormApi.Data;
 using FormBuilder.FormApi.Live;
 using Microsoft.EntityFrameworkCore;
 
-namespace FormBuilder.FormApi.Commands.FormEvents;
+namespace FormBuilder.FormApi.Commands.Respondents;
 
 /// <summary>
-/// Appends a batch of the respondent's events. Idempotent on (form, seq): a resent batch skips
-/// what is stored. See Frontend/forms/src/app/lib/form-events.ts for the event types.
+/// Appends a batch of the respondent's commands. Idempotent on (form, seq): a resent batch skips
+/// what is stored. See Frontend/forms/src/app/lib/respondent-commands.ts for the commands.
 /// </summary>
-public sealed record AppendFormEvents(Guid Token, List<FormEventInput> Events, Guid TenantId, ClaimsPrincipal User) : ICommand<Unit>, ISelfLoggedCommand;
+public sealed record AppendRespondentCommands(Guid Token, List<RespondentCommandInput> Commands, Guid TenantId, ClaimsPrincipal User) : ICommand<Unit>, ISelfLoggedCommand;
 
-public sealed class AppendFormEventsHandler(TenantDbContext db, TimeProvider time, VisitorIdentity visitor, IFormSignals signals)
-    : ICommandHandler<AppendFormEvents, Unit>
+public sealed class AppendRespondentCommandsHandler(TenantDbContext db, TimeProvider time, VisitorIdentity visitor, IFormSignals signals)
+    : ICommandHandler<AppendRespondentCommands, Unit>
 {
-    public async Task<CommandResult<Unit>> Handle(AppendFormEvents c, CancellationToken ct)
+    public async Task<CommandResult<Unit>> Handle(AppendRespondentCommands c, CancellationToken ct)
     {
-        var events = c.Events;
+        var events = c.Commands;
 
         // Several people may write to one form. The row lock makes the checks and the insert
         // one step, and a submit waits for it (it updates the same row).
@@ -39,11 +39,11 @@ public sealed class AppendFormEventsHandler(TenantDbContext db, TimeProvider tim
         // A taken seq is a resend when it holds the same event. Otherwise someone else wrote it
         // first, and the browser must renumber: skipping the event would lose an answer.
         if (events.Any(e => taken.TryGetValue(e.Seq!.Value, out var x) && !IsResend(x, e)))
-            return new CommandResult<Unit>.Conflict("Someone else changed this form. Load the new events and send yours again.");
-        if (stored + seqs.Length - taken.Count > FormEventLimits.PerForm)
-            return new CommandResult<Unit>.BadRequest($"A form stores at most {FormEventLimits.PerForm} events.");
+            return new CommandResult<Unit>.Conflict("Someone else changed this form. Load the new commands and send yours again.");
+        if (stored + seqs.Length - taken.Count > RespondentLimits.PerForm)
+            return new CommandResult<Unit>.BadRequest($"A form stores at most {RespondentLimits.PerForm} commands.");
 
-        var commands = events.Select(e => RespondentCommands.ByEventType[e.Type!]).ToArray();
+        var commands = events.Select(e => e.Command!).ToArray();
         var ids = events.Select(_ => Guid.CreateVersion7()).ToArray();
         var payloads = events.Select(e => e.Payload.GetRawText()).ToArray();
         var ats = events.Select(e => e.At!.Value.UtcDateTime).ToArray();
@@ -73,25 +73,25 @@ public sealed class AppendFormEventsHandler(TenantDbContext db, TimeProvider tim
 
     // Not the visitor: a resend may come from a browser whose first cookie was never stored.
     // Postgres keeps microseconds, so the stored time can be slightly earlier.
-    private static bool IsResend(CommandLogEntry stored, FormEventInput sent) =>
-        stored.Command == RespondentCommands.ByEventType[sent.Type!]
+    private static bool IsResend(CommandLogEntry stored, RespondentCommandInput sent) =>
+        stored.Command == sent.Command
         && (stored.ClientAt!.Value - sent.At!.Value.UtcDateTime).Duration() < TimeSpan.FromMilliseconds(1)
         && JsonNode.DeepEquals(JsonNode.Parse(stored.PayloadJson!), JsonNode.Parse(sent.Payload.GetRawText()));
 
     // Checks the request attributes cannot express: they span the batch or read the JSON.
-    private static CommandResult<Unit>.Invalid? Invalid(List<FormEventInput> events)
+    private static CommandResult<Unit>.Invalid? Invalid(List<RespondentCommandInput> events)
     {
         if (events.Select(e => e.Seq).Distinct().Count() != events.Count)
-            return new("events", ["Each seq may appear only once in a batch."]);
+            return new("commands", ["Each seq may appear only once in a batch."]);
         for (var i = 0; i < events.Count; i++)
         {
             var payload = events[i].Payload;
             if (payload.ValueKind == JsonValueKind.Undefined)
-                return new($"events[{i}].payload", ["The Payload field is required."]);
+                return new($"commands[{i}].payload", ["The Payload field is required."]);
             if (payload.ValueKind != JsonValueKind.Object)
-                return new($"events[{i}].payload", ["The payload must be a JSON object."]);
-            if (Encoding.UTF8.GetByteCount(payload.GetRawText()) > FormEventLimits.PayloadBytes)
-                return new($"events[{i}].payload", ["The payload may be at most 64 KB."]);
+                return new($"commands[{i}].payload", ["The payload must be a JSON object."]);
+            if (Encoding.UTF8.GetByteCount(payload.GetRawText()) > RespondentLimits.PayloadBytes)
+                return new($"commands[{i}].payload", ["The payload may be at most 64 KB."]);
         }
         return null;
     }

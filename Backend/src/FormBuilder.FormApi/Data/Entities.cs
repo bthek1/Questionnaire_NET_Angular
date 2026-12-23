@@ -125,7 +125,7 @@ public class CommandLogEntry
     public int? Seq { get; set; }
     // Respondent rows only: when the browser recorded it.
     public DateTime? ClientAt { get; set; }
-    // Respondent rows only: the event payload of Frontend/forms/src/app/lib/form-events.ts.
+    // Respondent rows only: the payload of the command (Frontend/forms/src/app/lib/respondent-commands.ts).
     public string? PayloadJson { get; set; }
     public string Command { get; set; } = "";
     // form_type, battery_type, form or battery.
@@ -137,21 +137,14 @@ public class CommandLogEntry
     public string ChangesJson { get; set; } = "{}";
 }
 
-// The command name of each respondent event type. The wire still carries the event types until
-// issue #31 Phase 3.
+// What a respondent's browser records, one row each (Frontend/forms/src/app/lib/respondent-commands.ts).
 public static class RespondentCommands
 {
-    public static readonly IReadOnlyDictionary<string, string> ByEventType = new Dictionary<string, string>
-    {
-        ["started"] = "StartForm",
-        ["value_changed"] = "ChangeAnswer",
-        ["page_changed"] = "ChangePage",
-        ["jumped"] = "JumpTo",
-        ["completed"] = "CompleteForm",
-        ["opened"] = "OpenForm",
-        ["closed"] = "CloseForm",
-    };
-
-    public static readonly IReadOnlyDictionary<string, string> EventTypeOf =
-        ByEventType.ToDictionary(x => x.Value, x => x.Key);
+    public const string Start = "StartForm";
+    public const string ChangeAnswer = "ChangeAnswer";
+    public const string ChangePage = "ChangePage";
+    public const string JumpTo = "JumpTo";
+    public const string Complete = "CompleteForm";
+    public const string Open = "OpenForm";
+    public const string Close = "CloseForm";
 }

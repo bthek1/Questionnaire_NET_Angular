@@ -13,11 +13,11 @@ function group(overrides: Partial<FormActivityDto> = {}): FormActivityDto {
     startedAt: '2026-01-01T00:00:00Z',
     submittedAt: null,
     lastAt: new Date().toISOString(),
-    eventCount: 3,
-    events: [
+    commandCount: 3,
+    commands: [
       {
         seq: 2,
-        type: 'value_changed',
+        command: 'ChangeAnswer',
         at: '2026-01-01T00:02:00Z',
         payload: { name: 'q1', title: 'Mood', value: true },
         visitor: null,
@@ -25,7 +25,7 @@ function group(overrides: Partial<FormActivityDto> = {}): FormActivityDto {
       },
       {
         seq: 1,
-        type: 'jumped',
+        command: 'JumpTo',
         at: '2026-01-01T00:01:00Z',
         payload: { toSeq: 0 },
         visitor: null,
@@ -33,7 +33,7 @@ function group(overrides: Partial<FormActivityDto> = {}): FormActivityDto {
       },
       {
         seq: 0,
-        type: 'started',
+        command: 'StartForm',
         at: '2026-01-01T00:00:00Z',
         payload: { data: {}, pageNo: 0, formHash: 'h' },
         visitor: null,
@@ -77,8 +77,8 @@ describe('ActivityPage', () => {
         formId: 'f2',
         name: '',
         submittedAt: '2026-01-02T00:00:00Z',
-        eventCount: 1,
-        events: [],
+        commandCount: 1,
+        commands: [],
       }),
     ])
     const el = page.fixture.nativeElement as HTMLElement
@@ -106,7 +106,7 @@ describe('ActivityPage', () => {
     const page = await renderPage(ActivityPage)
     const from = (formId: string, ...codes: (string | null)[]) => {
       const g = group({ formId })
-      return { ...g, events: g.events.map((e, i) => ({ ...e, visitor: codes[i] ?? null })) }
+      return { ...g, commands: g.commands.map((e, i) => ({ ...e, visitor: codes[i] ?? null })) }
     }
     await page.respond('GET', URL, [
       from('f1', '7f3a9c21', '7f3a9c21', '7f3a9c21'),
@@ -121,11 +121,14 @@ describe('ActivityPage', () => {
 
   it('draws a timeline with the gap between visible events and a link to older ones', async () => {
     const page = await renderPage(ActivityPage)
-    await page.respond('GET', URL, [group({ eventCount: 30 })])
+    await page.respond('GET', URL, [group({ commandCount: 30 })])
     const card = groups(page.fixture.nativeElement)[0]
     const items = [...card.querySelectorAll('[data-testid=activity-event]')]
 
-    expect(items.map((li) => li.getAttribute('data-type'))).toEqual(['value_changed', 'started'])
+    expect(items.map((li) => li.getAttribute('data-command'))).toEqual([
+      'ChangeAnswer',
+      'StartForm',
+    ])
     // The hidden jump does not split the gap: Start at 00:00, Mood at 00:02.
     expect(
       [...card.querySelectorAll('[data-testid=activity-gap]')].map((g) => g.textContent!.trim()),

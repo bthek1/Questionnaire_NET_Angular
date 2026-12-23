@@ -1,10 +1,10 @@
-import { canonicalJson, type FormEvent } from './form-events'
+import { canonicalJson, type RespondentCommand } from './respondent-commands'
 
 export interface MergedLog {
   /** The stored log, then this browser's unsent events with new seqs. */
-  events: FormEvent[]
+  events: RespondentCommand[]
   /** The unsent events alone. */
-  pending: FormEvent[]
+  pending: RespondentCommand[]
   /** The highest stored seq. */
   storedThrough: number
   /** The new seq of each local event that was renumbered. */
@@ -19,10 +19,10 @@ export interface MergedLog {
  * which moves its unsent events behind the stored ones here and sends them again.
  * An answer sent later wins, as if both people had taken turns.
  */
-export function mergeEvents(
-  events: readonly FormEvent[],
+export function mergeCommands(
+  events: readonly RespondentCommand[],
   storedThrough: number,
-  incoming: readonly FormEvent[],
+  incoming: readonly RespondentCommand[],
 ): MergedLog {
   const stored = events.filter((e) => e.seq <= storedThrough)
   const unsent = events.filter((e) => e.seq > storedThrough)
@@ -31,7 +31,7 @@ export function mergeEvents(
   // A lost response or a beacon: the server has some of the unsent events already.
   const arrived = new Map(incoming.map((e) => [key(e), e.seq]))
   const seqs = new Map<number, number>()
-  const pending: FormEvent[] = []
+  const pending: RespondentCommand[] = []
   for (const e of unsent) {
     const seq = arrived.get(key(e))
     if (seq !== undefined) {
@@ -52,18 +52,18 @@ export function mergeEvents(
   }
 }
 
-function retarget(e: FormEvent, seqs: Map<number, number>): FormEvent {
-  if (e.type === 'jumped') {
+function retarget(e: RespondentCommand, seqs: Map<number, number>): RespondentCommand {
+  if (e.command === 'JumpTo') {
     const toSeq = seqs.get(e.payload.toSeq)
     return toSeq === undefined ? e : { ...e, payload: { toSeq } }
   }
-  // Two people opened an empty form together. A second `started` would reset the answers.
-  if (e.type === 'started' && e.seq > 0)
-    return { seq: e.seq, at: e.at, type: 'opened', payload: {} }
+  // Two people opened an empty form together. A second `StartForm` would reset the answers.
+  if (e.command === 'StartForm' && e.seq > 0)
+    return { seq: e.seq, at: e.at, command: 'OpenForm', payload: {} }
   return e
 }
 
 /** The same event, whatever its seq. The server may write the time with fewer digits. */
-function key(e: FormEvent): string {
-  return `${e.type} ${Date.parse(e.at)} ${canonicalJson(e.payload)}`
+function key(e: RespondentCommand): string {
+  return `${e.command} ${Date.parse(e.at)} ${canonicalJson(e.payload)}`
 }

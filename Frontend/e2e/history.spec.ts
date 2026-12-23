@@ -93,11 +93,13 @@ test("a visitor rename and a respondent's steps show on the change history", asy
   expect((await visitor.patch(byToken, { data: { name } })).status()).toBe(200)
   const at = new Date().toISOString()
   const events = [
-    { seq: 0, type: 'started', at, payload: { data: {}, pageNo: 0 } },
-    { seq: 1, type: 'value_changed', at, payload: { name: 'q1', value: 'secret answer' } },
-    { seq: 2, type: 'value_changed', at, payload: { name: 'q1', value: 'secret answer 2' } },
+    { seq: 0, command: 'StartForm', at, payload: { data: {}, pageNo: 0 } },
+    { seq: 1, command: 'ChangeAnswer', at, payload: { name: 'q1', value: 'secret answer' } },
+    { seq: 2, command: 'ChangeAnswer', at, payload: { name: 'q1', value: 'secret answer 2' } },
   ]
-  expect((await visitor.post(`${byToken}/events`, { data: { events } })).status()).toBe(204)
+  expect((await visitor.post(`${byToken}/commands`, { data: { commands: events } })).status()).toBe(
+    204,
+  )
   await visitor.dispose()
 
   await page.goto(`/history?search=${encodeURIComponent(name)}`)

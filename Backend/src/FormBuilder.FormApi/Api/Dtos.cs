@@ -105,18 +105,18 @@ public record BatteryDto(
 
 public record PriorAnswersDto(JsonElement Answers);
 
-// Visitor is the code of the browser that sent the event (VisitorIdentity.Code): per owner for
-// the owner, per form for a respondent, so a respondent cannot follow a browser across forms.
-// Null on events from before signatures were stored. Mine: the caller's own browser sent it.
-public record FormEventDto(int Seq, string Type, DateTime At, JsonElement Payload, string? Visitor, bool Mine)
+// One respondent row of command_log. Visitor is the code of the browser that sent it
+// (VisitorIdentity.Code): per owner for the owner, per form for a respondent, so a respondent
+// cannot follow a browser across forms. Null on rows from before signatures were stored.
+// Mine: the caller's own browser sent it.
+public record RespondentCommandDto(int Seq, string Command, DateTime At, JsonElement Payload, string? Visitor, bool Mine)
 {
-    // Respondent rows of command_log only. The wire keeps the event types until issue #31 Phase 3.
-    public static FormEventDto ForRespondent(CommandLogEntry e, Guid? caller) => From(e, e.EntityId, caller);
+    public static RespondentCommandDto ForRespondent(CommandLogEntry e, Guid? caller) => From(e, e.EntityId, caller);
 
-    public static FormEventDto ForOwner(CommandLogEntry e, Guid tenantId, Guid? caller) => From(e, tenantId, caller);
+    public static RespondentCommandDto ForOwner(CommandLogEntry e, Guid tenantId, Guid? caller) => From(e, tenantId, caller);
 
-    private static FormEventDto From(CommandLogEntry e, Guid scope, Guid? caller) =>
-        new(e.Seq!.Value, RespondentCommands.EventTypeOf[e.Command], e.ClientAt!.Value, ApiJson.Parse(e.PayloadJson!),
+    private static RespondentCommandDto From(CommandLogEntry e, Guid scope, Guid? caller) =>
+        new(e.Seq!.Value, e.Command, e.ClientAt!.Value, ApiJson.Parse(e.PayloadJson!),
             VisitorIdentity.Code(scope, e.VisitorId), e.VisitorId is not null && e.VisitorId == caller);
 }
 
@@ -125,7 +125,7 @@ public record FormEventDto(int Seq, string Type, DateTime At, JsonElement Payloa
 public record FormSignalDto(int? Seq, bool Submitted);
 
 
-// One form on the activity page: the form, when it last changed, and its newest events.
+// One form on the activity page: the form, when it last changed, and its newest respondent commands.
 public record FormActivityDto(
     Guid FormId,
     string Name,
@@ -134,8 +134,8 @@ public record FormActivityDto(
     DateTime? StartedAt,
     DateTime? SubmittedAt,
     DateTime LastAt,
-    int EventCount,
-    List<FormEventDto> Events);
+    int CommandCount,
+    List<RespondentCommandDto> Commands);
 
 // The state of RabbitMQ at one moment. Rates are per second. Never holds a password.
 public record BrokerDto(

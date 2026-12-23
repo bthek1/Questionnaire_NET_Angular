@@ -79,13 +79,13 @@
   <text x="47" y="792" class="mono">EditHistoryPanel: live edits, jump back</text>
   <rect x="35" y="819" width="410" height="160" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="839" class="bt">Logic (lib/)</text>
-  <text x="47" y="861" class="mono">form-events: fold, formHash, diffAnswers</text>
-  <text x="47" y="878" class="mono">event-buffer: sends; form-stream: SSE</text>
+  <text x="47" y="861" class="mono">respondent-commands: fold, formHash</text>
+  <text x="47" y="878" class="mono">command-buffer: sends; form-stream: SSE</text>
   <text x="47" y="895" class="mono">metrics: evaluateMetrics at submit</text>
   <text x="47" y="912" class="mono">history-graph: timeline and past branches</text>
   <text x="47" y="929" class="mono">paged-list: page, order, search in the URL</text>
   <text x="47" y="946" class="mono">created-instances: visitor's own rows</text>
-  <text x="47" y="963" class="mono">merge-events, history-users: shared forms</text>
+  <text x="47" y="963" class="mono">merge-commands, history-users: shared forms</text>
   <rect x="35" y="990" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="47" y="1010" class="bt">UI components (ui/)</text>
   <text x="47" y="1032" class="mono">skeleton, switch, status-badge, private-badge</text>
@@ -156,7 +156,7 @@
   <text x="580" y="408" class="mono">GET PATCH DELETE</text>
   <text x="700" y="408" class="mono">/{id}</text>
   <text x="580" y="425" class="mono">GET</text>
-  <text x="700" y="425" class="mono">/{id}/pdf, /{id}/events</text>
+  <text x="700" y="425" class="mono">/{id}/pdf, /{id}/commands</text>
   <text x="580" y="442" class="mono">GET</text>
   <text x="700" y="442" class="mono">/activity, /counts</text>
   <text x="567" y="459" class="mono grp">/api/battery-types, /api/batteries</text>
@@ -176,9 +176,9 @@
   <text x="580" y="595" class="mono">PATCH</text>
   <text x="700" y="595" class="mono pub">/forms/by-token/{token}/submit</text>
   <text x="580" y="612" class="mono">GET POST</text>
-  <text x="700" y="612" class="mono pub">/forms/by-token/{token}/events</text>
+  <text x="700" y="612" class="mono pub">/forms/by-token/{token}/commands</text>
   <text x="580" y="629" class="mono">GET</text>
-  <text x="700" y="629" class="mono pub">/forms/by-token/{token}/events/stream</text>
+  <text x="700" y="629" class="mono pub">/forms/by-token/{token}/commands/stream</text>
   <text x="580" y="646" class="mono">GET</text>
   <text x="700" y="646" class="mono pub">/forms/by-token/{token}/prior-answers</text>
   <text x="567" y="663" class="mono grp">/api/share-links/{token}</text>
@@ -522,16 +522,16 @@
   <path d="M440,1474 H467" class="link" marker-end="url(#arrow)"/>
   <rect x="470" y="1437" width="270" height="74" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="482" y="1457" class="bt">RecordedSurvey</text>
-  <text x="482" y="1479" class="mono">record(): seq, type, at, payload</text>
+  <text x="482" y="1479" class="mono">record(): seq, command, at, payload</text>
   <text x="482" y="1496" class="mono dim">jumped logged on the next edit</text>
   <path d="M740,1474 H767" class="link" marker-end="url(#arrow)"/>
   <rect x="770" y="1437" width="270" height="74" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="782" y="1457" class="bt">EventBuffer</text>
+  <text x="782" y="1457" class="bt">CommandBuffer</text>
   <text x="782" y="1479" class="mono">batches of 500, 300 ms after a change</text>
   <text x="782" y="1496" class="mono dim">keeps a failed batch; beacon on hide</text>
   <path d="M1040,1474 H1067" class="link" marker-end="url(#arrow)"/>
   <rect x="1070" y="1437" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
-  <text x="1082" y="1457" class="bt">POST .../by-token/{token}/events</text>
+  <text x="1082" y="1457" class="bt">POST .../by-token/{token}/commands</text>
   <text x="1082" y="1479" class="mono">409: someone else took the seq</text>
   <text x="1082" y="1496" class="mono dim">ON CONFLICT DO NOTHING: no repeat</text>
   <path d="M1340,1474 H1367" class="link" marker-end="url(#arrow)"/>
@@ -568,14 +568,14 @@
   <text x="182" y="1680" class="mono dim">same rows as above</text>
   <path d="M440,1658 H467" class="link" marker-end="url(#arrow)"/>
   <rect x="470" y="1621" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
-  <text x="482" y="1641" class="bt">GET .../events</text>
+  <text x="482" y="1641" class="bt">GET .../commands</text>
   <text x="482" y="1663" class="mono">by-token/{token}: respondent</text>
   <text x="482" y="1680" class="mono dim">{id}: owner, + visitor code</text>
   <path d="M740,1658 H767" class="link" marker-end="url(#arrow)"/>
   <rect x="770" y="1621" width="270" height="74" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="782" y="1641" class="bt">fold(events)</text>
   <text x="782" y="1663" class="mono">state after every event</text>
-  <text x="782" y="1680" class="mono dim">C# copy; testdata/form-events.json</text>
+  <text x="782" y="1680" class="mono dim">C# copy; testdata/respondent-commands.json</text>
   <path d="M1040,1658 H1067" class="link" marker-end="url(#arrow)"/>
   <rect x="1070" y="1621" width="270" height="74" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="1082" y="1641" class="bt">Resume or ReplayPage</text>
@@ -594,7 +594,7 @@
   <text x="482" y="1772" class="mono dim">unset: memory of the one API</text>
   <path d="M740,1750 H767" class="link" marker-end="url(#arrow)"/>
   <rect x="770" y="1713" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
-  <text x="782" y="1733" class="bt">GET .../events/stream</text>
+  <text x="782" y="1733" class="bt">GET .../commands/stream</text>
   <text x="782" y="1755" class="mono">SSE: FormStreams, per form</text>
   <text x="782" y="1772" class="mono dim">first the latest seq, then changes</text>
   <path d="M1040,1750 H1067" class="link" marker-end="url(#arrow)"/>
@@ -605,8 +605,8 @@
   <path d="M1340,1750 H1367" class="link" marker-end="url(#arrow)"/>
   <rect x="1370" y="1713" width="270" height="74" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
   <text x="1382" y="1733" class="bt">RecordedSurvey.sync()</text>
-  <text x="1382" y="1755" class="mono">GET .../events?after=seq</text>
-  <text x="1382" y="1772" class="mono dim">also every 30 s; mergeEvents</text>
+  <text x="1382" y="1755" class="mono">GET .../commands?after=seq</text>
+  <text x="1382" y="1772" class="mono dim">also every 30 s; mergeCommands</text>
   <text x="40" y="1837" class="bt">Owner email</text>
   <text x="40" y="1855" class="small">after a submit</text>
   <rect x="170" y="1805" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>

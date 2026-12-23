@@ -3,7 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { RouterLink } from '@angular/router'
 import { FormsService, type FormActivity } from '@/api/forms.service'
 import { localDateTime, relativeTime, shortDuration } from '@/lib/format'
-import { browserCodes, describeEvent, type FormEventType } from '@/lib/form-events'
+import { browserCodes, describeCommand, type CommandName } from '@/lib/respondent-commands'
 import { FORM_STATUS_LABEL, formStatus } from '@/lib/form-status'
 import { ButtonDirective } from '@shared/ui/button'
 import { Skeleton } from '@/ui/skeleton'
@@ -11,14 +11,14 @@ import { StatusBadge } from '@/ui/status-badge'
 
 export const PAGE_SIZE = 20
 
-const DOT_CLASS: Record<FormEventType, string> = {
-  started: 'bg-sky-500',
-  value_changed: 'bg-[var(--color-primary)]',
-  page_changed: 'bg-slate-400',
-  jumped: 'bg-slate-400',
-  completed: 'bg-green-600',
-  opened: 'bg-amber-500',
-  closed: 'bg-slate-300',
+const DOT_CLASS: Record<CommandName, string> = {
+  StartForm: 'bg-sky-500',
+  ChangeAnswer: 'bg-[var(--color-primary)]',
+  ChangePage: 'bg-slate-400',
+  JumpTo: 'bg-slate-400',
+  CompleteForm: 'bg-green-600',
+  OpenForm: 'bg-amber-500',
+  CloseForm: 'bg-slate-300',
 }
 
 /** The owner's recent respondent activity, one card per form, newest first. */
@@ -76,7 +76,9 @@ const DOT_CLASS: Record<FormEventType, string> = {
                       relativeTime(group.lastAt)
                     }}</time>
                     <span aria-hidden="true">|</span>
-                    <span>{{ group.eventCount }} event{{ group.eventCount === 1 ? '' : 's' }}</span>
+                    <span
+                      >{{ group.commandCount }} event{{ group.commandCount === 1 ? '' : 's' }}</span
+                    >
                     @if (browsers(group); as label) {
                       <span aria-hidden="true">|</span>
                       <span
@@ -115,7 +117,7 @@ const DOT_CLASS: Record<FormEventType, string> = {
                 @for (row of rows(group); track row.seq; let first = $first, last = $last) {
                   <li
                     data-testid="activity-event"
-                    [attr.data-type]="row.type"
+                    [attr.data-command]="row.command"
                     class="relative flex min-w-36 flex-1 shrink-0 flex-col items-center px-2 text-center"
                   >
                     <span
@@ -134,7 +136,7 @@ const DOT_CLASS: Record<FormEventType, string> = {
                     <span
                       aria-hidden="true"
                       class="relative size-[11px] rounded-full ring-4 ring-[var(--color-card)]"
-                      [class]="dotClass[row.type]"
+                      [class]="dotClass[row.command]"
                     ></span>
                     <time
                       class="mt-2 text-xs tabular-nums text-[var(--color-muted-foreground)]"
@@ -170,7 +172,7 @@ const DOT_CLASS: Record<FormEventType, string> = {
                     <a
                       class="mt-2 text-xs text-[var(--color-muted-foreground)] underline-offset-2 hover:underline"
                       [routerLink]="['/forms', group.formId, 'replay']"
-                      >{{ group.eventCount - group.events.length }} more in the replay</a
+                      >{{ group.commandCount - group.commands.length }} more in the replay</a
                     >
                   </li>
                 }
@@ -216,11 +218,11 @@ export class ActivityPage {
   )
 
   protected hasEarlier(group: FormActivity) {
-    return group.eventCount > group.events.length
+    return group.commandCount > group.commands.length
   }
 
   protected browsers(group: FormActivity) {
-    const codes = browserCodes(group.events)
+    const codes = browserCodes(group.commands)
     return codes.length > 1 ? `${codes.length} browsers` : codes[0] && `Browser ${codes[0]}`
   }
 
@@ -233,8 +235,8 @@ export class ActivityPage {
 
   /** Visible events, newest first, each with the time since the one before it. */
   protected rows(group: FormActivity) {
-    const visible = group.events.flatMap((e) => {
-      const text = describeEvent(e)
+    const visible = group.commands.flatMap((e) => {
+      const text = describeCommand(e)
       return text ? [{ event: e, ...text }] : []
     })
     const today = new Date().toDateString()
@@ -243,7 +245,7 @@ export class ActivityPage {
       const older = visible[i + 1]?.event
       return {
         seq: e.seq,
-        type: e.type,
+        command: e.command,
         at: e.at,
         label,
         detail,

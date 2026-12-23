@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing'
 import type { Model } from 'survey-core'
 import { SurveyRenderer, type ValueChange } from './survey-renderer'
-import type { Step } from '@/lib/form-events'
+import type { Step } from '@/lib/respondent-commands'
 
 // jsdom has no ResizeObserver, and survey-angular-ui's scroll container needs one.
 beforeAll(() => {

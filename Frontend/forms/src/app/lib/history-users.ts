@@ -1,4 +1,4 @@
-import type { FormEvent } from './form-events'
+import type { RespondentCommand } from './respondent-commands'
 
 export interface HistoryUser {
   /** "You", or "User 2" for the second browser in the log. */
@@ -26,7 +26,7 @@ const COLORS = [
 const UNKNOWN = { fill: 'fill-gray-500', stroke: 'stroke-gray-500', background: 'bg-gray-500' }
 
 /** An event recorded in this page has no `mine` yet: the server sets it. */
-function isMine(e: FormEvent): boolean {
+function isMine(e: RespondentCommand): boolean {
   return e.mine ?? e.visitor === undefined
 }
 
@@ -34,7 +34,7 @@ function isMine(e: FormEvent): boolean {
  * Who made each event, by seq, numbered by first appearance: everyone who opens the form
  * sees the same numbers and colours. A user is a browser, so one person with two devices is two.
  */
-export function historyUsers(events: readonly FormEvent[]): Map<number, HistoryUser> {
+export function historyUsers(events: readonly RespondentCommand[]): Map<number, HistoryUser> {
   const users = new Map<string, HistoryUser>()
   const bySeq = new Map<number, HistoryUser>()
   let count = 0

@@ -988,7 +988,7 @@
     "/api/forms/activity": {
       "get": {
         "tags": [
-          "Form events"
+          "Respondent commands"
         ],
         "operationId": "ListFormActivity",
         "parameters": [
@@ -1186,12 +1186,12 @@
         }
       }
     },
-    "/api/forms/{id}/events": {
+    "/api/forms/{id}/commands": {
       "get": {
         "tags": [
-          "Form events"
+          "Respondent commands"
         ],
-        "operationId": "ListFormEvents",
+        "operationId": "ListRespondentCommands",
         "parameters": [
           {
             "name": "id",
@@ -1211,7 +1211,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/FormEventDto"
+                    "$ref": "#/components/schemas/RespondentCommandDto"
                   }
                 }
               }
@@ -2299,12 +2299,12 @@
         }
       }
     },
-    "/api/tenants/{tenant}/forms/by-token/{token}/events": {
+    "/api/tenants/{tenant}/forms/by-token/{token}/commands": {
       "get": {
         "tags": [
-          "Form events"
+          "Respondent commands"
         ],
-        "operationId": "ListFormEventsByToken",
+        "operationId": "ListRespondentCommandsByToken",
         "parameters": [
           {
             "name": "tenant",
@@ -2341,7 +2341,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/FormEventDto"
+                    "$ref": "#/components/schemas/RespondentCommandDto"
                   }
                 }
               }
@@ -2361,9 +2361,9 @@
       },
       "post": {
         "tags": [
-          "Form events"
+          "Respondent commands"
         ],
-        "operationId": "AppendFormEvents",
+        "operationId": "AppendRespondentCommands",
         "parameters": [
           {
             "name": "tenant",
@@ -2388,7 +2388,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AppendFormEventsRequest"
+                "$ref": "#/components/schemas/AppendRespondentCommandsRequest"
               }
             }
           },
@@ -2431,12 +2431,12 @@
         }
       }
     },
-    "/api/tenants/{tenant}/forms/by-token/{token}/events/stream": {
+    "/api/tenants/{tenant}/forms/by-token/{token}/commands/stream": {
       "get": {
         "tags": [
-          "Form events"
+          "Respondent commands"
         ],
-        "operationId": "StreamFormEventsByToken",
+        "operationId": "StreamRespondentCommandsByToken",
         "parameters": [
           {
             "name": "tenant",
@@ -2677,19 +2677,19 @@
   },
   "components": {
     "schemas": {
-      "AppendFormEventsRequest": {
+      "AppendRespondentCommandsRequest": {
         "required": [
-          "events"
+          "commands"
         ],
         "type": "object",
         "properties": {
-          "events": {
+          "commands": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/FormEventInput"
+              "$ref": "#/components/schemas/RespondentCommandInput"
             }
           }
         }
@@ -3402,8 +3402,8 @@
           "startedAt",
           "submittedAt",
           "lastAt",
-          "eventCount",
-          "events"
+          "commandCount",
+          "commands"
         ],
         "type": "object",
         "properties": {
@@ -3439,14 +3439,14 @@
             "type": "string",
             "format": "date-time"
           },
-          "eventCount": {
+          "commandCount": {
             "type": "integer",
             "format": "int32"
           },
-          "events": {
+          "commands": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/FormEventDto"
+              "$ref": "#/components/schemas/RespondentCommandDto"
             }
           }
         }
@@ -3542,76 +3542,6 @@
           "tenantId": {
             "type": "string",
             "format": "uuid"
-          }
-        }
-      },
-      "FormEventDto": {
-        "required": [
-          "seq",
-          "type",
-          "at",
-          "payload",
-          "visitor",
-          "mine"
-        ],
-        "type": "object",
-        "properties": {
-          "seq": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "type": {
-            "type": "string"
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "payload": {
-            "$ref": "#/components/schemas/JsonElement"
-          },
-          "visitor": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "mine": {
-            "type": "boolean"
-          }
-        }
-      },
-      "FormEventInput": {
-        "required": [
-          "seq",
-          "type",
-          "at",
-          "payload"
-        ],
-        "type": "object",
-        "properties": {
-          "seq": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "type": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "at": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "payload": {
-            "$ref": "#/components/schemas/JsonElement"
           }
         }
       },
@@ -3930,6 +3860,76 @@
           }
         }
       },
+      "RespondentCommandDto": {
+        "required": [
+          "seq",
+          "command",
+          "at",
+          "payload",
+          "visitor",
+          "mine"
+        ],
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "command": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "visitor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mine": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RespondentCommandInput": {
+        "required": [
+          "seq",
+          "command",
+          "at",
+          "payload"
+        ],
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "command": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        }
+      },
       "ShareLinkDto": {
         "required": [
           "tenantId"
@@ -4107,9 +4107,6 @@
       "name": "Change history"
     },
     {
-      "name": "Form events"
-    },
-    {
       "name": "Form types"
     },
     {
@@ -4120,6 +4117,9 @@
     },
     {
       "name": "Public"
+    },
+    {
+      "name": "Respondent commands"
     }
   ]
 }

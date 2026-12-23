@@ -133,7 +133,7 @@ public class BatteryDtoTests
         Assert.False(BatteryDto.From(With(Slot("A", 0, true), Slot("B", 1, false))).IsComplete);
 }
 
-// The C# fold must agree with Frontend/forms/src/app/lib/form-events.ts on the shared fixtures.
+// The C# fold must agree with Frontend/forms/src/app/lib/respondent-commands.ts on the shared fixtures.
 public class FormEventFoldTests
 {
     public static TheoryData<string> Cases() => [.. Fixtures().Select(c => (string)c!["name"]!)];
@@ -141,8 +141,8 @@ public class FormEventFoldTests
     private static JsonArray Fixtures()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(dir.FullName, "testdata", "form-events.json"))) dir = dir.Parent!;
-        return JsonNode.Parse(File.ReadAllText(Path.Combine(dir.FullName, "testdata", "form-events.json")))!.AsArray();
+        while (!File.Exists(Path.Combine(dir.FullName, "testdata", "respondent-commands.json"))) dir = dir.Parent!;
+        return JsonNode.Parse(File.ReadAllText(Path.Combine(dir.FullName, "testdata", "respondent-commands.json")))!.AsArray();
     }
 
     [Theory]
@@ -150,10 +150,10 @@ public class FormEventFoldTests
     public void Fold_matches_the_shared_fixture(string name)
     {
         var c = Fixtures().Single(x => (string)x!["name"]! == name)!;
-        var events = c["events"]!.AsArray().Select(e => new CommandLogEntry
+        var events = c["commands"]!.AsArray().Select(e => new CommandLogEntry
         {
             Seq = (int)e!["seq"]!,
-            Command = RespondentCommands.ByEventType[(string)e["type"]!],
+            Command = (string)e["command"]!,
             PayloadJson = e["payload"]!.ToJsonString(),
         });
         var steps = FormEventFold.Fold(events);

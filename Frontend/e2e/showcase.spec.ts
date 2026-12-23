@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { fold, type FormEvent } from '../forms/src/app/lib/form-events'
+import { fold, type RespondentCommand } from '../forms/src/app/lib/respondent-commands'
 import {
   Cleanup,
   fill,
@@ -120,7 +120,7 @@ test('the showcase template is created, answered and scored', async ({ page, req
   expect((await submitted).ok()).toBe(true)
 
   const saved = await get<{ answers: Record<string, unknown> }>(request, `/forms/${form.id}`)
-  const log = await get<FormEvent[]>(request, `/forms/${form.id}/events`)
+  const log = await get<RespondentCommand[]>(request, `/forms/${form.id}/commands`)
   expect(saved.answers['signature']).toMatch(/^data:image/)
   expect(fold(log).at(-1)!.data).toEqual(saved.answers)
 

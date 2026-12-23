@@ -1,16 +1,16 @@
 import { HttpClient } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import { map, type Observable } from 'rxjs'
-import type { FormEvent } from '@/lib/form-events'
+import type { RespondentCommand } from '@/lib/respondent-commands'
 import type {
-  AppendFormEventsRequest,
+  AppendRespondentCommandsRequest,
   Battery,
   BatteryListQuery,
   CreateBatteryRequest,
   CreateFormRequest,
   Form,
   FormCount,
-  FormEventDto,
+  RespondentCommandDto,
   FormListQuery,
   Paged,
   PriorAnswers,
@@ -127,27 +127,27 @@ export class PublicService {
   }
 
   /** The interaction log of everyone who filled in the form, in seq order, after seq `after`. */
-  listEvents(link: ShareLink, after?: number): Observable<FormEvent[]> {
-    // The API keeps payloads as plain JSON; form-events.ts gives each type its shape.
+  listCommands(link: ShareLink, after?: number): Observable<RespondentCommand[]> {
+    // The API keeps payloads as plain JSON; respondent-commands.ts gives each command its shape.
     return this.http
-      .get<FormEventDto[]>(this.eventsUrl(link), {
+      .get<RespondentCommandDto[]>(this.commandsUrl(link), {
         params: after === undefined ? {} : { after },
       })
-      .pipe(map((events) => events as FormEvent[]))
+      .pipe(map((commands) => commands as RespondentCommand[]))
   }
 
-  appendEvents(link: ShareLink, events: FormEvent[]): Observable<void> {
-    const body: AppendFormEventsRequest = { events }
-    return this.http.post<void>(this.eventsUrl(link), body)
+  appendCommands(link: ShareLink, commands: RespondentCommand[]): Observable<void> {
+    const body: AppendRespondentCommandsRequest = { commands }
+    return this.http.post<void>(this.commandsUrl(link), body)
   }
 
   /** For a keepalive fetch, which cannot go through HttpClient. */
-  eventsUrl(link: ShareLink): string {
-    return this.form(link, '/events')
+  commandsUrl(link: ShareLink): string {
+    return this.form(link, '/commands')
   }
 
-  /** For EventSource: says when the log has new events (lib/form-stream.ts). */
+  /** For EventSource: says when the log has new commands (lib/form-stream.ts). */
   streamUrl(link: ShareLink): string {
-    return this.form(link, '/events/stream')
+    return this.form(link, '/commands/stream')
   }
 }

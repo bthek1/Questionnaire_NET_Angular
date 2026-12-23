@@ -54,9 +54,9 @@ public class RabbitMqTests(PostgresFixture fx, RabbitMqFixture mq) : ApiTest(fx)
 
     private static async Task Append(HttpClient client, Guid token, int seq, string tenant = Public)
     {
-        var r = await client.PostAsJsonAsync($"{tenant}/forms/by-token/{token}/events", new
+        var r = await client.PostAsJsonAsync($"{tenant}/forms/by-token/{token}/commands", new
         {
-            events = new[] { new { seq, type = "value_changed", at = "2026-01-01T00:00:00Z", payload = new { name = "q1", value = seq } } },
+            commands = new[] { new { seq, command = "ChangeAnswer", at = "2026-01-01T00:00:00Z", payload = new { name = "q1", value = seq } } },
         });
         Assert.Equal(204, (int)r.StatusCode);
     }

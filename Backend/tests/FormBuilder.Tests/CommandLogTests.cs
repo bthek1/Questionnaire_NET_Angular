@@ -218,7 +218,7 @@ public class CommandLogTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(401, (int)(await Anonymous.GetAsync(Log)).StatusCode);
     }
 
-    // Issue #31: no write leaves the history. AppendFormEvents and SubmitForm write their rows in
+    // Issue #31: no write leaves the history. AppendRespondentCommands and SubmitForm write their rows in
     // their own SQL statement (RespondentCommandTests); every other command through CommandAudit.
     [Fact]
     public void Every_command_writes_a_row()
@@ -228,7 +228,7 @@ public class CommandLogTests(PostgresFixture fx) : ApiTest(fx)
             .ToList();
 
         Assert.Equal(15, commands.Count);
-        Assert.Equal(["AppendFormEvents", "SubmitForm"],
+        Assert.Equal(["AppendRespondentCommands", "SubmitForm"],
             commands.Where(t => typeof(ISelfLoggedCommand).IsAssignableFrom(t)).Select(t => t.Name).Order());
         Assert.All(commands, t => Assert.True(
             typeof(IAuditedCommand).IsAssignableFrom(t) ^ typeof(ISelfLoggedCommand).IsAssignableFrom(t), t.Name));
@@ -242,8 +242,8 @@ public class CommandLogTests(PostgresFixture fx) : ApiTest(fx)
         var browser = Fx.Hosts.CreateClient();
         var created = await Body(await browser.PostAsJsonAsync($"{Public}/forms", new { formTypeId = type.Id, name = "Visitor form" }));
         var (id, token) = ((Guid)created["id"]!, (Guid)created["shareToken"]!);
-        var events = new[] { new { seq = 0, type = "started", at = "2026-01-01T00:00:00Z", payload = new { data = new { q1 = "secret answer" }, pageNo = 0 } } };
-        Assert.Equal(204, (int)(await browser.PostAsJsonAsync($"{Public}/forms/by-token/{token}/events", new { events })).StatusCode);
+        var events = new[] { new { seq = 0, command = "StartForm", at = "2026-01-01T00:00:00Z", payload = new { data = new { q1 = "secret answer" }, pageNo = 0 } } };
+        Assert.Equal(204, (int)(await browser.PostAsJsonAsync($"{Public}/forms/by-token/{token}/commands", new { commands = events })).StatusCode);
         Assert.Equal(200, (int)(await browser.PatchAsJsonAsync($"{Public}/forms/by-token/{token}/submit", new { answers = new { q1 = "secret answer" } })).StatusCode);
 
         Assert.Equal(["CreateForm"], (await LogRows()).Select(x => (string)x!["command"]!));
@@ -255,7 +255,7 @@ public class CommandLogTests(PostgresFixture fx) : ApiTest(fx)
 
         // The same browser has the same code on every row, and the code is the one of the replay page.
         Assert.All([.. visitor, respondent], x => Assert.Null(x!["userId"]));
-        var code = (string?)(await Body(await Client.GetAsync($"/api/forms/{id}/events")))[0]!["visitor"];
+        var code = (string?)(await Body(await Client.GetAsync($"/api/forms/{id}/commands")))[0]!["visitor"];
         Assert.NotNull(code);
         Assert.All([.. visitor, respondent], x => Assert.Equal(code, (string?)x!["visitor"]));
     }
@@ -268,10 +268,10 @@ public class CommandLogTests(PostgresFixture fx) : ApiTest(fx)
         var token = (Guid)created["shareToken"]!;
         var events = new[]
         {
-            new { seq = 0, type = "started", at = "2026-01-01T00:00:00Z", payload = (object)new { data = new { }, pageNo = 0 } },
-            new { seq = 1, type = "value_changed", at = "2026-01-01T00:00:01Z", payload = (object)new { name = "q1", value = "secret answer" } },
+            new { seq = 0, command = "StartForm", at = "2026-01-01T00:00:00Z", payload = (object)new { data = new { }, pageNo = 0 } },
+            new { seq = 1, command = "ChangeAnswer", at = "2026-01-01T00:00:01Z", payload = (object)new { name = "q1", value = "secret answer" } },
         };
-        await Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{token}/events", new { events });
+        await Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{token}/commands", new { commands = events });
         await Anonymous.PatchAsJsonAsync($"{Public}/forms/by-token/{token}/submit", new { answers = new { q1 = "secret answer" }, metrics = new { score = 42 } });
         await using var db = Db();
         var raw = (await db.CommandLog.FirstAsync(x => x.VisitorId != null)).VisitorId!.Value.ToString();

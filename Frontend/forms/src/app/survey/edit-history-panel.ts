@@ -7,7 +7,7 @@ import {
   output,
   viewChild,
 } from '@angular/core'
-import { describeEvent, type FormEvent } from '@/lib/form-events'
+import { describeCommand, type RespondentCommand } from '@/lib/respondent-commands'
 import { historyUsers, type HistoryUser } from '@/lib/history-users'
 import { historyGraph, type GraphRow } from '@/lib/history-graph'
 import { cn } from '@shared/lib/utils'
@@ -168,7 +168,7 @@ const ROW = 40
   `,
 })
 export class EditHistoryPanel {
-  readonly events = input.required<readonly FormEvent[]>()
+  readonly events = input.required<readonly RespondentCommand[]>()
   /** The row to highlight. Defaults to the newest visible row. */
   readonly current = input<number | undefined>(undefined)
   /** False on a finished response: rows show but do not restore. */
@@ -337,8 +337,8 @@ export class EditHistoryPanel {
   }
 }
 
-function toLabel(e: FormEvent): Label | undefined {
-  const text = describeEvent(e)
+function toLabel(e: RespondentCommand): Label | undefined {
+  const text = describeCommand(e)
   if (!text) return undefined
-  return { ...text, time: new Date(e.at).toLocaleTimeString(), edit: e.type === 'value_changed' }
+  return { ...text, time: new Date(e.at).toLocaleTimeString(), edit: e.command === 'ChangeAnswer' }
 }

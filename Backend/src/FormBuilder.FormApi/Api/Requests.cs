@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 
+using FormBuilder.FormApi.Data;
+
 namespace FormBuilder.FormApi.Api;
 
 // Request bodies. [ApiController] checks the attributes before an action runs and
@@ -37,15 +39,16 @@ public record RenameRequest([MaxLength(255)] string? Name = null);
 
 public record SubmitFormRequest(JsonElement? Answers = null, JsonElement? Metrics = null);
 
-public record AppendFormEventsRequest(
-    [Required, MaxLength(FormEventLimits.BatchSize, ErrorMessage = "A batch holds at most 500 events.")]
-    List<FormEventInput>? Events);
+public record AppendRespondentCommandsRequest(
+    [Required, MaxLength(RespondentLimits.BatchSize, ErrorMessage = "A batch holds at most 500 commands.")]
+    List<RespondentCommandInput>? Commands);
 
-public record FormEventInput(
+public record RespondentCommandInput(
     [Required, Range(0, int.MaxValue)] int? Seq,
-    [Required, AllowedValues("started", "value_changed", "page_changed", "jumped", "completed", "opened", "closed",
-        ErrorMessage = "The Type field must be started, value_changed, page_changed, jumped, completed, opened or closed.")]
-    string? Type,
+    [Required, AllowedValues(RespondentCommands.Start, RespondentCommands.ChangeAnswer, RespondentCommands.ChangePage,
+        RespondentCommands.JumpTo, RespondentCommands.Complete, RespondentCommands.Open, RespondentCommands.Close,
+        ErrorMessage = "The Command field must be StartForm, ChangeAnswer, ChangePage, JumpTo, CompleteForm, OpenForm or CloseForm.")]
+    string? Command,
     [Required] DateTimeOffset? At,
     // Not nullable: a nullable JsonElement in a nested record has no schema type, which
     // the generated frontend types cannot use. The handler reports a missing payload.
@@ -53,7 +56,7 @@ public record FormEventInput(
 
 // Guesses until measured against real forms: the share token is the only protection
 // on the append endpoint, so these stop one link from filling the table.
-public static class FormEventLimits
+public static class RespondentLimits
 {
     public const int BatchSize = 500;
     public const int PerForm = 5000;

@@ -187,8 +187,8 @@ test('a visitor who has the form open cannot submit after the type becomes priva
 
   const own = await get<{ submittedAt: string | null }>(request, `/forms/${form.id}`)
   expect(own.submittedAt).toBeNull()
-  const events = await get<{ type: string }[]>(request, `/forms/${form.id}/events`)
-  expect(events.map((e) => e.type)).toEqual(['started', 'value_changed'])
+  const events = await get<{ command: string }[]>(request, `/forms/${form.id}/commands`)
+  expect(events.map((e) => e.command)).toEqual(['StartForm', 'ChangeAnswer'])
 })
 
 test('a private form type makes its battery private', async ({ browser, page, request }) => {

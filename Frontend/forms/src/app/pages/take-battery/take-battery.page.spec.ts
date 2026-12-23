@@ -22,7 +22,7 @@ async function setup(battery: unknown) {
   /** Loads a slot's form, then its stored log. */
   const loadSlot = async (token: string, title: string) => {
     await page.respond('GET', `/tenants/org/forms/by-token/${token}`, instanceFor(token, title))
-    await page.respond('GET', `/tenants/org/forms/by-token/${token}/events`, [])
+    await page.respond('GET', `/tenants/org/forms/by-token/${token}/commands`, [])
     // The real renderer reports ready before any answer; RecordedSurvey starts the log then.
     page.survey()?.ready.emit({ data: {}, pageNo: 0 })
     await page.settle()
@@ -73,7 +73,7 @@ describe('TakeBatteryPage', () => {
     survey()!.complete.emit({ q: 1 })
     await settle()
     // The slot's log goes first, to its own form.
-    await respond('POST', '/tenants/org/forms/by-token/tok-a/events')
+    await respond('POST', '/tenants/org/forms/by-token/tok-a/commands')
     expect(text()).toContain('Submitting…')
     const req = await respond('PATCH', '/tenants/org/forms/by-token/tok-a/submit', makeInstance())
     expect(req.body).toEqual({ answers: { q: 1 }, metrics: {} })
@@ -90,12 +90,12 @@ describe('TakeBatteryPage', () => {
     const formJson = { calculatedValues: [{ name: 'mood_score', expression: '{mood} * 2' }] }
     const form = makeInstance({ shareToken: 'tok-a', formType: makeType({ formJson }) })
     await respond('GET', '/tenants/org/forms/by-token/tok-a', form)
-    await respond('GET', '/tenants/org/forms/by-token/tok-a/events', [])
+    await respond('GET', '/tenants/org/forms/by-token/tok-a/commands', [])
     survey()?.ready.emit({ data: {}, pageNo: 0 })
     await settle()
     survey()!.complete.emit({ mood: 4 })
     await settle()
-    await respond('POST', '/tenants/org/forms/by-token/tok-a/events')
+    await respond('POST', '/tenants/org/forms/by-token/tok-a/commands')
     const req = await respond('PATCH', '/tenants/org/forms/by-token/tok-a/submit', form)
     expect(req.body).toEqual({ answers: { mood: 4 }, metrics: { mood_score: 8 } })
     await respond('GET', BATTERY, makeBattery({ forms: [{ ...slotA, ...done }] }))
@@ -108,7 +108,7 @@ describe('TakeBatteryPage', () => {
     await loadSlot('tok-a', 'Alpha survey')
     survey()!.complete.emit({ q: 1 })
     await settle()
-    await respond('POST', '/tenants/org/forms/by-token/tok-a/events')
+    await respond('POST', '/tenants/org/forms/by-token/tok-a/commands')
     await respond('PATCH', '/tenants/org/forms/by-token/tok-a/submit', makeInstance())
     await respond('GET', BATTERY, makeBattery({ forms: [{ ...slotA, ...done }] }))
     expect(text()).toContain('All done!')
@@ -121,10 +121,10 @@ describe('TakeBatteryPage', () => {
     await loadSlot('tok-a', 'Alpha survey')
     survey()!.complete.emit({ q: 1 })
     await settle()
-    await respond('POST', '/tenants/org/forms/by-token/tok-a/events')
+    await respond('POST', '/tenants/org/forms/by-token/tok-a/commands')
     await respond('PATCH', '/tenants/org/forms/by-token/tok-a/submit', 500)
     // The survey comes back and resumes from the stored log.
-    await respond('GET', '/tenants/org/forms/by-token/tok-a/events', [])
+    await respond('GET', '/tenants/org/forms/by-token/tok-a/commands', [])
     expect(survey()).toBeDefined()
     http.verify()
   })

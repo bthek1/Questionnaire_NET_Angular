@@ -34,7 +34,7 @@ public class OwnershipTests(PostgresFixture fx) : ApiTest(fx)
             (HttpMethod.Patch, $"/api/forms/{form.Id}", new { name = "Taken" }),
             (HttpMethod.Delete, $"/api/forms/{form.Id}", null),
             (HttpMethod.Get, $"/api/forms/{form.Id}/pdf", null),
-            (HttpMethod.Get, $"/api/forms/{form.Id}/events", null),
+            (HttpMethod.Get, $"/api/forms/{form.Id}/commands", null),
             (HttpMethod.Get, $"/api/battery-types/{batteryType.Id}", null),
             (HttpMethod.Patch, $"/api/battery-types/{batteryType.Id}", new { title = "Taken" }),
             (HttpMethod.Delete, $"/api/battery-types/{batteryType.Id}", null),

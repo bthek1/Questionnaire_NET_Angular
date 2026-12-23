@@ -31,16 +31,16 @@
   <text x="38" y="158" class="bt">Browser A</text>
   <text x="38" y="184" class="t">Changes an answer.</text>
   <text x="38" y="204" class="t">Sends it after about 300 ms.</text>
-  <text x="38" y="236" class="mono">EventBuffer.flush()</text>
+  <text x="38" y="236" class="mono">CommandBuffer.flush()</text>
 
   <rect x="20" y="540" width="250" height="230" rx="10" fill="#2a1218" stroke="#e8435f" stroke-width="1.5"/>
   <text x="38" y="568" class="bt">Browser B</text>
   <text x="38" y="594" class="t">Has the same form open.</text>
   <text x="38" y="628" class="mono">EventSource</text>
   <text x="38" y="648" class="t">receives the signal.</text>
-  <text x="38" y="682" class="mono">EventBuffer.pull()</text>
-  <text x="38" y="702" class="t">loads the new events.</text>
-  <text x="38" y="736" class="mono">mergeEvents()</text>
+  <text x="38" y="682" class="mono">CommandBuffer.pull()</text>
+  <text x="38" y="702" class="t">loads the new commands.</text>
+  <text x="38" y="736" class="mono">mergeCommands()</text>
   <text x="38" y="756" class="t">updates the answers.</text>
 
   <!-- api -->
@@ -139,15 +139,15 @@
     <circle cx="292" cy="172" r="11"/><circle cx="604" cy="320" r="11"/><circle cx="782" cy="178" r="11"/><circle cx="1034" cy="300" r="11"/><circle cx="782" cy="606" r="11"/>
     <circle cx="292" cy="562" r="11"/><circle cx="292" cy="622" r="11"/><circle cx="292" cy="677" r="11"/><circle cx="292" cy="732" r="11"/><circle cx="604" cy="500" r="11"/>
   </g>
-  <text x="292" y="177" class="n">1</text><text x="310" y="177" class="mono">POST events, seq 42</text>
+  <text x="292" y="177" class="n">1</text><text x="310" y="177" class="mono">POST commands, seq 42</text>
   <text x="604" y="325" class="n">2</text><text x="622" y="325" class="t">INSERT and COMMIT</text>
   <text x="782" y="183" class="n">3</text><text x="799" y="183" class="t">form.changed</text>
   <text x="1034" y="305" class="n">4</text><text x="1052" y="305" class="t">one copy each</text>
   <text x="782" y="611" class="n">5</text><text x="799" y="611" class="t">consume</text>
-  <text x="292" y="567" class="n">0</text><text x="310" y="567" class="mono">GET events/stream</text>
+  <text x="292" y="567" class="n">0</text><text x="310" y="567" class="mono">GET commands/stream</text>
   <text x="292" y="627" class="n">6</text><text x="310" y="627" class="mono">changed, seq 42</text>
-  <text x="292" y="682" class="n">7</text><text x="310" y="682" class="mono">GET events?after=41</text>
-  <text x="292" y="737" class="n">8</text><text x="310" y="737" class="t">the new events</text>
+  <text x="292" y="682" class="n">7</text><text x="310" y="682" class="mono">GET commands?after=41</text>
+  <text x="292" y="737" class="n">8</text><text x="310" y="737" class="t">the new commands</text>
   <text x="604" y="505" class="n">8</text><text x="622" y="505" class="t">SELECT seq &gt; 41</text>
 
   <!-- notes -->

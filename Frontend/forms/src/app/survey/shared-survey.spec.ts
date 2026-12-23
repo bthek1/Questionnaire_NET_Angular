@@ -3,7 +3,7 @@ import { By } from '@angular/platform-browser'
 import { defer, of, throwError } from 'rxjs'
 import type { Model } from 'survey-core'
 import { PublicService, type ShareLink } from '@/api/public.service'
-import { canonicalJson, fold, type FormEvent } from '@/lib/form-events'
+import { canonicalJson, fold, type RespondentCommand } from '@/lib/respondent-commands'
 import { FakeEventSource } from '@/testing/event-source'
 import { RecordedSurvey } from './recorded-survey'
 import { SurveyRenderer } from './survey-renderer'
@@ -42,15 +42,17 @@ const json = {
 
 /** The share token stands for the browser here: every token opens the same form. */
 class SharedForm {
-  log: (FormEvent & { by: string })[] = []
+  log: (RespondentCommand & { by: string })[] = []
   submittedAt: string | null = null
   offline = false
 
-  listEvents = ({ token }: ShareLink, after = -1) =>
+  listCommands = ({ token }: ShareLink, after = -1) =>
     defer(() =>
       of(
         structuredClone(
-          this.log.filter((e) => e.seq > after && (!this.submittedAt || e.type === 'completed')),
+          this.log.filter(
+            (e) => e.seq > after && (!this.submittedAt || e.command === 'CompleteForm'),
+          ),
         ).map(({ by, ...e }) => ({
           ...e,
           visitor: `code-${by}`,
@@ -58,9 +60,9 @@ class SharedForm {
         })),
       ),
     )
-  appendEvents = ({ token }: ShareLink, events: FormEvent[]) =>
+  appendCommands = ({ token }: ShareLink, events: RespondentCommand[]) =>
     defer(() => {
-      const key = (e: FormEvent) => canonicalJson([e.type, e.at, e.payload])
+      const key = (e: RespondentCommand) => canonicalJson([e.command, e.at, e.payload])
       const clash = events.some((e) => {
         const stored = this.log.find((s) => s.seq === e.seq)
         return stored && key(stored) !== key(e)
@@ -72,8 +74,8 @@ class SharedForm {
       return of(undefined)
     })
   getForm = () => defer(() => of({ submittedAt: this.submittedAt }))
-  eventsUrl = () => '/events'
-  streamUrl = () => '/events/stream'
+  commandsUrl = () => '/commands'
+  streamUrl = () => '/commands/stream'
   data = () => fold(this.log).at(-1)?.data
 }
 
@@ -127,7 +129,7 @@ describe('two browsers on one form', () => {
     await bob.sync()
     await ada.sync()
 
-    expect(server.log.map((e) => e.type).filter((t) => t === 'started')).toHaveLength(1)
+    expect(server.log.map((e) => e.command).filter((t) => t === 'StartForm')).toHaveLength(1)
     expect(server.log.map((e) => e.seq)).toEqual(server.log.map((_, i) => i))
     for (const { model } of [ada, bob]) expect(model().data).toEqual({ a: 2, b: 5, sum: 7 })
   })
@@ -144,7 +146,7 @@ describe('two browsers on one form', () => {
 
     const names = (el: HTMLElement) =>
       [...el.querySelectorAll('[data-testid="history-user"]')].map((e) => e.textContent!.trim())
-    // Newest first: b, opened, a, start.
+    // Newest first: b, OpenForm, a, start.
     expect(names(ada.el)).toEqual(['User 2', 'User 2', 'You', 'You'])
     expect(names(bob.el)).toEqual(['You', 'You', 'User 1', 'User 1'])
   })
@@ -204,7 +206,7 @@ describe('two browsers on one form', () => {
     expect(ada.completed).toHaveLength(1)
     expect(ada.completed[0]).toMatchObject({ a: 2, b: 5 })
     expect(ada.completed[0]).toEqual(server.data())
-    expect(server.log.at(-1)!.type).toBe('completed')
+    expect(server.log.at(-1)!.command).toBe('CompleteForm')
   })
 
   it('logs what an expression recomputed to from the answers of both, before it completes', async () => {
@@ -218,10 +220,10 @@ describe('two browsers on one form', () => {
     await settle()
     const tail = server.log.slice(-2)
     expect(tail[0]).toMatchObject({
-      type: 'value_changed',
+      command: 'ChangeAnswer',
       payload: { name: 'sum', value: 7, derived: true },
     })
-    expect(tail[1].type).toBe('completed')
+    expect(tail[1].command).toBe('CompleteForm')
     expect(server.data()).toEqual({ a: 2, b: 5, sum: 7 })
   })
 
@@ -231,7 +233,7 @@ describe('two browsers on one form', () => {
     await bob.sync()
     ada.model().doComplete()
     await settle()
-    // Their completed is there, their submit is not yet.
+    // Their CompleteForm is there, their submit is not yet.
     await bob.sync()
     expect(bob.elsewhere).toEqual([])
     server.submittedAt = '2026-01-01T00:00:00Z'
@@ -240,7 +242,7 @@ describe('two browsers on one form', () => {
     expect(bob.elsewhere).toEqual([{ submittedAt: server.submittedAt }])
   })
 
-  // After the submit the server returns only `completed`, without the answers before it.
+  // After the submit the server returns only `CompleteForm`, without the answers before it.
   it('also when the page missed everything before the submit', async () => {
     const { server, open } = setup()
     const [ada, bob] = [await open('ada'), await open('bob')]
@@ -291,7 +293,7 @@ describe('two browsers on one form', () => {
       }
       for (let i = 0; i < 3; i++) for (const p of people) await p.sync()
 
-      const stored = server.log.filter((e) => e.type === 'value_changed' && !e.payload.derived)
+      const stored = server.log.filter((e) => e.command === 'ChangeAnswer' && !e.payload.derived)
       expect({ seed, edits: stored.length }).toEqual({ seed, edits })
       expect(server.log.map((e) => e.seq)).toEqual(server.log.map((_, i) => i))
       const answers = { ...server.data() }
@@ -323,7 +325,7 @@ describe('two browsers that only hear signals', () => {
       // Longer than a send delay now and then, so sends and signals cross the edits.
       if (random() < 0.2) await new Promise((resolve) => setTimeout(resolve, 350))
     }
-    const edits = () => server.log.filter((e) => e.type === 'value_changed' && !e.payload.derived)
+    const edits = () => server.log.filter((e) => e.command === 'ChangeAnswer' && !e.payload.derived)
     await vi.waitFor(() => {
       expect(edits()).toHaveLength(40)
       for (const p of people) expect(p.component.log()).toHaveLength(server.log.length)

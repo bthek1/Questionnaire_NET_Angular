@@ -1,9 +1,9 @@
-import { BATCH_SIZE, EventBuffer, type EventSink } from './event-buffer'
-import { nextEvent, type FormEvent } from './form-events'
+import { BATCH_SIZE, CommandBuffer, type CommandSink } from './command-buffer'
+import { nextCommand, type RespondentCommand } from './respondent-commands'
 
-function events(n: number, from = 0): FormEvent[] {
+function events(n: number, from = 0): RespondentCommand[] {
   return Array.from({ length: n }, (_, i) => ({
-    ...nextEvent([], 'page_changed', { pageNo: 0 }),
+    ...nextCommand([], 'ChangePage', { pageNo: 0 }),
     seq: from + i,
   }))
 }
@@ -11,7 +11,7 @@ function events(n: number, from = 0): FormEvent[] {
 function sink(fail: () => boolean = () => false) {
   const sent: number[][] = []
   const beacons: number[][] = []
-  const s: EventSink = {
+  const s: CommandSink = {
     send: async (batch) => {
       await Promise.resolve()
       if (fail()) throw new Error('offline')
@@ -23,10 +23,10 @@ function sink(fail: () => boolean = () => false) {
   return { s, sent, beacons }
 }
 
-describe('EventBuffer', () => {
+describe('CommandBuffer', () => {
   it('sends queued events in order and empties the queue', async () => {
     const { s, sent } = sink()
-    const buffer = new EventBuffer(s)
+    const buffer = new CommandBuffer(s)
     events(3).forEach((e) => buffer.push(e))
 
     expect(await buffer.flush()).toBe(true)
@@ -36,13 +36,13 @@ describe('EventBuffer', () => {
 
   it('does nothing when the queue is empty', async () => {
     const { s, sent } = sink()
-    expect(await new EventBuffer(s).flush()).toBe(true)
+    expect(await new CommandBuffer(s).flush()).toBe(true)
     expect(sent).toEqual([])
   })
 
   it('splits a long queue into batches the backend accepts', async () => {
     const { s, sent } = sink()
-    const buffer = new EventBuffer(s)
+    const buffer = new CommandBuffer(s)
     events(BATCH_SIZE + 2).forEach((e) => buffer.push(e))
     await buffer.flush()
     expect(sent.map((b) => b.length)).toEqual([BATCH_SIZE, 2])
@@ -51,7 +51,7 @@ describe('EventBuffer', () => {
   it('keeps a failed batch and sends it with the next flush', async () => {
     let offline = true
     const { s, sent } = sink(() => offline)
-    const buffer = new EventBuffer(s)
+    const buffer = new CommandBuffer(s)
     events(2).forEach((e) => buffer.push(e))
 
     expect(await buffer.flush()).toBe(false)
@@ -68,7 +68,7 @@ describe('EventBuffer', () => {
     const sent: number[][] = []
     let release!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))
-    const buffer = new EventBuffer({
+    const buffer = new CommandBuffer({
       send: async (batch) => {
         sent.push(batch.map((e) => e.seq))
         await gate
@@ -88,7 +88,7 @@ describe('EventBuffer', () => {
 
   it('runs overlapping flushes one after another', async () => {
     const { s, sent } = sink()
-    const buffer = new EventBuffer(s)
+    const buffer = new CommandBuffer(s)
     buffer.push(events(1)[0])
     const a = buffer.flush()
     const b = buffer.flush()
@@ -98,7 +98,7 @@ describe('EventBuffer', () => {
 
   it('beacons the queue on page hide but keeps it for the next flush', async () => {
     const { s, sent, beacons } = sink()
-    const buffer = new EventBuffer(s)
+    const buffer = new CommandBuffer(s)
     buffer.beacon()
     expect(beacons).toEqual([])
 
@@ -112,7 +112,7 @@ describe('EventBuffer', () => {
 
   it('pulls after a refused send and sends the renumbered events at once', async () => {
     const sent: number[][] = []
-    const buffer = new EventBuffer({
+    const buffer = new CommandBuffer({
       send: async (batch) => {
         if (batch[0].seq === 0) throw new Error('taken')
         sent.push(batch.map((e) => e.seq))
@@ -130,7 +130,7 @@ describe('EventBuffer', () => {
 
   it('gives up for now when the batch is refused again and again', async () => {
     const pull = vi.fn(() => Promise.resolve(true))
-    const buffer = new EventBuffer({
+    const buffer = new CommandBuffer({
       send: () => Promise.reject(new Error('refused')),
       beacon: () => undefined,
       pull,

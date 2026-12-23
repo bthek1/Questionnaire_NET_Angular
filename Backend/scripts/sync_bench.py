@@ -37,10 +37,10 @@ def call(url: str, body: dict | None = None, cookie: str = "") -> bytes:
         return response.read()
 
 
-def listen(events_url: str, loaded: Queue) -> None:
-    """Puts (seq, time) for each event once it is loaded, as the page does after a signal."""
+def listen(commands_url: str, loaded: Queue) -> None:
+    """Puts (seq, time) for each command once it is loaded, as the page does after a signal."""
     known = -1
-    with urllib.request.urlopen(f"{events_url}/stream", timeout=60) as stream:
+    with urllib.request.urlopen(f"{commands_url}/stream", timeout=60) as stream:
         loaded.put((None, 0.0))
         for line in stream:
             if not line.startswith(b"data:"):
@@ -48,8 +48,8 @@ def listen(events_url: str, loaded: Queue) -> None:
             signal = json.loads(line[5:])
             if signal["seq"] is None or signal["seq"] <= known:
                 continue
-            for event in json.loads(call(f"{events_url}?after={known}")):
-                known = event["seq"]
+            for command in json.loads(call(f"{commands_url}?after={known}")):
+                known = command["seq"]
                 loaded.put((known, time.perf_counter()))
 
 
@@ -57,7 +57,7 @@ def measure(write_to: str, read_from: str) -> list[float]:
     owner = Session()
     kind = json.loads(call(f"{write_to}/api/form-types", {"title": "Bench", "formJson": {}}, owner.cookie))
     form = json.loads(call(f"{write_to}/api/forms", {"formTypeId": kind["id"], "name": "Bench"}, owner.cookie))
-    path = f"/api/tenants/{owner.tenant}/forms/by-token/{form['shareToken']}/events"
+    path = f"/api/tenants/{owner.tenant}/forms/by-token/{form['shareToken']}/commands"
 
     loaded: Queue = Queue()
     threading.Thread(target=listen, args=(read_from + path, loaded), daemon=True).start()
@@ -65,10 +65,10 @@ def measure(write_to: str, read_from: str) -> list[float]:
 
     times = []
     for seq in range(CHANGES):
-        event = {"seq": seq, "type": "value_changed", "at": datetime.now(UTC).isoformat(),
+        command = {"seq": seq, "command": "ChangeAnswer", "at": datetime.now(UTC).isoformat(),
                  "payload": {"name": "q1", "value": seq}}
         start = time.perf_counter()
-        call(write_to + path, {"events": [event]})
+        call(write_to + path, {"commands": [command]})
         got, at = loaded.get(timeout=10)
         assert got == seq, f"expected seq {seq}, got {got}"
         times.append((at - start) * 1000)

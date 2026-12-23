@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing'
 import { ReplayPage } from './replay.page'
-import { fold, formHash, type FormEvent } from '@/lib/form-events'
+import { fold, formHash, type RespondentCommand } from '@/lib/respondent-commands'
 import { makeInstance, makeType } from '@/testing/fixtures'
 import { renderPage } from '@/testing/page'
 import type { Form } from '@/types'
@@ -11,44 +11,44 @@ const snapshot = { pages: [{ name: 'p1', elements: [{ type: 'text', name: 'old' 
 const t0 = Date.parse('2026-01-01T09:00:00Z')
 const at = (ms: number) => new Date(t0 + ms).toISOString()
 
-function log(json: object = liveJson): FormEvent[] {
+function log(json: object = liveJson): RespondentCommand[] {
   return [
     {
       seq: 0,
       at: at(0),
-      type: 'started',
+      command: 'StartForm',
       payload: { data: {}, pageNo: 0, formHash: formHash(json) },
     },
     {
       seq: 1,
       at: at(1000),
-      type: 'value_changed',
+      command: 'ChangeAnswer',
       payload: { name: 'mood', value: 3, title: 'Mood' },
     },
     {
       seq: 2,
       at: at(1000),
-      type: 'value_changed',
+      command: 'ChangeAnswer',
       payload: { name: 'calc', value: 6, derived: true },
     },
     // A 4 s gap: playback caps it at 2 s.
     {
       seq: 3,
       at: at(5000),
-      type: 'value_changed',
+      command: 'ChangeAnswer',
       payload: { name: 'mood', value: 5, title: 'Mood' },
     },
-    { seq: 4, at: at(5500), type: 'jumped', payload: { toSeq: 1 } },
+    { seq: 4, at: at(5500), command: 'JumpTo', payload: { toSeq: 1 } },
   ]
 }
 
 async function setup(
   q: Form | number = makeInstance({ startedAt: at(0) }),
-  events: FormEvent[] | number = log(),
+  events: RespondentCommand[] | number = log(),
 ) {
   const page = await renderPage(ReplayPage, { id: 'q1' })
   await page.respond('GET', '/forms/q1', q)
-  if (typeof q !== 'number') await page.respond('GET', '/forms/q1/events', events)
+  if (typeof q !== 'number') await page.respond('GET', '/forms/q1/commands', events)
   const el = page.fixture.nativeElement as HTMLElement
   const position = () => el.querySelector('[data-testid="replay-position"]')?.textContent ?? ''
   const restored = () => page.survey()!.restore.mock.calls.at(-1)?.[0]
