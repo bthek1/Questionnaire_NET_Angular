@@ -34,11 +34,11 @@ just mobile-coverage    # Core line coverage table (target 90%)
 just mobile-api         # regenerate the API clients after just api-types; mobile-api-check fails on drift
 just mobile-emulator    # start the emulator without a window; Ctrl+C stops it
 just mobile-run         # build, install and start the app on the emulator or phone
-just mobile-check       # the app on the running emulator: first screen, APIs, live stream, survey (needs just dev)
+just mobile-check       # the app on the running emulator: form list, APIs, live stream, survey (needs just dev)
 just mobile-shot name   # screenshot of the device to Mobile/test-results/screenshots/
 ```
 
-`Mobile/scripts/device.py <apk> [--server URL] [--live]` installs an APK built with `-p:EmbedAssembliesIntoApk=true` (a debug build leaves the assemblies out for fast deployment, and a plain install of it cannot start) and and starts the app on the running emulator or phone and drives it through `adb` and `uiautomator`: the first screen (with the cold start time), both APIs through the app's own HTTP stack, the live stream of an open public form, and the sample survey in the web view, answered and completed. Screenshots go to `Mobile/test-results/screenshots/`. `Mobile/scripts/seed.sh [origin]` makes the open public form (account `mobile-check@example.com`). `just mobile-check` runs both against `just dev`. CI (`.github/workflows/mobile.yml`) runs the same on an emulator, with its own Postgres, APIs and Forms dev server.
+`Mobile/scripts/device.py <apk> [--server URL] [--live]` installs an APK built with `-p:EmbedAssembliesIntoApk=true` (a debug build leaves the assemblies out for fast deployment, and a plain install of it cannot start) and starts the app on the running emulator or phone and drives it through `adb` and `uiautomator`: the first screen, the public form list (with the cold start time; search with no matches and Clear filters), both APIs through the app's own HTTP stack, the live stream of an open public form, and the sample survey in the web view, answered and completed. Screenshots go to `Mobile/test-results/screenshots/`. `Mobile/scripts/seed.sh [origin]` makes the open public form (account `mobile-check@example.com`). `just mobile-check` runs both against `just dev`. CI (`.github/workflows/mobile.yml`) runs the same on an emulator, with its own Postgres, APIs and Forms dev server.
 
 The release build runs as one build process (`-m:1`). The trimmer was killed for lack of memory (exit 137) when MSBuild ran it next to other work on a 10 GB machine.
 

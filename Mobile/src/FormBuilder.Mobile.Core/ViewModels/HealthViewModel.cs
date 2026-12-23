@@ -8,7 +8,7 @@ namespace FormBuilder.Mobile.Core.ViewModels;
 // The first screen: can the app reach both APIs at the chosen address? Debug builds may change it.
 public sealed partial class HealthViewModel(Connections connections, ISettings settings, BuildInfo build) : ObservableObject
 {
-    public const string ServerKey = "server";
+    public const string ServerKey = Connections.ServerKey;
 
     public bool CanEditServer => build.AllowPlainHttp;
 

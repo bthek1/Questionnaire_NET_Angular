@@ -9,6 +9,12 @@ public sealed class Connections(CookieJar jar, Func<CookieContainer, HttpMessage
 {
     public ApiConnection? Current { get; private set; }
 
+    // The current connection, or one to the saved server (else the build's default) at app start.
+    public ApiConnection Saved(ISettings settings, BuildInfo build) =>
+        Current ?? Use(ServerAddress.Parse(settings.Get(ServerKey) ?? build.DefaultServer, build.AllowPlainHttp));
+
+    public const string ServerKey = "server";
+
     public ApiConnection Use(ServerAddress server)
     {
         if (Current?.Server != server) Current = new ApiConnection(server, jar, platformHandler);

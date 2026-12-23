@@ -58,6 +58,14 @@ def tap(node: ET.Element) -> None:
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
+def text_field(pattern: str = "") -> ET.Element:
+    """The first text field on screen whose text matches."""
+    for node in nodes():
+        if re.search(r"EditText|AutoCompleteTextView", node.get("class", "")) and re.search(pattern, label(node)):
+            return node
+    fail(f"no text field matching {pattern!r}")
+
+
 def bounds(node: ET.Element) -> tuple[int, int, int, int]:
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
     return x1, y1, x2, y2
@@ -127,13 +135,28 @@ def main() -> None:
     # -W waits until the first frame is drawn and prints the launch time (TotalTime, in ms).
     launch = adb("shell", "am", "start", "-W", "-n", activity, check=False)
     print("\n".join(line for line in launch.splitlines() if re.match(r"(Status|LaunchState|TotalTime|Error)", line)))
-    wait_for(r"^Check connection$", 60)
+    first = wait_for(r"^(Mobile check \d|Could not load the forms\.|No forms yet\.)", 60)
     total = re.search(r"TotalTime: (\d+)", launch)
     ok(f"first screen shown; cold start {total.group(1) if total else 'unknown'} ms (debug build)")
+    shot("forms")
+    if not label(first).startswith("Mobile check"):
+        fail(f"the form list of the build's server: {label(first)}")
+    ok("the public form list shows the seeded form")
+
+    tap(text_field())
+    adb("shell", "input", "text", "zz-no-match")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for(r"^Nothing matches these filters\.$", 15)
+    tap(wait_for(r"^Clear filters$"))
+    wait_for(r"^Mobile check \d", 15)
+    ok("search finds nothing, and Clear filters brings the rows back")
+
+    tap(wait_for(r"^Server$"))
+    wait_for(r"^Check connection$", 15)
     shot("server")
 
     if args.server:
-        field = next(n for n in nodes() if n.get("class") == "android.widget.EditText")
+        field = text_field(r"^https?://")
         tap(field)
         adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
         for _ in range(len(label(field))):

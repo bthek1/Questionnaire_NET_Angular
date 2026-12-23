@@ -1,6 +1,7 @@
 using System.Reflection;
 using FormBuilder.Mobile.Core;
 using FormBuilder.Mobile.Core.Api;
+using FormBuilder.Mobile.Core.Lists;
 using FormBuilder.Mobile.Core.Session;
 using FormBuilder.Mobile.Core.ViewModels;
 using FormBuilder.Mobile.Pages;
@@ -32,6 +33,8 @@ public static class MauiProgram
 		builder.Services.AddSingleton(sp => new Connections(sp.GetRequiredService<CookieJar>(), PlatformHandler));
 		builder.Services.AddTransient<HealthViewModel>();
 		builder.Services.AddTransient<HealthPage>();
+		builder.Services.AddTransient<FormListViewModel>();
+		builder.Services.AddTransient<FormsPage>();
 		builder.Services.AddTransient<SurveyCheckPage>();
 
 		return builder.Build();

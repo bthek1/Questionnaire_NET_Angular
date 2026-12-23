@@ -8,6 +8,11 @@
 
     <TabBar>
         <ShellContent
+            Title="Forms"
+            AutomationId="tab-forms"
+            ContentTemplate="{DataTemplate pages:FormsPage}"
+            Route="forms" />
+        <ShellContent
             Title="Server"
             AutomationId="tab-server"
             ContentTemplate="{DataTemplate pages:HealthPage}"

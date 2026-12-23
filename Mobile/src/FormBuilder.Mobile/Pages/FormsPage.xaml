@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FormBuilder.Mobile.Pages.FormsPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:lists="clr-namespace:FormBuilder.Mobile.Core.Lists;assembly=FormBuilder.Mobile.Core"
+    x:DataType="lists:FormListViewModel"
+    Title="Forms">
+
+    <Grid RowDefinitions="Auto,Auto,*" Padding="16,8" RowSpacing="8">
+        <SearchBar
+            AutomationId="forms-search"
+            Placeholder="Search forms"
+            Text="{Binding Search}"
+            SemanticProperties.Description="Search forms" />
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="12">
+            <Picker
+                AutomationId="forms-status"
+                Title="Status"
+                ItemsSource="{x:Static lists:FormListViewModel.Statuses}"
+                ItemDisplayBinding="{Binding Label, x:DataType=lists:Choice}"
+                SelectedItem="{Binding Status}" />
+            <Picker
+                Grid.Column="1"
+                AutomationId="forms-sort"
+                Title="Order"
+                ItemsSource="{x:Static lists:FormListViewModel.Sorts}"
+                ItemDisplayBinding="{Binding Label, x:DataType=lists:Choice}"
+                SelectedItem="{Binding Sort}" />
+        </Grid>
+
+        <RefreshView Grid.Row="2" Command="{Binding RefreshCommand}" IsRefreshing="{Binding IsRefreshing}">
+            <CollectionView
+                AutomationId="forms-list"
+                ItemsSource="{Binding Items}"
+                RemainingItemsThreshold="5"
+                RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
+                <CollectionView.ItemsLayout>
+                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="8" />
+                </CollectionView.ItemsLayout>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="lists:FormRow">
+                        <Border Padding="16,12" StrokeShape="RoundRectangle 8" Stroke="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray600}}">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2">
+                                <Label Text="{Binding Name}" FontAttributes="Bold" LineBreakMode="TailTruncation" />
+                                <Label Grid.Row="1" Text="{Binding TypeTitle}" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+                                <Border
+                                    Grid.RowSpan="2"
+                                    Grid.Column="1"
+                                    Padding="10,4"
+                                    VerticalOptions="Center"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 12"
+                                    BackgroundColor="#FEFCE8">
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding Status}" Value="{x:Static lists:FormStatus.InProgress}">
+                                            <Setter Property="BackgroundColor" Value="#EFF6FF" />
+                                        </DataTrigger>
+                                        <DataTrigger TargetType="Border" Binding="{Binding Status}" Value="{x:Static lists:FormStatus.Submitted}">
+                                            <Setter Property="BackgroundColor" Value="#F0FDF4" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Label Text="{Binding StatusLabel}" FontSize="12" TextColor="#A16207">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding Status}" Value="{x:Static lists:FormStatus.InProgress}">
+                                                <Setter Property="TextColor" Value="#1D4ED8" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="Label" Binding="{Binding Status}" Value="{x:Static lists:FormStatus.Submitted}">
+                                                <Setter Property="TextColor" Value="#15803D" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+                <CollectionView.Footer>
+                    <VerticalStackLayout Padding="0,16" Spacing="12">
+                        <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" AutomationId="forms-loading" />
+                        <VerticalStackLayout IsVisible="{Binding HasError}" Spacing="12">
+                            <Label AutomationId="forms-error" Text="{Binding Error}" TextColor="#DC2626" HorizontalOptions="Center" />
+                            <Button Text="Try again" Command="{Binding LoadCommand}" HorizontalOptions="Center" />
+                        </VerticalStackLayout>
+                        <Label AutomationId="forms-empty" Text="No forms yet." IsVisible="{Binding IsEmpty}" HorizontalOptions="Center" />
+                        <VerticalStackLayout IsVisible="{Binding HasNoMatches}" Spacing="12">
+                            <Label Text="Nothing matches these filters." HorizontalOptions="Center" />
+                            <Button Text="Clear filters" Command="{Binding ClearFiltersCommand}" HorizontalOptions="Center" />
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </CollectionView.Footer>
+            </CollectionView>
+        </RefreshView>
+    </Grid>
+</ContentPage>
