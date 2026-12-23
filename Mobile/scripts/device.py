@@ -162,7 +162,7 @@ def main() -> None:
     shot("server")
 
     if args.server:
-        field = text_field(r"^https?://")
+        field = text_field(r"https?://")  # Android puts the description first: "Server address, http://..."
         tap(field)
         adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
         for _ in range(len(label(field))):
