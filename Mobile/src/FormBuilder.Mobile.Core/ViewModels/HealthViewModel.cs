@@ -76,12 +76,8 @@ public sealed partial class HealthViewModel(Connections connections, ISettings s
             }
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             wait.CancelAfter(LiveTimeout);
-            await foreach (var signal in FormSignals.ReadAsync(api.Http, FormSignals.StreamPath(form.TenantId!.Value, form.ShareToken!.Value), wait.Token))
-            {
-                LiveCheck = $"Live updates: seq {signal.Seq}";
-                return;
-            }
-            LiveCheck = "The stream closed without a signal";
+            var signal = await FormSignals.FirstAsync(api.Http, FormSignals.StreamPath(form.TenantId!.Value, form.ShareToken!.Value), wait.Token);
+            LiveCheck = signal is null ? "The stream closed without a signal" : $"Live updates: seq {signal.Seq}";
         }
         catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
         {

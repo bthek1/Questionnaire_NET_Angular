@@ -52,3 +52,21 @@ public class FormSignalsTests
         Assert.Equal($"/api/tenants/{tenant}/forms/by-token/{token}/commands/stream", FormSignals.StreamPath(tenant, token));
     }
 }
+
+public class FirstSignalTests
+{
+    private static HttpClient Client(HttpStatusCode status, string body = "") => new(new FakeHandler(_ =>
+        new HttpResponseMessage(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, "text/event-stream") }))
+    {
+        BaseAddress = new Uri("https://forms.example.com"),
+    };
+
+    [Fact]
+    public async Task Gives_the_first_changed_signal() =>
+        Assert.Equal(new FormSignal(2, false), await FormSignals.FirstAsync(Client(HttpStatusCode.OK,
+            "event: ping\ndata: {\"seq\":null,\"submitted\":false}\n\nevent: changed\ndata: {\"seq\":2,\"submitted\":false}\n\n"), "/stream"));
+
+    [Fact]
+    public async Task Gives_null_when_the_form_is_submitted() =>
+        Assert.Null(await FormSignals.FirstAsync(Client(HttpStatusCode.NoContent), "/stream"));
+}

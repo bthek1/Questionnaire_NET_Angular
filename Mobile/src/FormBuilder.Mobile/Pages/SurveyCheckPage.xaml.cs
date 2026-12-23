@@ -8,6 +8,7 @@ public partial class SurveyCheckPage : ContentPage
 		InitializeComponent();
 	}
 
+	// Android raises this on a WebView background thread; views may change only on the main thread.
 	private void OnRawMessage(object? sender, HybridWebViewRawMessageReceivedEventArgs e) =>
-		LastMessage.Text = e.Message;
+		Dispatcher.Dispatch(() => LastMessage.Text = e.Message);
 }
