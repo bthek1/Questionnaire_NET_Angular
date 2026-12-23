@@ -63,22 +63,19 @@ def bounds(node: ET.Element) -> tuple[int, int, int, int]:
     return x1, y1, x2, y2
 
 
-def scroll_to(pattern: str, tries: int = 8) -> ET.Element:
-    """A node inside the visible web view. A web view lists elements below the fold too, so a tap
-    on one there lands outside the page."""
+def scroll_to(pattern: str, below: str, tries: int = 8) -> ET.Element:
+    """A node with its whole box above the node matching `below`. A web view lists elements under
+    the fold too, and may clamp their bounds to its edge, so a tap on one lands outside the page."""
     for _ in range(tries):
         found = wait_for(pattern, 10)
-        view = next((n for n in nodes() if n.get("class") == "android.webkit.WebView"), None)
-        if view is None:
+        limit = bounds(wait_for(below, 10))[1]
+        x1, y1, x2, y2 = bounds(found)
+        print(f"  {pattern} at [{x1},{y1}][{x2},{y2}], visible above y={limit}")
+        if y2 - y1 > 10 and y2 <= limit:
             return found
-        vx1, vy1, vx2, vy2 = bounds(view)
-        _, y1, _, y2 = bounds(found)
-        if vy1 <= y1 and y2 <= vy2:
-            return found
-        x = (vx1 + vx2) // 2
-        adb("shell", "input", "swipe", str(x), str(vy1 + (vy2 - vy1) * 3 // 4), str(x), str(vy1 + (vy2 - vy1) // 4), "300")
-        time.sleep(0.5)
-    fail(f"{pattern!r} stayed outside the web view after {tries} swipes")
+        adb("shell", "input", "swipe", str((x1 + x2) // 2 or 160), str(limit * 3 // 4), str((x1 + x2) // 2 or 160), str(limit // 3), "400")
+        time.sleep(1)
+    fail(f"{pattern!r} stayed below y={limit} after {tries} swipes")
 
 
 def shot(name: str) -> None:
@@ -170,7 +167,7 @@ def main() -> None:
     tap(field)
     adb("shell", "input", "text", "Ann")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    tap(scroll_to(r"^Complete$"))
+    tap(scroll_to(r"^Complete$", below=r'^\{"type":"ready"\}$'))
     wait_for(r'"type":"completed".*"name":"Ann"', 30)
     ok("the survey completed and sent its answers to the app")
     shot("survey-done")
