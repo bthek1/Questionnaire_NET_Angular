@@ -68,7 +68,7 @@ def crashed() -> bool:
     return any(PACKAGE in block for block in log.split("FATAL EXCEPTION")[1:])
 
 
-APP_LOG = re.compile(rf"{PACKAGE}|monodroid|mono-rt|DOTNET|AndroidRuntime|ActivityTaskManager|HybridWebView|chromium")
+APP_LOG = re.compile(rf"{PACKAGE}|monodroid|DOTNET|coreclr|FATAL|Fatal signal|ActivityTaskManager|ActivityManager|HybridWebView|chromium")
 
 
 def fail(message: str):
@@ -76,8 +76,13 @@ def fail(message: str):
     shot("failed")
     print("Installed:", adb("shell", "pm", "list", "packages", PACKAGE, check=False).strip() or "no")
     print("Process:", adb("shell", "pidof", PACKAGE, check=False).strip() or "not running")
-    lines = [line for line in adb("logcat", "-d", check=False).splitlines() if APP_LOG.search(line)]
-    print("\n".join(lines[-80:]))
+    # Android's own record of why the app's process ended (crash, native abort, ANR, killed).
+    exits = adb("shell", "dumpsys", "activity", "exit-info", PACKAGE, check=False)
+    print("\n".join(line.strip() for line in exits.splitlines() if re.search(r"reason=|description=|status=", line))[:3000])
+    log = adb("logcat", "-d", check=False)
+    (SHOTS.parent / "logcat.txt").write_text(log)
+    lines = [line for line in log.splitlines() if APP_LOG.search(line) and "uiautomator" not in line and "AppsFilter" not in line]
+    print("\n".join(lines[:120]))
     sys.exit(1)
 
 

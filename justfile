@@ -365,9 +365,10 @@ mobile-run: mobile-embed
 
 # Check the debug app on the running emulator: first screen, APIs, live stream, survey (needs just dev on :4200)
 [group('mobile')]
-mobile-check: mobile-build
+mobile-check: mobile-embed
+    cd {{mobile_dir}} && dotnet build {{mobile_app}} -f {{mobile_tfm}} -r android-x64 -p:EmbedAssembliesIntoApk=true -v q --nologo
     {{mobile_dir}}/scripts/seed.sh http://localhost:4200
-    python3 {{mobile_dir}}/scripts/device.py {{mobile_dir}}/{{mobile_app}}/bin/Debug/{{mobile_tfm}}/io.github.bthek1.inform-Signed.apk --server http://10.0.2.2:4200 --live
+    python3 {{mobile_dir}}/scripts/device.py {{mobile_dir}}/{{mobile_app}}/bin/Debug/{{mobile_tfm}}/android-x64/io.github.bthek1.inform-Signed.apk --server http://10.0.2.2:4200 --live
 
 # Save the screen of the emulator or phone: just mobile-shot health
 [group('mobile')]

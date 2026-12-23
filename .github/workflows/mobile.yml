@@ -78,12 +78,14 @@ jobs:
         run: |
           dotnet build src/FormBuilder.Mobile -t:InstallAndroidDependencies -f net11.0-android \
             -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True -v q --nologo
-          dotnet build src/FormBuilder.Mobile -f net11.0-android -v q --nologo
-          ls -l src/FormBuilder.Mobile/bin/Debug/net11.0-android/*-Signed.apk
+          # A plain adb install needs the assemblies in the APK; debug builds leave them out for
+          # fast deployment. Only x86_64, the emulator's CPU.
+          dotnet build src/FormBuilder.Mobile -f net11.0-android -r android-x64 -p:EmbedAssembliesIntoApk=true -v q --nologo
+          ls -l src/FormBuilder.Mobile/bin/Debug/net11.0-android/android-x64/*-Signed.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android-debug-apk
-          path: Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/*-Signed.apk
+          path: Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/android-x64/*-Signed.apk
       # The server the app talks to: Postgres, both APIs and the Forms dev server as the proxy, at
       # http://10.0.2.2:4200 from the emulator (the debug build's default), and one open public form.
       - name: Server
@@ -115,7 +117,7 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: python3 Mobile/scripts/device.py Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/io.github.bthek1.inform-Signed.apk --server http://10.0.2.2:4200 --live
+          script: python3 Mobile/scripts/device.py Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/android-x64/io.github.bthek1.inform-Signed.apk --server http://10.0.2.2:4200 --live
       - uses: actions/upload-artifact@v4
         if: always()
         with:
