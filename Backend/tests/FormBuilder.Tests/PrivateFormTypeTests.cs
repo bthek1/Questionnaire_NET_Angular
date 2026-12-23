@@ -70,7 +70,7 @@ public class PrivateFormTypeTests(PostgresFixture fx) : ApiTest(fx)
         }
 
         await using var db = Db();
-        Assert.Equal(0, await db.RespondentEvents.CountAsync());
+        Assert.Equal(0, await db.RespondentLog.CountAsync());
         Assert.False(await db.Forms.AnyAsync(x => x.SubmittedAt != null || x.Name == "Taken"));
         Assert.Equal("Own", (await db.Batteries.SingleAsync()).Name);
     }

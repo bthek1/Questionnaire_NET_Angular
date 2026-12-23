@@ -60,7 +60,7 @@ public class TenantUrlTests(PostgresFixture fx) : ApiTest(fx)
 
         await using (var db = Db())
         {
-            Assert.Equal(0, await db.RespondentEvents.CountAsync());
+            Assert.Equal(0, await db.RespondentLog.CountAsync());
             Assert.False(await db.Forms.AnyAsync(x => x.SubmittedAt != null));
         }
         // The same calls work under the right tenant, so the 404 came from the URL.

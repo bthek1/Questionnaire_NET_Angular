@@ -95,6 +95,7 @@ export function makeEntry(overrides: Partial<CommandLogEntry> = {}): CommandLogE
     id: 'c1',
     at: '2026-12-20T08:00:00Z',
     userId: 'u1',
+    visitor: null,
     command: 'UpdateFormType',
     entity: 'form_type',
     entityId: 't1',

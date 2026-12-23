@@ -30,7 +30,7 @@ public sealed class CommandDispatcher(IServiceProvider services)
         {
             var typed = (TCommand)command;
             var handler = services.GetService<ICommandHandler<TCommand, T>>()
-                ?? throw new InvalidOperationException($"No handler is registered for {typeof(TCommand).Name}. Add it in AddCommands().");
+                ?? throw new InvalidOperationException($"{typeof(TCommand).Name} has no handler. Add a class that implements ICommandHandler<{typeof(TCommand).Name}, {typeof(T).Name}>.");
             Func<Task<CommandResult<T>>> next = () => handler.Handle(typed, ct);
             foreach (var behavior in services.GetServices<ICommandBehavior<TCommand, T>>().Reverse())
             {

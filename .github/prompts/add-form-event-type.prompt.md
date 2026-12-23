@@ -8,13 +8,13 @@ Add a form event type: **$args**
 
 The event log design is in [survey-json.instructions.md](../instructions/survey-json.instructions.md#form-event-log) and [Backend/README.md](../../Backend/README.md#form-event-log). The two folds must stay identical, or the submit check reports false mismatches.
 
-These steps are for an event the respondent's browser records. An event the server writes has no `seq` and skips the folds: follow [Server events](../../Backend/README.md#server-events), add its type to `ck_form_events_server_type`, and set `visitor_id` from `VisitorIdentity.GetOrCreate()`. A browser event gets its [visitor signature](../../Backend/README.md#visitor-signature) without extra code.
+These steps are for an event the respondent's browser records. A row the server writes is a command with no `seq` and skips the folds: follow [Server events](../../Backend/README.md#server-events) and set `visitor_id` from `VisitorIdentity.GetOrCreate()`. A browser event gets its [visitor signature](../../Backend/README.md#visitor-signature) without extra code.
 
 ## Steps
 
 1. **Type**: add a member to the `FormEvent` union in [form-events.ts](../../Frontend/forms/src/app/lib/form-events.ts). Use a snake case `type` and a payload object.
 2. **Frontend fold**: handle the type in `fold` in the same file. A type that does not change answers or page still records its step.
-3. **Backend fold**: add the same case to `FormEventFold.Fold` in [FormEventFold.cs](../../Backend/src/FormBuilder.FormApi/Data/FormEventFold.cs).
+3. **Backend command and fold**: map the type to a command name in `RespondentCommands.ByEventType` in [Entities.cs](../../Backend/src/FormBuilder.FormApi/Data/Entities.cs) (the stored rows hold the command), add that command to `RESPONDENT_LABEL` in [command-log.ts](../../Frontend/forms/src/app/lib/command-log.ts), and add the same case to `FormEventFold.Fold` in [FormEventFold.cs](../../Backend/src/FormBuilder.FormApi/Data/FormEventFold.cs), which switches on the command.
 4. **Fixtures**: add a case to [testdata/form-events.json](../../testdata/form-events.json) with `events` and the expected `steps`. Both `lib/form-events.spec.ts` and `FormEventFoldTests` read this file.
 5. **API**: add the type to `AllowedValues` and its `ErrorMessage` on `FormEventInput` in [Requests.cs](../../Backend/src/FormBuilder.FormApi/Api/Requests.cs). Update the exact message in `FormEventTests`. Run `just api-types` if the document changes.
 6. **Recording**: call `record('<type>', payload)` from the right SurveyJS handler in [recorded-survey.ts](../../Frontend/forms/src/app/survey/recorded-survey.ts). Add the handler output in `survey-renderer.ts` and the stub in `testing/page.ts` if needed.

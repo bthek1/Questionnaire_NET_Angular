@@ -9,6 +9,7 @@ public sealed class AuthProgram
     public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        builder.Host.UseAutofac(new AuthModule(builder.Configuration));
 
         builder.Services.AddApiDefaults(builder.Configuration);
         builder.Services.AddApiControllers()

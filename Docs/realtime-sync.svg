@@ -64,7 +64,7 @@
   <rect x="480" y="360" width="280" height="100" rx="10" fill="#0f2238" stroke="#58a6ff" stroke-width="1.5"/>
   <text x="498" y="388" class="bt">PostgreSQL</text>
   <text x="498" y="408" class="t">The only source of truth.</text>
-  <text x="498" y="428" class="mono">form_events (form_id, seq)</text>
+  <text x="498" y="428" class="mono">command_log (entity_id, seq)</text>
   <text x="498" y="448" class="mono">outbox_messages (submits)</text>
 
   <!-- rabbit -->

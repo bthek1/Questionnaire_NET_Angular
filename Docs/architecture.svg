@@ -22,94 +22,114 @@
   </defs>
   <rect width="1680" height="2146" fill="#0d1117"/>
   <text x="20" y="36" class="h1">Form Builder: architecture</text>
-  <text x="20" y="58" class="sub">Two Angular apps (Forms, and the auth app under /auth) call two ASP.NET Core APIs over HTTP: AuthApi for accounts (/api/auth) and FormApi for the rest. Each has its own PostgreSQL database through EF Core, and they talk through RabbitMQ. The lower lane follows the form event log. Updated on 2026-12-21.</text>
+  <text x="20" y="55" class="sub">Two Angular apps on one origin (Forms at /, the auth app under /auth/) call two ASP.NET Core APIs over HTTP: AuthApi for accounts (/api/auth) and FormApi for the rest. Updated on 2026-12-21.</text>
+  <text x="20" y="73" class="sub">AuthApi has one PostgreSQL database. FormApi has a catalog and one database per tenant. RabbitMQ (optional) carries messages between them. The lower lane follows the form event log.</text>
 
-  <!-- ============ Frontend ============ -->
-  <rect x="20" y="80" width="440" height="1502" rx="10" fill="#2a1218" stroke="#e8435f" stroke-width="1.5"/>
-  <text x="35" y="107" class="col" fill="#ff7b8f">Frontend: two Angular 22 apps, one origin</text>
-  <text x="35" y="124" class="colsub">forms/src/app :4200, auth/src/app :4201</text>
-  <rect x="35" y="140" width="410" height="194" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="160" class="bt">Owner pages (lazy routes, pages/), in AppShell</text>
-  <text x="47" y="182" class="mono">/form-types</text>
-  <text x="225" y="182" class="mono">list, new, share</text>
-  <text x="47" y="198" class="mono">/form-types/:id/json</text>
-  <text x="225" y="198" class="mono">builder</text>
-  <text x="47" y="214" class="mono">/forms</text>
-  <text x="225" y="214" class="mono">list, new, :id/view</text>
-  <text x="47" y="230" class="mono">/forms/:id/results</text>
-  <text x="225" y="230" class="mono">metric cards, PDF link</text>
-  <text x="47" y="246" class="mono">/forms/:id/replay</text>
-  <text x="225" y="246" class="mono">event log playback</text>
-  <text x="47" y="262" class="mono">/battery-types</text>
-  <text x="225" y="262" class="mono">list, new, :id</text>
-  <text x="47" y="278" class="mono">/batteries</text>
-  <text x="225" y="278" class="mono">list, new, :id</text>
-  <text x="47" y="294" class="mono">/activity, /broker</text>
-  <text x="225" y="294" class="mono">recent events; RabbitMQ state</text>
-  <text x="47" y="310" class="mono">/history, /architecture</text>
-  <text x="225" y="310" class="mono">change history; this diagram</text>
-  <text x="47" y="326" class="mono dim">authGuard on these and /account; else /login?returnUrl=</text>
-  <rect x="35" y="349" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="369" class="bt">Public pages (no account), in AppShell</text>
-  <text x="47" y="391" class="mono pub">/o/:tenant/...</text>
-  <text x="47" y="408" class="mono pub">/take/:token (old link)</text>
-  <text x="225" y="391" class="mono dim">forms, batteries (+ /new),</text>
-  <text x="225" y="408" class="mono dim">take/:token, take-battery/:token</text>
-  <text x="47" y="425" class="mono pub">/forms, /batteries</text>
-  <text x="225" y="425" class="mono dim">public rows of every tenant</text>
-  <rect x="35" y="456" width="410" height="109" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="476" class="bt">Auth app (Frontend/auth/), under /auth/, AuthLayout</text>
-  <text x="47" y="498" class="mono">/auth/login, /register</text>
-  <text x="225" y="498" class="mono dim">guestGuard: signed out only</text>
-  <text x="47" y="515" class="mono pub">/auth/forgot-password</text>
-  <text x="225" y="515" class="mono dim">public</text>
-  <text x="47" y="532" class="mono pub">/auth/reset-password</text>
-  <text x="225" y="532" class="mono dim">public</text>
-  <text x="47" y="549" class="mono">Forms /login etc.</text>
-  <text x="225" y="549" class="mono dim">page load to /auth/ + query</text>
-  <rect x="35" y="580" width="410" height="160" rx="6" class="box" stroke="#e8435f" stroke-width="2"/>
-  <text x="47" y="600" class="bt">API services (api/)</text>
-  <text x="47" y="622" class="mono">FormTypesService, FormsService, PublicService</text>
-  <text x="47" y="639" class="mono">BatteryTypesService, BatteriesService, BrokerService</text>
-  <text x="47" y="656" class="mono">AuthService: user signal, load() at startup</text>
-  <text x="47" y="673" class="mono dim">  (provideAppInitializer); TenantService, CommandLogService</text>
-  <text x="47" y="690" class="mono">HttpClient + apiInterceptor (problem+json)</text>
-  <text x="47" y="707" class="mono">  a 401 while signed in goes to /login</text>
-  <text x="47" y="724" class="mono dim">rxResource reads, mutation() writes</text>
-  <rect x="35" y="755" width="410" height="75" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="775" class="bt">Builder (builder/)</text>
-  <text x="47" y="797" class="mono">TypeEditor: visual or JSON mode, preview</text>
-  <text x="47" y="814" class="mono dim">edits via patchSurveyJson, spliceJsonArray</text>
-  <rect x="35" y="845" width="410" height="75" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="865" class="bt">Generated types</text>
-  <text x="47" y="887" class="mono">api/schema.d.ts, api/auth-schema.d.ts</text>
-  <text x="47" y="904" class="mono dim">openapi-typescript; types/index.ts: aliases only</text>
-  <rect x="35" y="935" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="955" class="bt">Survey (survey/)</text>
-  <text x="47" y="977" class="mono">SurveyRenderer: survey-core 2.5.22 (patched)</text>
-  <text x="47" y="994" class="mono">RecordedSurvey: records events, resumes</text>
-  <text x="47" y="1011" class="mono">EditHistoryPanel: live edits, jump back</text>
-  <rect x="35" y="1042" width="410" height="160" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="1062" class="bt">Shared logic (lib/)</text>
-  <text x="47" y="1084" class="mono">form-events: fold, formHash, diffAnswers</text>
-  <text x="47" y="1101" class="mono">event-buffer: sends; form-stream: SSE</text>
-  <text x="47" y="1118" class="mono">metrics: evaluateMetrics at submit</text>
-  <text x="47" y="1135" class="mono">history-graph: timeline and past branches</text>
-  <text x="47" y="1152" class="mono">paged-list: page, order, search in the URL</text>
-  <text x="47" y="1169" class="mono">created-instances: visitor's own rows</text>
-  <text x="47" y="1186" class="mono">merge-events, history-users: shared forms</text>
-  <rect x="35" y="1217" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="1237" class="bt">UI primitives (ui/)</text>
-  <text x="47" y="1259" class="mono">button, fields, skeleton, status-badge</text>
-  <text x="47" y="1276" class="mono">list-controls: search, order, pager, errors</text>
-  <text x="47" y="1293" class="mono">confirm-dialog, copy-button, recording-notice</text>
+  <!-- ============ Forms app ============ -->
+  <rect x="20" y="80" width="440" height="1014" rx="10" fill="#2a1218" stroke="#e8435f" stroke-width="1.5"/>
+  <text x="35" y="105" class="col" fill="#ff7b8f">Forms app: Angular 22, at /</text>
+  <text x="35" y="121" class="colsub">Frontend/forms/src/app, :4200, built to dist/forms</text>
+  <rect x="35" y="134" width="410" height="194" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="154" class="bt">Owner pages (lazy routes, pages/), in AppShell</text>
+  <text x="47" y="176" class="mono">/form-types</text>
+  <text x="225" y="176" class="mono">list, new, share</text>
+  <text x="47" y="192" class="mono">/form-types/:id/json</text>
+  <text x="225" y="192" class="mono">builder</text>
+  <text x="47" y="208" class="mono">/forms</text>
+  <text x="225" y="208" class="mono">list, new, :id/view</text>
+  <text x="47" y="224" class="mono">/forms/:id/results</text>
+  <text x="225" y="224" class="mono">metric cards, PDF link</text>
+  <text x="47" y="240" class="mono">/forms/:id/replay</text>
+  <text x="225" y="240" class="mono">event log playback</text>
+  <text x="47" y="256" class="mono">/battery-types</text>
+  <text x="225" y="256" class="mono">list, new, :id</text>
+  <text x="47" y="272" class="mono">/batteries</text>
+  <text x="225" y="272" class="mono">list, new, :id</text>
+  <text x="47" y="288" class="mono">/activity, /broker</text>
+  <text x="225" y="288" class="mono">recent events; RabbitMQ state</text>
+  <text x="47" y="304" class="mono">/history, /architecture</text>
+  <text x="225" y="304" class="mono">change history; this diagram</text>
+  <text x="47" y="320" class="mono dim">authGuard on these and /account; else /login?returnUrl=</text>
+  <rect x="35" y="339" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="359" class="bt">Public pages (no account), in AppShell</text>
+  <text x="47" y="381" class="mono pub">/o/:tenant/...</text>
+  <text x="47" y="398" class="mono pub">/take/:token (old link)</text>
+  <text x="225" y="381" class="mono dim">forms, batteries (+ /new),</text>
+  <text x="225" y="398" class="mono dim">take/:token, take-battery/:token</text>
+  <text x="47" y="415" class="mono pub">/forms, /batteries</text>
+  <text x="225" y="415" class="mono dim">public rows of every tenant</text>
+  <rect x="35" y="442" width="410" height="177" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="462" class="bt">API services (api/)</text>
+  <text x="47" y="484" class="mono">FormTypesService, FormsService, PublicService</text>
+  <text x="47" y="501" class="mono">BatteryTypesService, BatteriesService, BrokerService</text>
+  <text x="47" y="518" class="mono">CommandLogService, TenantService (/api/auth/tenant)</text>
+  <text x="47" y="535" class="mono">HttpClient + apiInterceptor (problem+json)</text>
+  <text x="47" y="552" class="mono">  expired token: renew once, send again</text>
+  <text x="47" y="569" class="mono">  session ended: owner pages go to /login</text>
+  <text x="47" y="586" class="mono dim">rxResource reads, mutation() writes</text>
+  <text x="47" y="603" class="mono dim">schema.d.ts: generated from the FormApi document</text>
+  <rect x="35" y="630" width="410" height="75" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="650" class="bt">Builder (builder/)</text>
+  <text x="47" y="672" class="mono">TypeEditor: visual or JSON mode, preview</text>
+  <text x="47" y="689" class="mono dim">edits via patchSurveyJson, spliceJsonArray</text>
+  <rect x="35" y="716" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="736" class="bt">Survey (survey/)</text>
+  <text x="47" y="758" class="mono">SurveyRenderer: survey-core 2.5.22 (patched)</text>
+  <text x="47" y="775" class="mono">RecordedSurvey: records events, resumes</text>
+  <text x="47" y="792" class="mono">EditHistoryPanel: live edits, jump back</text>
+  <rect x="35" y="819" width="410" height="160" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="839" class="bt">Logic (lib/)</text>
+  <text x="47" y="861" class="mono">form-events: fold, formHash, diffAnswers</text>
+  <text x="47" y="878" class="mono">event-buffer: sends; form-stream: SSE</text>
+  <text x="47" y="895" class="mono">metrics: evaluateMetrics at submit</text>
+  <text x="47" y="912" class="mono">history-graph: timeline and past branches</text>
+  <text x="47" y="929" class="mono">paged-list: page, order, search in the URL</text>
+  <text x="47" y="946" class="mono">created-instances: visitor's own rows</text>
+  <text x="47" y="963" class="mono">merge-events, history-users: shared forms</text>
+  <rect x="35" y="990" width="410" height="92" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="1010" class="bt">UI components (ui/)</text>
+  <text x="47" y="1032" class="mono">skeleton, switch, status-badge, private-badge</text>
+  <text x="47" y="1049" class="mono">list-controls: search, order, pager, errors</text>
+  <text x="47" y="1066" class="mono">confirm-dialog, copy-button, recording-notice</text>
 
-  <rect x="35" y="1324" width="410" height="109" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
-  <text x="47" y="1344" class="bt">Dev proxy (proxy.conf.json)</text>
-  <text x="47" y="1366" class="mono">/api/auth -&gt; AuthApi :8100 (listed first)</text>
-  <text x="47" y="1383" class="mono">/api -&gt; FormApi :8000</text>
-  <text x="47" y="1400" class="mono">/auth -&gt; auth app dev server :4201</text>
-  <text x="47" y="1417" class="mono dim">first match wins; production needs the same order</text>
+  <!-- ============ Shared frontend code ============ -->
+  <rect x="20" y="1124" width="440" height="207" rx="10" fill="#2a1218" stroke="#e8435f" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <text x="35" y="1149" class="col" fill="#ff7b8f">Shared code, compiled into both apps</text>
+  <text x="35" y="1165" class="colsub">Frontend/shared: a folder, not an app</text>
+  <rect x="35" y="1176" width="410" height="143" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="1196" class="bt">@shared/* (api/, lib/, ui/, styles/)</text>
+  <text x="47" y="1218" class="mono">AuthService: user signal, load() at startup, renew()</text>
+  <text x="47" y="1235" class="mono">http: API_BASE_URL, asError, problemInterceptor</text>
+  <text x="47" y="1252" class="mono">auth-schema.d.ts: generated from the AuthApi document</text>
+  <text x="47" y="1269" class="mono">lib: mutation, utils (cn), sign-in (safeReturnUrl,</text>
+  <text x="47" y="1286" class="mono">  FullPageNavigation); ui: button, fields; theme.css</text>
+  <text x="47" y="1303" class="mono dim">ESLint: shared/ and auth/ never import from forms/</text>
+
+  <!-- ============ Auth app ============ -->
+  <rect x="20" y="1361" width="440" height="221" rx="10" fill="#2a1218" stroke="#e8435f" stroke-width="1.5"/>
+  <text x="35" y="1386" class="col" fill="#ff7b8f">Auth app: Angular 22, under /auth/</text>
+  <text x="35" y="1402" class="colsub">Frontend/auth/src/app, :4201, built to dist/auth</text>
+  <rect x="35" y="1413" width="410" height="143" rx="6" class="box" stroke="#e8435f" stroke-width="1"/>
+  <text x="47" y="1433" class="bt">Sign-in pages, in AuthLayout (no sidebar)</text>
+  <text x="47" y="1455" class="mono">/auth/login, /register</text>
+  <text x="225" y="1455" class="mono dim">guestGuard: signed out only</text>
+  <text x="47" y="1472" class="mono pub">/auth/forgot-password</text>
+  <text x="225" y="1472" class="mono dim">public</text>
+  <text x="47" y="1489" class="mono pub">/auth/reset-password</text>
+  <text x="225" y="1489" class="mono dim">public</text>
+  <text x="47" y="1506" class="mono">problemInterceptor</text>
+  <text x="225" y="1506" class="mono dim">error messages only</text>
+  <text x="47" y="1523" class="mono">links to Forms</text>
+  <text x="225" y="1523" class="mono dim">plain hrefs: another app</text>
+  <text x="47" y="1540" class="mono dim">then a page load to returnUrl, a Forms path only</text>
+
+  <!-- ============ Between the frontend parts ============ -->
+  <path d="M300,1096 V1121" class="link" marker-end="url(#arrow)"/>
+  <text x="310" y="1113" class="lbl">imports @shared/*</text>
+  <path d="M300,1359 V1334" class="link" marker-end="url(#arrow)"/>
+  <text x="310" y="1350" class="lbl">imports @shared/*</text>
+  <path d="M20,1064 H8 V1391 H17" class="link" stroke-dasharray="5 4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="18" y="1113" class="lbl">page load: /login and back, one origin</text>
 
   <!-- ============ FormApi ============ -->
   <rect x="540" y="80" width="440" height="1050" rx="10" fill="#1d1630" stroke="#8b6cf0" stroke-width="1.5"/>
@@ -219,7 +239,7 @@
   <text x="700" y="1482" class="mono pub">.well-known/jwks, health</text>
   <rect x="555" y="1510" width="410" height="60" rx="6" class="box" stroke="#d29922" stroke-width="1"/>
   <text x="567" y="1530" class="bt">EF Core: AuthDbContext on form_builder_auth</text>
-  <text x="567" y="1552" class="mono dim">OpenAPI /openapi/v1.json -&gt; api/auth-schema.d.ts</text>
+  <text x="567" y="1552" class="mono dim">OpenAPI /openapi/v1.json -&gt; shared/api/auth-schema.d.ts</text>
 
   <!-- ============ Database ============ -->
   <rect x="1060" y="80" width="600" height="1097" rx="10" fill="#111d2c" stroke="#4a86c5" stroke-width="1.5"/>
@@ -275,24 +295,24 @@
   <text x="1230" y="575" class="mono dim">timestamptz</text>
   <rect x="1080" y="636" width="290" height="170" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,660 V641 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V660 z" fill="#2f5f8f"/>
-  <text x="1090" y="653" class="tname">form_events</text>
-  <text x="1090" y="676" class="mono">id</text>
-  <text x="1230" y="676" class="mono dim">bigint PK</text>
-  <text x="1090" y="693" class="mono">form_id</text>
-  <text x="1230" y="693" class="mono dim">uuid FK</text>
-  <text x="1090" y="710" class="mono">seq</text>
-  <text x="1230" y="710" class="mono dim">int, null: server</text>
-  <text x="1090" y="727" class="mono">type</text>
-  <text x="1230" y="727" class="mono dim">varchar(32)</text>
-  <text x="1090" y="744" class="mono">payload_json</text>
-  <text x="1230" y="744" class="mono dim">jsonb</text>
-  <text x="1090" y="761" class="mono">client_at</text>
-  <text x="1230" y="761" class="mono dim">timestamptz</text>
-  <text x="1090" y="778" class="mono">server_at</text>
-  <text x="1230" y="778" class="mono dim">timestamptz</text>
-  <text x="1090" y="795" class="mono">visitor_id</text>
-  <text x="1230" y="795" class="mono dim">uuid null: browser</text>
-  <text x="1090" y="824" class="small">unique (form_id, seq): a resent batch is skipped</text>
+  <text x="1090" y="653" class="tname">command_log: respondent rows</text>
+  <text x="1090" y="676" class="mono">entity_id</text>
+  <text x="1230" y="676" class="mono dim">uuid: the form</text>
+  <text x="1090" y="693" class="mono">seq</text>
+  <text x="1230" y="693" class="mono dim">int null: not event</text>
+  <text x="1090" y="710" class="mono">command</text>
+  <text x="1230" y="710" class="mono dim">StartForm, ...</text>
+  <text x="1090" y="727" class="mono">payload_json</text>
+  <text x="1230" y="727" class="mono dim">jsonb null</text>
+  <text x="1090" y="744" class="mono">client_at</text>
+  <text x="1230" y="744" class="mono dim">timestamptz null</text>
+  <text x="1090" y="761" class="mono">at</text>
+  <text x="1230" y="761" class="mono dim">timestamptz: server</text>
+  <text x="1090" y="778" class="mono">visitor_id</text>
+  <text x="1230" y="778" class="mono dim">uuid null: browser</text>
+  <text x="1090" y="795" class="mono">user_id</text>
+  <text x="1230" y="795" class="mono dim">uuid null: not owner</text>
+  <text x="1090" y="824" class="small">unique (entity_id, seq): a resent batch is skipped</text>
   <rect x="1080" y="856" width="290" height="85" rx="5" class="box" stroke="#4a86c5"/>
   <path d="M1080,880 V861 a5,5 0 0 1 5,-5 H1365 a5,5 0 0 1 5,5 V880 z" fill="#2f5f8f"/>
   <text x="1090" y="873" class="tname">tenants</text>
@@ -350,9 +370,9 @@
   <text x="1425" y="425" class="mono">created/updated_at</text>
   <text x="1550" y="425" class="mono dim">timestamptz</text>
   <path d="M1225,295 V279" class="link" marker-end="url(#arrow)"/>
-  <text x="1233" y="282" class="lbl">cascade</text>
+  <text x="1233" y="291" class="lbl">cascade</text>
   <path d="M1225,634 V589" class="link" marker-end="url(#arrow)"/>
-  <text x="1233" y="616" class="lbl">cascade</text>
+  <text x="1233" y="616" class="lbl">trigger: delete</text>
   <path d="M1415,244 H1373" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
   <path d="M1530,315 V279" class="link" marker-end="url(#arrow)"/>
   <text x="1538" y="300" class="lbl">cascade</text>
@@ -413,8 +433,8 @@
   <text x="1535" y="1026" class="mono dim">uuid PK</text>
   <text x="1425" y="1043" class="mono">name</text>
   <text x="1535" y="1043" class="mono dim">varchar(256)</text>
-  <text x="1425" y="1060" class="mono">created_at</text>
-  <text x="1535" y="1060" class="mono dim">timestamptz</text>
+  <text x="1425" y="1060" class="mono">created/updated_at</text>
+  <text x="1550" y="1060" class="mono dim">timestamptz</text>
   <rect x="1415" y="1079" width="230" height="97" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
   <text x="1427" y="1096" class="bt">Other tables</text>
   <text x="1427" y="1114" class="mono">asp_net_user_* (Identity)</text>
@@ -443,25 +463,28 @@
 
   <!-- ============ Running ============ -->
   <rect x="1060" y="1385" width="600" height="197" rx="10" fill="#15181d" stroke="#8b949e" stroke-width="1.5"/>
-  <text x="1075" y="1412" class="col" fill="#c9d1d9">Running the two APIs</text>
-  <text x="1080" y="1440" class="mono">just dev: Postgres, RabbitMQ, migrations, dotnet watch for both, ng serve</text>
-  <text x="1080" y="1458" class="mono">migrate: AuthApi first (stops while users are only in the catalog)</text>
-  <text x="1080" y="1476" class="mono">Docker: one Dockerfile, target auth (:8100) and target form (:8000)</text>
-  <text x="1080" y="1494" class="mono">compose profile api: AUTH_URL=http://auth-api:8100 for FormApi</text>
-  <text x="1080" y="1512" class="mono">AuthApi stopped: visitors keep working, owners until the token expires</text>
-  <text x="1080" y="1530" class="mono">BoundaryTests: FormApi references neither AuthApi nor Identity</text>
-  <text x="1080" y="1548" class="mono dim">shared code: FormBuilder.Common (ApiDefaults, AccessToken, Topology)</text>
+  <text x="1075" y="1412" class="col" fill="#c9d1d9">Running the apps and the APIs</text>
+  <text x="1080" y="1434" class="mono">just dev: Postgres, RabbitMQ, migrations, dotnet watch for both, ng serve</text>
+  <text x="1080" y="1451" class="mono">migrate: AuthApi first (stops while users are only in the catalog)</text>
+  <text x="1080" y="1468" class="mono">Docker: one Dockerfile, target auth (:8100) and target form (:8000)</text>
+  <text x="1080" y="1485" class="mono">compose profile api: AUTH_URL=http://auth-api:8100 for FormApi</text>
+  <text x="1080" y="1502" class="mono">AuthApi stopped: visitors keep working, owners until the token expires</text>
+  <text x="1080" y="1519" class="mono">BoundaryTests: FormApi references neither AuthApi nor Identity</text>
+  <text x="1080" y="1536" class="mono dim">shared code: FormBuilder.Common (ApiDefaults, AccessToken, Topology)</text>
+
+  <text x="1080" y="1553" class="mono">forms/proxy.conf.json: /api/auth to :8100, /api to :8000, /auth to :4201</text>
+  <text x="1080" y="1570" class="mono dim">first match wins; production needs the same order</text>
 
   <!-- ============ Cross-tier ============ -->
-  <path d="M445,615 H552" class="link" marker-end="url(#arrow)"/>
-  <text x="500" y="607" class="lbl" text-anchor="middle">HTTP + JSON</text>
-  <text x="500" y="631" class="lbl" text-anchor="middle">/api/*</text>
-  <path d="M445,1370 H552" class="link" marker-end="url(#arrow)"/>
-  <text x="500" y="1362" class="lbl" text-anchor="middle">HTTP + JSON</text>
-  <text x="500" y="1386" class="lbl" text-anchor="middle">/api/auth/*</text>
-  <path d="M555,868 H448" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
-  <text x="500" y="860" class="lbl" text-anchor="middle">just</text>
-  <text x="500" y="884" class="lbl" text-anchor="middle">api-types</text>
+  <path d="M445,532 H552" class="link" marker-end="url(#arrow)"/>
+  <text x="500" y="524" class="lbl" text-anchor="middle">HTTP + JSON</text>
+  <text x="500" y="548" class="lbl" text-anchor="middle">/api/*</text>
+  <path d="M445,1224 H500 V1410 H552" class="link" marker-end="url(#arrow)"/>
+  <text x="500" y="1200" class="lbl" text-anchor="middle">HTTP + JSON</text>
+  <text x="500" y="1216" class="lbl" text-anchor="middle">/api/auth/*</text>
+  <path d="M555,868 H500 V607 H448" class="link" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <text x="500" y="884" class="lbl" text-anchor="middle">just</text>
+  <text x="500" y="900" class="lbl" text-anchor="middle">api-types</text>
   <path d="M760,1157 V1133" class="link" marker-end="url(#arrow)"/>
   <text x="772" y="1149" class="lbl">public keys (JWKS) from AUTH_URL</text>
   <path d="M968,945 H1057" class="link" marker-end="url(#arrow)"/>
@@ -510,12 +533,12 @@
   <rect x="1070" y="1437" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
   <text x="1082" y="1457" class="bt">POST .../by-token/{token}/events</text>
   <text x="1082" y="1479" class="mono">409: someone else took the seq</text>
-  <text x="1082" y="1496" class="mono dim">ON CONFLICT (form_id, seq) DO NOTHING</text>
+  <text x="1082" y="1496" class="mono dim">ON CONFLICT DO NOTHING: no repeat</text>
   <path d="M1340,1474 H1367" class="link" marker-end="url(#arrow)"/>
   <rect x="1370" y="1437" width="270" height="74" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
-  <text x="1382" y="1457" class="bt">form_events</text>
-  <text x="1382" y="1479" class="mono">append-only; visitor_id = browser</text>
-  <text x="1382" y="1496" class="mono dim">+ server: created, submitted</text>
+  <text x="1382" y="1457" class="bt">command_log</text>
+  <text x="1382" y="1479" class="mono">a command per event; visitor_id</text>
+  <text x="1382" y="1496" class="mono dim">+ CreateForm, SubmitForm rows</text>
   <text x="40" y="1561" class="bt">Check</text>
   <text x="40" y="1579" class="small">at submit</text>
   <rect x="170" y="1529" width="270" height="74" rx="6" class="box" stroke="#8b6cf0" stroke-width="1"/>
@@ -540,7 +563,7 @@
   <text x="40" y="1653" class="bt">Resume, replay</text>
   <text x="40" y="1671" class="small">respondent, owner</text>
   <rect x="170" y="1621" width="270" height="74" rx="6" class="box" stroke="#4a86c5" stroke-width="1"/>
-  <text x="182" y="1641" class="bt">form_events</text>
+  <text x="182" y="1641" class="bt">db.RespondentLog</text>
   <text x="182" y="1663" class="mono">ordered by seq</text>
   <text x="182" y="1680" class="mono dim">same rows as above</text>
   <path d="M440,1658 H467" class="link" marker-end="url(#arrow)"/>

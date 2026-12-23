@@ -64,7 +64,7 @@ public class SchemaTests(PostgresFixture fx) : ApiTest(fx)
         await db.Database.MigrateAsync();
 
         Assert.Equal(
-            ["__EFMigrationsHistory", "batteries", "battery_types", "command_log", "form_events", "form_types", "forms", "outbox_messages"],
+            ["__EFMigrationsHistory", "batteries", "battery_types", "command_log", "form_types", "forms", "outbox_messages"],
             await TablesAsync(cs));
         var fks = await ForeignKeysAsync(cs);
         Assert.Contains(fks, l => l.Contains("ON DELETE CASCADE"));

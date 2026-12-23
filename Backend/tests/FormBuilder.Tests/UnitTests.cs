@@ -1,3 +1,6 @@
+using Autofac;
+using Autofac.Core;
+using Autofac.Extensions.DependencyInjection;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Text.Json;
@@ -147,10 +150,10 @@ public class FormEventFoldTests
     public void Fold_matches_the_shared_fixture(string name)
     {
         var c = Fixtures().Single(x => (string)x!["name"]! == name)!;
-        var events = c["events"]!.AsArray().Select(e => new FormEvent
+        var events = c["events"]!.AsArray().Select(e => new CommandLogEntry
         {
             Seq = (int)e!["seq"]!,
-            Type = (string)e["type"]!,
+            Command = RespondentCommands.ByEventType[(string)e["type"]!],
             PayloadJson = e["payload"]!.ToJsonString(),
         });
         var steps = FormEventFold.Fold(events);
@@ -231,14 +234,26 @@ public class CommandTests
     {
         var dispatcher = new CommandDispatcher(new ServiceCollection().BuildServiceProvider());
         var e = await Assert.ThrowsAsync<InvalidOperationException>(() => dispatcher.Send(new Probe("x")));
-        Assert.Equal("No handler is registered for Probe. Add it in AddCommands().", e.Message);
+        Assert.Equal("Probe has no handler. Add a class that implements ICommandHandler<Probe, String>.", e.Message);
     }
 
-    // Built from the FormApi assembly, so a new command without a line in AddCommands() fails here.
-    [Fact]
-    public void Every_command_of_FormApi_has_a_registered_handler()
+    // CommandModule as the API registers it, next to the given services.
+    private static IContainer Commands(Action<IServiceCollection>? services = null)
     {
-        var services = new ServiceCollection().AddCommands();
+        var collection = new ServiceCollection().AddLogging().AddMetrics();
+        services?.Invoke(collection);
+        var builder = new ContainerBuilder();
+        builder.Populate(collection);
+        builder.RegisterModule<CommandModule>();
+        return builder.Build();
+    }
+
+    // CommandModule scans for the handlers. With two for one command, the last one found would
+    // win without a word.
+    [Fact]
+    public void Every_command_of_FormApi_has_exactly_one_handler()
+    {
+        using var container = Commands();
         var commands = typeof(CommandDispatcher).Assembly.GetTypes()
             .SelectMany(t => t.GetInterfaces()
                 .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(ICommand<>))
@@ -246,16 +261,25 @@ public class CommandTests
             .ToList();
 
         Assert.NotEmpty(commands);
-        Assert.All(commands, c => Assert.Contains(services,
-            d => d.ServiceType == typeof(ICommandHandler<,>).MakeGenericType(c.Command, c.Result)));
+        Assert.All(commands, c => Assert.Single(container.ComponentRegistry.RegistrationsFor(
+            new TypedService(typeof(ICommandHandler<,>).MakeGenericType(c.Command, c.Result)))));
+    }
+
+    // The measured duration includes the audit.
+    [Fact]
+    public void Logging_runs_outside_the_audit()
+    {
+        using var container = Commands();
+        using var scope = container.BeginLifetimeScope();
+        Assert.Collection(scope.Resolve<IEnumerable<ICommandBehavior<Probe, string>>>(),
+            b => Assert.IsType<CommandLogging<Probe, string>>(b),
+            b => Assert.IsType<CommandAudit<Probe, string>>(b));
     }
 
     [Fact]
     public async Task Logging_records_the_duration_by_command_and_outcome()
     {
-        var services = new ServiceCollection().AddLogging().AddMetrics().AddCommands()
-            .AddScoped<ICommandHandler<Probe, string>>(_ => new ProbeHandler([]))
-            .BuildServiceProvider();
+        using var container = Commands(s => s.AddScoped<ICommandHandler<Probe, string>>(_ => new ProbeHandler([])));
         var recorded = new List<(double Ms, Dictionary<string, object?> Tags)>();
         using var listener = new MeterListener();
         listener.InstrumentPublished = (instrument, l) =>
@@ -268,8 +292,8 @@ public class CommandTests
         });
         listener.Start();
 
-        using var scope = services.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<CommandDispatcher>().Send(new Probe("ok"));
+        using var scope = container.BeginLifetimeScope();
+        await scope.Resolve<CommandDispatcher>().Send(new Probe("ok"));
 
         // Other tests run API commands in parallel through the same meter name.
         var (ms, tags) = Assert.Single(recorded, r => (string?)r.Tags["command"] == "Probe");

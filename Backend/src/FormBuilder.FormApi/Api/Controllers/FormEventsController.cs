@@ -52,7 +52,7 @@ public sealed class PublicFormEventsController : ControllerBase
 
         var events = await FormEventQueries.List(db, form.Id, after ?? -1);
         if (form.SubmittedAt is not null && !User.IsIn(tenant.Id))
-            events.RemoveAll(e => e.Type != "completed");
+            events.RemoveAll(e => e.Command != "CompleteForm");
         return TypedResults.Ok(events.ConvertAll(e => FormEventDto.ForRespondent(e, visitor.Current)));
     }
 
@@ -83,7 +83,7 @@ public sealed class PublicFormEventsController : ControllerBase
 
         // Read after subscribing, so a change between the two is in one of them.
         var now = await db.Forms.Where(x => x.Id == id)
-            .Select(x => new { x.SubmittedAt, Seq = db.RespondentEvents.Where(e => e.FormId == id).Max(e => e.Seq) })
+            .Select(x => new { x.SubmittedAt, Seq = db.RespondentLog.Where(e => e.EntityId == id).Max(e => e.Seq) })
             .FirstOrDefaultAsync();
         // 204 tells EventSource to stop reconnecting: a submitted form never changes again.
         if (now is null || now.SubmittedAt is not null) return TypedResults.NoContent();
@@ -116,6 +116,6 @@ public static class FormEventQueries
 {
     public const string Model = "Form";
 
-    public static Task<List<FormEvent>> List(TenantDbContext db, Guid formId, int after = -1) =>
-        db.RespondentEvents.AsNoTracking().Where(x => x.FormId == formId && x.Seq > after).OrderBy(x => x.Seq).ToListAsync();
+    public static Task<List<CommandLogEntry>> List(TenantDbContext db, Guid formId, int after = -1) =>
+        db.RespondentLog.AsNoTracking().Where(x => x.EntityId == formId && x.Seq > after).OrderBy(x => x.Seq).ToListAsync();
 }

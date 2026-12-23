@@ -13,13 +13,10 @@ ResponsePdf.Configure();
 // users, no passwords and no email addresses: it knows a user only from the access token that
 // AuthApi signs. The proxy sends it every URL under /api except /api/auth.
 var builder = WebApplication.CreateBuilder(args);
+builder.Host.UseAutofac(new CommandModule(), new DataModule(), new LiveModule());
 
 builder.Services.AddApiDefaults(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<VisitorIdentity>();
-builder.Services.AddScoped<CurrentTenant>();
-builder.Services.AddCommands();
-builder.Services.AddSingleton<EveryTenant>();
 builder.Services.AddLiveSignals(builder.Configuration);
 builder.Services.AddDbContext<RegistryDbContext>((sp, options) =>
     options.UseNpgsql(Database.ConnectionString(sp.GetRequiredService<IConfiguration>())));

@@ -14,6 +14,10 @@ namespace FormBuilder.Tests;
 // Creating, connecting to and migrating the database of each tenant. Every test has its own catalog.
 public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
 {
+    // From the assembly, so a new tenant migration does not change these tests.
+    private static readonly long TenantMigrations =
+        new TenantDbContextDesignFactory().CreateDbContext([]).Database.GetMigrations().LongCount();
+
     private async Task<string> NewCatalog(string name)
     {
         var cs = await Fx.CreateDatabaseAsync(name);
@@ -165,7 +169,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
             Assert.NotNull(row.ProvisionedAt);
         }
         Assert.Equal(1, await Databases(id));
-        Assert.Equal(2, await Scalar<long>(At(id), "SELECT count(*) FROM \"__EFMigrationsHistory\""));
+        Assert.Equal(TenantMigrations, await Scalar<long>(At(id), "SELECT count(*) FROM \"__EFMigrationsHistory\""));
         Assert.Equal(200, (int)(await first.CreateClient().GetAsync($"/api/tenants/{id}/forms")).StatusCode);
     }
 
@@ -253,7 +257,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
         foreach (var id in ids)
         {
             Assert.Equal(1, await Databases(id));
-            Assert.Equal(2, await Scalar<long>(At(id), "SELECT count(*) FROM \"__EFMigrationsHistory\""));
+            Assert.Equal(TenantMigrations, await Scalar<long>(At(id), "SELECT count(*) FROM \"__EFMigrationsHistory\""));
         }
         await using var db = CatalogAt(catalog);
         Assert.True(await db.Tenants.AllAsync(x => x.ProvisionedAt != null));
@@ -283,7 +287,7 @@ public class TenantDatabaseTests(PostgresFixture fx) : ApiTest(fx)
                 "catalog: up to date",
                 $"{Database.TenantName(ready)}: up to date",
                 $"{Database.TenantName(lost)}: FAILED: The database does not exist. Restore it from a backup.",
-                $"{Database.TenantName(behind)}: 2 migrations applied",
+                $"{Database.TenantName(behind)}: {TenantMigrations} migrations applied",
                 "1 of 3 tenant databases failed.",
             ], output.ToString().Trim().ReplaceLineEndings("\n").Split('\n'));
         Assert.Equal(0, await Databases(lost));

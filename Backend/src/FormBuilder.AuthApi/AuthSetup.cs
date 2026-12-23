@@ -39,7 +39,6 @@ public static class AuthSetup
     {
         services.AddDbContext<AuthDbContext>((sp, options) =>
             options.UseNpgsql(ConnectionString(sp.GetRequiredService<IConfiguration>())));
-        services.AddScoped<SigningKeys>();
 
         // Secure by default: every endpoint needs a signed-in user unless it says
         // AllowAnonymous. A new endpoint cannot be public by accident.
@@ -93,17 +92,6 @@ public static class AuthSetup
             .SetApplicationName("FormBuilder")
             .PersistKeysToDbContext<AuthDbContext>();
 
-        if (string.IsNullOrEmpty(config["SMTP_URL"]))
-        {
-            services.AddTransient<IEmailSender<AppUser>, LoggingEmailSender>();
-            services.AddTransient<IOwnerMailer, LoggingEmailSender>();
-        }
-        else
-        {
-            services.AddTransient<IEmailSender<AppUser>, SmtpEmailSender>();
-            services.AddTransient<IOwnerMailer, SmtpEmailSender>();
-        }
-        services.AddSingleton<DevMailbox>();
         if (config["RABBITMQ_URL"] is { Length: > 0 } broker) services.AddRabbitMqService<OwnerEmailWorker>(broker);
 
         services.AddRateLimiter(o =>

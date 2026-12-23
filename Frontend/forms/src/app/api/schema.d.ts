@@ -702,7 +702,8 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** Format: uuid */
-            userId: string;
+            userId: null | string;
+            visitor: null | string;
             command: string;
             entity: string;
             /** Format: uuid */
@@ -1321,6 +1322,7 @@ export interface operations {
                 entity?: string;
                 entityId?: string;
                 userId?: string;
+                kind?: string;
                 page?: number;
                 pageSize?: number;
                 search?: string;

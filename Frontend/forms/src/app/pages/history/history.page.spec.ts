@@ -23,7 +23,8 @@ async function open(queryParams: Record<string, string> = {}) {
     await page.settle()
   }
   const rows = () => [...el.querySelectorAll('[data-testid=history-entry]')]
-  return { ...page, el, select, choose, rows }
+  const batches = () => [...el.querySelectorAll('[data-testid=history-batch]')]
+  return { ...page, el, select, choose, rows, batches }
 }
 
 describe('HistoryPage', () => {
@@ -125,5 +126,92 @@ describe('HistoryPage', () => {
     await choose('Kind', 'battery')
     await respond('GET', '/command-log?entity=battery', 500)
     expect(text()).toContain('Could not load the change history.')
+  })
+
+  it('shows visitor rows with the browser code, and drops the user filter', async () => {
+    const { respond, choose, select, rows, text } = await open({ userId: ID })
+    await respond('GET', '/auth/tenant', tenant)
+    await respond('GET', `/command-log?userId=${ID}`, paged([]))
+    expect([...select('Who').options].map((o) => o.textContent?.trim())).toEqual([
+      'Your organisation',
+      'Visitors',
+      'Respondents',
+    ])
+    await choose('Who', 'visitor')
+    await respond(
+      'GET',
+      '/command-log?kind=visitor',
+      paged([
+        makeEntry({
+          command: 'SubmitForm',
+          entity: 'form',
+          entityId: 'f1',
+          userId: null,
+          visitor: 'ab12cd34',
+          label: 'Ada',
+          changes: { answers: {}, metrics: {} },
+        }),
+        makeEntry({ id: 'c0', command: 'CreateForm', entity: 'form', userId: null, visitor: null }),
+      ]),
+    )
+    expect(text()).toContain('What visitors created, renamed and submitted')
+    expect(select('User')).toBeNull()
+    const [submit, create] = rows()
+    expect(submit.textContent?.replace(/\s+/g, ' ')).toContain('Submitted form Ada')
+    expect(submit.querySelector('[data-testid=history-user]')!.textContent).toContain(
+      'by visitor ab12cd34',
+    )
+    expect(
+      [...submit.querySelectorAll('[data-testid=history-change]')].map((d) =>
+        d.textContent?.trim(),
+      ),
+    ).toEqual(['changed', 'changed'])
+    expect(create.textContent).toContain('by a visitor')
+  })
+
+  it('shows respondent rows as counted steps with a link to the replay', async () => {
+    const { respond, choose, batches, rows } = await open()
+    await respond('GET', '/auth/tenant', tenant)
+    await respond('GET', '/command-log', paged([]))
+    await choose('Who', 'respondent')
+    const step = (id: string, command: string, at = '2026-12-20T08:00:00Z', exists = true) =>
+      makeEntry({
+        id,
+        command,
+        at,
+        exists,
+        entity: 'form',
+        entityId: 'f1',
+        action: 'recorded',
+        userId: null,
+        visitor: 'ab12cd34',
+        label: 'Ada',
+      })
+    await respond(
+      'GET',
+      '/command-log?kind=respondent',
+      paged([
+        step('c3', 'ChangeAnswer'),
+        step('c2', 'ChangeAnswer'),
+        step('c1', 'StartForm', '2026-12-20T07:00:00Z', false),
+      ]),
+    )
+    expect(rows()).toHaveLength(0)
+    const [last, first] = batches()
+    expect(last.textContent?.replace(/\s+/g, ' ')).toContain('2 steps on Ada')
+    expect(last.querySelector('[data-testid=history-counts]')!.textContent).toBe(
+      'answer changed \u00d72',
+    )
+    expect(last.textContent).toContain('by visitor ab12cd34')
+    expect(last.querySelector('a')!.getAttribute('href')).toBe('/forms/f1/replay')
+    expect(first.textContent?.replace(/\s+/g, ' ')).toContain('1 step on Ada')
+    expect(first.querySelector('a')).toBeNull()
+  })
+
+  it('reads an unknown kind in the URL as the organisation', async () => {
+    const { respond, select } = await open({ kind: 'everyone' })
+    await respond('GET', '/auth/tenant', tenant)
+    await respond('GET', '/command-log', paged([]))
+    expect(select('Who').value).toBe('')
   })
 })

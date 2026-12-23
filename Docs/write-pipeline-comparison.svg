@@ -71,11 +71,11 @@
 
     <rect x="570" y="290" width="160" height="80" rx="8" class="box b"/>
     <text x="650" y="324" text-anchor="middle" class="t">Idempotent insert</text>
-    <text x="650" y="344" text-anchor="middle" class="s">unique (form_id, seq)</text>
+    <text x="650" y="344" text-anchor="middle" class="s">unique (entity_id, seq)</text>
 
     <rect x="750" y="290" width="160" height="80" rx="8" class="box b"/>
-    <text x="830" y="324" text-anchor="middle" class="t">form_events</text>
-    <text x="830" y="344" text-anchor="middle" class="s">append-only log</text>
+    <text x="830" y="324" text-anchor="middle" class="t">command_log</text>
+    <text x="830" y="344" text-anchor="middle" class="s">a command per event</text>
 
     <rect x="930" y="290" width="160" height="80" rx="8" class="box b"/>
     <text x="1010" y="324" text-anchor="middle" class="t">Submit check</text>
@@ -89,5 +89,5 @@
   </g>
 
   <text x="30" y="412" class="s">Difference: the command pipeline makes the command log a by-product of every write and fans events out after commit.</text>
-  <text x="30" y="430" class="s">Here answers stays the source of truth. Open pages get a signal (SSE) after commit. Owner edits go to command_log, written by the CommandAudit behaviour (issue #26).</text>
+  <text x="30" y="430" class="s">Here answers stays the source of truth. Open pages get a signal (SSE) after commit. Owner and visitor writes go to the same command_log, through the CommandAudit behaviour (issues #26, #31).</text>
 </svg>

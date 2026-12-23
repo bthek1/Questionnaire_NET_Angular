@@ -83,7 +83,12 @@ public sealed class DeleteFormHandler(TenantDbContext db) : ICommandHandler<Dele
 /// A visitor renames the form they created on the public page. The token of an owner's form
 /// cannot: its respondent was asked to answer, not to change the owner's list.
 /// </summary>
-public sealed record RenameFormByToken(Guid Token, string? Name, Guid TenantId, ClaimsPrincipal User) : ICommand<FormDto>;
+public sealed record RenameFormByToken(Guid Token, string? Name, Guid TenantId, ClaimsPrincipal User) : ICommand<FormDto>, IAuditedCommand
+{
+    // A visitor also when signed in: the public page acts for the browser, not the account.
+    public ClaimsPrincipal? Editor => null;
+    public string Entity => AuditEntity.Form;
+}
 
 public sealed class RenameFormByTokenHandler(TenantDbContext db) : ICommandHandler<RenameFormByToken, FormDto>
 {

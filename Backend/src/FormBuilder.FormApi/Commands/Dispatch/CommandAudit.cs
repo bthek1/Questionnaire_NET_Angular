@@ -10,14 +10,14 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace FormBuilder.FormApi.Commands;
 
-// The change history of owner edits (issue #26). CommandAudit wraps an audited command in a
+// The change history of owner edits (issue #26) and visitor writes (issue #31). CommandAudit wraps an audited command in a
 // transaction, AuditInterceptor collects what its SaveChanges wrote, and on Done the rows go to
 // command_log in the same transaction. No handler writes audit code.
 
 /// <summary>A command whose successful run writes command_log rows.</summary>
 public interface IAuditedCommand
 {
-    /// <summary>The signed-in user who edits. Null: not audited this time, such as a create on the public page.</summary>
+    /// <summary>The signed-in user who edits. Null: a visitor, such as a create on the public page; the row then has the visitor id.</summary>
     ClaimsPrincipal? Editor { get; }
 
     /// <summary>The kind of row the command changes (AuditEntity). Changes to other kinds, such as the slots of a new battery, are not logged.</summary>
@@ -26,6 +26,12 @@ public interface IAuditedCommand
     /// <summary>The row of a set-based delete (ExecuteDeleteAsync), which the change tracker never sees.</summary>
     Guid? DeletedId => null;
 }
+
+/// <summary>
+/// A command that writes its command_log rows itself, in the SQL statement of its change:
+/// AppendFormEvents runs every few hundred ms, and SubmitForm must win once under concurrency.
+/// </summary>
+public interface ISelfLoggedCommand;
 
 public static class AuditEntity
 {
@@ -78,7 +84,7 @@ public static class AuditFields
     private static readonly HashSet<string> Skipped =
     [
         "Id", "TenantId", "CreatedAt", "UpdatedAt", "ShareToken", "CreatedByVisitor", "BatteryId", "BatteryOrder",
-        // Set by the submit and the event log, which are not audited.
+        // Set by the submit and the respondent log, which write their own rows.
         "StartedAt", "SubmittedAt", "EventsMatch", "EventGaps", "FormJsonSnapshot",
     ];
 
@@ -213,7 +219,8 @@ public sealed class CommandAudit<TCommand, T>(IServiceProvider services) : IComm
 {
     public async Task<CommandResult<T>> Handle(TCommand command, Func<Task<CommandResult<T>>> next, CancellationToken ct)
     {
-        if (command is not IAuditedCommand { Editor: { } user } audited) return await next();
+        if (command is not IAuditedCommand audited) return await next();
+        var user = audited.Editor;
 
         // Resolved here, so a command that is not audited never opens the tenant database for it.
         var db = services.GetRequiredService<TenantDbContext>();
@@ -240,13 +247,16 @@ public sealed class CommandAudit<TCommand, T>(IServiceProvider services) : IComm
 
         if (deleted is not null) changes.Add(deleted);
         var at = time.GetUtcNowMicros();
-        var userId = Guid.Parse(user.FindFirst(AccessToken.UserId)!.Value);
-        var tenantId = user.TenantId();
+        // A visitor's tenant comes from the URL of the public page.
+        Guid? userId = user is null ? null : Guid.Parse(user.FindFirst(AccessToken.UserId)!.Value);
+        var visitorId = user is null ? services.GetRequiredService<VisitorIdentity>().GetOrCreate() : null;
+        var tenantId = user?.TenantId() ?? services.GetRequiredService<CurrentTenant>().Id;
         var rows = changes.Where(c => c.Entity == audited.Entity).Select(c => new CommandLogEntry
         {
             TenantId = tenantId,
             At = at,
             UserId = userId,
+            VisitorId = visitorId,
             Command = typeof(TCommand).Name,
             Entity = c.Entity,
             EntityId = c.Id,

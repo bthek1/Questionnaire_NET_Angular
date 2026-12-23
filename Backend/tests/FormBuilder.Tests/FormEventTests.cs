@@ -26,7 +26,7 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
     private async Task<int> Stored(Guid formId)
     {
         await using var db = Db();
-        return await db.RespondentEvents.CountAsync(x => x.FormId == formId);
+        return await db.RespondentLog.CountAsync(x => x.EntityId == formId);
     }
 
     [Fact]
@@ -128,9 +128,9 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         var form = await SeedForm();
         await Append(form.ShareToken, Event(0, at: "2020-01-01T00:00:00Z"));
         await using var db = Db();
-        var stored = await db.RespondentEvents.SingleAsync(x => x.FormId == form.Id);
+        var stored = await db.RespondentLog.SingleAsync(x => x.EntityId == form.Id);
         Assert.Equal(new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc), stored.ClientAt);
-        Assert.True(stored.ServerAt > stored.ClientAt);
+        Assert.True(stored.At > stored.ClientAt);
     }
 
     private async Task<DateTime?> StartedAt(Guid formId)
@@ -258,11 +258,8 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         var at = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         await using (var db = Db())
         {
-            db.FormEvents.AddRange(Enumerable.Range(0, 5000).Select(i => new FormEvent
-            {
-                FormId = form.Id, Seq = i, Type = "page_changed", PayloadJson = """{"pageNo": 0}""",
-                ClientAt = at, ServerAt = at,
-            }));
+            db.CommandLog.AddRange(Enumerable.Range(0, 5000).Select(i =>
+                RespondentRow(form.Id, i, "page_changed", """{"pageNo": 0}""", at, at)));
             await db.SaveChangesAsync();
         }
 
@@ -354,6 +351,6 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
         await Append(form.ShareToken, Event(0), Event(1));
         Assert.Equal(204, (int)(await Client.DeleteAsync($"/api/forms/{form.Id}")).StatusCode);
         await using var db = Db();
-        Assert.False(await db.FormEvents.AnyAsync());
+        Assert.False(await db.RespondentLog.AnyAsync());
     }
 }

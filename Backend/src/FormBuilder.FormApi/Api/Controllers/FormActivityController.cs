@@ -21,10 +21,10 @@ public sealed class FormActivityController : ControllerBase
     public async Task<Ok<List<FormActivityDto>>> List(TenantDbContext db, VisitorIdentity visitor, [Range(1, 100)] int limit = 20)
     {
         var owned = db.Forms.OwnedBy(User);
-        var latest = await db.RespondentEvents
-            .Where(e => owned.Any(f => f.Id == e.FormId))
-            .GroupBy(e => e.FormId)
-            .Select(g => new { FormId = g.Key, LastAt = g.Max(e => e.ServerAt), Count = g.Count() })
+        var latest = await db.RespondentLog
+            .Where(e => owned.Any(f => f.Id == e.EntityId))
+            .GroupBy(e => e.EntityId)
+            .Select(g => new { FormId = g.Key, LastAt = g.Max(e => e.At), Count = g.Count() })
             .OrderByDescending(x => x.LastAt)
             .Take(limit)
             .ToListAsync();
@@ -33,12 +33,12 @@ public sealed class FormActivityController : ControllerBase
         var forms = await owned.Where(f => ids.Contains(f.Id))
             .Select(f => new { f.Id, f.Name, f.FormTypeId, f.FormType.Title, f.StartedAt, f.SubmittedAt })
             .ToDictionaryAsync(f => f.Id);
-        // EF cannot translate a Take inside a GroupBy; the (form_id, seq) index serves this count.
-        var events = (await db.RespondentEvents
-                .Where(e => ids.Contains(e.FormId)
-                    && db.RespondentEvents.Count(o => o.FormId == e.FormId && o.Seq > e.Seq) < EventsPerForm)
+        // EF cannot translate a Take inside a GroupBy; the (entity_id, seq) index serves this count.
+        var events = (await db.RespondentLog
+                .Where(e => ids.Contains(e.EntityId)
+                    && db.RespondentLog.Count(o => o.EntityId == e.EntityId && o.Seq > e.Seq) < EventsPerForm)
                 .ToListAsync())
-            .ToLookup(e => e.FormId);
+            .ToLookup(e => e.EntityId);
 
         return TypedResults.Ok(latest.Select(x =>
         {

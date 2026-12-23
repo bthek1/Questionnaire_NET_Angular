@@ -1,5 +1,5 @@
-"""Reports over every tenant of the development server: `just events-report`, `just mq-report` and
-`just audit-report`.
+"""Reports over every tenant of the development server: `just events-report`, `just mq-report`,
+and `just audit-report`.
 
 Reads the catalog, the auth database (for the names of the tenants) and the database of each
 tenant. DB_NAME and AUTH_DB_NAME change the names of the first two, as they do for the API.
@@ -23,17 +23,19 @@ CATALOG = os.environ.get("DB_NAME", "form_builder_catalog")
 AUTH = os.environ.get("AUTH_DB_NAME", "form_builder_auth")
 console = Console()
 
+# Visitor and respondent rows of command_log (issue #31): owner rows always have a user.
 EVENTS = """
-WITH signed AS (SELECT min(id) AS first_id FROM form_events WHERE visitor_id IS NOT NULL),
-     recent AS (SELECT form_events.* FROM form_events, signed WHERE id >= first_id)
+WITH visitors AS (SELECT * FROM command_log WHERE user_id IS NULL),
+     signed AS (SELECT min(at) AS first_at FROM visitors WHERE visitor_id IS NOT NULL),
+     recent AS (SELECT visitors.* FROM visitors, signed WHERE at >= first_at)
 SELECT count(*) AS submitted,
        count(events_match) AS with_log,
        count(*) FILTER (WHERE NOT events_match) AS mismatched,
        count(*) FILTER (WHERE event_gaps > 0) AS with_gaps,
        (SELECT count(*) FROM recent) AS events,
        (SELECT count(*) FROM recent WHERE visitor_id IS NULL) AS unsigned,
-       (SELECT count(*) FROM (SELECT form_id FROM recent WHERE seq IS NOT NULL
-                              GROUP BY form_id HAVING count(DISTINCT visitor_id) > 1) f) AS shared
+       (SELECT count(*) FROM (SELECT entity_id FROM recent WHERE seq IS NOT NULL
+                              GROUP BY entity_id HAVING count(DISTINCT visitor_id) > 1) f) AS shared
 FROM forms WHERE submitted_at IS NOT NULL
 """
 
@@ -50,10 +52,14 @@ SELECT count(*) FILTER (WHERE published_at IS NULL) AS unpublished,
 FROM outbox_messages
 """
 
-# The change history of owner edits (issue #26). Bytes of a row are pg_column_size of the whole row;
+# The change history: owner edits (issue #26), visitor writes and respondent commands (issue #31). Bytes of a row are pg_column_size of the whole row;
 # the table size adds the indexes and the page overhead.
 AUDIT = """
-SELECT count(*) AS rows, coalesce(sum(pg_column_size(c.*)), 0)::bigint AS row_bytes,
+SELECT count(*) AS rows,
+       count(*) FILTER (WHERE user_id IS NOT NULL) AS owner,
+       count(*) FILTER (WHERE user_id IS NULL AND seq IS NULL) AS visitor,
+       count(*) FILTER (WHERE seq IS NOT NULL) AS respondent,
+       coalesce(sum(pg_column_size(c.*)), 0)::bigint AS row_bytes,
        pg_total_relation_size('command_log') AS table_bytes
 FROM command_log c
 """
@@ -152,7 +158,9 @@ def outbox(sources: list[tuple[str, str]]) -> int:
 
 def audit(sources: list[tuple[str, str]]) -> int:
     rows, failed = read(sources, AUDIT)
-    show("Change history (command_log)", rows, {"rows": "Rows", "row_bytes": "Row bytes", "table_bytes": "Table bytes"})
+    show("Change history (command_log)", rows,
+         {"rows": "Rows", "owner": "Owner", "visitor": "Visitor", "respondent": "Respondent",
+          "row_bytes": "Row bytes", "table_bytes": "Table bytes"})
 
     commands, _ = read(sources, AUDIT_COMMANDS)
     totals: dict[str, list[int]] = {}

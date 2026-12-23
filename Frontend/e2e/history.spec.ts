@@ -1,8 +1,10 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, request as apiRequest } from '@playwright/test'
 import {
+  API,
   Cleanup,
   E2E_OWNER,
   post,
+  publicApi,
   shoot,
   trackConsoleErrors,
   uniqueName,
@@ -10,6 +12,7 @@ import {
 } from './helpers'
 
 // The change history (issue #26): an edit in the builder appears on /history with its user.
+// Issue #31: so do a visitor's writes and a respondent's steps, without their answers.
 
 const cleanup = new Cleanup()
 test.afterEach(async ({ request }) => cleanup.run(request))
@@ -63,5 +66,59 @@ test('a rename in the builder shows on the change history with who made it', asy
   await page.goto('/history')
   await expect(rows.first()).toBeVisible()
   await shoot(page, 'history')
+  expect(errors).toEqual([])
+})
+
+test("a visitor rename and a respondent's steps show on the change history", async ({
+  page,
+  request,
+}) => {
+  const errors = trackConsoleErrors(page)
+  const type = await post<Entity>(request, '/form-types', {
+    title: uniqueName('E2E History visitor'),
+    formJson: { pages: [{ name: 'p1', elements: [{ type: 'text', name: 'q1', title: 'Q' }] }] },
+  })
+  cleanup.track('/form-types', type.id)
+
+  // A browser without a session, as on the public page.
+  const visitor = await apiRequest.newContext()
+  const name = uniqueName('E2E History visitor form')
+  const created = await visitor.post(`${API}${publicApi('/forms')}`, {
+    data: { formTypeId: type.id, name: 'First name' },
+  })
+  expect(created.status()).toBe(201)
+  const form = (await created.json()) as { id: string; shareToken: string }
+  cleanup.track('/forms', form.id)
+  const byToken = `${API}${publicApi(`/forms/by-token/${form.shareToken}`)}`
+  expect((await visitor.patch(byToken, { data: { name } })).status()).toBe(200)
+  const at = new Date().toISOString()
+  const events = [
+    { seq: 0, type: 'started', at, payload: { data: {}, pageNo: 0 } },
+    { seq: 1, type: 'value_changed', at, payload: { name: 'q1', value: 'secret answer' } },
+    { seq: 2, type: 'value_changed', at, payload: { name: 'q1', value: 'secret answer 2' } },
+  ]
+  expect((await visitor.post(`${byToken}/events`, { data: { events } })).status()).toBe(204)
+  await visitor.dispose()
+
+  await page.goto(`/history?search=${encodeURIComponent(name)}`)
+  await expect(page.getByTestId('history-entry')).toHaveCount(0)
+  await page.getByRole('combobox', { name: 'Who' }).selectOption('visitor')
+  await expect(page).toHaveURL(/kind=visitor/)
+  const rename = page.getByTestId('history-entry').first()
+  await expect(rename).toContainText(`Renamed form ${name}`)
+  await expect(rename.getByTestId('history-change')).toHaveText(`First name → ${name}`)
+  await expect(rename.getByTestId('history-user')).toHaveText(/^\s*by visitor [0-9a-f]{8}\s*$/)
+  await expect(page.getByRole('combobox', { name: 'User' })).toHaveCount(0)
+  await shoot(page, 'history-visitors')
+
+  await page.getByRole('combobox', { name: 'Who' }).selectOption('respondent')
+  const batch = page.getByTestId('history-batch')
+  await expect(batch).toHaveCount(1)
+  await expect(batch).toContainText(`3 steps on ${name}`)
+  await expect(batch.getByTestId('history-counts')).toHaveText('started, answer changed \u00d72')
+  await expect(page.getByText('secret answer')).toHaveCount(0)
+  await shoot(page, 'history-respondents')
+  await batch.getByRole('link', { name: 'Replay' }).click()
+  await expect(page).toHaveURL(`/forms/${form.id}/replay`)
   expect(errors).toEqual([])
 })

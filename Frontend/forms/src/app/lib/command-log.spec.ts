@@ -1,5 +1,5 @@
 import { makeEntry } from '@/testing/fixtures'
-import { changeLines, describeEntry, entityLink } from './command-log'
+import { changeLines, describeEntry, entityLink, respondentBatches } from './command-log'
 
 describe('describeEntry', () => {
   it.each([
@@ -10,6 +10,64 @@ describe('describeEntry', () => {
     ['renamed', 'user', 'renamed user'],
   ])('%s %s reads "%s"', (action, entity, text) => {
     expect(describeEntry(makeEntry({ action, entity }))).toBe(text)
+  })
+
+  it.each([
+    ['SubmitForm', 'form', 'Submitted form'],
+    ['RenameFormByToken', 'form', 'Renamed form'],
+    ['RenameBatteryByToken', 'battery', 'Renamed battery'],
+  ])('a visitor %s reads "%s"', (command, entity, text) => {
+    expect(describeEntry(makeEntry({ command, entity, action: 'updated', userId: null }))).toBe(
+      text,
+    )
+  })
+})
+
+describe('respondentBatches', () => {
+  const row = (id: string, command: string, over: Partial<ReturnType<typeof makeEntry>> = {}) =>
+    makeEntry({
+      id,
+      command,
+      entity: 'form',
+      entityId: 'f1',
+      action: 'recorded',
+      userId: null,
+      visitor: 'v1',
+      ...over,
+    })
+
+  it('counts the commands of one send of one browser to one form', () => {
+    const batches = respondentBatches([
+      row('c4', 'ChangeAnswer'),
+      row('c3', 'ChangeAnswer'),
+      row('c2', 'StartForm'),
+      row('c1', 'ChangeAnswer'),
+    ])
+    expect(batches).toHaveLength(1)
+    expect(batches[0]).toMatchObject({ id: 'c4', entityId: 'f1', visitor: 'v1', total: 4 })
+    expect(batches[0].counts).toEqual(['started', 'answer changed \u00d73'])
+  })
+
+  it('starts a new batch for another time, browser or form', () => {
+    const batches = respondentBatches([
+      row('c4', 'OpenForm'),
+      row('c3', 'CloseForm', { visitor: 'v2' }),
+      row('c2', 'JumpTo', { entityId: 'f2' }),
+      row('c1', 'CompleteForm', { at: '2026-12-20T07:00:00Z' }),
+    ])
+    expect(batches.map((b) => b.counts)).toEqual([
+      ['opened'],
+      ['closed'],
+      ['looked back'],
+      ['completed'],
+    ])
+  })
+
+  it('keeps a command it does not know by its name, after the others', () => {
+    expect(respondentBatches([row('c2', 'NewCommand'), row('c1', 'CloseForm')])[0].counts).toEqual([
+      'closed',
+      'NewCommand',
+    ])
   })
 })
 

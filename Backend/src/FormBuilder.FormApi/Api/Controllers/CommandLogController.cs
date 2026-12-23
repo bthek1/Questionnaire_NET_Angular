@@ -9,7 +9,8 @@ using FormBuilder.FormApi.Data;
 
 namespace FormBuilder.FormApi.Api;
 
-// The change history of owner edits (issue #26). CommandAudit writes it; this only reads.
+// The change history (issue #26): owner edits, visitor writes and respondent commands (issue #31).
+// CommandAudit, AppendFormEvents and SubmitForm write it; this only reads.
 public sealed class CommandLogQuery : ListQuery
 {
     [SortField("at")] public string? Sort { get; init; }
@@ -20,15 +21,32 @@ public sealed class CommandLogQuery : ListQuery
 
     public Guid? EntityId { get; init; }
     public Guid? UserId { get; init; }
+
+    [AllowedValues(null, CommandLogKind.Owner, CommandLogKind.Visitor, CommandLogKind.Respondent,
+        ErrorMessage = "Kind is one of: owner, visitor, respondent.")]
+    public string? Kind { get; init; }
 }
 
-/// <summary>Exists: the row is still there, so the page can link to it.</summary>
+/// <summary>Who wrote a row: a user of the tenant, a visitor on the public page, or a respondent's answer log.</summary>
+public static class CommandLogKind
+{
+    public const string Owner = "owner";
+    public const string Visitor = "visitor";
+    public const string Respondent = "respondent";
+}
+
+/// <summary>
+/// Exists: the row is still there, so the page can link to it. UserId is null for a visitor or a
+/// respondent; Visitor is then the short code of the browser (VisitorIdentity.Code), never the raw
+/// id. A respondent row never carries its payload: that holds the answers.
+/// </summary>
 public record CommandLogDto(
-    Guid Id, DateTime At, Guid UserId, string Command, string Entity, Guid EntityId, string Action, string Label,
+    Guid Id, DateTime At, Guid? UserId, string? Visitor, string Command, string Entity, Guid EntityId, string Action, string Label,
     Dictionary<string, FieldChange> Changes, bool Exists)
 {
     public static CommandLogDto From(CommandLogRow r) => new(
-        r.Entry.Id, r.Entry.At, r.Entry.UserId, r.Entry.Command, r.Entry.Entity, r.Entry.EntityId, r.Entry.Action, r.Entry.Label,
+        r.Entry.Id, r.Entry.At, r.Entry.UserId, VisitorIdentity.Code(r.Entry.TenantId, r.Entry.VisitorId), r.Entry.Command,
+        r.Entry.Entity, r.Entry.EntityId, r.Entry.Action, r.Entry.Label,
         JsonSerializer.Deserialize<Dictionary<string, FieldChange>>(r.Entry.ChangesJson, FieldChange.Json) ?? [], r.Exists);
 }
 
@@ -69,6 +87,13 @@ public static class CommandLogQueries
         if (query.Entity is { } entity) q = q.Where(x => x.Entity == entity);
         if (query.EntityId is { } entityId) q = q.Where(x => x.EntityId == entityId);
         if (query.UserId is { } userId) q = q.Where(x => x.UserId == userId);
+        // Owner edits by default: the respondent rows outnumber them by far.
+        q = (query.Kind ?? CommandLogKind.Owner) switch
+        {
+            CommandLogKind.Visitor => q.Where(x => x.UserId == null && x.Seq == null),
+            CommandLogKind.Respondent => q.Where(x => x.Seq != null),
+            _ => q.Where(x => x.UserId != null),
+        };
         return q;
     }
 

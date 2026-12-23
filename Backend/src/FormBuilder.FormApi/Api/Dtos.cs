@@ -110,13 +110,13 @@ public record PriorAnswersDto(JsonElement Answers);
 // Null on events from before signatures were stored. Mine: the caller's own browser sent it.
 public record FormEventDto(int Seq, string Type, DateTime At, JsonElement Payload, string? Visitor, bool Mine)
 {
-    // Respondent events only: a server event has no Seq.
-    public static FormEventDto ForRespondent(FormEvent e, Guid? caller) => From(e, e.FormId, caller);
+    // Respondent rows of command_log only. The wire keeps the event types until issue #31 Phase 3.
+    public static FormEventDto ForRespondent(CommandLogEntry e, Guid? caller) => From(e, e.EntityId, caller);
 
-    public static FormEventDto ForOwner(FormEvent e, Guid tenantId, Guid? caller) => From(e, tenantId, caller);
+    public static FormEventDto ForOwner(CommandLogEntry e, Guid tenantId, Guid? caller) => From(e, tenantId, caller);
 
-    private static FormEventDto From(FormEvent e, Guid scope, Guid? caller) =>
-        new(e.Seq!.Value, e.Type, e.ClientAt, ApiJson.Parse(e.PayloadJson),
+    private static FormEventDto From(CommandLogEntry e, Guid scope, Guid? caller) =>
+        new(e.Seq!.Value, RespondentCommands.EventTypeOf[e.Command], e.ClientAt!.Value, ApiJson.Parse(e.PayloadJson!),
             VisitorIdentity.Code(scope, e.VisitorId), e.VisitorId is not null && e.VisitorId == caller);
 }
 

@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace FormBuilder.Tests;
 
-// The change history of owner edits (issue #26): CommandAudit and GET /api/command-log.
+// The change history (issue #26, issue #31): CommandAudit and GET /api/command-log.
 public class CommandLogTests(PostgresFixture fx) : ApiTest(fx)
 {
     private const string Log = "/api/command-log";
@@ -34,9 +34,10 @@ public class CommandLogTests(PostgresFixture fx) : ApiTest(fx)
 
         var row = Assert.Single(await LogRows());
         Assert.Equal(
-            ["id", "at", "userId", "command", "entity", "entityId", "action", "label", "changes", "exists"],
+            ["id", "at", "userId", "visitor", "command", "entity", "entityId", "action", "label", "changes", "exists"],
             row!.AsObject().Select(p => p.Key));
         Assert.Equal(Owner, (string?)row["userId"]);
+        Assert.Null(row["visitor"]);
         Assert.Equal("CreateFormType", (string?)row["command"]);
         Assert.Equal("form_type", (string?)row["entity"]);
         Assert.Equal(id, (Guid)row["entityId"]!);
@@ -207,6 +208,7 @@ public class CommandLogTests(PostgresFixture fx) : ApiTest(fx)
     {
         var errors = await Errors(await Client.GetAsync(Log + "?entity=user&sort=label"));
         Assert.Equal("Entity is one of: form_type, battery_type, form, battery.", (string?)errors["entity"]![0]);
+        Assert.Equal("Kind is one of: owner, visitor, respondent.", (string?)(await Errors(await Client.GetAsync(Log + "?kind=user")))["kind"]![0]);
         Assert.Equal("Sort by one of: at. Put \"-\" in front for descending order.", (string?)errors["sort"]![0]);
     }
 
@@ -216,23 +218,102 @@ public class CommandLogTests(PostgresFixture fx) : ApiTest(fx)
         Assert.Equal(401, (int)(await Anonymous.GetAsync(Log)).StatusCode);
     }
 
-    // Visitors have no identity to record, and AppendFormEvents runs every few hundred ms. The
-    // respondent history is form_events.
-    private static readonly string[] VisitorCommands = ["SubmitForm", "AppendFormEvents", "RenameFormByToken", "RenameBatteryByToken"];
-
+    // Issue #31: no write leaves the history. AppendFormEvents and SubmitForm write their rows in
+    // their own SQL statement (RespondentCommandTests); every other command through CommandAudit.
     [Fact]
-    public void Every_command_is_audited_or_a_visitor_command()
+    public void Every_command_writes_a_row()
     {
         var commands = typeof(CommandDispatcher).Assembly.GetTypes()
             .Where(t => t.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(ICommand<>)))
             .ToList();
 
         Assert.Equal(15, commands.Count);
-        Assert.Equal(
-            ["CreateBattery", "CreateBatteryType", "CreateForm", "CreateFormType", "DeleteBattery", "DeleteBatteryType", "DeleteForm",
-             "DeleteFormType", "UpdateBatteryType", "UpdateForm", "UpdateFormType"],
-            commands.Where(t => typeof(IAuditedCommand).IsAssignableFrom(t)).Select(t => t.Name).Order());
-        Assert.Equal(VisitorCommands.Order(), commands.Where(t => !typeof(IAuditedCommand).IsAssignableFrom(t)).Select(t => t.Name).Order());
+        Assert.Equal(["AppendFormEvents", "SubmitForm"],
+            commands.Where(t => typeof(ISelfLoggedCommand).IsAssignableFrom(t)).Select(t => t.Name).Order());
+        Assert.All(commands, t => Assert.True(
+            typeof(IAuditedCommand).IsAssignableFrom(t) ^ typeof(ISelfLoggedCommand).IsAssignableFrom(t), t.Name));
+    }
+
+    [Fact]
+    public async Task The_kind_filter_splits_owner_visitor_and_respondent_rows()
+    {
+        var type = await Seed(NewType());
+        await Client.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id, name = "Owner form" });
+        var browser = Fx.Hosts.CreateClient();
+        var created = await Body(await browser.PostAsJsonAsync($"{Public}/forms", new { formTypeId = type.Id, name = "Visitor form" }));
+        var (id, token) = ((Guid)created["id"]!, (Guid)created["shareToken"]!);
+        var events = new[] { new { seq = 0, type = "started", at = "2026-01-01T00:00:00Z", payload = new { data = new { q1 = "secret answer" }, pageNo = 0 } } };
+        Assert.Equal(204, (int)(await browser.PostAsJsonAsync($"{Public}/forms/by-token/{token}/events", new { events })).StatusCode);
+        Assert.Equal(200, (int)(await browser.PatchAsJsonAsync($"{Public}/forms/by-token/{token}/submit", new { answers = new { q1 = "secret answer" } })).StatusCode);
+
+        Assert.Equal(["CreateForm"], (await LogRows()).Select(x => (string)x!["command"]!));
+        Assert.Equal(["CreateForm"], (await LogRows("?kind=owner")).Select(x => (string)x!["command"]!));
+        var visitor = await LogRows("?kind=visitor");
+        Assert.Equal(["SubmitForm", "CreateForm"], visitor.Select(x => (string)x!["command"]!));
+        var respondent = Assert.Single(await LogRows("?kind=respondent"));
+        Assert.Equal(("StartForm", id, "recorded", "{}"), ((string)respondent!["command"]!, (Guid)respondent["entityId"]!, (string)respondent["action"]!, respondent["changes"]!.ToJsonString()));
+
+        // The same browser has the same code on every row, and the code is the one of the replay page.
+        Assert.All([.. visitor, respondent], x => Assert.Null(x!["userId"]));
+        var code = (string?)(await Body(await Client.GetAsync($"/api/forms/{id}/events")))[0]!["visitor"];
+        Assert.NotNull(code);
+        Assert.All([.. visitor, respondent], x => Assert.Equal(code, (string?)x!["visitor"]));
+    }
+
+    [Fact]
+    public async Task No_row_returns_an_answer_or_a_raw_visitor_id()
+    {
+        var type = await Seed(NewType());
+        var created = await Body(await Anonymous.PostAsJsonAsync($"{Public}/forms", new { formTypeId = type.Id }));
+        var token = (Guid)created["shareToken"]!;
+        var events = new[]
+        {
+            new { seq = 0, type = "started", at = "2026-01-01T00:00:00Z", payload = (object)new { data = new { }, pageNo = 0 } },
+            new { seq = 1, type = "value_changed", at = "2026-01-01T00:00:01Z", payload = (object)new { name = "q1", value = "secret answer" } },
+        };
+        await Anonymous.PostAsJsonAsync($"{Public}/forms/by-token/{token}/events", new { events });
+        await Anonymous.PatchAsJsonAsync($"{Public}/forms/by-token/{token}/submit", new { answers = new { q1 = "secret answer" }, metrics = new { score = 42 } });
+        await using var db = Db();
+        var raw = (await db.CommandLog.FirstAsync(x => x.VisitorId != null)).VisitorId!.Value.ToString();
+
+        foreach (var kind in new[] { "owner", "visitor", "respondent" })
+        {
+            var body = await (await Client.GetAsync($"{Log}?kind={kind}")).Content.ReadAsStringAsync();
+            Assert.DoesNotContain("secret", body);
+            Assert.DoesNotContain(raw, body);
+            Assert.DoesNotContain("payload", body);
+        }
+    }
+
+    [Fact]
+    public async Task A_visitor_rename_is_a_visitor_row()
+    {
+        var type = await Seed(NewType());
+        var batteryType = await Seed(new BatteryType { Title = "Pair", FormTypeIds = [type.Id] });
+        var browser = Fx.Hosts.CreateClient();
+        var form = await Body(await browser.PostAsJsonAsync($"{Public}/forms", new { formTypeId = type.Id, name = "Old" }));
+        var battery = await Body(await browser.PostAsJsonAsync($"{Public}/batteries", new { batteryTypeId = batteryType.Id, name = "Old pair" }));
+
+        Assert.Equal(200, (int)(await browser.PatchAsJsonAsync($"{Public}/forms/by-token/{(Guid)form["shareToken"]!}", new { name = "New" })).StatusCode);
+        Assert.Equal(200, (int)(await browser.PatchAsJsonAsync($"{Public}/batteries/by-token/{(Guid)battery["shareToken"]!}", new { name = "New pair" })).StatusCode);
+
+        var rows = await LogRows("?kind=visitor");
+        Assert.Equal(["RenameBatteryByToken", "RenameFormByToken", "CreateBattery", "CreateForm"], rows.Select(x => (string)x!["command"]!));
+        Assert.True(JsonEquals(rows[0]!["changes"], """{"name":{"from":"Old pair","to":"New pair"}}"""), rows[0]!["changes"]!.ToJsonString());
+        Assert.True(JsonEquals(rows[1]!["changes"], """{"name":{"from":"Old","to":"New"}}"""), rows[1]!["changes"]!.ToJsonString());
+        Assert.Equal(((Guid)form["id"]!, "New"), ((Guid)rows[1]!["entityId"]!, (string)rows[1]!["label"]!));
+        Assert.Empty(await LogRows());
+    }
+
+    [Fact]
+    public async Task A_refused_visitor_rename_writes_no_row()
+    {
+        var type = await Seed(NewType());
+        var owners = await Body(await Client.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id }));
+
+        Assert.Equal(404, (int)(await Anonymous.PatchAsJsonAsync($"{Public}/forms/by-token/{(Guid)owners["shareToken"]!}", new { name = "Mine" })).StatusCode);
+
+        Assert.Empty(await LogRows("?kind=visitor"));
     }
 
     [Fact]
@@ -255,7 +336,7 @@ public class CommandLogTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task An_owners_battery_is_one_row_and_a_visitors_none()
+    public async Task An_owners_battery_is_one_row_and_a_visitors_a_visitor_row()
     {
         var type = await Seed(NewType());
         var batteryType = await Seed(new BatteryType { Title = "Pair", FormTypeIds = [type.Id, type.Id] });
@@ -265,6 +346,7 @@ public class CommandLogTests(PostgresFixture fx) : ApiTest(fx)
         var id = (Guid)(await Body(r))["id"]!;
         Assert.Equal(201, (int)(await Anonymous.PostAsJsonAsync($"{Public}/batteries", new { batteryTypeId = batteryType.Id })).StatusCode);
 
+        Assert.Equal("CreateBattery", (string?)Assert.Single(await LogRows("?kind=visitor"))!["command"]);
         var row = Assert.Single(await LogRows());
         Assert.Equal(("CreateBattery", "battery", id), ((string)row!["command"]!, (string)row["entity"]!, (Guid)row["entityId"]!));
         Assert.True(JsonEquals(row["changes"], $$$"""{"batteryTypeId":{"to":"{{{batteryType.Id}}}"},"name":{"to":"Ada"}}"""), row["changes"]!.ToJsonString());

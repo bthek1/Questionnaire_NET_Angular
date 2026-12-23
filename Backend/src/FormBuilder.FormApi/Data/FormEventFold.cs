@@ -11,21 +11,21 @@ public static class FormEventFold
 {
     public sealed record Step(JsonObject Data, int PageNo);
 
-    /// <summary>The state after each respondent event, in the order given.</summary>
-    public static List<Step> Fold(IEnumerable<FormEvent> events)
+    /// <summary>The state after each respondent command, in the order given.</summary>
+    public static List<Step> Fold(IEnumerable<CommandLogEntry> events)
     {
         var bySeq = new Dictionary<int, Step>();
         var steps = new List<Step>();
         var cur = new Step([], 0);
         foreach (var e in events)
         {
-            var payload = JsonNode.Parse(e.PayloadJson) as JsonObject ?? [];
-            switch (e.Type)
+            var payload = JsonNode.Parse(e.PayloadJson ?? "{}") as JsonObject ?? [];
+            switch (e.Command)
             {
-                case "started":
+                case "StartForm":
                     cur = new Step(payload["data"]?.DeepClone() as JsonObject ?? [], (int?)payload["pageNo"] ?? 0);
                     break;
-                case "value_changed":
+                case "ChangeAnswer":
                     var data = (JsonObject)cur.Data.DeepClone();
                     var name = (string?)payload["name"] ?? "";
                     var value = payload["value"];
@@ -33,14 +33,14 @@ public static class FormEventFold
                     else data[name] = value!.DeepClone();
                     cur = cur with { Data = data };
                     break;
-                case "page_changed":
+                case "ChangePage":
                     cur = cur with { PageNo = (int?)payload["pageNo"] ?? cur.PageNo };
                     break;
-                case "jumped":
+                case "JumpTo":
                     // A jump to an unknown or later seq keeps the state, like the frontend.
                     if ((int?)payload["toSeq"] is { } to && bySeq.TryGetValue(to, out var target)) cur = target;
                     break;
-                // completed, opened and closed keep the state.
+                // CompleteForm, OpenForm and CloseForm keep the state.
             }
             bySeq[e.Seq!.Value] = cur;
             steps.Add(cur);
@@ -72,8 +72,8 @@ public static class FormEventCheck
 {
     public static async Task RecordAsync(TenantDbContext db, Guid formId, string answersJson, ILogger logger)
     {
-        var events = await db.RespondentEvents.AsNoTracking()
-            .Where(x => x.FormId == formId).OrderBy(x => x.Seq).ToListAsync();
+        var events = await db.RespondentLog.AsNoTracking()
+            .Where(x => x.EntityId == formId).OrderBy(x => x.Seq).ToListAsync();
         if (events.Count == 0) return;
 
         var folded = FormEventFold.Fold(events)[^1].Data;

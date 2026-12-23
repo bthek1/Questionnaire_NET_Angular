@@ -2,8 +2,8 @@ import type { CommandLogEntry, FieldChange } from '@/types'
 import { formatBytes } from './format'
 import { GUID, type ListFilters, type SortOption } from './paged-list'
 
-// The change history of owner edits (issue #26). The API sends the raw change of each field;
-// these turn it into text for people.
+// The change history (issue #26): owner edits, visitor writes and respondent commands (issue #31).
+// The API sends the raw change of each field; these turn it into text for people.
 
 export type AuditEntity = 'form_type' | 'battery_type' | 'form' | 'battery'
 
@@ -19,7 +19,17 @@ export const HISTORY_SORTS: readonly SortOption[] = [
   { value: 'at', label: 'Oldest first' },
 ]
 
+/** Who wrote the rows. No `kind` in the URL means the users of the organisation. */
+export type HistoryKind = 'owner' | 'visitor' | 'respondent'
+
+export const KIND_LABEL: Record<HistoryKind, string> = {
+  owner: 'Your organisation',
+  visitor: 'Visitors',
+  respondent: 'Respondents',
+}
+
 export const HISTORY_FILTERS: ListFilters = {
+  kind: /^(visitor|respondent)$/,
   entity: /^(form_type|battery_type|form|battery)$/,
   entityId: GUID,
   userId: GUID,
@@ -44,10 +54,88 @@ const FIELD_LABEL: Record<string, string> = {
   metrics: 'Metrics',
 }
 
-/** "Created form type", "Changed battery". */
+// Commands whose action alone reads wrong: a submit updates the form.
+const COMMAND_LABEL: Record<string, string> = {
+  SubmitForm: 'Submitted',
+  RenameFormByToken: 'Renamed',
+  RenameBatteryByToken: 'Renamed',
+}
+
+/** The respondent commands, in the words of the history panel. */
+export const RESPONDENT_LABEL: Record<string, string> = {
+  StartForm: 'started',
+  ChangeAnswer: 'answer changed',
+  ChangePage: 'page changed',
+  JumpTo: 'looked back',
+  CompleteForm: 'completed',
+  OpenForm: 'opened',
+  CloseForm: 'closed',
+}
+
+/** "Created form type", "Changed battery", "Submitted form". */
 export function describeEntry(entry: CommandLogEntry): string {
   const kind = ENTITY_LABEL[entry.entity as AuditEntity] ?? entry.entity
-  return `${ACTION_LABEL[entry.action] ?? entry.action} ${kind.toLowerCase()}`
+  const action = COMMAND_LABEL[entry.command] ?? ACTION_LABEL[entry.action] ?? entry.action
+  return `${action} ${kind.toLowerCase()}`
+}
+
+/** One batch of respondent commands: what one browser sent to one form at one time. */
+export interface RespondentBatch {
+  id: string
+  at: string
+  entityId: string
+  label: string
+  visitor: string | null
+  exists: boolean
+  /** "started, answer changed \u00d73": each command once, in the order of RESPONDENT_LABEL. */
+  counts: string[]
+  total: number
+}
+
+const COMMAND_ORDER = Object.keys(RESPONDENT_LABEL)
+
+function order(command: string): number {
+  const i = COMMAND_ORDER.indexOf(command)
+  return i < 0 ? COMMAND_ORDER.length : i
+}
+
+function counted(command: string, count: number): string {
+  const label = RESPONDENT_LABEL[command] ?? command
+  return count === 1 ? label : `${label} \u00d7${count}`
+}
+
+/**
+ * Groups neighbouring respondent rows of one form, browser and time into one batch. The rows
+ * never hold answers, so a count is all there is to show; the replay shows the rest.
+ */
+export function respondentBatches(entries: readonly CommandLogEntry[]): RespondentBatch[] {
+  const batches: { first: CommandLogEntry; commands: Map<string, number> }[] = []
+  for (const entry of entries) {
+    const last = batches.at(-1)
+    if (
+      last &&
+      last.first.entityId === entry.entityId &&
+      last.first.visitor === entry.visitor &&
+      last.first.at === entry.at
+    ) {
+      last.commands.set(entry.command, (last.commands.get(entry.command) ?? 0) + 1)
+    } else {
+      batches.push({ first: entry, commands: new Map([[entry.command, 1]]) })
+    }
+  }
+  return batches.map(({ first, commands }) => ({
+    id: first.id,
+    at: first.at,
+    entityId: first.entityId,
+    label: first.label,
+    visitor: first.visitor,
+    exists: first.exists,
+    // The rows of one send share a time, and the API orders those by a random id.
+    counts: [...commands]
+      .sort(([a], [b]) => order(a) - order(b))
+      .map(([command, count]) => counted(command, count)),
+    total: [...commands.values()].reduce((a, b) => a + b, 0),
+  }))
 }
 
 /** Where the row is now. Only for a row that still exists. */

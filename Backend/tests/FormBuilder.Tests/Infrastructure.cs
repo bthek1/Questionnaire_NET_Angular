@@ -111,7 +111,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         await using var tenant = new TenantDbContext(
             new DbContextOptionsBuilder<TenantDbContext>().UseNpgsql(TenantConnectionString(TenantId)).Options);
-        await tenant.Database.ExecuteSqlRawAsync("TRUNCATE command_log, outbox_messages, form_events, forms, batteries, battery_types, form_types CASCADE");
+        await tenant.Database.ExecuteSqlRawAsync("TRUNCATE command_log, outbox_messages, forms, batteries, battery_types, form_types CASCADE");
         await using var db = new RegistryDbContext(new DbContextOptionsBuilder<RegistryDbContext>().UseNpgsql(ConnectionString).Options);
         await db.Database.ExecuteSqlRawAsync("TRUNCATE old_share_links");
         // The databases of the other tenants stay until the container goes. Nothing finds them without their row.
@@ -384,6 +384,14 @@ public abstract class ApiTest(PostgresFixture fx) : IAsyncLifetime
         JsonNode.DeepEquals(JsonNode.Parse(stored), JsonNode.Parse(json));
 
     protected static JsonSerializerOptions Web { get; } = new(JsonSerializerDefaults.Web);
+
+    // A row of the respondent log (issue #31), seeded without the API. The type is the event type of the wire.
+    protected static CommandLogEntry RespondentRow(Guid formId, int seq, string type, string payloadJson, DateTime clientAt, DateTime serverAt) => new()
+    {
+        TenantId = PostgresFixture.TenantId, At = serverAt, Command = RespondentCommands.ByEventType[type],
+        Entity = "form", EntityId = formId, Action = CommandLogEntry.Recorded,
+        Seq = seq, ClientAt = clientAt, PayloadJson = payloadJson,
+    };
 }
 
 public static class Routes

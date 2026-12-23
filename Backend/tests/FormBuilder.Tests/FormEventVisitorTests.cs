@@ -5,7 +5,7 @@ using FormBuilder.FormApi.Data;
 
 namespace FormBuilder.Tests;
 
-// The anonymous signature (visitor_id) on every form event, and its cookie.
+// The anonymous signature (visitor_id) on every visitor and respondent row of command_log, and its cookie.
 public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
 {
     private static readonly string[] RespondentTypes =
@@ -40,10 +40,12 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
     private static Task<HttpResponseMessage> Submit(HttpClient browser, Guid token) =>
         browser.PatchAsJsonAsync($"{Public}/forms/by-token/{token}/submit", new { answers = new { } });
 
-    private async Task<List<FormEvent>> Events(Guid? formId = null)
+    // The command_log rows of forms: creates, respondent commands and submits.
+    private async Task<List<CommandLogEntry>> Events(Guid? formId = null)
     {
         await using var db = Db();
-        return await db.FormEvents.Where(x => formId == null || x.FormId == formId).OrderBy(x => x.Id).ToListAsync();
+        return await db.CommandLog.Where(x => x.Entity == "form" && (formId == null || x.EntityId == formId))
+            .OrderBy(x => x.At).ThenBy(x => x.Seq).ToListAsync();
     }
 
     private static string? VisitorCookie(HttpResponseMessage r) =>
@@ -60,7 +62,7 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
 
         var events = await Events(id);
 
-        Assert.Equal(["created", .. RespondentTypes, "submitted"], events.Select(e => e.Type));
+        Assert.Equal(["CreateForm", .. RespondentTypes.Select(t => RespondentCommands.ByEventType[t]), "SubmitForm"], events.Select(e => e.Command));
         Assert.NotNull(Assert.Single(events.Select(e => e.VisitorId).Distinct()));
     }
 
@@ -74,13 +76,14 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
         await browser.PostAsJsonAsync($"{Public}/forms", new { formTypeId = type.Id });
         await browser.PostAsJsonAsync($"{Public}/batteries", new { batteryTypeId = batteryType.Id });
 
-        var ids = (await Events()).Select(e => e.VisitorId).ToList();
+        await using var db = Db();
+        var rows = await db.CommandLog.OrderBy(x => x.At).ToListAsync();
 
-        // The owner's form, then the visitor's own form and two battery slots.
-        Assert.Equal(4, ids.Count);
-        Assert.DoesNotContain(null, ids);
-        Assert.NotEqual(ids[0], ids[1]);
-        Assert.Single(ids.Skip(1).Distinct());
+        // The owner's form is signed by the user; the visitor's form and battery by the browser.
+        Assert.Equal(["CreateForm", "CreateForm", "CreateBattery"], rows.Select(x => x.Command));
+        Assert.Equal((PostgresFixture.OwnerId, (Guid?)null), (rows[0].UserId, rows[0].VisitorId));
+        Assert.NotNull(rows[1].VisitorId);
+        Assert.All(rows.Skip(1), x => Assert.Equal((null, rows[1].VisitorId), (x.UserId, x.VisitorId)));
     }
 
     [Fact]
@@ -284,7 +287,7 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
         var (id, token) = await Create(browser, (await PublicType()).Id);
         await Append(browser, token, (0, "started"));
 
-        await using (var db = Db()) await db.FormEvents.ExecuteUpdateAsync(s => s.SetProperty(e => e.VisitorId, (Guid?)null));
+        await using (var db = Db()) await db.RespondentLog.ExecuteUpdateAsync(s => s.SetProperty(e => e.VisitorId, (Guid?)null));
 
         Assert.Equal([null], await Codes(Client, id));
         Assert.Equal([(null, false)], await Log(browser, token));
@@ -293,10 +296,10 @@ public class FormEventVisitorTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task Events_written_outside_a_request_have_no_signature()
+    public async Task A_form_written_outside_a_command_has_no_log_row()
     {
         var type = await PublicType();
         await Seed(new Form { FormTypeId = type.Id });
-        Assert.Null(Assert.Single(await Events()).VisitorId);
+        Assert.Empty(await Events());
     }
 }

@@ -87,30 +87,6 @@ public class Battery : ITimestamped
     public DateTime UpdatedAt { get; set; }
 }
 
-// Append-only: rows are never updated. Two writers share the table:
-// - The respondent's browser (Frontend/forms/src/app/lib/form-events.ts) numbers its events with
-//   Seq, unique per form, so a retried batch stores nothing twice. This is the log that
-//   fold and the replay read: TenantDbContext.RespondentEvents.
-// - The server writes one Created and one Submitted event per form, in the transaction
-//   that makes the change. They have no Seq, so they cannot take a number from the browser.
-public class FormEvent
-{
-    public const string Created = "created";
-    public const string Submitted = "submitted";
-
-    public long Id { get; set; }
-    public Guid FormId { get; set; }
-    public int? Seq { get; set; }
-    public string Type { get; set; } = "";
-    public string PayloadJson { get; set; } = "{}";
-    // On a server event, the same as ServerAt.
-    public DateTime ClientAt { get; set; }
-    public DateTime ServerAt { get; set; }
-    // The browser that caused the event (VisitorIdentity). Null when the event is older than
-    // the column or was written outside a web request.
-    public Guid? VisitorId { get; set; }
-}
-
 // A message for RabbitMQ, stored in the transaction of the change it reports, so a crash
 // between the commit and the publish cannot lose it. OutboxDispatcher publishes it.
 public class OutboxMessage
@@ -124,20 +100,33 @@ public class OutboxMessage
     public DateTime? PublishedAt { get; set; }
 }
 
-// One owner edit (issue #26), written by CommandAudit in the transaction of the edit. Append-only.
-// Changes holds old and new values of small fields only: sizes for form_json, and only the name
-// of answers and metrics, which never go into a log.
+// One command, written in the transaction of the command. Append-only. Three kinds of rows
+// (issue #31):
+// - Owner edits (issue #26), written by CommandAudit: UserId is set. Changes holds old and new
+//   values of small fields only: sizes for form_json, and only the name of answers and metrics.
+// - Visitor writes (a create on the public page, a submit): no UserId, a VisitorId. Same Changes rules.
+// - Respondent commands (RespondentCommands): one per interaction in the survey, with Seq,
+//   ClientAt and Payload. The payload holds answer values, so GET /api/command-log never returns it.
 public class CommandLogEntry
 {
     public const string Created = "created";
     public const string Updated = "updated";
     public const string Deleted = "deleted";
+    public const string Recorded = "recorded";
 
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid TenantId { get; set; }
     public DateTime At { get; set; }
-    // The `sub` of the access token. The email is on the auth side.
-    public Guid UserId { get; set; }
+    // The `sub` of the access token. The email is on the auth side. Null for a visitor.
+    public Guid? UserId { get; set; }
+    // The browser (VisitorIdentity) of a visitor or respondent row. Never returned raw.
+    public Guid? VisitorId { get; set; }
+    // Respondent rows only: the browser's number, unique per form, which makes a resend idempotent.
+    public int? Seq { get; set; }
+    // Respondent rows only: when the browser recorded it.
+    public DateTime? ClientAt { get; set; }
+    // Respondent rows only: the event payload of Frontend/forms/src/app/lib/form-events.ts.
+    public string? PayloadJson { get; set; }
     public string Command { get; set; } = "";
     // form_type, battery_type, form or battery.
     public string Entity { get; set; } = "";
@@ -146,4 +135,23 @@ public class CommandLogEntry
     // The title or name of the row at the time, so a deleted row still has a name.
     public string Label { get; set; } = "";
     public string ChangesJson { get; set; } = "{}";
+}
+
+// The command name of each respondent event type. The wire still carries the event types until
+// issue #31 Phase 3.
+public static class RespondentCommands
+{
+    public static readonly IReadOnlyDictionary<string, string> ByEventType = new Dictionary<string, string>
+    {
+        ["started"] = "StartForm",
+        ["value_changed"] = "ChangeAnswer",
+        ["page_changed"] = "ChangePage",
+        ["jumped"] = "JumpTo",
+        ["completed"] = "CompleteForm",
+        ["opened"] = "OpenForm",
+        ["closed"] = "CloseForm",
+    };
+
+    public static readonly IReadOnlyDictionary<string, string> EventTypeOf =
+        ByEventType.ToDictionary(x => x.Value, x => x.Key);
 }

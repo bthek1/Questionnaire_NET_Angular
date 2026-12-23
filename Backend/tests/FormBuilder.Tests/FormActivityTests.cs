@@ -19,15 +19,8 @@ public class FormActivityTests(PostgresFixture fx) : ApiTest(fx)
         await using var db = Db();
         for (var seq = 0; seq < count; seq++)
         {
-            db.FormEvents.Add(new FormEvent
-            {
-                FormId = formId,
-                Seq = seq,
-                Type = "value_changed",
-                PayloadJson = $$"""{"name": "q1", "value": {{seq}}}""",
-                ClientAt = T0.AddMinutes(startMinute + seq + clientSkewMinutes),
-                ServerAt = T0.AddMinutes(startMinute + seq),
-            });
+            db.CommandLog.Add(RespondentRow(formId, seq, "value_changed", $$"""{"name": "q1", "value": {{seq}}}""",
+                T0.AddMinutes(startMinute + seq + clientSkewMinutes), T0.AddMinutes(startMinute + seq)));
         }
         await db.SaveChangesAsync();
     }

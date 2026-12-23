@@ -25,7 +25,7 @@ from rich.markup import escape
 from reports import AUTH, CATALOG, COMPOSE, DatabaseError, query
 
 BACKUPS = Path(__file__).resolve().parent.parent / "backups"
-TABLES = ("form_types", "forms", "form_events", "battery_types", "batteries")
+TABLES = ("form_types", "forms", "battery_types", "batteries", "command_log")
 USER = "questionnaire_user"
 console = Console()
 

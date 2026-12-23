@@ -123,6 +123,10 @@ namespace FormBuilder.FormApi.Data.TenantMigrations
                         .HasColumnType("jsonb")
                         .HasColumnName("changes_json");
 
+                    b.Property<DateTime?>("ClientAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("client_at");
+
                     b.Property<string>("Command")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -145,13 +149,25 @@ namespace FormBuilder.FormApi.Data.TenantMigrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("label");
 
+                    b.Property<string>("PayloadJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload_json");
+
+                    b.Property<int?>("Seq")
+                        .HasColumnType("integer")
+                        .HasColumnName("seq");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
 
-                    b.Property<Guid>("UserId")
+                    b.Property<Guid?>("UserId")
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
+
+                    b.Property<Guid?>("VisitorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("visitor_id");
 
                     b.HasKey("Id")
                         .HasName("pk_command_log");
@@ -163,7 +179,17 @@ namespace FormBuilder.FormApi.Data.TenantMigrations
                     b.HasIndex("Entity", "EntityId")
                         .HasDatabaseName("ix_command_log_entity_entity_id");
 
-                    b.ToTable("command_log", (string)null);
+                    b.HasIndex("EntityId", "Seq")
+                        .IsUnique()
+                        .HasDatabaseName("ix_command_log_entity_id_seq")
+                        .HasFilter("seq IS NOT NULL");
+
+                    b.ToTable("command_log", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_command_log_respondent", "(seq IS NULL) = (payload_json IS NULL) AND (seq IS NULL) = (client_at IS NULL)");
+
+                            t.HasCheckConstraint("ck_command_log_seq", "seq >= 0");
+                        });
                 });
 
             modelBuilder.Entity("FormBuilder.FormApi.Data.Form", b =>
@@ -252,66 +278,6 @@ namespace FormBuilder.FormApi.Data.TenantMigrations
                     b.ToTable("forms", null, t =>
                         {
                             t.HasCheckConstraint("ck_forms_battery_order", "battery_order >= 0");
-                        });
-                });
-
-            modelBuilder.Entity("FormBuilder.FormApi.Data.FormEvent", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTime>("ClientAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("client_at");
-
-                    b.Property<Guid>("FormId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("form_id");
-
-                    b.Property<string>("PayloadJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb")
-                        .HasColumnName("payload_json");
-
-                    b.Property<int?>("Seq")
-                        .HasColumnType("integer")
-                        .HasColumnName("seq");
-
-                    b.Property<DateTime>("ServerAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("server_at");
-
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
-                        .HasColumnName("type");
-
-                    b.Property<Guid?>("VisitorId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("visitor_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_form_events");
-
-                    b.HasIndex("FormId", "Seq")
-                        .IsUnique()
-                        .HasDatabaseName("ix_form_events_form_id_seq");
-
-                    b.HasIndex("FormId", "Type")
-                        .IsUnique()
-                        .HasDatabaseName("ix_form_events_form_id_type")
-                        .HasFilter("seq IS NULL");
-
-                    b.ToTable("form_events", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_form_events_seq", "seq >= 0");
-
-                            t.HasCheckConstraint("ck_form_events_server_type", "(seq IS NULL) = (type IN ('created', 'submitted'))");
                         });
                 });
 
@@ -419,16 +385,6 @@ namespace FormBuilder.FormApi.Data.TenantMigrations
                     b.Navigation("Battery");
 
                     b.Navigation("FormType");
-                });
-
-            modelBuilder.Entity("FormBuilder.FormApi.Data.FormEvent", b =>
-                {
-                    b.HasOne("FormBuilder.FormApi.Data.Form", null)
-                        .WithMany()
-                        .HasForeignKey("FormId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_form_events_forms_form_id");
                 });
 
             modelBuilder.Entity("FormBuilder.FormApi.Data.Battery", b =>

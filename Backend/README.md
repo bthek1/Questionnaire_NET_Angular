@@ -67,6 +67,26 @@ To add a list: a query class in `Api/ListQueries.cs` (properties, not record par
 
 `just list-bench` times the lists on 10,000 forms in a throwaway database. Last run, with a database per tenant: worst p95 31 ms (`/forms?pageSize=100`), target 50 ms, with no index beyond the keys.
 
+## Dependency injection
+
+Issue #30. Autofac is the container of both APIs. `builder.Host.UseAutofac(...)` (`FormBuilder.Common/Containers.cs`) installs it with the modules of the API.
+
+| Module | Registers |
+|---|---|
+| `CommandModule` (FormApi) | the dispatcher, the behaviours, the audit services, and every command handler by scanning |
+| `DataModule` (FormApi) | `CurrentTenant`, `VisitorIdentity`, `EveryTenant` |
+| `LiveModule` (FormApi) | `FormStreams`, `Outbox`, `IFormSignals` |
+| `AuthModule` (AuthApi) | `SigningKeys`, `DevMailbox`, the email senders |
+
+What a framework extension method registers stays in `IServiceCollection`: DbContexts, HTTP clients, Identity, authentication, rate limits, controllers, OpenAPI and hosted services.
+
+Autofac lacks two checks of the built-in container, so the project adds them:
+
+- **Scopes**: `ValidateScopes` makes a scoped service throw when it comes from the root scope, for example because a singleton holds it. A `CurrentTenant` shared that way would mix the data of two tenants. It runs in Development, and so in the tests.
+- **Missing dependencies**: Autofac finds one only when a request needs the service. `ContainerTests` resolves every service of the project.
+
+The rules for a new service are in [dependency-injection.instructions.md](../.github/instructions/dependency-injection.instructions.md).
+
 ## Write commands
 
 Issue #24. Every write of FormApi is a command with a handler. Reads stay in the endpoints, as `IQueryable` extensions ([Lists](#lists), `Api/Ownership.cs`).
@@ -80,7 +100,7 @@ Issue #24. Every write of FormApi is a command with a handler. Reads stay in the
 | `CommandAudit` | The inner behaviour: the [change history](#change-history) of owner edits. It runs an `IAuditedCommand` in a transaction and writes its `command_log` rows before the commit | `Commands/Dispatch/CommandAudit.cs` |
 | `CommandHttp` | `ToHttp`, `ToHttpOrProblem`, `ToHttpOrInvalid` and `OrThrow` put a result into the endpoint's own `Results<...>` union. Each endpoint keeps its union, because the OpenAPI document is built from it. An outcome the union has no room for throws | `Api/CommandHttp.cs` |
 
-- Register each handler with one line in `AddCommands()`. `CommandTests.Every_command_of_FormApi_has_a_registered_handler` fails otherwise.
+- A handler needs no registration: `CommandModule` finds every `ICommandHandler<,>` of FormApi by scanning ([Dependency injection](#dependency-injection)). `CommandTests.Every_command_of_FormApi_has_exactly_one_handler` fails without one, or with two.
 - An endpoint never writes. `EndpointWriteTests` reads the compiled code of `Api/` and fails on any EF Core write (`SaveChanges`, `Add`, `ExecuteDelete`, `ExecuteSql`, `BeginTransaction`, ...).
 - A handler that needs a transaction or a row lock opens it itself. The one exception is an audited command, which runs inside the transaction of `CommandAudit`: a handler that opens its own must join an open one (`db.Database.CurrentTransaction`), as `CreateBattery` does. A handler commits, then publishes signals ([live updates](#live-updates)). No audited command publishes a signal.
 - An action that takes the `CommandDispatcher` counts as using the tenant database (`UsesTenantDatabase` in `Api/TenantRoutes.cs`), so it answers 503 while a new tenant is set up.
@@ -89,18 +109,20 @@ Issue #24. Every write of FormApi is a command with a handler. Reads stay in the
 
 ### Change history
 
-Issue #26. Every successful owner edit writes one row per changed row into `command_log` in the tenant database: who (`user_id`, the `sub` of the access token), when, which command, the kind of row (`form_type`, `battery_type`, `form`, `battery`), its id, `created`, `updated` or `deleted`, its title or name at that time (`label`), and the changed fields (`changes_json`). `GET /api/command-log` reads it, and the page `/history` shows it with the emails from `GET /api/auth/tenant` (FormApi never sees an email).
+Issue #26. Every successful owner edit writes one row per changed row into `command_log` in the tenant database: who (`user_id`, the `sub` of the access token; for a visitor or a respondent `visitor_id` instead, issue #31), when, which command, the kind of row (`form_type`, `battery_type`, `form`, `battery`), its id, `created`, `updated` or `deleted`, its title or name at that time (`label`), and the changed fields (`changes_json`). `GET /api/command-log` reads it, and the page `/history` shows it with the emails from `GET /api/auth/tenant` (FormApi never sees an email).
 
 | Piece | What it does |
 |---|---|
-| `IAuditedCommand` | Marks a command for the log. `Editor` is the user, or null for a visitor create (not logged). `Entity` is the kind of row it changes; changes to other kinds in the same command (the slot forms of a battery, server events) are not logged. `DeletedId` names the row of a set-based delete, which the change tracker never sees |
+| `IAuditedCommand` | Marks a command for the log. `Editor` is the user, or null for a visitor write (a create or rename on the public page, logged with `visitor_id` and no `user_id`). `Entity` is the kind of row it changes; changes to other kinds in the same command (the slot forms of a battery) are not logged. `DeletedId` names the row of a set-based delete, which the change tracker never sees |
 | `AuditInterceptor` | A `SaveChangesInterceptor` that, while an audited command runs, reads the `Added`, `Modified` and `Deleted` entries into the scoped `AuditCollector` |
 | `CommandAudit` | Opens a transaction, reads the title of a row about to be deleted, runs the handler, and on `Done` inserts the rows and commits. Any other outcome, or an exception, rolls back. So an edit without its row, or a row without its edit, cannot happen |
+| `ISelfLoggedCommand` | Marks `AppendFormEvents` and `SubmitForm`, which write their rows in the SQL statement of their change: the append runs every few hundred ms, and a submit must win once under concurrency |
 | `AuditFields` | What a row keeps. Values of `title`, `name`, `description`, `isPublic`, `formTypeId`, `formTypeIds` and `batteryTypeId`, as text. Only the sizes in bytes of `formJson`. Only the name of `answers`, `metrics` and any field not on these lists, so a new column never puts its content in the log. Bookkeeping fields (`updatedAt`, `shareToken`, ...) are left out. JSON is compared by value: `jsonb` reads back reformatted, and a save that changes nothing writes no row |
 
-- Audited: the 11 owner commands. Not audited: `SubmitForm`, `AppendFormEvents` and the two share-token renames, which visitors make. `CommandLogTests.Every_command_is_audited_or_a_visitor_command` makes a new command choose.
+- Every command writes a row (issue #31). Audited: the 11 owner commands, and the two share-token renames, which visitors make. Self-logged: `SubmitForm` and `AppendFormEvents`. `CommandLogTests.Every_command_writes_a_row` makes a new command choose.
+- Issue #31 merged the respondent log into `command_log`. `AppendFormEvents` writes each event as a respondent command row (`StartForm`, `ChangeAnswer`, `ChangePage`, `JumpTo`, `CompleteForm`, `OpenForm`, `CloseForm`; `RespondentCommands` maps the event types) with `seq`, `client_at`, `payload_json` and `visitor_id`, in one SQL statement. A partial unique index on `(entity_id, seq)` keeps a resend idempotent. `SubmitForm` writes a `SubmitForm` row, with `visitor_id` and no `user_id`. Read the respondent log through `db.RespondentLog` (the rows with a `seq`). The trigger `tr_forms_delete_respondent_log` deletes the respondent rows of a deleted form, because they hold answers; the owner's rows stay. The migration `RespondentCommands` copied the old table `form_events`, and `DropFormEvents` dropped it (its `Down` refills the table from `command_log`).
 - Cost: one more `INSERT` in the same transaction (`PATCH /api/form-types/{id}`: SELECT, UPDATE, INSERT). A delete adds one `SELECT` for the title.
-- `GET /api/command-log` takes `page`, `pageSize`, `sort` (`at` or `-at`, newest first by default), `search` (in the label), `entity`, `entityId` and `userId`. `exists` says whether the row is still there (one SQL query with an `EXISTS` per kind).
+- `GET /api/command-log` takes `page`, `pageSize`, `sort` (`at` or `-at`, newest first by default), `search` (in the label), `entity`, `entityId`, `userId` and `kind`: `owner` (the default, rows with a `user_id`), `visitor` (no `user_id` and no `seq`) or `respondent` (a `seq`). A visitor or respondent row has `visitor`, the short code of [Visitor signature](#visitor-signature), never the raw id, and never its `payload_json`, which holds the answers. `/history` counts respondent rows per send (one browser, form and time) and links to the replay. `exists` says whether the row is still there (one SQL query with an `EXISTS` per kind).
 - No retention yet. `just audit-report` prints rows and bytes per tenant and per command, and the largest rows. Last run on the dev database: 597 rows, about 200 bytes each, 508 KB with the indexes, mostly from e2e runs.
 
 ## Commands
@@ -289,7 +311,7 @@ Issue #15 records what a respondent does while they fill in a form, so the owner
 
 | Piece | What it is | Where |
 |---|---|---|
-| Table `form_events` | `id`, `form_id` (cascade delete), `seq` (0 or more, null on a [server event](#server-events)), `type` (max 32), `payload_json` (`jsonb`), `client_at`, `server_at`, `visitor_id` (null allowed, see [Visitor signature](#visitor-signature)). Unique `(form_id, seq)` | `Data/Entities.cs`, `TenantDbContext` |
+| Respondent rows of `command_log` | `entity_id` (the form), `seq` (0 or more), `command` (the event type as a command, `RespondentCommands`), `payload_json` (`jsonb`), `client_at`, `at` (server time), `visitor_id` (see [Visitor signature](#visitor-signature)). Unique `(entity_id, seq)` where `seq` is set; deleted with the form by a trigger. `db.RespondentLog` reads them (issue #31) | `Data/Entities.cs`, `TenantDbContext` |
 | `GET .../forms/by-token/{token}/events` | The log in `seq` order, for a respondent to resume. `?after=seq` returns only later events. After the submit, only the owner gets the whole log; anyone else gets just `completed` | `Api/Controllers/FormEventsController.cs` |
 | `GET /api/forms/{id}/events` | The same log, for the owner's replay page | `Api/Controllers/FormEventsController.cs` |
 | `POST .../forms/by-token/{token}/events` | Appends `{ events: [{ seq, type, at, payload }] }`, then 204. 404 for an unknown token, 409 after submit or when a `seq` already holds a different event | `Commands/FormEvents/AppendFormEvents.cs` |
@@ -299,7 +321,7 @@ Issue #15 records what a respondent does while they fill in a form, so the owner
 
 Several people can fill in one form at the same time. Their browsers number events alike, so the server keeps the first event for a `seq` and answers 409 to a different one. The browser then loads the events after its last stored `seq`, moves its own behind them and sends them again (`Frontend/forms/src/app/lib/merge-events.ts`). The answer sent last wins.
 
-The POST is idempotent. The client resends a failed batch with the same `seq` values, and `ON CONFLICT (form_id, seq) DO NOTHING` skips the rows already stored. The insert selects from `forms ... WHERE submitted_at IS NULL`, so a submit that lands between the 409 check and the insert still blocks it. The same statement sets `forms.started_at` when it stores the first event; an empty batch, a resend or a rejected batch leaves it unchanged. The migration `AddFormStartedAt` backfilled it from the earliest `server_at`.
+The POST is idempotent. The client resends a failed batch with the same `seq` values, and `ON CONFLICT (entity_id, seq) DO NOTHING` skips the rows already stored. The insert selects from `forms ... WHERE submitted_at IS NULL`, so a submit that lands between the 409 check and the insert still blocks it. The same statement sets `forms.started_at` when it stores the first event; an empty batch, a resend or a rejected batch leaves it unchanged. The migration `AddFormStartedAt` backfilled it from the earliest `server_at`.
 
 ### Live updates
 
@@ -392,31 +414,29 @@ Every FormApi instance runs a dispatcher, and every AuthApi instance a worker. `
 
 ### Server events
 
-The API writes two events itself, at most one of each per form. A partial unique index on `(form_id, type)` enforces that.
+Since issue #31 the server's own events are the command rows of the form, without a `seq`.
 
-| Type | Written when | Where |
+| Row | Written when | Where |
 |---|---|---|
-| `created` | A form row is inserted: by an owner, a visitor or a battery | `TenantDbContext.StampTimes`, so a new way to create a form needs no extra code |
-| `submitted` | The submit succeeds, with or without a browser log | The same SQL statement as the update in `SubmitForm` |
+| `CreateForm` | An owner or a visitor creates a form. The slot forms of a battery have none: the battery's `CreateBattery` row covers them | `CommandAudit` |
+| `SubmitForm` | The submit succeeds, with or without a browser log. At most one per form: the submit is one conditional `UPDATE` | The same SQL statement as the update in `SubmitForm` |
 
-- They have no `seq`, because the browser numbers its own events from 0. `ck_form_events_server_type` ties the two: `seq` is null exactly for these types.
-- Read the respondent log through `TenantDbContext.RespondentEvents`, never `FormEvents`. The fold, the replay, the resume, the activity page, the event limit and `started_at` use respondent events only.
-- `completed` means the respondent pressed Complete. `submitted` means the server stored the answers. A `completed` without a `submitted` points to a failed submit.
-- A browser cannot send these types (400). The payload is `{}`, and `client_at` equals `server_at`.
-- The migration `AddServerFormEvents` backfilled both from `created_at` and `submitted_at`.
+- They have no `seq`, because the browser numbers its own events from 0, so `db.RespondentLog` leaves them out. The fold, the replay, the resume, the activity page, the event limit and `started_at` use respondent rows only.
+- `completed` means the respondent pressed Complete. A `SubmitForm` row means the server stored the answers. A `completed` without a `SubmitForm` points to a failed submit.
+- A browser cannot send `created` or `submitted` (400).
 
 ### Visitor signature
 
-Every event, from a respondent or the server, stores `visitor_id`: a random id for the browser that caused it (issue #19). It shows the owner whether one browser or several worked on a form.
+Every visitor and respondent row of `command_log` stores `visitor_id`: a random id for the browser that caused it (issue #19). It shows the owner whether one browser or several worked on a form.
 
 | Piece | What it does | Where |
 |---|---|---|
 | Cookie `visitor` | A random UUID. Set by the first write that records an event, never by a read. `HttpOnly`, `SameSite=Strict`, `Secure` outside Development, 180 days without renewal | `Data/VisitorIdentity.cs` |
-| Column `form_events.visitor_id` | The UUID from the cookie. Null on events from before the migration `AddFormEventVisitor`, and on rows written outside a web request | `TenantDbContext.StampTimes`, and the SQL in `AppendFormEvents` and `SubmitForm` |
-| Field `visitor` in the API | 8 hex characters of SHA-256 over a scope and the visitor id. The scope is the tenant id for the owner (`/forms/{id}/events` and `/forms/activity`) and the form id for a respondent (the share-token log), so codes from the two cannot be matched | `VisitorIdentity.Code`, `FormEventDto` |
+| Column `command_log.visitor_id` | The UUID from the cookie. Null on owner rows and on events from before the migration `AddFormEventVisitor` | `CommandAudit`, and the SQL in `AppendFormEvents` and `SubmitForm` |
+| Field `visitor` in the API | 8 hex characters of SHA-256 over a scope and the visitor id. The scope is the tenant id for the owner (`/forms/{id}/events`, `/forms/activity` and `/command-log`) and the form id for a respondent (the share-token log), so codes from the two cannot be matched | `VisitorIdentity.Code`, `FormEventDto` |
 | Field `mine` in the API | True when this browser caused the event. The history panel names the users "You", "User 2" from it (`Frontend/forms/src/app/lib/history-users.ts`) | `FormEventDto` |
 
-- A new place that writes to `form_events` must set `visitor_id` from `VisitorIdentity.GetOrCreate()`. `just events-report` counts the events without one; the target is 0.
+- A new visitor or respondent write to `command_log` must set `visitor_id` from `VisitorIdentity.GetOrCreate()` (`CommandAudit` does it for an audited command). `just events-report` counts the rows without one; the target is 0.
 - Never return the raw id. The code differs per tenant, so two tenants cannot match their visitors.
 - It is not the session and grants no access. Anyone can delete the cookie for a new id, so do not use it for limits or "one response per person".
 - It identifies a browser, not a person. A shared computer gives one code to several people. A private window or a second device gives one person a second code. A browser that blocks cookies gets a new code on every request.
@@ -446,7 +466,7 @@ Each tenant has its own database (issue #22). The auth database holds the users 
 |---|---|---|
 | `AuthDbContext` (auth database) | `tenants` (names), `asp_net_*`, `data_protection_keys`, `processed_messages`, `signing_keys` | Identity, `/api/auth/tenant`, `me`, `token`, `OwnerEmailWorker` |
 | `RegistryDbContext` (catalog) | `tenants` (ids and `provisioned_at`), `old_share_links` | `UseCurrentTenant`, `TenantProvisioner`, the public lists, old share links |
-| `TenantDbContext` | `form_types`, `forms`, `form_events`, `battery_types`, `batteries`, `outbox_messages` | every other endpoint, `OutboxDispatcher` |
+| `TenantDbContext` | `form_types`, `forms`, `battery_types`, `batteries`, `command_log`, `outbox_messages` | every other endpoint, `OutboxDispatcher` |
 
 - `AuthDbContext` is on `form_builder_auth` (or `AUTH_DB_NAME`), with at most 10 connections per pool. `RegistryDbContext` also holds the migrations of the catalog. Its old auth tables are gone since issue #23 phase 5 (`DropAuthTables`).
 - Both have a `tenants` table with the same ids. The auth side adds a row at a registration. The form side adds one at the first signed-in request that needs the tenant database (`TenantProvisioner.RegisterAsync`, `ON CONFLICT DO NOTHING`): the session proves that the auth side made it. So the public page of a new organisation answers 404 until one of its users opens the app.
@@ -519,7 +539,7 @@ On a machine where they were never copied, the copy command is gone:
 
 `SchemaTests` fails if a model has a change without a migration. Tenants migrate one after another, so for a time some have the new schema and others do not: add columns first, and remove old ones in a later release.
 
-Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EFCore.NamingConventions`), set in `OnConfiguring` of every context: tables `form_types`, `forms`, `battery_types`, `batteries`, `form_events`, and names such as `pk_forms`, `ak_forms_share_token`, `fk_forms_form_types_form_type_id`, `ix_forms_form_type_id`. Write a rename migration as raw SQL, because EF would drop and rebuild the keys. `SchemaTests` checks that the names in a new catalog and a new tenant database match the models.
+Table, column, key and index names come from `UseSnakeCaseNamingConvention` (`EFCore.NamingConventions`), set in `OnConfiguring` of every context: tables `form_types`, `forms`, `battery_types`, `batteries`, `command_log`, and names such as `pk_forms`, `ak_forms_share_token`, `fk_forms_form_types_form_type_id`, `ix_forms_form_type_id`. Write a rename migration as raw SQL, because EF would drop and rebuild the keys. `SchemaTests` checks that the names in a new catalog and a new tenant database match the models.
 
 ## Tests
 
@@ -539,6 +559,7 @@ How the harness works (`Infrastructure.cs`):
 | `AuthTests.cs` | `AuthTests` | register, login cookie flags, `me`, logout, wrong password, lockout, bearer login refused, password rules, registration off, `config`, rate limit, keys in the database, `create-user`, reset code only to confirmed emails, confirm then reset through the dev mailbox, the mailbox only in Development and not in OpenAPI, `LoggingEmailSender` never logs secrets outside Development |
 | `EndpointAuthTests.cs` | `EndpointAuthTests` | the anonymous endpoints of both APIs equal an explicit list, all 27 endpoints about forms and every signed-in auth endpoint answer 401 signed out, all 9 share-token endpoints reach their handler, every public endpoint about forms names its tenant, 401 is a problem, unknown routes, only infrastructure routes are Minimal APIs, controllers take no constructor services, `/api/dev/broker` does not exist in Production |
 | `BoundaryTests.cs` | `BoundaryTests`, `EndpointWriteTests` | FormApi references neither AuthApi nor Identity, AuthApi does not reference FormApi, Common references neither; no endpoint calls an EF Core write (read from the IL), and the same scan finds the writes of the handlers |
+| `ContainerTests.cs` | `ScopeValidationTests`, `ContainerTests` | a singleton that holds a scoped service and a scoped service from the root scope throw, registered in the collection or in a module; both APIs run on Autofac with that check; every service of the project resolves, with and without `RABBITMQ_URL` and `SMTP_URL` |
 | `AuthStoppedTests.cs` | `AuthStoppedTests` | with AuthApi stopped: a visitor opens, fills in and submits a form; an owner works until the token expires and then gets 401, not visitor answers; a FormApi started without AuthApi serves visitors and answers 503 to owners until it has the keys |
 | `OwnershipTests.cs` | `OwnershipTests` | a user of another tenant gets 404 on each owner row and endpoint, lists show only own rows, no linking another tenant's types, tenant set from the session, rows of another tenant in the same database hidden, `Cli.RunAsync` |
 | `FormStreamTests.cs` | `FormStreamTests` | live stream: first seq, signals per form after an append and a submit, many writers at once, none for a resend, a 409 or a refused submit, 204, 404, 503, pings, API shutdown, merged signals |
@@ -546,7 +567,7 @@ How the harness works (`Infrastructure.cs`):
 | `OwnerEmailTests.cs` | `OwnerEmailTests` | the email about a submit: outbox row only for a successful submit and only with a broker, repeated message, retry, 5 failures and unreadable messages to the dead-letter queue, a worker that stops before its ack, two workers, 100 submits through a crash, two tenants on two instances, a submit while AuthApi is stopped emailed when it is back, the sweep, a submit wakes its own tenant only, a tenant database that is down or does not answer, cleanup of every tenant after 7 days, dev mailbox |
 | `BrokerTests.cs` | `BrokerTests` | `GET /api/broker` on a real broker: connections, channels, queues, bindings and settings, who may see it, a permission that reaches an open session, no broker, broker down, wrong login, the management address |
 | `TenantTests.cs` | `TenantTests` | two users of one tenant: edit and delete each other's types, same answers everywhere, `create-user` with a colleague, tenant name and users (id and email), rename and its messages |
-| `CommandLogTests.cs` | `CommandLogTests` | the change history: a row per create, update and delete of every kind with the exact changes, `formJson` as sizes, answers and metrics by name only, no row for a 404, 400 or a save that changes nothing, rollback when the log row cannot be written, one more SQL statement per PATCH, each user named, another tenant sees nothing, filters, order, search, paging, validation; every command audited or on the visitor list |
+| `CommandLogTests.cs` | `CommandLogTests` | the change history: a row per create, update and delete of every kind with the exact changes, `formJson` as sizes, answers and metrics by name only, no row for a 404, 400 or a save that changes nothing, rollback when the log row cannot be written, one more SQL statement per PATCH, each user named, another tenant sees nothing, filters, order, search, paging, validation; every command writes a row; the kind filter (owner, visitor, respondent) with browser codes and no answers or raw ids; visitor renames |
 | `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email to several users, one refused address, mail server down |
 | `TenantDatabaseTests.cs` | `TenantDatabaseTests` | a database per tenant, each test with its own catalog: two new tenants in two databases, two first requests of a new tenant at once on two instances (one row, one database, no public page before), 503 until ready on each of the 41 endpoints that read tenant data, on a command endpoint and on a controller action, trying again after a failure, two instances at once, `migrate` with a tenant that fails, the first request of a user from `create-user` |
 | `TenantUrlTests.cs` | `TenantUrlTests` | the 9 share-token endpoints answer 404 under the URL of another tenant, an unknown tenant, the public name is never an email address, old links find their tenant |
@@ -560,10 +581,11 @@ How the harness works (`Infrastructure.cs`):
 | `BatteryTests.cs` | `BatteryTypeTests`, `BatteryTests` | battery types, battery create with ordered slots, `isComplete`, by-token, delete behaviour, two SQL queries per list |
 | `ContractTests.cs` | `ContractTests` | contract edge cases: 404 problems on every resource, malformed JSON, a body or query that cannot be read is a plain 400 (also on AuthApi), a body is read by its JSON content type and anything else is 415, OpenAPI documents of both APIs (typed schemas, match the committed files, naming each operation that differs), non-GUID ids, PATCH type swap, name trim and length, submit without answers, frozen snapshot, battery slot type validation, newest-first lists, CORS rejection |
 | `FormEventTests.cs` | `FormEventTests` | the three event endpoints (order, 404, 409, idempotent resend, validation problems, limits, cascade delete), `started_at` (set by the first stored event, not by empty or rejected batches) and the submit check (match, mismatch, gaps, no log) |
-| `FormServerEventTests.cs` | `FormServerEventTests` | the `created` and `submitted` events: every way to create a form, one per submit, kept out of the log and the activity, refused from a browser |
-| `FormEventVisitorTests.cs` | `FormEventVisitorTests` | the visitor signature: every event type and way to create a form, one per browser, kept by a resend and a sign-in, cookie flags, invalid cookies, the owner's codes, raw id never returned |
+| `FormServerEventTests.cs` | `FormServerEventTests` | the `CreateForm` and `SubmitForm` rows of a form: one per submit, also under concurrency, kept out of the respondent log and the activity, `created` and `submitted` refused from a browser |
+| `RespondentCommandTests.cs` | `RespondentCommandTests` | issue #31: a batch is one row per event, resends and taken `seq`s, the submit and visitor create rows, a deleted form takes its answers with it, the copy migration and the refill on rolling back `DropFormEvents` |
+| `FormEventVisitorTests.cs` | `FormEventVisitorTests` | the visitor signature: every respondent command and visitor create, one per browser, kept by a resend and a sign-in, cookie flags, invalid cookies, the owner's codes, raw id never returned |
 | `FormActivityTests.cs` | `FormActivityTests` | `GET /api/forms/activity`: grouping and order, exact fields, the 10-event cap, forms without events, `limit` and its validation message, owner scoping |
 | `PdfTests.cs` | `QuestionResolverTests`, `PdfEndpointTests` | answer formatting (Yes/No, lists, objects), choice matching, date format, file name, the PDF endpoint |
 | `OldCatalogUsersTests.cs` | `OldCatalogUsersTests` | `DropAuthTables` on a catalog from before the auth database keeps its tenants and old links; AuthApi's `migrate` stops while the users are only in the catalog; a migrated catalog, or none, passes |
 | `SchemaTests.cs` | `SchemaTests` | a new auth database, catalog and tenant database have exactly the tables and names of their models, the name and pool of the auth database, cascade rules, a tenant with users cannot be deleted, `TimeProvider` timestamps, constraints |
-| `UnitTests.cs` | `RequestTests`, `ApiJsonTests`, `BatteryDtoTests`, `FormEventFoldTests`, `CommandTests` | `[NotBlank]` and `RequestText`, datetime output, JSON round trip, `GetUtcNowMicros`, `BatteryDto` slot order, `FormEventFold` against the shared fixtures; the dispatcher (behaviour order, missing handler), a handler for every command, the duration metric, `CommandHttp` mapping to the same problems |
+| `UnitTests.cs` | `RequestTests`, `ApiJsonTests`, `BatteryDtoTests`, `FormEventFoldTests`, `CommandTests` | `[NotBlank]` and `RequestText`, datetime output, JSON round trip, `GetUtcNowMicros`, `BatteryDto` slot order, `FormEventFold` against the shared fixtures; the dispatcher (behaviour order, missing handler), exactly one handler for every command, logging outside the audit, the duration metric, `CommandHttp` mapping to the same problems |

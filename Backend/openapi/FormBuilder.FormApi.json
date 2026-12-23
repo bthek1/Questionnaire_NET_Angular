@@ -546,6 +546,13 @@
             }
           },
           {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -3186,6 +3193,7 @@
           "id",
           "at",
           "userId",
+          "visitor",
           "command",
           "entity",
           "entityId",
@@ -3205,8 +3213,17 @@
             "format": "date-time"
           },
           "userId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
+          },
+          "visitor": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "command": {
             "type": "string"

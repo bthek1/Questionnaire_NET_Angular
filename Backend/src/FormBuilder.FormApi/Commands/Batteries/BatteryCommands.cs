@@ -72,7 +72,11 @@ public sealed class DeleteBatteryHandler(TenantDbContext db) : ICommandHandler<D
 }
 
 /// <summary>As RenameFormByToken: only a battery that a visitor created, until it is complete.</summary>
-public sealed record RenameBatteryByToken(Guid Token, string? Name, Guid TenantId, ClaimsPrincipal User) : ICommand<BatteryDto>;
+public sealed record RenameBatteryByToken(Guid Token, string? Name, Guid TenantId, ClaimsPrincipal User) : ICommand<BatteryDto>, IAuditedCommand
+{
+    public ClaimsPrincipal? Editor => null;
+    public string Entity => AuditEntity.Battery;
+}
 
 public sealed class RenameBatteryByTokenHandler(TenantDbContext db) : ICommandHandler<RenameBatteryByToken, BatteryDto>
 {
