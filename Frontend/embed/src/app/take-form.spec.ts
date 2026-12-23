@@ -1,0 +1,75 @@
+import { makeInstance, makeType } from '@/testing/fixtures'
+import { renderPage } from '@/testing/page'
+import { RecordedSurvey } from '@/survey/recorded-survey'
+import type { Form } from '@/types'
+import { NativeChannel } from './native'
+import { TakeForm } from './take-form'
+
+const BY_TOKEN = '/tenants/org/forms/by-token/tok'
+const COMMANDS = `${BY_TOKEN}/commands`
+
+function instance(overrides: Partial<Form> = {}): Form {
+  return makeInstance({
+    formType: makeType({
+      title: 'Mood Check',
+      formJson: {
+        pages: [{ name: 'p1', elements: [{ type: 'rating', name: 'mood' }] }],
+        calculatedValues: [{ name: 'mood_score', expression: '{mood} * 2' }],
+      },
+    }),
+    shareToken: 'tok',
+    ...overrides,
+  })
+}
+
+async function setup(q: Form | number = instance()) {
+  const send = vi.spyOn(NativeChannel.prototype, 'send').mockImplementation(() => undefined)
+  const page = await renderPage(TakeForm, { link: { tenant: 'org', token: 'tok' } }, [
+    RecordedSurvey,
+  ])
+  await page.respond('GET', `${BY_TOKEN}/prior-answers`, { answers: {} })
+  await page.respond('GET', BY_TOKEN, q)
+  for (const req of page.http.match({ method: 'GET', url: `/api${COMMANDS}` })) req.flush([])
+  await page.settle()
+  page.survey()?.ready.emit({ data: {}, pageNo: 0 })
+  await page.settle()
+  return { ...page, send }
+}
+
+describe('TakeForm', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('says when the form is not found', async () => {
+    const { text } = await setup(404)
+    expect(text()).toContain('Form not found.')
+  })
+
+  it('says when the form is already submitted', async () => {
+    const { text, survey } = await setup(instance({ submittedAt: '2026-01-01T00:00:00Z' }))
+    expect(text()).toContain('Already submitted')
+    expect(survey()).toBeUndefined()
+  })
+
+  it('submits with metrics after the log, thanks, and tells the app', async () => {
+    const { survey, respond, text, settle, send } = await setup()
+    expect(text()).toContain('Mood Check')
+    survey()!.complete.emit({ mood: 4 })
+    await settle()
+    await respond('POST', COMMANDS)
+    const req = await respond('PATCH', `${BY_TOKEN}/submit`, instance({ submittedAt: 'now' }))
+    expect(req.body).toEqual({ answers: { mood: 4 }, metrics: { mood_score: 8 } })
+    expect(text()).toContain('Thank you!')
+    expect(send).toHaveBeenCalledWith({ type: 'submitted' })
+  })
+
+  it('shows the error of a failed submit, and the form when someone else submitted it', async () => {
+    const { survey, respond, text, settle, send } = await setup()
+    survey()!.complete.emit({ mood: 1 })
+    await settle()
+    await respond('POST', COMMANDS)
+    await respond('PATCH', `${BY_TOKEN}/submit`, 500)
+    await respond('GET', BY_TOKEN, instance())
+    expect(text()).toContain('Something went wrong submitting your response.')
+    expect(send).not.toHaveBeenCalledWith({ type: 'submitted' })
+  })
+})

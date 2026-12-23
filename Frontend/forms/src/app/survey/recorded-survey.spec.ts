@@ -5,6 +5,7 @@ import { By } from '@angular/platform-browser'
 import type { Model } from 'survey-core'
 import { apiInterceptor } from '@/api/http'
 import { fold, formHash, type RespondentCommand } from '@/lib/respondent-commands'
+import { SURVEY_TRANSPORT, type SurveyTransport } from '@/lib/survey-transport'
 import { RecordedSurvey } from './recorded-survey'
 import { SurveyRenderer } from './survey-renderer'
 
@@ -43,11 +44,17 @@ const COMMANDS_URL = `/api/tenants/org/forms/by-token/${TOKEN}/commands`
 interface Options {
   /** With a token the log is stored: answer its GET with these events or an error status. */
   stored?: RespondentCommand[] | number
+  /** Replaces the browser's EventSource and keepalive fetch, as the mobile app does. */
+  transport?: SurveyTransport
 }
 
-async function setup(surveyJson: object = json, { stored }: Options = {}) {
+async function setup(surveyJson: object = json, { stored, transport }: Options = {}) {
   TestBed.configureTestingModule({
-    providers: [provideHttpClient(withInterceptors([apiInterceptor])), provideHttpClientTesting()],
+    providers: [
+      provideHttpClient(withInterceptors([apiInterceptor])),
+      provideHttpClientTesting(),
+      transport ? { provide: SURVEY_TRANSPORT, useValue: transport } : [],
+    ],
   })
   const http = TestBed.inject(HttpTestingController)
   const fixture = TestBed.createComponent(RecordedSurvey)
@@ -535,6 +542,25 @@ describe('RecordedSurvey', () => {
       expect(await fixture.componentInstance.flush()).toBe(true)
       http.expectNone({ method: 'POST', url: COMMANDS_URL })
       expect(log().map((e) => e.command)).toEqual(['StartForm', 'ChangeAnswer', 'ChangeAnswer'])
+    })
+
+    it('sends its stream and beacon through an injected transport', async () => {
+      const fetch = vi.fn()
+      vi.stubGlobal('fetch', fetch)
+      const stream = { open: vi.fn(), close: vi.fn() }
+      const transport: SurveyTransport = { stream: vi.fn(() => stream), beacon: vi.fn() }
+      const { fixture } = await setup(json, { stored: [], transport })
+
+      expect(stream.open).toHaveBeenCalledWith(`${COMMANDS_URL}/stream`)
+      fixture.destroy()
+      expect(transport.beacon).toHaveBeenCalledWith(COMMANDS_URL, {
+        commands: [
+          expect.objectContaining({ seq: 0, command: 'StartForm' }),
+          expect.objectContaining({ seq: 1, command: 'CloseForm' }),
+        ],
+      })
+      expect(stream.close).toHaveBeenCalled()
+      expect(fetch).not.toHaveBeenCalled()
     })
 
     it('beacons the queue when the page is hidden and when it is destroyed', async () => {

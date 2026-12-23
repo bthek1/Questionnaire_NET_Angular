@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using FormBuilder.Mobile.Core;
 using FormBuilder.Mobile.Core.Api;
+using FormBuilder.Mobile.Core.Bridge;
 using FormBuilder.Mobile.Core.Live;
 using FormBuilder.Mobile.Core.Session;
 
@@ -81,6 +83,49 @@ public class LiveApiTests
         finally
         {
             await restarted.Http.DeleteAsync($"/api/forms/{form.Id}");
+        }
+    }
+
+    [LiveApiFact]
+    public async Task The_bridge_passes_a_survey_page_through_to_the_api()
+    {
+        var api = Connect(new CookieJar(new MemoryStore()));
+        await api.Auth.Api.Auth.Login.PostAsync(new() { Email = "e2e-owner@example.com", Password = "e2e owner password" },
+            c => c.QueryParameters.UseCookies = true);
+        var tenant = (await api.Auth.Api.Auth.Token.PostAsync())!.User!.TenantId!.Value;
+        var types = await api.Http.GetFromJsonAsync<List<Option>>("/api/form-types/options");
+        var created = await api.Http.PostAsJsonAsync("/api/forms", new { formTypeId = types![0].Id, name = $"mobile-it-{Guid.NewGuid():N}" });
+        var form = (await created.Content.ReadFromJsonAsync<Created>())!;
+        var sent = new List<JsonElement>();
+        using var bridge = new SurveyBridge(api, new ShareLink(tenant, form.ShareToken), m => { lock (sent) sent.Add(JsonDocument.Parse(m).RootElement); });
+        var path = $"/api/tenants/{tenant}/forms/by-token/{form.ShareToken}";
+        int Status(int id) { lock (sent) return sent.Single(m => m.TryGetProperty("status", out _) && m.GetProperty("id").GetInt32() == id).GetProperty("status").GetInt32(); }
+        try
+        {
+            await bridge.HandleAsync($$"""{"type":"stream-open","id":1,"url":"{{path}}/commands/stream"}""");
+            await bridge.HandleAsync($$"""{"type":"http","id":2,"method":"GET","url":"{{path}}"}""");
+            await bridge.HandleAsync($$"""{"type":"http","id":3,"method":"GET","url":"{{path}}/prior-answers"}""");
+            var start = JsonSerializer.Serialize(new { commands = new[] { new { seq = 0, command = "StartForm", at = DateTimeOffset.UtcNow, payload = new { data = new { }, pageNo = 0, formHash = "x" } } } });
+            await bridge.HandleAsync(JsonSerializer.Serialize(new { type = "http", id = 4, method = "POST", url = path + "/commands", body = start }));
+            await bridge.HandleAsync($$"""{"type":"http","id":5,"method":"GET","url":"{{path}}/commands?after=-1"}""");
+            await bridge.HandleAsync($$"""{"type":"http","id":6,"method":"GET","url":"/api/forms/{{form.Id}}"}""");
+
+            Assert.Equal((200, 200, 204, 200, 403), (Status(2), Status(3), Status(4), Status(5), Status(6)));
+            string body5;
+            lock (sent) body5 = sent.Single(m => m.TryGetProperty("status", out _) && m.GetProperty("id").GetInt32() == 5).GetProperty("body").GetString()!;
+            Assert.Contains("\"StartForm\"", body5);
+            // The stream says -1 at once, then 0 once the start is stored.
+            for (var i = 0; i < 100 && !HasSignal(0); i++) await Task.Delay(100);
+            Assert.True(HasSignal(0));
+        }
+        finally
+        {
+            await api.Http.DeleteAsync($"/api/forms/{form.Id}");
+        }
+
+        bool HasSignal(int seq)
+        {
+            lock (sent) return sent.Any(m => m.GetProperty("type").GetString() == "signal" && m.GetProperty("seq").GetInt32() == seq);
         }
     }
 

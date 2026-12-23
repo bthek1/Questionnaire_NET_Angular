@@ -35,6 +35,8 @@ public static class MauiProgram
 		builder.Services.AddTransient<HealthPage>();
 		builder.Services.AddTransient<FormListViewModel>();
 		builder.Services.AddTransient<FormsPage>();
+		builder.Services.AddTransient<TakePage>();
+		builder.Services.AddSingleton<INavigator, ShellNavigator>();
 		builder.Services.AddTransient<SurveyCheckPage>();
 
 		return builder.Build();

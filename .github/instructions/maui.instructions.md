@@ -19,7 +19,8 @@ Overview, commands and the emulator setup: [Docs/mobile.md](../../Docs/mobile.md
 - Never edit `Core/Api/Form/` or `Core/Api/Auth/`: Kiota writes them. A new endpoint goes in the path list of `Mobile/scripts/api.sh`, then `just mobile-api`.
 - The survey bundle (`Frontend/embed/`) imports survey code from the Forms app (`@/survey/...`, `@/lib/...`). Change that code in the Forms app, with its specs, not a copy in `embed/`. It uses `survey-core.fontless.min.css` and a strict Content Security Policy: it loads nothing from outside the app.
 - Threads on Android: `HybridWebView` raises `RawMessageReceived` (and runs `InvokeDotNet` targets) on a WebView background thread, so change views only through `Dispatcher.Dispatch`. Network calls, closing a response stream included, must not run on the main thread: Core code uses `ConfigureAwait(false)`, and a stream that a view model closes runs in `Task.Run` (`FormSignals.FirstAsync`).
-- The web view never receives a cookie or a token. From phase 2, every request from it goes through the bridge, which passes only the share-token endpoints under `/api/tenants/{tenant}/forms/by-token/{token}/`.
+- The web view never receives a cookie or a token. Every request from it goes through `SurveyBridge` ([Docs/mobile.md](../../Docs/mobile.md#the-survey-bridge)), which passes only the share-token endpoints of the form it opened (`SurveyBridge.Allows`). A new request of the survey page needs a line there, a test in `SurveyBridgeTests` and one in the refused list. Keep the message types in `embed/src/app/native.ts` and `SurveyBridge.HandleAsync` the same.
+- `RecordedSurvey` reaches the server outside `HttpClient` only through `SURVEY_TRANSPORT`. Never call `fetch` or `EventSource` in survey code: in the app they would bypass the bridge.
 
 ## Tests
 

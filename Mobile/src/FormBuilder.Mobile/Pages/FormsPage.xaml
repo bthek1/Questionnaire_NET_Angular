@@ -42,6 +42,11 @@
                 <CollectionView.ItemTemplate>
                     <DataTemplate x:DataType="lists:FormRow">
                         <Border Padding="16,12" StrokeShape="RoundRectangle 8" Stroke="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray600}}">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer
+                                    Command="{Binding OpenCommand, Source={RelativeSource AncestorType={x:Type lists:FormListViewModel}}, x:DataType=lists:FormListViewModel}"
+                                    CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
                             <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2">
                                 <Label Text="{Binding Name}" FontAttributes="Bold" LineBreakMode="TailTruncation" />
                                 <Label Grid.Row="1" Text="{Binding TypeTitle}" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />

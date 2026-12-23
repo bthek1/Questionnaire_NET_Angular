@@ -27,7 +27,7 @@ public class FormListViewModelTests
     private static (FormListViewModel, FakeHandler) Model(Func<HttpRequestMessage, HttpResponseMessage> answer)
     {
         var handler = new FakeHandler(answer);
-        return (new FormListViewModel(new Connections(new CookieJar(new MemoryStore()), _ => handler), new MemorySettings(), Build), handler);
+        return (new FormListViewModel(new Connections(new CookieJar(new MemoryStore()), _ => handler), new MemorySettings(), Build, new FakeNavigator()), handler);
     }
 
     private static string Query(string path, string key) => HttpUtility.ParseQueryString(new Uri("http://x" + path).Query)[key] ?? "";
@@ -54,7 +54,7 @@ public class FormListViewModelTests
         var settings = new MemorySettings();
         settings.Values[Connections.ServerKey] = "http://192.0.2.7:4200";
         var connections = new Connections(new CookieJar(new MemoryStore()), _ => handler);
-        await new FormListViewModel(connections, settings, Build).LoadCommand.ExecuteAsync(null);
+        await new FormListViewModel(connections, settings, Build, new FakeNavigator()).LoadCommand.ExecuteAsync(null);
         Assert.Equal("http://192.0.2.7:4200", connections.Current!.Server.ToString());
     }
 
@@ -159,7 +159,7 @@ public class FormListViewModelTests
         var first = new TaskCompletionSource<HttpResponseMessage>();
         var calls = 0;
         var handler = new AsyncHandler(_ => ++calls == 1 ? first.Task : Task.FromResult(FakeHandler.Json(Page(1, Form("New")))));
-        var vm = new FormListViewModel(new Connections(new CookieJar(new MemoryStore()), _ => handler), new MemorySettings(), Build);
+        var vm = new FormListViewModel(new Connections(new CookieJar(new MemoryStore()), _ => handler), new MemorySettings(), Build, new FakeNavigator());
 
         var old = vm.LoadCommand.ExecuteAsync(null);
         await WaitFor(() => calls == 1);
@@ -169,6 +169,28 @@ public class FormListViewModelTests
 
         Assert.Equal("New", Assert.Single(vm.Items).Name);
         Assert.False(vm.IsLoading);
+    }
+
+    [Fact]
+    public async Task Opens_an_unsubmitted_form_and_loads_again_on_return()
+    {
+        var handler = new FakeHandler(_ => FakeHandler.Json(Page(2, Form("Open"), Form("Done", "2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z"))));
+        var navigator = new FakeNavigator();
+        var vm = new FormListViewModel(new Connections(new CookieJar(new MemoryStore()), _ => handler), new MemorySettings(), Build, navigator);
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        await vm.ReturnCommand.ExecuteAsync(null);
+        await vm.OpenCommand.ExecuteAsync(vm.Items[1]);
+        Assert.Empty(navigator.Opened);
+        Assert.Single(handler.Paths);
+
+        await vm.OpenCommand.ExecuteAsync(vm.Items[0]);
+        var (link, title) = Assert.Single(navigator.Opened);
+        Assert.Equal((Tenant, vm.Items[0].ShareToken!.Value, "Open"), (link.Tenant, link.Token, title));
+
+        await vm.ReturnCommand.ExecuteAsync(null);
+        await vm.ReturnCommand.ExecuteAsync(null);
+        Assert.Equal(2, handler.Paths.Count);
     }
 
     private static async Task WaitFor(Func<bool> done)

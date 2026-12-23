@@ -18,7 +18,23 @@ The app talks to one origin, as the browser does behind the dev proxy: `/api/aut
 
 The API refuses bearer tokens, so the app signs in like a browser: `POST /api/auth/login?useCookies=true`, then `POST /api/auth/token`. A `CookieJar` holds the `session`, `access` and `visitor` cookies in one `CookieContainer` and saves them in `SecureStorage` after each response that sets one. The platform handler (`AndroidMessageHandler`) gets that container once, so the jar never replaces it. Android backup is off, because `SecureStorage` keys cannot be restored on another device.
 
-The web view never gets a cookie or a token. From phase 2 on, it sends every request through the bridge to .NET.
+The web view never gets a cookie or a token. It sends every request through the bridge to .NET.
+
+## The survey bridge
+
+Open on a row of the Forms tab pushes the Take page: a `HybridWebView` with the survey bundle (`Frontend/embed/`) and a `SurveyBridge` (Core) for that one form. The page and .NET talk in JSON raw messages, both ways:
+
+| Page to .NET | .NET to page | Purpose |
+|---|---|---|
+| `hello` | `open` with `{ tenant, token }`, or `null` for the sample | which form to show |
+| `http` (`id`, `method`, `url`, `body`) | `http` (`id`, `status`, `body`) | every `HttpClient` request (`BridgeBackend`) |
+| `stream-open`, `stream-close` (`id`, `url`) | `signal` (`id`, `seq`, `submitted`), `stream-closed` | the live stream (`FormStream` in a browser) |
+| `beacon` (`url`, `body`) | none | the page-close send (a keepalive fetch in a browser) |
+| `submitted`, `ready`, `completed` | none | for the app |
+
+`RecordedSurvey` takes its stream and beacon from `SURVEY_TRANSPORT` (`forms/src/app/lib/survey-transport.ts`); the embed bundle provides the bridge versions only inside the app, so in a plain browser `ng serve embed` with `?tenant=&token=` calls `/api` directly. The bridge passes only `GET` of the form, `GET .../prior-answers`, `GET` and `POST .../commands`, `PATCH .../submit` and the stream, all under `/api/tenants/{tenant}/forms/by-token/{token}` of the opened form. Everything else gets 403 and a log line. Status 0 means .NET could not reach the server (30 s at most).
+
+On Android a page-to-.NET message travels URL-encoded in a request header, so a very large batch of commands may not fit. Unknown how large; measure it before relying on batches of 500.
 
 ## Commands
 
@@ -38,7 +54,7 @@ just mobile-check       # the app on the running emulator: form list, APIs, live
 just mobile-shot name   # screenshot of the device to Mobile/test-results/screenshots/
 ```
 
-`Mobile/scripts/device.py <apk> [--server URL] [--live]` installs an APK built with `-p:EmbedAssembliesIntoApk=true` (a debug build leaves the assemblies out for fast deployment, and a plain install of it cannot start) and starts the app on the running emulator or phone and drives it through `adb` and `uiautomator`: the first screen, the public form list (with the cold start time; search with no matches and Clear filters), both APIs through the app's own HTTP stack, the live stream of an open public form, and the sample survey in the web view, answered and completed. Screenshots go to `Mobile/test-results/screenshots/`. `Mobile/scripts/seed.sh [origin]` makes the open public form (account `mobile-check@example.com`). `just mobile-check` runs both against `just dev`. CI (`.github/workflows/mobile.yml`) runs the same on an emulator, with its own Postgres, APIs and Forms dev server.
+`Mobile/scripts/device.py <apk> [--server URL] [--live]` installs an APK built with `-p:EmbedAssembliesIntoApk=true` (a debug build leaves the assemblies out for fast deployment, and a plain install of it cannot start) and starts the app on the running emulator or phone and drives it through `adb` and `uiautomator`: the first screen, the public form list (with the cold start time; search with no matches and Clear filters), both APIs through the app's own HTTP stack, the live stream of an open public form, the sample survey in the web view, answered and completed, and last the seeded form opened from the list, answered and submitted through the bridge, then shown as Submitted. Screenshots go to `Mobile/test-results/screenshots/`. `Mobile/scripts/seed.sh [origin]` makes the open public form (account `mobile-check@example.com`). `just mobile-check` runs both against `just dev`. CI (`.github/workflows/mobile.yml`) runs the same on an emulator, with its own Postgres, APIs and Forms dev server.
 
 The release build runs as one build process (`-m:1`). The trimmer was killed for lack of memory (exit 137) when MSBuild ran it next to other work on a 10 GB machine.
 

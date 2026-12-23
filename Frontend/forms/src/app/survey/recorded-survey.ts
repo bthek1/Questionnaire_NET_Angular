@@ -12,7 +12,7 @@ import { rxResource } from '@angular/core/rxjs-interop'
 import { firstValueFrom, of } from 'rxjs'
 import { PublicService, type ShareLink } from '@/api/public.service'
 import { CommandBuffer } from '@/lib/command-buffer'
-import { FormStream } from '@/lib/form-stream'
+import { SURVEY_TRANSPORT } from '@/lib/survey-transport'
 import { mergeCommands } from '@/lib/merge-commands'
 import { historyPath } from '@/lib/history-graph'
 import {
@@ -175,6 +175,7 @@ export class RecordedSurvey {
   readonly submittedElsewhere = output<Form>()
 
   private readonly api = inject(PublicService)
+  private readonly transport = inject(SURVEY_TRANSPORT)
   protected readonly stored = rxResource({
     params: () => this.link(),
     stream: ({ params }) => (params ? this.api.listCommands(params) : of([])),
@@ -190,12 +191,7 @@ export class RecordedSurvey {
     },
     pull: () => this.pull(),
     beacon: (events) =>
-      void fetch(this.api.commandsUrl(this.link()!), {
-        method: 'POST',
-        keepalive: true,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ commands: events }),
-      }).catch(() => undefined),
+      this.transport.beacon(this.api.commandsUrl(this.link()!), { commands: events }),
   })
 
   /** The highest seq this page knows to be stored; a pull asks for what comes after it. */
@@ -211,7 +207,7 @@ export class RecordedSurvey {
   private finished = false
   private sendTimer: ReturnType<typeof setTimeout> | undefined = undefined
   private unsentSince: number | undefined = undefined
-  private readonly stream = new FormStream(({ seq, submitted }) => {
+  private readonly stream = this.transport.stream(({ seq, submitted }) => {
     this.latestSeq = Math.max(this.latestSeq, seq ?? Infinity)
     this.submittedSignal ||= submitted
     void this.sync(false)

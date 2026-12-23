@@ -1,0 +1,169 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+using FormBuilder.Mobile.Core.Api;
+using FormBuilder.Mobile.Core.Live;
+
+namespace FormBuilder.Mobile.Core.Bridge;
+
+public sealed record ShareLink(Guid Tenant, Guid Token);
+
+// The .NET end of Frontend/embed/src/app/bridge.ts: the survey page asks, this calls the API with
+// the app's cookies and answers. The page never holds a cookie or a token, and only the
+// share-token endpoints of the one form the app opened pass; everything else gets 403.
+public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<string> send, Action<string>? log = null) : IDisposable
+{
+    internal static TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private readonly ConcurrentDictionary<int, CancellationTokenSource> _streams = new();
+    private readonly CancellationTokenSource _life = new();
+
+    // The page's own messages, for the app: "submitted" here; "ready" and "completed" on the sample.
+    public event Action<string>? PageMessage;
+
+    private string? FormPath => link is null ? null : $"/api/tenants/{link.Tenant}/forms/by-token/{link.Token}";
+
+    public async Task HandleAsync(string raw)
+    {
+        JsonElement message;
+        string? type;
+        try
+        {
+            message = JsonDocument.Parse(raw).RootElement;
+            type = message.GetProperty("type").GetString();
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            log?.Invoke($"Bridge: unreadable message {raw[..Math.Min(raw.Length, 200)]}");
+            return;
+        }
+        switch (type)
+        {
+            case "hello":
+                Send(new { type = "open", link = link is null ? null : new { tenant = link.Tenant.ToString(), token = link.Token.ToString() } });
+                break;
+            case "http":
+                await FetchAsync(message.GetProperty("id").GetInt32(), message.GetProperty("method").GetString()!,
+                    message.GetProperty("url").GetString()!, Text(message, "body")).ConfigureAwait(false);
+                break;
+            case "beacon":
+                await BeaconAsync(message.GetProperty("url").GetString()!, Text(message, "body") ?? "").ConfigureAwait(false);
+                break;
+            case "stream-open":
+                Listen(message.GetProperty("id").GetInt32(), message.GetProperty("url").GetString()!);
+                break;
+            case "stream-close":
+                if (_streams.TryRemove(message.GetProperty("id").GetInt32(), out var stream)) stream.Cancel();
+                break;
+            default:
+                PageMessage?.Invoke(type ?? "");
+                break;
+        }
+    }
+
+    // The requests of RecordedSurvey and the take page: method and path, nothing else.
+    internal bool Allows(string method, string path)
+    {
+        if (FormPath is not { } form) return false;
+        var rest = path.StartsWith(form, StringComparison.OrdinalIgnoreCase) ? path[form.Length..] : null;
+        return (method, rest) switch
+        {
+            ("GET", "" or "/prior-answers" or "/commands") => true,
+            ("POST", "/commands") => true,
+            ("PATCH", "/submit") => true,
+            _ => false,
+        };
+    }
+
+    private async Task FetchAsync(int id, string method, string url, string? body)
+    {
+        var target = Target(url);
+        if (target is null || !Allows(method, target.AbsolutePath))
+        {
+            log?.Invoke($"Bridge refused {method} {url}");
+            Send(new { type = "http", id, status = 403, body = """{"title":"Refused by the app","detail":"The app does not pass this request."}""" });
+            return;
+        }
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
+        timeout.CancelAfter(RequestTimeout);
+        try
+        {
+            using var request = new HttpRequestMessage(new HttpMethod(method), target.PathAndQuery);
+            if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var response = await api.Http.SendAsync(request, timeout.Token).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            Send(new { type = "http", id, status = (int)response.StatusCode, body = text });
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+        {
+            if (_life.IsCancellationRequested) return;
+            Send(new { type = "http", id, status = 0, body = e.Message });
+        }
+    }
+
+    // The page may be gone by now; the app is not, so this is an ordinary POST.
+    private async Task BeaconAsync(string url, string body)
+    {
+        var target = Target(url);
+        if (target is null || !Allows("POST", target.AbsolutePath) || !target.AbsolutePath.EndsWith("/commands", StringComparison.Ordinal))
+        {
+            log?.Invoke($"Bridge refused beacon {url}");
+            return;
+        }
+        try
+        {
+            using var content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var cancel = new CancellationTokenSource(RequestTimeout);
+            using var _ = await api.Http.PostAsync(target.PathAndQuery, content, cancel.Token).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+        {
+            log?.Invoke($"Bridge beacon failed: {e.Message}");
+        }
+    }
+
+    private void Listen(int id, string url)
+    {
+        var target = Target(url);
+        if (FormPath is not { } form || target is null || !string.Equals(target.AbsolutePath, form + "/commands/stream", StringComparison.OrdinalIgnoreCase))
+        {
+            log?.Invoke($"Bridge refused stream {url}");
+            Send(new { type = "stream-closed", id });
+            return;
+        }
+        var cancel = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
+        _streams[id] = cancel;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await foreach (var signal in FormSignals.ReadAsync(api.Http, target.AbsolutePath, cancel.Token).ConfigureAwait(false))
+                    Send(new { type = "signal", id, seq = signal.Seq, submitted = signal.Submitted });
+            }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
+            {
+            }
+            // Ended by the server, an error or the network: the page opens it again on its next refresh.
+            if (_streams.TryRemove(id, out _) && !_life.IsCancellationRequested) Send(new { type = "stream-closed", id });
+            cancel.Dispose();
+        });
+    }
+
+    // A path on the app's server; the page's own origin (https://0.0.0.1) means nothing here.
+    private static Uri? Target(string url) =>
+        Uri.TryCreate(new Uri("https://page.invalid"), url, out var uri) && uri.Host == "page.invalid" ? uri : null;
+
+    private static string? Text(JsonElement message, string name) =>
+        message.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private void Send(object message) => send(JsonSerializer.Serialize(message, Json));
+
+    public void Dispose()
+    {
+        _life.Cancel();
+        foreach (var stream in _streams.Values) stream.Cancel();
+        _streams.Clear();
+    }
+}

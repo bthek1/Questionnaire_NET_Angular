@@ -1,5 +1,5 @@
 ---
-applyTo: "Backend/src/FormBuilder.FormApi/Live/**,Backend/src/FormBuilder.FormApi/Api/Controllers/RespondentCommandsController.cs,Backend/src/FormBuilder.FormApi/Commands/Respondents/**,Backend/src/FormBuilder.FormApi/Commands/Forms/SubmitForm.cs,Frontend/forms/src/app/lib/form-stream.ts,Frontend/forms/src/app/lib/command-buffer.ts,Frontend/forms/src/app/survey/recorded-survey.ts"
+applyTo: "Backend/src/FormBuilder.FormApi/Live/**,Backend/src/FormBuilder.FormApi/Api/Controllers/RespondentCommandsController.cs,Backend/src/FormBuilder.FormApi/Commands/Respondents/**,Backend/src/FormBuilder.FormApi/Commands/Forms/SubmitForm.cs,Frontend/forms/src/app/lib/form-stream.ts,Frontend/forms/src/app/lib/command-buffer.ts,Frontend/forms/src/app/survey/recorded-survey.ts,Frontend/forms/src/app/lib/survey-transport.ts"
 description: "Use when changing live updates between open forms: SSE streams, signals, RabbitMQ exchanges and queues, or when a page sends and loads events."
 ---
 
@@ -17,6 +17,7 @@ Design, messages and failure cases: [Backend/README.md](../../Backend/README.md#
 - **A new write to the respondent log must publish.** Otherwise other pages see it only after their 30 s load.
 - **A stream checks access only when it opens.** Making a form type private does not close its open streams. This is safe only while a signal holds no answers, and while `GET .../commands` starts from `ReachableIn(tenant.Id, user)`.
 - Do not hold a `DbContext` query or connection open in a stream.
+- `RecordedSurvey` opens its stream and sends its page-close beacon only through `SURVEY_TRANSPORT` (`lib/survey-transport.ts`): `EventSource` and a keepalive fetch in a browser, the .NET bridge in the mobile app.
 
 To add a message type, a queue or a consumer, follow [messaging.instructions.md](messaging.instructions.md).
 

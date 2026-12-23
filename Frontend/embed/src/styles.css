@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 @import '../../shared/styles/theme.css';
 
-/* Only what the survey bundle renders: SurveyRenderer from the Forms app. */
+/* Only what the survey bundle renders: the survey components of the Forms app and what they use. */
 @source '../../forms/src/app/survey';
+@source '../../forms/src/app/ui/recording-notice.ts';
+@source '../../shared/ui';

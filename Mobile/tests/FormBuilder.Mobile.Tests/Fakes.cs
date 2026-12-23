@@ -42,3 +42,14 @@ public sealed class MemorySettings : ISettings
     public string? Get(string key) => Values.GetValueOrDefault(key);
     public void Set(string key, string value) => Values[key] = value;
 }
+
+public sealed class FakeNavigator : INavigator
+{
+    public List<(FormBuilder.Mobile.Core.Bridge.ShareLink Link, string Title)> Opened { get; } = [];
+
+    public Task OpenFormAsync(FormBuilder.Mobile.Core.Bridge.ShareLink link, string title)
+    {
+        Opened.Add((link, title));
+        return Task.CompletedTask;
+    }
+}

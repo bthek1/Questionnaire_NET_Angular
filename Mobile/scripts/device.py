@@ -77,12 +77,18 @@ def bounds(node: ET.Element) -> tuple[int, int, int, int]:
     return x1, y1, x2, y2
 
 
-def scroll_to(pattern: str, below: str, tries: int = 8) -> ET.Element:
-    """A node with its whole box above the node matching `below`. A web view lists elements under
-    the fold too, and may clamp their bounds to its edge, so a tap on one lands outside the page."""
+def screen_height() -> int:
+    size = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+    return int(size.group(2)) if size else 2400
+
+
+def scroll_to(pattern: str, below: str | None = None, tries: int = 8) -> ET.Element:
+    """A node with its whole box above the node matching `below` (else the lowest fifth of the
+    screen, where the tab bar is). A web view lists elements under the fold too, and may clamp
+    their bounds to its edge, so a tap on one there lands outside the page."""
     for _ in range(tries):
         found = wait_for(pattern, 10)
-        limit = bounds(wait_for(below, 10))[1]
+        limit = bounds(wait_for(below, 10))[1] if below else screen_height() * 4 // 5
         x1, y1, x2, y2 = bounds(found)
         print(f"  {pattern} at [{x1},{y1}][{x2},{y2}], visible above y={limit}")
         if y2 - y1 > 10 and y2 <= limit:
@@ -90,6 +96,11 @@ def scroll_to(pattern: str, below: str, tries: int = 8) -> ET.Element:
         adb("shell", "input", "swipe", str((x1 + x2) // 2 or 160), str(limit * 3 // 4), str((x1 + x2) // 2 or 160), str(limit // 3), "400")
         time.sleep(1)
     fail(f"{pattern!r} stayed below y={limit} after {tries} swipes")
+
+
+def web_field() -> ET.Element:
+    """The first input of the web view. The list's search box is an AutoCompleteTextView."""
+    return next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None) or fail("no text field in the survey")
 
 
 def shot(name: str) -> None:
@@ -190,16 +201,31 @@ def main() -> None:
     ok("the survey rendered in the web view and told the app")
     shot("survey")
     tap(wait_for(r"Your name", 10))
-    field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
-    if field is None:
-        fail("no text field in the survey")
-    tap(field)
+    tap(web_field())
     adb("shell", "input", "text", "Ann")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     tap(scroll_to(r"^Complete$", below=r'^\{"type":"ready"\}$'))
     wait_for(r'"type":"completed".*"name":"Ann"', 30)
     ok("the survey completed and sent its answers to the app")
     shot("survey-done")
+
+    # Last, because it submits the seeded form that the live check listens to.
+    tap(wait_for(r"^Forms$"))
+    tap(wait_for(r"^Mobile check \d", 15))
+    wait_for(r"recorded|Recording", 60)
+    shot("take")
+    tap(wait_for(r"Your name", 30))
+    tap(web_field())
+    adb("shell", "input", "text", "Ann")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap(scroll_to(r"^Complete$"))
+    wait_for(r"^Thank you!$", 30)
+    ok("a public form opened from the list, answered and submitted through the bridge")
+    shot("take-done")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for(r"^Submitted$", 30)
+    ok("back on the list, the form is Submitted")
+    shot("forms-after")
 
 
 if __name__ == "__main__":

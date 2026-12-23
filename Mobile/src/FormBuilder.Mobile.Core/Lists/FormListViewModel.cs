@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FormBuilder.Mobile.Core.Api;
 using FormBuilder.Mobile.Core.Api.Form.Models;
+using FormBuilder.Mobile.Core.Bridge;
 using Microsoft.Kiota.Abstractions;
 
 namespace FormBuilder.Mobile.Core.Lists;
@@ -26,7 +27,7 @@ public sealed record FormRow(string Name, string TypeTitle, FormStatus Status, G
 
 // The public forms of every organisation, as /forms shows them to a visitor: search, status and
 // order, loaded a page at a time as the list scrolls.
-public sealed partial class FormListViewModel(Connections connections, ISettings settings, BuildInfo build) : ObservableObject
+public sealed partial class FormListViewModel(Connections connections, ISettings settings, BuildInfo build, INavigator navigator) : ObservableObject
 {
     public const int PageSize = 25;
 
@@ -118,6 +119,25 @@ public sealed partial class FormListViewModel(Connections connections, ISettings
     {
         if (IsLoading || Error is not null || Items.Count >= Total) return;
         await LoadPageAsync(_page + 1, _load?.Token ?? CancellationToken.None);
+    }
+
+    // The row's status may change while the form is open, so the list loads again on return.
+    public bool NeedsReload { get; private set; }
+
+    [RelayCommand]
+    private async Task OpenAsync(FormRow row)
+    {
+        if (!row.CanOpen) return;
+        NeedsReload = true;
+        await navigator.OpenFormAsync(new ShareLink(row.TenantId!.Value, row.ShareToken!.Value), row.Name);
+    }
+
+    [RelayCommand]
+    private Task ReturnAsync()
+    {
+        if (!NeedsReload) return Task.CompletedTask;
+        NeedsReload = false;
+        return LoadFirstPageAsync();
     }
 
     partial void OnStatusChanged(Choice value) => _ = LoadFirstPageAsync();

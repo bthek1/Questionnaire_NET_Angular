@@ -16,7 +16,11 @@ public partial class FormsPage : ContentPage
 	protected override void OnAppearing()
 	{
 		base.OnAppearing();
-		if (_loaded) return;
+		if (_loaded)
+		{
+			_model.ReturnCommand.Execute(null);
+			return;
+		}
 		_loaded = true;
 		_model.LoadCommand.Execute(null);
 	}

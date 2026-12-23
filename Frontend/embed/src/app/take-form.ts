@@ -1,0 +1,108 @@
+import { Component, computed, inject, input, signal } from '@angular/core'
+import { rxResource } from '@angular/core/rxjs-interop'
+import { firstValueFrom } from 'rxjs'
+import { PublicService, type ShareLink } from '@/api/public.service'
+import { evaluateMetrics } from '@/lib/metrics'
+import { RecordedSurvey } from '@/survey/recorded-survey'
+import { mutation } from '@shared/lib/mutation'
+import { NativeChannel } from './native'
+
+/** The web's take page (pages/take) in the app: the same texts, no links; the app has its own back. */
+@Component({
+  selector: 'app-take-form',
+  imports: [RecordedSurvey],
+  template: `
+    @if (instance.isLoading() && !instance.hasValue()) {
+      <p class="p-6 text-center text-[var(--color-muted-foreground)]">Loading form…</p>
+    } @else if (!instance.hasValue()) {
+      <p class="p-6 text-center font-medium text-red-600" data-testid="take-not-found">
+        Form not found.
+      </p>
+    } @else {
+      @let q = instance.value();
+      @if (submitted()) {
+        <div class="flex flex-col items-center gap-3 p-6 text-center" data-testid="take-done">
+          <h1 class="text-2xl font-semibold">Thank you!</h1>
+          <p class="text-[var(--color-muted-foreground)]">
+            You have completed <span class="font-medium">{{ q.formType?.title ?? 'the form' }}</span
+            >.
+          </p>
+        </div>
+      } @else if (q.submittedAt) {
+        <div class="flex flex-col items-center gap-3 p-6 text-center">
+          <h1 class="text-2xl font-semibold">Already submitted</h1>
+          <p class="text-[var(--color-muted-foreground)]">This form has already been completed.</p>
+        </div>
+      } @else if (submit.error()) {
+        <div class="flex flex-col items-center gap-4 p-6">
+          <p class="font-medium text-red-600">Something went wrong submitting your response.</p>
+          <button
+            type="button"
+            class="text-sm text-[var(--color-primary)] underline"
+            (click)="submit.reset()"
+          >
+            Try again
+          </button>
+        </div>
+      } @else if (q.formType?.formJson; as json) {
+        <div class="p-3">
+          @if (q.formType?.title; as title) {
+            <h1 class="mb-4 text-xl font-semibold">{{ title }}</h1>
+          }
+          @if (!prior.isLoading()) {
+            <app-recorded-survey
+              [surveyJson]="json"
+              [priorAnswers]="priorAnswers()"
+              [link]="link()"
+              (complete)="onComplete($event)"
+              (submittedElsewhere)="instance.set($event)"
+            />
+          }
+        </div>
+      } @else {
+        <p class="p-6 text-center text-[var(--color-muted-foreground)]">
+          This form has no survey content yet.
+        </p>
+      }
+    }
+  `,
+})
+export class TakeForm {
+  readonly link = input.required<ShareLink>()
+  private readonly api = inject(PublicService)
+  private readonly channel = inject(NativeChannel)
+
+  protected readonly instance = rxResource({
+    params: () => this.link(),
+    stream: ({ params }) => this.api.getForm(params),
+  })
+  protected readonly prior = rxResource({
+    params: () => this.link(),
+    stream: ({ params }) => this.api.priorAnswers(params),
+  })
+  protected readonly priorAnswers = computed(() =>
+    this.prior.hasValue() ? this.prior.value() : undefined,
+  )
+  protected readonly submit = mutation(
+    (answers: Record<string, unknown>, metrics: Record<string, unknown>) =>
+      this.api.submitAnswers(this.link(), answers, metrics),
+  )
+  protected readonly submitted = signal(false)
+
+  protected async onComplete(data: object) {
+    const answers = data as Record<string, unknown>
+    const json = this.instance.value()?.formType?.formJson
+    const metrics = Object.fromEntries(
+      (json ? evaluateMetrics(json, answers) : []).map((m) => [m.name, m.value]),
+    )
+    await this.submit.run(answers, metrics).catch(() => undefined)
+    if (this.submit.success()) {
+      this.submitted.set(true)
+      this.channel.send({ type: 'submitted' })
+      return
+    }
+    // Someone else may have submitted the form first; then a retry can never succeed.
+    const form = await firstValueFrom(this.api.getForm(this.link())).catch(() => null)
+    if (form?.submittedAt) this.instance.set(form)
+  }
+}
