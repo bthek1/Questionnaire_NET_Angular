@@ -58,12 +58,18 @@ def tap(node: ET.Element) -> None:
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
-def text_field(pattern: str = "") -> ET.Element:
-    """The first text field on screen whose text matches."""
-    for node in nodes():
-        if re.search(r"EditText|AutoCompleteTextView", node.get("class", "")) and re.search(pattern, label(node)):
-            return node
-    fail(f"no text field matching {pattern!r}")
+def text_field(pattern: str = "", seconds: float = 10) -> ET.Element:
+    """The first text field whose text, description or hint matches, waiting up to `seconds`."""
+    end = time.monotonic() + seconds
+    seen: list[str] = []
+    while time.monotonic() < end:
+        fields = [n for n in nodes() if re.search(r"EditText|AutoCompleteTextView", n.get("class", ""))]
+        for node in fields:
+            if any(re.search(pattern, node.get(a) or "") for a in ("text", "content-desc", "hint")):
+                return node
+        seen = [f"{n.get('class')} text={n.get('text')!r} desc={n.get('content-desc')!r} hint={n.get('hint')!r}" for n in fields]
+        time.sleep(0.5)
+    fail(f"no text field matching {pattern!r}; fields: {seen}")
 
 
 def bounds(node: ET.Element) -> tuple[int, int, int, int]:
