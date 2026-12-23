@@ -54,8 +54,31 @@ def wait_for(pattern: str, seconds: float = 30) -> ET.Element:
 
 
 def tap(node: ET.Element) -> None:
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
+    x1, y1, x2, y2 = bounds(node)
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+
+
+def bounds(node: ET.Element) -> tuple[int, int, int, int]:
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
+    return x1, y1, x2, y2
+
+
+def scroll_to(pattern: str, tries: int = 8) -> ET.Element:
+    """A node inside the visible web view. A web view lists elements below the fold too, so a tap
+    on one there lands outside the page."""
+    for _ in range(tries):
+        found = wait_for(pattern, 10)
+        view = next((n for n in nodes() if n.get("class") == "android.webkit.WebView"), None)
+        if view is None:
+            return found
+        vx1, vy1, vx2, vy2 = bounds(view)
+        _, y1, _, y2 = bounds(found)
+        if vy1 <= y1 and y2 <= vy2:
+            return found
+        x = (vx1 + vx2) // 2
+        adb("shell", "input", "swipe", str(x), str(vy1 + (vy2 - vy1) * 3 // 4), str(x), str(vy1 + (vy2 - vy1) // 4), "300")
+        time.sleep(0.5)
+    fail(f"{pattern!r} stayed outside the web view after {tries} swipes")
 
 
 def shot(name: str) -> None:
@@ -147,7 +170,7 @@ def main() -> None:
     tap(field)
     adb("shell", "input", "text", "Ann")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    tap(wait_for(r"^Complete$"))
+    tap(scroll_to(r"^Complete$"))
     wait_for(r'"type":"completed".*"name":"Ann"', 30)
     ok("the survey completed and sent its answers to the app")
     shot("survey-done")
