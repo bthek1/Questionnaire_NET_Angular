@@ -1,0 +1,28 @@
+---
+applyTo: 'Mobile/**,Frontend/embed/**'
+description: 'Use when changing the MAUI mobile app, its Core library, its API clients or the survey bundle it shows.'
+---
+
+# Mobile app (MAUI)
+
+Overview, commands and the emulator setup: [Docs/mobile.md](../../Docs/mobile.md). Plan: issue #29.
+
+## Rules
+
+- Run `dotnet` for the app from `Mobile/`. `Mobile/global.json` selects the .NET 11 SDK; from the repo root you get .NET 10, and the Android build fails.
+- The app only signs people in and completes forms and batteries. Never add a screen that creates, edits or deletes; the web app owns those.
+- Put logic in `FormBuilder.Mobile.Core` (view models, HTTP, state), never in a page's code-behind. Core has no MAUI reference: a platform service gets an interface in Core (`ISecretStore`, `ISettings`) and its MAUI version in `FormBuilder.Mobile/Services/`.
+- View models use CommunityToolkit.Mvvm partial properties (`[ObservableProperty] public partial string X { get; set; }`) and `[RelayCommand]`. Pages bind with `x:DataType` (compiled bindings), take their view model in the constructor, and give every control a test needs an `AutomationId`.
+- One `CookieJar` and one `CookieContainer` for the life of the app. Never create a second `HttpClient` handler with its own cookies, and never log in without `useCookies=true` (the API refuses bearer tokens).
+- Plain `http` only in debug builds: `ServerAddress.Parse(..., allowPlainHttp)` and `UsesCleartextTraffic` in `MainApplication` both follow `DEBUG`.
+- Never edit `Core/Api/Form/` or `Core/Api/Auth/`: Kiota writes them. A new endpoint goes in the path list of `Mobile/scripts/api.sh`, then `just mobile-api`.
+- The survey bundle (`Frontend/embed/`) imports survey code from the Forms app (`@/survey/...`, `@/lib/...`). Change that code in the Forms app, with its specs, not a copy in `embed/`. It uses `survey-core.fontless.min.css` and a strict Content Security Policy: it loads nothing from outside the app.
+- The web view never receives a cookie or a token. From phase 2, every request from it goes through the bridge, which passes only the share-token endpoints under `/api/tenants/{tenant}/forms/by-token/{token}/`.
+
+## Tests
+
+- Core: xUnit in `Mobile/tests/FormBuilder.Mobile.Tests/`, with `FakeHandler` for HTTP and `MemoryStore` for secrets. Assert the exact text a user sees.
+- A test against real APIs is a `[LiveApiFact]`: skipped unless `MOBILE_API_URL` is set, run by `just mobile-test-live`. It cleans up what it creates.
+- The survey bundle: Vitest specs next to the code in `Frontend/embed/src/`, run by `just mobile-test`.
+- On a device: `Mobile/scripts/smoke.sh <apk>` (CI runs it on an emulator). Check every changed screen with `just mobile-shot <name>` at phone size, in light and dark mode, and look at the image.
+- After a change: `just mobile-test`, `just mobile-build`, `just mobile-api-check`, `just lint`.

@@ -1,6 +1,6 @@
 # Form Builder — Agent Instructions
 
-Two Angular 22 apps (`Frontend/`) for building, sharing and scoring forms with **SurveyJS**, on an ASP.NET Core API (`Backend/`): the Forms app (`Frontend/forms/src/`, at `/`) and the auth app (`Frontend/auth/`, under `/auth/`: sign in, register, forgot and reset password), with shared code in `Frontend/shared/` (issue #28). Project history is in the closed `plan` issues (`gh issue list --label plan --state closed`) and the milestone "Backend: Django to .NET". See [Docs/SurveyJS/](Docs/SurveyJS/README.md) for the SurveyJS packages.
+Two Angular 22 apps (`Frontend/`) for building, sharing and scoring forms with **SurveyJS**, on an ASP.NET Core API (`Backend/`): the Forms app (`Frontend/forms/src/`, at `/`) and the auth app (`Frontend/auth/`, under `/auth/`: sign in, register, forgot and reset password), with shared code in `Frontend/shared/` (issue #28). A MAUI mobile app (`Mobile/`, issue #29) is a client portal on the same APIs: sign in, and complete forms and batteries. Project history is in the closed `plan` issues (`gh issue list --label plan --state closed`) and the milestone "Backend: Django to .NET". See [Docs/SurveyJS/](Docs/SurveyJS/README.md) for the SurveyJS packages.
 
 ---
 
@@ -55,11 +55,28 @@ just audit-report   # change history (command_log) rows and bytes per tenant, pe
 - EF SQL logging (`Microsoft.EntityFrameworkCore.Database.Command`) is at `Warning` in `appsettings*.json`. Set it to `Information` to see the SQL. Development logs are single-line with a timestamp.
 - `just dev` frees ports 8000, 8100 and 4200 when it exits. Do not run it while other agents use servers on those ports.
 - `Backend/docker-compose.yml` holds Postgres, an opt-in `rabbitmq` service (`--profile mq`) and an opt-in `api` service (`--profile api`, built from `Backend/Dockerfile`). The compose project name `backend` comes from the folder name and owns the dev DB volume, so do not move the file.
-- API conventions (controller actions, problem+json errors, typed requests checked by `[ApiController]`, `TypedResults`, OpenAPI at `/openapi/v1.json`, `TimeProvider`, snake case names) are in [Backend/README.md](Backend/README.md#api-conventions). The Angular app is the only client: change the API, run `just api-types`, then change the Angular service and spec and the e2e seeds in the same step. See [openapi-types.instructions.md](.github/instructions/openapi-types.instructions.md).
+- API conventions (controller actions, problem+json errors, typed requests checked by `[ApiController]`, `TypedResults`, OpenAPI at `/openapi/v1.json`, `TimeProvider`, snake case names) are in [Backend/README.md](Backend/README.md#api-conventions). The Angular apps and the mobile app are the clients: change the API, run `just api-types`, then change the Angular service and spec and the e2e seeds in the same step, and run `just mobile-api` when the change touches a path in `Mobile/scripts/api.sh` (`just mobile-api-check` fails otherwise). See [openapi-types.instructions.md](.github/instructions/openapi-types.instructions.md).
 - API routes have no trailing slash (DRF needed one; ASP.NET routing does not). Write URLs without it in services, specs and e2e seeds.
 - Write a rename migration as SQL renames (EF would drop and rebuild keys). `SchemaTests` fails if the names in a new database drift from the models.
 - Use "form", never "questionnaire", in new code, routes, tables and UI text. Only the local database credentials keep the old word (a new name would not work with an existing Docker volume).
 - The API's endpoints are controller actions (issue #25), and their writes go through commands (below); add one with [add-endpoint.prompt.md](.github/prompts/add-endpoint.prompt.md).
+
+### Mobile
+
+`Mobile/` holds the MAUI 11 app (issue #29). `Mobile/global.json` selects the .NET 11 SDK and the root `global.json` keeps the backend on .NET 10, so run every mobile command from `Mobile/` (the recipes do). Details, the emulator in an LXC container and scrcpy: [Docs/mobile.md](Docs/mobile.md).
+
+```bash
+just mobile-setup      # .NET 11 SDK, maui-android, OpenJDK 21, Android SDK, emulator (no sudo, safe to run again)
+just mobile-build      # survey bundle (ng build embed) + debug Android build
+just mobile-test       # Core xUnit tests + survey bundle specs, under the test lock
+just mobile-test-live  # Core tests against own AuthApi :8110 and FormApi :8010
+just mobile-coverage   # Core line coverage table (98.3% at last run, target 90%)
+just mobile-api        # regenerate the Kiota clients; just mobile-api-check fails on drift
+just mobile-emulator   # headless emulator (needs /dev/kvm); just mobile-run installs and starts the app
+```
+
+- The release build (`just mobile-release <server>`) runs with `-m:1`: the trimmer was OOM-killed (exit 137) beside other work.
+- The generated clients in `Mobile/src/FormBuilder.Mobile.Core/Api/` are never edited by hand. A new endpoint for the app goes in the path list of `Mobile/scripts/api.sh`.
 
 > **Repo layout**: the root `package.json` and `pnpm-workspace.yaml` delegate to the single `Frontend` package. `pnpm-workspace.yaml` also registers the `survey-angular-ui` patch.
 
@@ -103,6 +120,7 @@ Overview diagram (frontend, API routes, DB schema, event log flow): [Docs/archit
 | A database per tenant | Issue #22. The auth database (`form_builder_auth`, `AuthDbContext`) holds the users and the names of the tenants; the catalog (`form_builder_catalog`, `RegistryDbContext`) lists the tenant databases; `TenantDbContext` connects to `tenant_<id>` of `CurrentTenant`. The first signed-in request that needs the tenant database adds the tenant to the catalog (`TenantProvisioner.RegisterAsync`). Outside a request, use `scopes.CreateTenantScope(id)`, and `scope.GetBackgroundDb()` for work that visits many tenants. `TenantProvisioner` creates the database of a new tenant; until then, handlers that take a `TenantDbContext` answer 503 and `apiInterceptor` sends the request again. Never call `MigrateAsync` in a request ([Backend/README.md](Backend/README.md#a-database-per-tenant)) | `Backend/src/FormBuilder.FormApi/Data/TenantProvisioner.cs`, `Backend/src/FormBuilder.FormApi/Data/Database.cs`, `OrganisationSetup` in `Frontend/forms/src/app/api/http.ts` |
 | Visitor access | `form_types.is_public` (default true; chosen on `/form-types/new`, switched in the builder or with the toggle in the form type list). Private: only the users of the tenant create or open its forms, also with a share token; everyone else gets 404. A battery is private when one of its form types is. Start every share-token endpoint from `ReachableIn(tenant.Id, user)`: a token works only under the URL of its own tenant. Public: anyone can open every form and change its answers until it is submitted; several visitors share one form. The public list returns the share token of each unsubmitted form, so a token is not a secret: an endpoint that takes one must not return submitted answers to anyone but the owner ([Backend/README.md](Backend/README.md#visitor-access)) | `Backend/src/FormBuilder.FormApi/Api/Controllers/FormsController.cs`, `FormDto.ForVisitor` in `Backend/src/FormBuilder.FormApi/Api/Dtos.cs` |
 | Form and battery lists | One page component each, for the owner (`/forms`, `/batteries` with a session), for a visitor (the same URLs without one) and for the public page (`/o/:tenant/forms`, `/o/:tenant/batteries`). Both get the same layout (type list with counts, columns, controls); `visitor()` (a `tenant` input, or no session) decides the rows and the row actions. Give a new column or control to all. The public lists return `ForVisitor` rows to everyone, also to the tenant's own users: it blanks answers, metrics, questions and the share tokens of submitted forms and of batteries. Never return the full DTO there | `Frontend/forms/src/app/pages/forms/list.page.ts`, `Frontend/forms/src/app/pages/batteries/list.page.ts`, `Backend/src/FormBuilder.FormApi/Api/Dtos.cs` |
+| Mobile app | Issue #29. MAUI 11 shell and XAML pages over `FormBuilder.Mobile.Core` (a plain `net11.0` library: view models, `CookieJar`, Kiota clients, `FormSignals`), tested on Linux without a device. Sign-in uses the browser's cookies in one `CookieContainer`, saved in `SecureStorage`; the API's ban on bearer tokens stays. Surveys render in a `HybridWebView` from `Frontend/embed/`, the third Angular project, which reuses the Forms app's survey components and never holds a cookie | `Mobile/`, `Frontend/embed/`, [Docs/mobile.md](Docs/mobile.md) |
 | Brand assets | SVG logo, wordmark and favicon ([brand guide](Docs/GUIDE_BRAND_DESIGN.md#logo)); the PDF embeds a copy of the mark | `Frontend/public/*.svg`, `Backend/src/FormBuilder.FormApi/Pdf/logo-mark.svg` |
 | Visitor writes | On the public page anyone creates forms and batteries of the tenant's public types, and `PATCH .../by-token/:token` renames them. These rows are `created_by_visitor`, also when a user of the tenant made them there: renaming needs it, and their answers are never prior answers. `POST /api/forms` and `POST /api/batteries` are for the owner and take only own types. `CreatedInstances` keeps the share tokens in `localStorage`; the public lists show Rename, and for batteries Open, only for those rows. No delete, no type writes ([Backend/README.md](Backend/README.md#visitor-writes)) | `Frontend/forms/src/app/lib/created-instances.ts`, `Frontend/forms/src/app/pages/instances/` |
 
@@ -233,7 +251,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 667 frontend unit tests: 634 in the Forms run (`shared/` included, 54 files) and 33 in the auth app (4 files); 575 backend tests; 59 Playwright tests plus the `setup` project.
+- **Counts**: 667 frontend unit tests: 634 in the Forms run (`shared/` included, 54 files) and 33 in the auth app (4 files); 575 backend tests; 59 Playwright tests plus the `setup` project; 23 mobile Core tests (the 2 `LiveApiTests` run only with `MOBILE_API_URL`) and 2 survey bundle specs.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `forms/src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `forms/src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=forms/src/app/pages/**/*.spec.ts'`, then `just test '--include=forms/src/app/{lib,api,ui,survey,builder,layouts}/**/*.spec.ts' '--include=forms/src/app/*.spec.ts' '--include=../../shared/**/*.spec.ts'`, then `just test-auth`. `ng test` resolves `--include` from the workspace root for a path under the project's own `src/`, and from that `src/` for any other, hence `../../shared`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
@@ -368,6 +386,7 @@ When any of the triggers below apply, create the file immediately alongside the 
 | [`.github/instructions/commands.instructions.md`](.github/instructions/commands.instructions.md) | FormApi writes: commands, handlers, `CommandResult` mapping, side-effect order, `IAuditedCommand` for the change history |
 | [`.github/instructions/dependency-injection.instructions.md`](.github/instructions/dependency-injection.instructions.md) | Autofac modules: what goes in a module, lifetimes, services that tests replace |
 | [`.github/instructions/auth.instructions.md`](.github/instructions/auth.instructions.md) | New endpoints (public list), owner queries (`OwnedBy`), guarded routes, tests and e2e with a session |
+| [`.github/instructions/maui.instructions.md`](.github/instructions/maui.instructions.md) | The mobile app: SDK selection, Core versus app code, cookies, generated clients, the survey bundle, tests |
 | [`.github/instructions/git-safety.instructions.md`](.github/instructions/git-safety.instructions.md) | No git write operations |
 | [`.github/prompts/add-route.prompt.md`](.github/prompts/add-route.prompt.md) | Scaffold a lazy page route and its spec |
 | [`.github/prompts/add-api-service.prompt.md`](.github/prompts/add-api-service.prompt.md) | Add an `HttpClient` service, types and spec |
