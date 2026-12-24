@@ -98,9 +98,15 @@ def scroll_to(pattern: str, below: str | None = None, tries: int = 8) -> ET.Elem
     fail(f"{pattern!r} stayed below y={limit} after {tries} swipes")
 
 
-def web_field() -> ET.Element:
-    """The first input of the web view. The list's search box is an AutoCompleteTextView."""
-    return next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None) or fail("no text field in the survey")
+def web_field(seconds: float = 10) -> ET.Element:
+    """The first input of the web view, waiting up to `seconds`: a dump taken while the keyboard
+    opens can miss it. The list's search box is an AutoCompleteTextView."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if field := next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None):
+            return field
+        time.sleep(0.5)
+    fail(f"no text field in the survey; classes on screen: {sorted({n.get('class', '') for n in nodes()})}")
 
 
 def shot(name: str) -> None:
