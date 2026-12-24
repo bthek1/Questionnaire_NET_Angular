@@ -103,7 +103,7 @@ def web_field(seconds: float = 10) -> ET.Element:
     opens can miss it. The list's search box is an AutoCompleteTextView."""
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        if field := next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None):
+        if (field := next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)) is not None:
             return field
         time.sleep(0.5)
     fail(f"no text field in the survey; classes on screen: {sorted({n.get('class', '') for n in nodes()})}")
