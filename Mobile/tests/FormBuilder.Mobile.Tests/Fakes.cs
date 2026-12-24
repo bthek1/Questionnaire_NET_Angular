@@ -75,4 +75,30 @@ public sealed class FakeNavigator : INavigator
         Lists.Add(("batteries", tenant));
         return Task.CompletedTask;
     }
+
+    // The sign-in screens opened, and the email given to the last one.
+    public List<SignInScreen> SignIn { get; } = [];
+    public string? SignInEmail { get; private set; }
+    public int Closed { get; private set; }
+
+    public Task OpenSignInAsync(SignInScreen screen, string email = "")
+    {
+        SignIn.Add(screen);
+        SignInEmail = email;
+        return Task.CompletedTask;
+    }
+
+    public Task CloseSignInAsync()
+    {
+        Closed++;
+        return Task.CompletedTask;
+    }
+
+    public Action? FormsClosed { get; set; }
+
+    public Task CloseFormsAsync()
+    {
+        FormsClosed?.Invoke();
+        return Task.CompletedTask;
+    }
 }

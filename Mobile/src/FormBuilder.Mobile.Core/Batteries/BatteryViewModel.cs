@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FormBuilder.Mobile.Core.Accounts;
 using FormBuilder.Mobile.Core.Api;
 using FormBuilder.Mobile.Core.Bridge;
 using FormBuilder.Mobile.Core.Links;
@@ -9,7 +10,7 @@ namespace FormBuilder.Mobile.Core.Batteries;
 
 // The web's take-battery page: the first form that is not submitted, one at a time, then "All
 // done!". It loads the battery again after each form, so forms that others submit are skipped.
-public sealed partial class BatteryViewModel(Connections connections, ISettings settings, BuildInfo build) : ObservableObject
+public sealed partial class BatteryViewModel(Connections connections, ISettings settings, BuildInfo build, INavigator navigator) : ObservableObject
 {
     private ShareLink? _battery;
 
@@ -43,6 +44,18 @@ public sealed partial class BatteryViewModel(Connections connections, ISettings 
     [ObservableProperty]
     public partial bool CanRetry { get; set; }
 
+    [ObservableProperty]
+    public partial bool CanSignIn { get; private set; }
+
+    private readonly SignInReturn _signIn = new(navigator, connections.Session);
+
+    [RelayCommand]
+    private Task SignInAsync() => _signIn.AskAsync();
+
+    // The screen shows again.
+    [RelayCommand]
+    private Task ReturnAsync() => _signIn.Succeeded() ? LoadAsync() : Task.CompletedTask;
+
     public bool HasError => Error is not null;
     public bool HasSlot => Slot is not null && Error is null;
 
@@ -59,10 +72,12 @@ public sealed partial class BatteryViewModel(Connections connections, ISettings 
         if (_battery is not { } link) return;
         IsLoading = true;
         Error = Hint = null;
-        CanRetry = false;
+        CanRetry = CanSignIn = false;
         try
         {
-            var battery = await connections.Saved(settings, build).Form.Api.Tenants[link.Tenant].Batteries.ByToken[link.Token].GetAsync();
+            var api = connections.Saved(settings, build);
+            await api.Session.LoadAsync();
+            var battery = await api.Form.Api.Tenants[link.Tenant].Batteries.ByToken[link.Token].GetAsync();
             var slots = battery?.Forms ?? [];
             var open = slots.Where(s => s.SubmittedAt is null).OrderBy(s => s.Order ?? int.MaxValue).ToList();
             if (!string.IsNullOrEmpty(battery?.Name)) Title = battery.Name;
@@ -75,6 +90,7 @@ public sealed partial class BatteryViewModel(Connections connections, ISettings 
         {
             Error = OpenLinkViewModel.NotFound(LinkKind.Battery);
             Hint = OpenLinkViewModel.NotFoundHint(LinkKind.Battery);
+            CanSignIn = !connections.Session.IsSignedIn;
         }
         catch (Exception e) when (e is HttpRequestException or ApiException or TaskCanceledException or FormatException)
         {

@@ -2,6 +2,7 @@
 # The Core tests against real APIs, as the app on a phone would call them through the dev proxy.
 # Starts its own AuthApi (:8110) and FormApi (:8010), so it never touches the servers of just dev.
 # Needs Postgres (just db-up) and the e2e owner account (Frontend/e2e/auth.setup.ts).
+# The test with a second organisation also needs the mobile check account (Mobile/scripts/seed.sh).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 logs=$(mktemp -d)

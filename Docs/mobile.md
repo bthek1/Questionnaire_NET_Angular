@@ -21,6 +21,30 @@ The API refuses bearer tokens, so the app signs in like a browser: `POST /api/au
 
 The web view never gets a cookie or a token. It sends every request through the bridge to .NET.
 
+### The session
+
+`UserSession` (Core, one for the life of the app, `Connections.Session`) knows who is signed in, by the rules of the web's `AuthService`. `SessionHandler` sits above the cookie handler in the one `HttpClient`, so the lists, the survey bridge and the live stream all follow the rules of the web's `apiInterceptor`:
+
+| When | What happens |
+|---|---|
+| App start | `LoadAsync` asks for a token, once, before the first list. Without a `session` cookie it asks nothing, so a visitor's first screen does not wait. When the server does not answer, the app goes on as a visitor and asks again at the next load |
+| A minute before the token expires | It renews, but not in the background. When the app comes back, it renews at once if that is due |
+| 401 `session-expired` | One renewal, shared by all requests that failed at the same time, then each is sent again. If the session has ended, it is sent as a visitor's, and an own list turns into the public one |
+| 401 `session-expired`, and the auth side does not answer | The session stays, and the caller gets the 401. The next try is in 30 s |
+| Any other 401 while signed in | The session has ended |
+| 503 `setting-up` | The request is sent again every second, 30 times at most, while the list says "Setting up your organisation. This takes a few seconds." |
+| Sign out | Open forms close first, because a private form sends its last events with the session. Then `logout`, and every cookie goes, also `visitor`, whatever the server answered |
+
+The generated clients drop the body of a status that is not in the OpenAPI document, and a failed sign-in is one. So calls whose error text a person sees go through `ApiConnection.CallAsync`, which throws an `ApiError` with the server's text.
+
+### The screens
+
+The Account tab shows the account (email, confirmation, change password, Sign out) or the way to sign in. The four sign-in screens (`SignInFormPage`) have the texts and checks of the web's auth app. One is open at a time, on top of the screen that asked for it: a link to another replaces it (`../`), and signing in closes it. That is the web's `returnUrl`.
+
+A private form or battery answers 404 to a visitor, like a missing one. The screen then offers to sign in, as the web's `NotFoundHint` does, and tries again when the person comes back signed in (`SignInReturn`). In the survey page the button is part of the bundle: it sends `sign-in`, and `signed-in` comes back.
+
+A text field gets its name for screen readers through `SemanticProperties.Hint` (`FormEntry`), never `Description`: MAUI puts a description in front of the field's text for accessibility services, and that gave them the password in clear.
+
 ## Share links
 
 The Open link tab takes a pasted share link. A phone link `formbuilder://o/<tenant>/take/<token>` (the web's path under the app's own scheme; `MainActivity` has the intent filter) lands on the same tab, so a link that fails shows its message there. `ShareLinkText.Parse` (Core) reads both, and also the old `/take/<token>`, which has no organisation: `OpenLinkViewModel` asks `/api/share-links/{token}` for it, and a 404 says "Form not found." with the web's hint. A new link opens the survey screen at once, and the survey bundle says "Form not found." itself. The host of a pasted link is ignored: the app asks its own server, which knows no other server's tokens. A battery link opens the battery screen, which says "Battery not found." itself. The public page of an organisation (`/o/<tenant>`, `/o/<tenant>/forms`, `/o/<tenant>/batteries`) opens its list.
@@ -33,7 +57,9 @@ The Forms and Batteries tabs share `ListViewModel` (Core: search, status, order,
 
 With `Tenant` set, a list view model shows one organisation (`/api/tenants/{tenant}/forms`), names it, and leads to its other list, as the web's public page does. The pages are the same ones, registered under a second route (`FormsPage.Route`).
 
-A row of the Batteries tab does not open. The API blanks the share tokens of public batteries, and the web opens one from its list only in the browser that created it, which the app never does. So a battery opens from its link.
+Signed in, both tabs show the rows of the own organisation (`GET /api/forms`, `GET /api/batteries`), private ones included and marked "Private". A picker switches to the public rows of all organisations. An own row opens until it is submitted; there is no delete, deploy or results. The tabs load again when they show and someone signed in or out meanwhile.
+
+A public row of the Batteries tab does not open. The API blanks the share tokens of public batteries, and the web opens one from its list only in the browser that created it, which the app never does. So a battery opens from its link.
 
 `TakeBatteryPage` follows the web's take-battery page. `BatteryViewModel` loads the battery and picks the first form that is not submitted ("Survey 1 of 2"). When the survey page says `submitted`, it loads the battery again and `SurveyBridge.Open` shows the next form in the same web view, then "All done!". As a slot (`slot: true` in the `open` message) a form asks for no prior answers, has no title of its own, and also goes on when someone else submitted it.
 
@@ -45,7 +71,8 @@ Open on a row of the Forms tab pushes the Take page: a `HybridWebView` with the 
 
 | Page to .NET | .NET to page | Purpose |
 |---|---|---|
-| `hello` | `open` with `{ tenant, token }`, or `null` for the sample, and `slot` | which form to show; again for each next form of a battery |
+| `hello` | `open` with `{ tenant, token }`, or `null` for the sample, `slot` and `signedIn` | which form to show; again for each next form of a battery |
+| `sign-in` | `signed-in` | a visitor did not find the form: open the sign-in screen, and load the form again after it |
 | `http` (`id`, `method`, `url`, `body`) | `http` (`id`, `status`, `body`) | every `HttpClient` request (`BridgeBackend`) |
 | `stream-open`, `stream-close` (`id`, `url`) | `signal` (`id`, `seq`, `submitted`), `stream-closed` | the live stream (`FormStream` in a browser) |
 | `beacon` (`url`, `body`) | none | the page-close send (a keepalive fetch in a browser) |
@@ -86,11 +113,11 @@ just mobile-appium      # Appium tests of the installed app (needs just dev, and
 just mobile-shot name   # screenshot of the device to Mobile/test-results/screenshots/
 ```
 
-`Mobile/scripts/device.py <apk> [--server URL] [--live]` installs an APK built with `-p:EmbedAssembliesIntoApk=true` (a debug build leaves the assemblies out for fast deployment, and a plain install of it cannot start) and starts the app on the running emulator or phone and drives it through `adb` and `uiautomator`: the first screen, the public form list (with the cold start time; search with no matches and Clear filters), both APIs through the app's own HTTP stack, the live stream of an open public form, the sample survey in the web view, answered and completed, pasted links to no form on the Open link tab ("Form not found." from the survey screen and from the old-link lookup), a `formbuilder://` link from `am start` that opens the seeded form, another person's answer that appears in it, also one given while the app was in the background, `CloseForm` in the log after going back and after a second link, the seeded form opened from the list, answered and submitted through the bridge, then shown as Submitted, and last a battery of two forms, left in between and opened again, up to "All done!" and Complete in the list. `--only batteries` runs just that part. Screenshots go to `Mobile/test-results/screenshots/`. `Mobile/scripts/seed.sh [origin]` makes the open public form and a battery type (account `mobile-check@example.com`). `just mobile-check` runs both against `just dev`. CI (`.github/workflows/mobile.yml`) runs the same on an emulator, with its own Postgres, APIs and Forms dev server, and then the Appium tests.
+`Mobile/scripts/device.py <apk> [--server URL] [--live]` installs an APK built with `-p:EmbedAssembliesIntoApk=true` (a debug build leaves the assemblies out for fast deployment, and a plain install of it cannot start) and starts the app on the running emulator or phone and drives it through `adb` and `uiautomator`: the first screen, the public form list (with the cold start time; search with no matches and Clear filters), both APIs through the app's own HTTP stack, the live stream of an open public form, the sample survey in the web view (Survey check on the Server tab), answered and completed, the sign-in screen and its checks, pasted links to no form on the Open link tab ("Form not found." from the survey screen and from the old-link lookup), a `formbuilder://` link from `am start` that opens the seeded form, another person's answer that appears in it, also one given while the app was in the background, `CloseForm` in the log after going back and after a second link, the seeded form opened from the list, answered and submitted through the bridge, then shown as Submitted, and last a battery of two forms, left in between and opened again, up to "All done!" and Complete in the list. `--only batteries` runs just that part. Screenshots go to `Mobile/test-results/screenshots/`. `Mobile/scripts/seed.sh [origin]` makes the open public form and a battery type (account `mobile-check@example.com`). `just mobile-check` runs both against `just dev`. CI (`.github/workflows/mobile.yml`) runs the same on an emulator, with its own Postgres, APIs and Forms dev server, and then the Appium tests.
 
 ### Appium tests
 
-`Mobile/scripts/appium.sh` installs a pinned Appium and its UiAutomator2 driver in `~/.cache/inform-appium` on the first run, starts the server, runs pytest on `Mobile/tests/device/`, and stops the server. It tests the app that is installed on the device, so run `just mobile-check` first after a change. Appium downloads the chromedriver for the device's WebView. The whole suite takes about 4 minutes; `-s` prints the times.
+`Mobile/scripts/appium.sh` installs a pinned Appium and its UiAutomator2 driver in `~/.cache/inform-appium` on the first run, starts the server, runs pytest on `Mobile/tests/device/`, and stops the server. It tests the app that is installed on the device, so run `just mobile-check` first after a change. Appium downloads the chromedriver for the device's WebView. The whole suite takes about 6 minutes; `-s` prints the times.
 
 | Test | Shows |
 |---|---|
@@ -102,6 +129,11 @@ just mobile-shot name   # screenshot of the device to Mobile/test-results/screen
 | `test_list_of_one_organisation` | both public lists of an organisation, from a link |
 | `test_live_updates_arrive_within_a_second` | 40 answers of someone else, p95 under 1 s |
 | `test_jump_back` | look back in the history, change the answer, one `JumpTo`, submit |
+| `test_sign_up_private_form_restart_reset_sign_out` | a new account, still signed in after a restart, a private form of the own organisation completed, another organisation's private form "not found", confirm the email, sign out, reset the password with the emailed code, sign in; no password for accessibility services |
+| `test_sign_in_returns_to_the_private_form` | a visitor's link to a private form, wrong password, sign in, the form; signing out logs `CloseForm` first |
+| `test_an_own_battery_opens_from_the_list` | an own battery opens, and the picker leads to everyone's |
+
+The sign-up test leaves one new account and its organisation behind on each run (`appium-<time>@example.com`), because no endpoint deletes an account. It reads the confirmation link and the reset code from the development mailbox.
 
 CI's emulator has a screen of 320 x 640. To see what CI sees: `adb shell wm size 320x640` and `adb shell wm density 160`; `reset` in place of the value undoes it.
 

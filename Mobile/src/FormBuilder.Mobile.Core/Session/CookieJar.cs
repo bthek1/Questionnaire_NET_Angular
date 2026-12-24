@@ -39,6 +39,10 @@ public sealed class CookieJar(ISecretStore store)
         }
     }
 
+    // Whether the auth side would get a session cookie; the session behind it may have ended.
+    public bool HasSession(Uri origin) =>
+        Container.GetCookies(new Uri(origin, "/api/auth/token")).Any(c => c.Name == "session");
+
     public Task SaveAsync()
     {
         var cookies = Container.GetAllCookies()

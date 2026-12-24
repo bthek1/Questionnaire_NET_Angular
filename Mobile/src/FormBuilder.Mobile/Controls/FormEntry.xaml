@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView
+    x:Class="FormBuilder.Mobile.Controls.FormEntry"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:controls="clr-namespace:FormBuilder.Mobile.Controls"
+    x:Name="Field"
+    x:DataType="controls:FormEntry">
+
+    <!-- Hint, not Description: MAUI puts a description in front of the text it gives to accessibility
+         services, and that text is the password in clear. -->
+    <VerticalStackLayout Spacing="4">
+        <Label Text="{Binding Label, Source={x:Reference Field}}" FontAttributes="Bold" />
+        <Entry
+            Text="{Binding Value.Text, Source={x:Reference Field}}"
+            IsPassword="{Binding IsPassword, Source={x:Reference Field}}"
+            Keyboard="{Binding Keyboard, Source={x:Reference Field}}"
+            IsTextPredictionEnabled="False"
+            IsSpellCheckEnabled="False"
+            SemanticProperties.Hint="{Binding Label, Source={x:Reference Field}}" />
+        <Label
+            Text="{Binding Value.Error, Source={x:Reference Field}}"
+            IsVisible="{Binding Value.HasError, Source={x:Reference Field}}"
+            FontSize="13"
+            Style="{StaticResource ErrorText}" />
+        <Label
+            Text="{Binding Hint, Source={x:Reference Field}}"
+            FontSize="13"
+            TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}">
+            <Label.Triggers>
+                <DataTrigger TargetType="Label" Binding="{Binding Hint, Source={x:Reference Field}}" Value="">
+                    <Setter Property="IsVisible" Value="False" />
+                </DataTrigger>
+                <DataTrigger TargetType="Label" Binding="{Binding Value.HasError, Source={x:Reference Field}}" Value="True">
+                    <Setter Property="IsVisible" Value="False" />
+                </DataTrigger>
+            </Label.Triggers>
+        </Label>
+    </VerticalStackLayout>
+</ContentView>

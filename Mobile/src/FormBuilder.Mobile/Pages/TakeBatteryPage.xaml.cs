@@ -14,8 +14,8 @@ public partial class TakeBatteryPage : SurveyPage, IQueryAttributable
 	private readonly BatteryViewModel _model;
 	private bool _opened;
 
-	public TakeBatteryPage(BatteryViewModel model, Connections connections, ISettings settings, BuildInfo build)
-		: base(connections, settings, build)
+	public TakeBatteryPage(BatteryViewModel model, Connections connections, ISettings settings, BuildInfo build, INavigator navigator)
+		: base(connections, settings, build, navigator)
 	{
 		InitializeComponent();
 		BindingContext = _model = model;
@@ -27,6 +27,12 @@ public partial class TakeBatteryPage : SurveyPage, IQueryAttributable
 		if (_opened || query["link"] is not ShareLink link) return;
 		_opened = true;
 		_ = _model.OpenAsync(link);
+	}
+
+	protected override void OnAppearing()
+	{
+		base.OnAppearing();
+		_model.ReturnCommand.Execute(null);
 	}
 
 	private void OnModelChanged(object? sender, PropertyChangedEventArgs e)

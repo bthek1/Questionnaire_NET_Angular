@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:vm="clr-namespace:FormBuilder.Mobile.Core.Links;assembly=FormBuilder.Mobile.Core"
+    xmlns:accounts="clr-namespace:FormBuilder.Mobile.Core.Accounts;assembly=FormBuilder.Mobile.Core"
     x:DataType="vm:OpenLinkViewModel"
     Title="Open link">
 
@@ -36,6 +37,8 @@
                 FontSize="13"
                 TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}"
                 IsVisible="{Binding HasError}" />
+            <Label Text="{x:Static accounts:SignInReturn.Hint}" FontSize="13" IsVisible="{Binding CanSignIn}" Style="{StaticResource Muted}" />
+            <Button AutomationId="not-found-sign-in" Text="Sign in" Command="{Binding SignInCommand}" IsVisible="{Binding CanSignIn}" HorizontalOptions="Start" />
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

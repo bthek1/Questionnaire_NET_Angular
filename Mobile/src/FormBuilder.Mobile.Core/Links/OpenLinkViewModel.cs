@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FormBuilder.Mobile.Core.Accounts;
 using FormBuilder.Mobile.Core.Api;
 using FormBuilder.Mobile.Core.Bridge;
 using Microsoft.Kiota.Abstractions;
@@ -34,11 +35,24 @@ public sealed partial class OpenLinkViewModel(Connections connections, ISettings
 
     public bool HasError => Error is not null;
 
+    [ObservableProperty]
+    public partial bool CanSignIn { get; private set; }
+
+    private readonly SignInReturn _signIn = new(navigator, connections.Session);
+
+    [RelayCommand]
+    private Task SignInAsync() => _signIn.AskAsync();
+
+    // The screen shows again.
+    [RelayCommand]
+    private Task ReturnAsync() => _signIn.Succeeded() ? OpenAsync() : Task.CompletedTask;
+
     [RelayCommand]
     private async Task OpenAsync()
     {
         if (IsBusy) return;
         Error = Hint = null;
+        CanSignIn = false;
         if (ShareLinkText.Parse(Text) is not { } parsed)
         {
             Error = NotALink;
@@ -66,7 +80,9 @@ public sealed partial class OpenLinkViewModel(Connections connections, ISettings
     {
         try
         {
-            var found = await connections.Saved(settings, build).Form.Api.ShareLinks[parsed.Token].GetAsync();
+            var api = connections.Saved(settings, build);
+            await api.Session.LoadAsync();
+            var found = await api.Form.Api.ShareLinks[parsed.Token].GetAsync();
             if (found?.TenantId is { } tenant) return new ShareLink(tenant, parsed.Token);
         }
         catch (ApiException e) when (e.ResponseStatusCode == 404)
@@ -79,6 +95,7 @@ public sealed partial class OpenLinkViewModel(Connections connections, ISettings
         }
         Error = NotFound(parsed.Kind);
         Hint = NotFoundHint(parsed.Kind);
+        CanSignIn = !connections.Session.IsSignedIn;
         return null;
     }
 }

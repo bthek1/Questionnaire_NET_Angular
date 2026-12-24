@@ -1,13 +1,17 @@
 using System.Diagnostics;
 using FormBuilder.Mobile.Core;
+using FormBuilder.Mobile.Core.Accounts;
 using FormBuilder.Mobile.Core.Api;
 using FormBuilder.Mobile.Core.Bridge;
 
 namespace FormBuilder.Mobile.Pages;
 
 // A screen that shows a form in the survey bundle, and tells it when the app hides or closes it.
-public abstract class SurveyPage(Connections connections, ISettings settings, BuildInfo build) : ContentPage
+public abstract class SurveyPage(Connections connections, ISettings settings, BuildInfo build, INavigator navigator) : ContentPage
 {
+	private static readonly List<SurveyPage> Open = [];
+
+	private readonly SignInReturn _signIn = new(navigator, connections.Session);
 	private SurveyBridge? _bridge;
 	private HybridWebView? _web;
 	private Window? _window;
@@ -23,7 +27,12 @@ public abstract class SurveyPage(Connections connections, ISettings settings, Bu
 		var bridge = new SurveyBridge(connections.Saved(settings, build), link,
 			message => Dispatcher.Dispatch(() => web.SendRawMessage(message)),
 			line => Debug.WriteLine(line), slot);
-		if (submitted is not null) bridge.PageMessage += type => { if (type == "submitted") Dispatcher.Dispatch(submitted); };
+		bridge.PageMessage += type =>
+		{
+			if (type == "submitted" && submitted is not null) Dispatcher.Dispatch(submitted);
+			if (type == "sign-in") Dispatcher.Dispatch(() => _ = _signIn.AskAsync());
+		};
+		Open.Add(this);
 		// Raised on a WebView background thread; the bridge does its network work off it too.
 		web.RawMessageReceived += (_, e) => _ = Task.Run(() => bridge.HandleAsync(e.Message ?? ""));
 		(_bridge, _web) = (bridge, web);
@@ -52,6 +61,7 @@ public abstract class SurveyPage(Connections connections, ISettings settings, Bu
 		base.OnAppearing();
 		_onScreen = true;
 		UpdateVisible();
+		if (_signIn.Succeeded()) _bridge?.SignedIn();
 	}
 
 	protected override void OnDisappearing()
@@ -89,6 +99,15 @@ public abstract class SurveyPage(Connections connections, ISettings settings, Bu
 			_window.Resumed -= OnResumed;
 			_window = null;
 		}
+		await CloseFormAsync();
+	}
+
+	// Before signing out: a private form sends its last events with the session.
+	public static Task CloseAllAsync() => Task.WhenAll(Open.ToList().Select(p => p.CloseFormAsync()));
+
+	private async Task CloseFormAsync()
+	{
+		Open.Remove(this);
 		var (bridge, web) = (_bridge, _web);
 		(_bridge, _web) = (null, null);
 		if (bridge is null) return;

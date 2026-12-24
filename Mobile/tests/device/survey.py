@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable
 
 from appium import webdriver
-from selenium.common.exceptions import TimeoutException
+from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
 from selenium.webdriver.common.actions.action_builder import ActionBuilder
 from selenium.webdriver.common.actions.pointer_input import PointerInput
 from selenium.webdriver.common.by import By
@@ -163,8 +163,16 @@ class Survey:
 
     def tap_text(self, text: str, skip: int = 0) -> None:
         """On the native screen: the element with this text, after `skip` others."""
-        found = lambda: self.driver.find_elements(By.XPATH, f'//*[@text="{text}"]')[skip:]
-        self.first(found).click()
+
+        def tap() -> bool:
+            found = self.driver.find_elements(By.XPATH, f'//*[@text="{text}"]')[skip:]
+            try:
+                return bool(found) and found[0].click() is None
+            except StaleElementReferenceException:
+                # A list that loads again replaces its rows, and nothing was tapped.
+                return False
+
+        self.wait(tap)
 
     def touch(self, element: WebElement, path: list[tuple[float, float]], hold: float = 0.05, scroll: bool = True) -> None:
         """A finger along `path`, in fractions of the width and height of the element."""

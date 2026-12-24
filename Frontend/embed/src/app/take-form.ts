@@ -19,12 +19,24 @@ import { NativeChannel } from './native'
     @if (instance.isLoading() && !instance.hasValue()) {
       <p class="p-6 text-center text-[var(--color-muted-foreground)]">Loading form…</p>
     } @else if (!instance.hasValue()) {
-      <!-- The text of the web's NotFoundHint; signing in comes with the app's sign-in screen. -->
+      <!-- The text of the web's NotFoundHint; the app has the sign-in screen. -->
       <div class="flex flex-col items-center gap-4 p-6 text-center" data-testid="take-not-found">
         <p class="font-medium text-red-600">Form not found.</p>
         <p class="max-w-md text-sm text-[var(--color-muted-foreground)]">
           The link may be invalid, or the form has been removed or is private.
+          @if (canSignIn()) {
+            If it belongs to your organisation, sign in to open it.
+          }
         </p>
+        @if (canSignIn()) {
+          <button
+            type="button"
+            class="rounded-md bg-[var(--color-primary)] px-6 py-3 text-sm font-medium text-[var(--color-primary-foreground)]"
+            (click)="signIn()"
+          >
+            Sign in
+          </button>
+        }
       </div>
     } @else {
       @let q = instance.value();
@@ -80,6 +92,7 @@ import { NativeChannel } from './native'
 export class TakeForm {
   readonly link = input.required<ShareLink>()
   readonly slot = input(false)
+  readonly canSignIn = input(false)
   private readonly api = inject(PublicService)
   private readonly channel = inject(NativeChannel)
 
@@ -106,6 +119,10 @@ export class TakeForm {
       if (!this.slot() || !this.instance.hasValue() || !this.instance.value().submittedAt) return
       this.channel.send({ type: 'submitted' })
     })
+  }
+
+  protected signIn() {
+    this.channel.send({ type: 'sign-in' })
   }
 
   protected async onComplete(data: object) {

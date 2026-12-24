@@ -6,7 +6,7 @@ using FormBuilder.Mobile.Core.Bridge;
 
 namespace FormBuilder.Mobile.Core.Lists;
 
-public sealed record FormRow(string Name, string TypeTitle, FormStatus Status, Guid? TenantId, Guid? ShareToken)
+public sealed record FormRow(string Name, string TypeTitle, FormStatus Status, Guid? TenantId, Guid? ShareToken, bool IsPrivate = false)
 {
     public string StatusLabel => Status.Label();
 
@@ -14,16 +14,19 @@ public sealed record FormRow(string Name, string TypeTitle, FormStatus Status, G
     public bool CanOpen => Status != FormStatus.Submitted && TenantId is not null && ShareToken is { } t && t != Guid.Empty;
 
     internal static FormRow From(FormDto dto) => new(
-        dto.Name ?? "",
+        string.IsNullOrEmpty(dto.Name) ? "\u2014" : dto.Name,
         dto.FormType?.Title ?? "",
         FormStatuses.Of(dto.StartedAt, dto.SubmittedAt),
         dto.TenantId,
-        dto.ShareToken);
+        dto.ShareToken,
+        dto.FormType?.IsPublic == false);
 }
 
-// The public forms of every organisation, as /forms shows them to a visitor, or with a Tenant those
+// The forms of the own organisation, or the public forms of every organisation, as /forms shows
+// them to an owner and to a visitor; or with a Tenant those
 // of one, as /o/<tenant>/forms does.
-public sealed partial class FormListViewModel(Connections connections, ISettings settings, BuildInfo build, INavigator navigator) : ListViewModel
+public sealed partial class FormListViewModel(Connections connections, ISettings settings, BuildInfo build, INavigator navigator)
+    : ListViewModel(connections, settings, build)
 {
     public static IReadOnlyList<Choice> Statuses { get; } =
         [Any, .. Enum.GetValues<FormStatus>().Select(s => new Choice(s.Label(), s.Query()))];
@@ -48,11 +51,10 @@ public sealed partial class FormListViewModel(Connections connections, ISettings
 
     protected override async Task<int?> LoadRowsAsync(int page, CancellationToken cancel)
     {
-        var api = connections.Saved(settings, build).Form.Api;
         var (search, status, sort) = (Sent(Search), Sent(Status.Value), Sent(Sort.Value));
-        // Two endpoints with the same parameters, but Kiota gives each its own type.
+        // Three endpoints with the same parameters, but Kiota gives each its own type.
         var result = Tenant is { } tenant
-            ? await api.Tenants[tenant].Forms.GetAsync(c =>
+            ? await Api.Tenants[tenant].Forms.GetAsync(c =>
             {
                 c.QueryParameters.Page = page;
                 c.QueryParameters.PageSize = PageSize;
@@ -60,7 +62,15 @@ public sealed partial class FormListViewModel(Connections connections, ISettings
                 c.QueryParameters.Status = status;
                 c.QueryParameters.Sort = sort;
             }, cancel)
-            : await api.Public.Forms.GetAsync(c =>
+            : IsOwn ? await Api.Forms.GetAsync(c =>
+            {
+                c.QueryParameters.Page = page;
+                c.QueryParameters.PageSize = PageSize;
+                c.QueryParameters.Search = search;
+                c.QueryParameters.Status = status;
+                c.QueryParameters.Sort = sort;
+            }, cancel)
+            : await Api.Public.Forms.GetAsync(c =>
             {
                 c.QueryParameters.Page = page;
                 c.QueryParameters.PageSize = PageSize;

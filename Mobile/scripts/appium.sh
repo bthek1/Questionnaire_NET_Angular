@@ -12,8 +12,9 @@ driver=10.11.0
 export APPIUM_HOME=${APPIUM_HOME:-$HOME/.cache/inform-appium}
 export ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk}
 export JAVA_HOME=${JAVA_HOME:-$HOME/.local/jdk/21}
-# Node 24 from Frontend/.nvmrc; CI has it on the PATH.
-if [ -s "$HOME/.nvm/nvm.sh" ]; then . "$HOME/.nvm/nvm.sh" && nvm use "$(cat ../Frontend/.nvmrc)" > /dev/null; fi
+# Node 24 from Frontend/.nvmrc. CI has it on the PATH, next to an nvm that does not know it.
+node=$(cat ../Frontend/.nvmrc)
+if [[ $(node --version 2> /dev/null) != "v$node."* ]]; then . "$HOME/.nvm/nvm.sh" && nvm use "$node" > /dev/null; fi
 
 if ! grep -qs "$appium $driver" "$APPIUM_HOME/versions"; then
     mkdir -p "$APPIUM_HOME"

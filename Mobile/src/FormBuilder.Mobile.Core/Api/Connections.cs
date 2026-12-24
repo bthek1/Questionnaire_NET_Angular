@@ -4,10 +4,13 @@ using FormBuilder.Mobile.Core.Session;
 namespace FormBuilder.Mobile.Core.Api;
 
 // The connection to the server the user chose. Changing the server keeps the cookie jar, whose
-// cookies belong to their own host anyway.
-public sealed class Connections(CookieJar jar, Func<CookieContainer, HttpMessageHandler>? platformHandler = null)
+// cookies belong to their own host anyway; the session starts again as the one of that host.
+public sealed class Connections(CookieJar jar, Func<CookieContainer, HttpMessageHandler>? platformHandler = null, TimeProvider? time = null)
 {
     public ApiConnection? Current { get; private set; }
+
+    // One object for the life of the app, so pages can bind to it.
+    public UserSession Session { get; } = new(jar, time);
 
     // The current connection, or one to the saved server (else the build's default) at app start.
     public ApiConnection Saved(ISettings settings, BuildInfo build) =>
@@ -17,7 +20,7 @@ public sealed class Connections(CookieJar jar, Func<CookieContainer, HttpMessage
 
     public ApiConnection Use(ServerAddress server)
     {
-        if (Current?.Server != server) Current = new ApiConnection(server, jar, platformHandler);
+        if (Current?.Server != server) Current = new ApiConnection(server, jar, platformHandler, Session);
         return Current;
     }
 }

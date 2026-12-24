@@ -22,11 +22,13 @@ function instance(overrides: Partial<Form> = {}): Form {
   })
 }
 
-async function setup(q: Form | number = instance(), slot = false) {
+async function setup(q: Form | number = instance(), slot = false, canSignIn = false) {
   const send = vi.spyOn(NativeChannel.prototype, 'send').mockImplementation(() => undefined)
-  const page = await renderPage(TakeForm, { link: { tenant: 'org', token: 'tok' }, slot }, [
-    RecordedSurvey,
-  ])
+  const page = await renderPage(
+    TakeForm,
+    { link: { tenant: 'org', token: 'tok' }, slot, canSignIn },
+    [RecordedSurvey],
+  )
   if (!slot) await page.respond('GET', `${BY_TOKEN}/prior-answers`, { answers: {} })
   await page.respond('GET', BY_TOKEN, q)
   for (const req of page.http.match({ method: 'GET', url: `/api${COMMANDS}` })) req.flush([])
@@ -43,6 +45,14 @@ describe('TakeForm', () => {
     const { text } = await setup(404)
     expect(text()).toContain('Form not found.')
     expect(text()).toContain('The link may be invalid, or the form has been removed or is private.')
+    expect(text()).not.toContain('sign in')
+  })
+
+  it('asks the app for its sign-in screen, when a visitor does not find the form', async () => {
+    const { text, button, send } = await setup(404, false, true)
+    expect(text()).toContain('If it belongs to your organisation, sign in to open it.')
+    button('Sign in')[0].click()
+    expect(send).toHaveBeenCalledWith({ type: 'sign-in' })
   })
 
   it('says when the form is already submitted', async () => {

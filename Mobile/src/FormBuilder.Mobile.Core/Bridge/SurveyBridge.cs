@@ -27,7 +27,8 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
     private int _beacons;
     private int? _expectedBeacons;
 
-    // The page's own messages, for the app: "submitted" here; "ready" and "completed" on the sample.
+    // The page's own messages, for the app: "submitted" and "sign-in" here; "ready" and
+    // "completed" on the sample.
     public event Action<string>? PageMessage;
 
     private string? FormPath => _link is not { } link ? null : $"/api/tenants/{link.Tenant}/forms/by-token/{link.Token}";
@@ -42,9 +43,12 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
         SendOpen();
     }
 
-    // A slot of a battery ends with "submitted" and waits for the next form; see TakeForm.
+    // The person signed in to see a form that was not found: the page loads it again.
+    public void SignedIn() => Send(new { type = "signed-in" });
+
+    // signedIn: whether "not found" offers to sign in. A slot of a battery ends with "submitted" and waits for the next form; see TakeForm.
     private void SendOpen() =>
-        Send(new { type = "open", link = _link is not { } l ? null : new { tenant = l.Tenant.ToString(), token = l.Token.ToString() }, slot });
+        Send(new { type = "open", link = _link is not { } l ? null : new { tenant = l.Tenant.ToString(), token = l.Token.ToString() }, slot, signedIn = api.Session.IsSignedIn });
 
     // False while the app is in the background or shows another screen: the page then sends what is
     // unsent and closes its stream. True again: it opens the stream and loads what is new.
@@ -103,6 +107,7 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
         switch (type)
         {
             case "hello":
+                await api.Session.LoadAsync().ConfigureAwait(false);
                 SendOpen();
                 // A hide sent before the page listened is lost.
                 bool visible;

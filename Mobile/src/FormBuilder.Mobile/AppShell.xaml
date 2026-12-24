@@ -23,15 +23,15 @@
             ContentTemplate="{DataTemplate pages:OpenLinkPage}"
             Route="open" />
         <ShellContent
+            Title="Account"
+            AutomationId="tab-account"
+            ContentTemplate="{DataTemplate pages:AccountPage}"
+            Route="account" />
+        <ShellContent
             Title="Server"
             AutomationId="tab-server"
             ContentTemplate="{DataTemplate pages:HealthPage}"
             Route="server" />
-        <ShellContent
-            Title="Survey check"
-            AutomationId="tab-survey"
-            ContentTemplate="{DataTemplate pages:SurveyCheckPage}"
-            Route="survey-check" />
     </TabBar>
 
 </Shell>

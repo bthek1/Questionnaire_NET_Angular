@@ -10,7 +10,7 @@
     Title="Batteries">
 
     <Grid RowDefinitions="Auto,Auto,*" Padding="16,8" RowSpacing="8">
-        <Label Text="To fill in a battery, open the link you were sent." FontSize="13" TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+        <Label Text="To fill in a battery, open the link you were sent." IsVisible="{Binding IsPublic}" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
         <controls:ListControls Grid.Row="1" />
 
         <RefreshView Grid.Row="2" Command="{Binding RefreshCommand}" IsRefreshing="{Binding IsRefreshing}">
@@ -26,10 +26,16 @@
                 <CollectionView.ItemTemplate>
                     <DataTemplate x:DataType="lists:BatteryRow">
                         <Border Padding="16,12" StrokeShape="RoundRectangle 8" Stroke="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray600}}">
-                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer
+                                    Command="{Binding OpenCommand, Source={RelativeSource AncestorType={x:Type lists:BatteryListViewModel}}, x:DataType=lists:BatteryListViewModel}"
+                                    CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2">
                                 <Label Text="{Binding Name}" FontAttributes="Bold" LineBreakMode="TailTruncation" />
                                 <Label Grid.Row="1" Text="{Binding Details}" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
-                                <controls:StatusBadge Grid.RowSpan="2" Grid.Column="1" VerticalOptions="Center" Status="{Binding Status}" Text="{Binding StatusLabel}" />
+                                <Label Grid.RowSpan="2" Grid.Column="1" Text="Private" IsVisible="{Binding IsPrivate}" FontSize="12" VerticalOptions="Center" TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+                                <controls:StatusBadge Grid.RowSpan="2" Grid.Column="2" VerticalOptions="Center" Status="{Binding Status}" Text="{Binding StatusLabel}" />
                             </Grid>
                         </Border>
                     </DataTemplate>

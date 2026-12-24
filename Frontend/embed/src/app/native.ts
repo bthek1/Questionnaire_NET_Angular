@@ -19,6 +19,7 @@ export type ToNative =
   | { type: 'ready' }
   | { type: 'completed'; data: object }
   | { type: 'submitted' }
+  | { type: 'sign-in' }
   | { type: 'http'; id: number; method: string; url: string; body?: string }
   | { type: 'beacon'; url: string; body: string }
   | { type: 'stream-open'; id: number; url: string }
@@ -27,7 +28,8 @@ export type ToNative =
 
 /** What the app tells the page. */
 export type FromNative =
-  | { type: 'open'; link: ShareLink | null; slot: boolean }
+  | { type: 'open'; link: ShareLink | null; slot: boolean; signedIn: boolean }
+  | { type: 'signed-in' }
   | { type: 'http'; id: number; status: number; body: string }
   | { type: 'signal'; id: number; seq: number | null; submitted: boolean }
   | { type: 'stream-closed'; id: number }

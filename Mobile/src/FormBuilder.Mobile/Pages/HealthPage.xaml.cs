@@ -9,4 +9,6 @@ public partial class HealthPage : ContentPage
 		InitializeComponent();
 		BindingContext = model;
 	}
+
+	private async void OnSurveyCheck(object? sender, EventArgs e) => await Shell.Current.GoToAsync(SurveyCheckPage.Route);
 }

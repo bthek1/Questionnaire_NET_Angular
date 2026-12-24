@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<pages:SignInFormPage
+    x:Class="FormBuilder.Mobile.Pages.RegisterPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:pages="clr-namespace:FormBuilder.Mobile.Pages"
+    xmlns:controls="clr-namespace:FormBuilder.Mobile.Controls"
+    xmlns:vm="clr-namespace:FormBuilder.Mobile.Core.Accounts;assembly=FormBuilder.Mobile.Core"
+    x:DataType="vm:RegisterViewModel"
+    Title="Create an account">
+
+    <ScrollView SafeAreaEdges="SoftInput">
+        <VerticalStackLayout Padding="24" Spacing="16">
+            <Label Text="Your forms stay private to your organisation." Style="{StaticResource Muted}" />
+            <Label AutomationId="registration-off" Text="Registration is turned off. Ask an administrator for an account." IsVisible="{Binding IsOff}" />
+            <VerticalStackLayout Spacing="16" IsVisible="{Binding IsOn}">
+                <controls:FormEntry AutomationId="email" Label="Email" Value="{Binding Email}" Keyboard="Email" />
+                <controls:FormEntry AutomationId="password" Label="Password" Value="{Binding Password}" Hint="{Binding PasswordHint}" IsPassword="True" />
+                <Label AutomationId="form-error" Text="{Binding Error}" IsVisible="{Binding HasError}" Style="{StaticResource ErrorText}" />
+                <Button AutomationId="submit" Text="{Binding SubmitLabel}" Command="{Binding SubmitCommand}" />
+            </VerticalStackLayout>
+            <Button Text="Have an account? Sign in" Command="{Binding SignInCommand}" Style="{StaticResource LinkButton}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</pages:SignInFormPage>

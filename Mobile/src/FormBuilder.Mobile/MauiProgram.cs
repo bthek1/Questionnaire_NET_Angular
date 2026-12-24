@@ -1,5 +1,6 @@
 using System.Reflection;
 using FormBuilder.Mobile.Core;
+using FormBuilder.Mobile.Core.Accounts;
 using FormBuilder.Mobile.Core.Api;
 using FormBuilder.Mobile.Core.Batteries;
 using FormBuilder.Mobile.Core.Links;
@@ -60,6 +61,16 @@ public static class MauiProgram
 		builder.Services.AddSingleton(PhoneLinks.Inbox);
 		builder.Services.AddSingleton<INavigator, ShellNavigator>();
 		builder.Services.AddTransient<SurveyCheckPage>();
+		builder.Services.AddTransient<AccountViewModel>();
+		builder.Services.AddTransient<AccountPage>();
+		builder.Services.AddTransient<SignInViewModel>();
+		builder.Services.AddTransient<SignInPage>();
+		builder.Services.AddTransient<RegisterViewModel>();
+		builder.Services.AddTransient<RegisterPage>();
+		builder.Services.AddTransient<ForgotPasswordViewModel>();
+		builder.Services.AddTransient<ForgotPasswordPage>();
+		builder.Services.AddTransient<ResetPasswordViewModel>();
+		builder.Services.AddTransient<ResetPasswordPage>();
 
 		return builder.Build();
 	}

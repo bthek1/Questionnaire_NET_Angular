@@ -7,13 +7,39 @@ from pathlib import Path
 import pytest
 from appium import webdriver
 from appium.options.android import UiAutomator2Options
+from selenium.common.exceptions import WebDriverException
 from server import Server
+from survey import NATIVE, Survey
 
 ORIGIN = os.environ.get("MOBILE_ORIGIN", "http://localhost:4200")
 PACKAGE = "io.github.bthek1.inform"
 PICKER = "com.google.android.documentsui"
 SHOTS = Path(__file__).resolve().parents[2] / "test-results/screenshots"
 WEB = f"WEBVIEW_{PACKAGE}"
+
+
+def shot(driver, name: str) -> None:
+    driver.switch_to.context(NATIVE)
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    driver.get_screenshot_as_file(str(SHOTS / f"{name}.png"))
+
+
+def open_link(driver, form) -> Survey:
+    """The survey screen of this form, whatever it says."""
+    url = f"formbuilder://o/{form['tenantId']}/take/{form['shareToken']}"
+    driver.execute_script("mobile: deepLink", {"url": url, "package": PACKAGE})
+    return Survey(driver, WEB).attach()
+
+
+def open_form(driver, form) -> Survey:
+    survey = open_link(driver, form)
+    survey.find(".sd-page")
+    return survey
+
+
+def submitted(s: Survey, server, form) -> dict:
+    """The stored form, once the submit has reached the server."""
+    return s.wait(lambda: (f := server.call("GET", f"/api/forms/{form['id']}"))["submittedAt"] and f)
 
 
 @pytest.fixture(scope="session")
@@ -58,3 +84,16 @@ def form_of(server: Server) -> Iterator[Callable[[str], dict]]:
     yield deploy
     for form in made:
         server.call("DELETE", f"/api/forms/{form['id']}")
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A picture of the screen a test failed on, before its fixtures clean up."""
+    report = yield
+    if report.failed and call.when == "call" and "driver" in item.funcargs:
+        try:
+            shot(item.funcargs["driver"], f"appium-{item.name}-failed")
+        except WebDriverException as e:
+            # The driver can be what failed, and an error in a hook ends the whole run.
+            print(f"No picture: {e.msg}")
+    return report

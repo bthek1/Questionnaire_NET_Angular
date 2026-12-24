@@ -19,6 +19,13 @@
             Command="{Binding SeeOtherCommand}"
             IsVisible="{Binding HasTenant}"
             HorizontalOptions="Start" />
+        <Picker
+            AutomationId="list-scope"
+            Title="Show"
+            ItemsSource="{Binding ScopeChoices}"
+            ItemDisplayBinding="{Binding Label, x:DataType=lists:Choice}"
+            SelectedItem="{Binding Scope}"
+            IsVisible="{Binding HasScopes}" />
         <SearchBar
             AutomationId="list-search"
             Placeholder="{Binding SearchLabel}"

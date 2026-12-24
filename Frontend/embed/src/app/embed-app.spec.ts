@@ -7,15 +7,19 @@ import { TakeForm } from './take-form'
 
 let made = 0
 
-@Component({ selector: 'app-take-form', template: `{{ link().token }} {{ slot() }} #{{ n }}` })
+@Component({
+  selector: 'app-take-form',
+  template: `{{ link().token }} {{ slot() }} {{ canSignIn() }} #{{ n }}`,
+})
 class StubTakeForm {
   readonly link = input.required<ShareLink>()
   readonly slot = input(false)
+  readonly canSignIn = input(false)
   protected readonly n = ++made
 }
 
 describe('EmbedApp', () => {
-  it('shows each form .NET opens in a fresh component, and one opened twice only once', () => {
+  function setup() {
     made = 0
     let open!: (message: FromNative) => void
     const channel = {
@@ -32,15 +36,27 @@ describe('EmbedApp', () => {
       add: { imports: [StubTakeForm] },
     })
     const fixture = TestBed.createComponent(EmbedApp)
-    const show = (token: string) => {
-      open({ type: 'open', link: { tenant: 'org', token }, slot: true })
+    const receive = (message: FromNative) => {
+      open(message)
       fixture.detectChanges()
       return (fixture.nativeElement as HTMLElement).textContent?.trim()
     }
+    const show = (token: string, signedIn = true) =>
+      receive({ type: 'open', link: { tenant: 'org', token }, slot: true, signedIn })
+    return { channel, receive, show }
+  }
 
+  it('shows each form .NET opens in a fresh component, and one opened twice only once', () => {
+    const { channel, show } = setup()
     expect(channel.send).toHaveBeenCalledWith({ type: 'hello' })
-    expect(show('a')).toBe('a true #1')
-    expect(show('a')).toBe('a true #1')
-    expect(show('b')).toBe('b true #2')
+    expect(show('a')).toBe('a true false #1')
+    expect(show('a')).toBe('a true false #1')
+    expect(show('b')).toBe('b true false #2')
+  })
+
+  it('offers a visitor to sign in, and loads the form again after it', () => {
+    const { receive, show } = setup()
+    expect(show('a', false)).toBe('a true true #1')
+    expect(receive({ type: 'signed-in' })).toBe('a true false #2')
   })
 })

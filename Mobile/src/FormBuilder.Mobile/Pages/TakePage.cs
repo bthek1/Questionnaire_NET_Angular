@@ -5,8 +5,8 @@ using FormBuilder.Mobile.Core.Bridge;
 namespace FormBuilder.Mobile.Pages;
 
 // One form.
-public sealed class TakePage(Connections connections, ISettings settings, BuildInfo build)
-	: SurveyPage(connections, settings, build), IQueryAttributable
+public sealed class TakePage(Connections connections, ISettings settings, BuildInfo build, INavigator navigator)
+	: SurveyPage(connections, settings, build, navigator), IQueryAttributable
 {
 	public const string Route = "take";
 

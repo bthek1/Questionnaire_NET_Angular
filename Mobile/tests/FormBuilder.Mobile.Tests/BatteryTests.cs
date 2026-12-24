@@ -24,7 +24,7 @@ public class BatteryTests
 
     private static Connections Connect(FakeHandler handler) => new(new CookieJar(new MemoryStore()), _ => handler);
 
-    private static BatteryViewModel Take(FakeHandler handler) => new(Connect(handler), new MemorySettings(), Build);
+    private static BatteryViewModel Take(FakeHandler handler) => new(Connect(handler), new MemorySettings(), Build, new FakeNavigator());
 
     [Fact]
     public async Task Goes_through_the_forms_in_order_and_ends_all_done()

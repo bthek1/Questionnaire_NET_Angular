@@ -57,7 +57,7 @@ public class SurveyBridgeTests
         using var bridge = new SurveyBridge(api, null, sent.Add);
         await bridge.HandleAsync("""{"type":"hello"}""");
         await bridge.HandleAsync($$"""{"type":"http","id":1,"method":"GET","url":"{{Form}}"}""");
-        Assert.Equal("""{"type":"open","link":null,"slot":false}""", sent[0]);
+        Assert.Equal("""{"type":"open","link":null,"slot":false,"signedIn":false}""", sent[0]);
         Assert.Contains("\"status\":403", sent[1]);
         Assert.Empty(handler.Paths);
     }

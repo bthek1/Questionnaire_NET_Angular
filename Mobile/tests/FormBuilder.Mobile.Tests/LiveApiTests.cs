@@ -104,6 +104,40 @@ public class LiveApiTests
     }
 
     [LiveApiFact]
+    public async Task Renews_a_refused_token_and_keeps_private_forms_inside_their_organisation()
+    {
+        var jar = new CookieJar(new MemoryStore());
+        var owner = Connect(jar);
+        Assert.NotNull(await owner.Session.LoginAsync("e2e-owner@example.com", "e2e owner password"));
+        var title = $"mobile-it-{Guid.NewGuid():N}";
+        var type = (await (await owner.Http.PostAsJsonAsync("/api/form-types", new { title, formJson = new { pages = Array.Empty<object>() }, isPublic = false })).Content.ReadFromJsonAsync<Created>())!;
+        try
+        {
+            var form = (await (await owner.Http.PostAsJsonAsync("/api/forms", new { formTypeId = type.Id, name = title })).Content.ReadFromJsonAsync<Created>())!;
+            var link = $"/api/tenants/{owner.Session.User!.TenantId}/forms/by-token/{form.ShareToken}";
+
+            jar.Container.GetAllCookies().Single(c => c.Name == "access").Value = "refused";
+            var own = await owner.Form.Api.Forms.GetAsync(c => c.QueryParameters.Search = title);
+            Assert.Equal((title, false), (own!.Items!.Single().Name, own.Items!.Single().FormType!.IsPublic));
+            Assert.Equal(HttpStatusCode.OK, (await owner.Http.GetAsync(link)).StatusCode);
+
+            var visitor = Connect(new CookieJar(new MemoryStore()));
+            Assert.Equal(HttpStatusCode.NotFound, (await visitor.Http.GetAsync(link)).StatusCode);
+            var other = Connect(new CookieJar(new MemoryStore()));
+            Assert.NotNull(await other.Session.LoginAsync("mobile-check@example.com", "mobile check password"));
+            Assert.Equal(HttpStatusCode.NotFound, (await other.Http.GetAsync(link)).StatusCode);
+
+            await owner.Session.LogoutAsync();
+            Assert.Equal(HttpStatusCode.NotFound, (await owner.Http.GetAsync(link)).StatusCode);
+        }
+        finally
+        {
+            await owner.Session.LoginAsync("e2e-owner@example.com", "e2e owner password");
+            await owner.Http.DeleteAsync($"/api/form-types/{type.Id}");
+        }
+    }
+
+    [LiveApiFact]
     public async Task The_bridge_passes_a_survey_page_through_to_the_api()
     {
         var api = Connect(new CookieJar(new MemoryStore()));
@@ -172,7 +206,7 @@ public class LiveApiTests
 
             // A visitor: only the link, no session.
             var connections = new Connections(new CookieJar(new MemoryStore()), c => new AuthRoute(new SocketsHttpHandler { CookieContainer = c, UseCookies = true }));
-            var vm = new FormBuilder.Mobile.Core.Batteries.BatteryViewModel(connections, new MemorySettings(), new BuildInfo(Server.ToString(), true));
+            var vm = new FormBuilder.Mobile.Core.Batteries.BatteryViewModel(connections, new MemorySettings(), new BuildInfo(Server.ToString(), true), new FakeNavigator());
             await vm.OpenAsync(new ShareLink(tenant, created.ShareToken));
             Assert.Equal((title, "Survey 1 of 2", $"{title} A"), (vm.Title, vm.Progress, vm.SlotName));
             foreach (var expected in new[] { "Survey 2 of 2", null })

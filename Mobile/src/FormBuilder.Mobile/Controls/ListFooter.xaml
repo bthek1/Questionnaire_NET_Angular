@@ -8,6 +8,11 @@
 
     <VerticalStackLayout Padding="0,16" Spacing="12">
         <ActivityIndicator IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" AutomationId="list-loading" />
+        <Label
+            AutomationId="setting-up"
+            Text="Setting up your organisation. This takes a few seconds."
+            IsVisible="{Binding Session.IsSettingUp}"
+            HorizontalTextAlignment="Center" />
         <VerticalStackLayout IsVisible="{Binding HasError}" Spacing="12">
             <Label AutomationId="list-error" Text="{Binding Error}" TextColor="#DC2626" HorizontalOptions="Center" />
             <Button Text="Try again" Command="{Binding LoadCommand}" HorizontalOptions="Center" />

@@ -16,6 +16,30 @@ public sealed class ShellNavigator : INavigator
 
 	public Task OpenBatteryListAsync(Guid tenant) => OpenListAsync(BatteriesPage.Route, tenant);
 
+	// Their routes are the names of the screens.
+	public static IReadOnlyDictionary<SignInScreen, Type> SignInPages { get; } = new Dictionary<SignInScreen, Type>
+	{
+		[SignInScreen.SignIn] = typeof(SignInPage),
+		[SignInScreen.Register] = typeof(RegisterPage),
+		[SignInScreen.ForgotPassword] = typeof(ForgotPasswordPage),
+		[SignInScreen.ResetPassword] = typeof(ResetPasswordPage),
+	};
+
+	public Task OpenSignInAsync(SignInScreen screen, string email = "") =>
+		Shell.Current.GoToAsync((Shell.Current.CurrentPage is SignInFormPage ? "../" : "") + screen,
+			new ShellNavigationQueryParameters { ["email"] = email });
+
+	// The person may have gone back while the server answered.
+	public Task CloseSignInAsync() =>
+		Shell.Current.CurrentPage is SignInFormPage ? Shell.Current.GoToAsync("..") : Task.CompletedTask;
+
+	public async Task CloseFormsAsync()
+	{
+		await SurveyPage.CloseAllAsync();
+		foreach (var tab in Shell.Current.Items.SelectMany(i => i.Items))
+			if (tab.Navigation.NavigationStack.Count > 1) await tab.Navigation.PopToRootAsync(animated: false);
+	}
+
 	private static Task OpenListAsync(string route, Guid tenant) =>
 		Shell.Current.GoToAsync(route, new ShellNavigationQueryParameters { ["tenant"] = tenant });
 }

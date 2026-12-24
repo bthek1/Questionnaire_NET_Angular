@@ -6,8 +6,9 @@ Installs and starts the app, and checks in order:
   1. the first screen shows (and how long a cold start takes),
   2. with --server: both APIs answer "ok" through the app's own HTTP stack,
   3. with --live: the live stream of an open public form gives a signal,
-  4. the survey tab: SurveyJS renders in the web view, can be answered and completed, and its
-     messages reach the native side,
+  4. Survey check on the Server tab: SurveyJS renders in the web view, can be answered and completed, and its
+     messages reach the native side, and the sign-in screen opens from the Account tab and
+     checks its fields (signing in itself is in tests/device/test_account.py),
   5. the Open link tab: pasted links to no form say "Form not found.", and with --live a
      formbuilder:// link from the phone opens the seeded form,
   6. with --live: another person's answers appear, also those given while the app was in the
@@ -355,7 +356,7 @@ def main() -> None:
             ok(f"live stream through the app: {label(node)}")
             shot("live-ok")
 
-    tap(wait_for(r"^Survey check$"))
+    tap(scroll_to(r"^Survey check$"))
     wait_for(r'"type":"ready"', 60)
     ok("the survey rendered in the web view and told the app")
     shot("survey")
@@ -367,6 +368,20 @@ def main() -> None:
     wait_for(r'"type":"completed".*"name":"Ann"', 30)
     ok("the survey completed and sent its answers to the app")
     shot("survey-done")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+
+    tap(wait_for(r"^Account$"))
+    wait_for(r"^You are not signed in$", 15)
+    shot("account-signed-out")
+    tap(wait_for(r"^Sign in$"))
+    wait_for(r"^Forgot password\?$", 15)
+    # The first "Sign in" is the title of the screen.
+    tap([n for n in nodes() if label(n) == "Sign in"][-1])
+    wait_for(r"^Enter your email\.$", 15)
+    wait_for(r"^Enter your password\.$", 5)
+    ok("the sign-in screen opens from Account and checks its fields")
+    shot("sign-in-empty")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
     tap(wait_for(r"^Open link$"))
     wait_for(r"^Share link$", 15)
@@ -374,8 +389,9 @@ def main() -> None:
     replace_text(text_field(r"Share link"), f"https://example.invalid/o/{uuid.uuid4()}/take/{uuid.uuid4()}")
     tap(wait_for(r"^Open$"))
     wait_for(r"^Form not found\.$", 60)
-    wait_for(r"^The link may be invalid, or the form has been removed or is private\.$", 10)
-    ok("a pasted link to no form opens the survey screen, which says Form not found.")
+    wait_for(r"^The link may be invalid, or the form has been removed or is private\.", 10)
+    wait_for(r"If it belongs to your organisation, sign in to open it\.$", 10)
+    ok("a pasted link to no form opens the survey screen, which says Form not found. and offers to sign in")
     shot("take-not-found")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     replace_text(text_field(r"Share link"), f"/take/{uuid.uuid4()}")

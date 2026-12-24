@@ -8,6 +8,8 @@ namespace FormBuilder.Mobile.Pages;
 // bridge without a form answers the page's hello with the sample and passes no request.
 public partial class SurveyCheckPage : ContentPage
 {
+	public const string Route = "survey-check";
+
 	private readonly SurveyBridge _bridge;
 
 	public SurveyCheckPage(Connections connections, ISettings settings, BuildInfo build)

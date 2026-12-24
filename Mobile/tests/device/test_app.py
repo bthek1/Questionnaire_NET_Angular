@@ -6,19 +6,11 @@ import time
 
 import pytest
 from appium.webdriver.common.appiumby import AppiumBy
-from conftest import PACKAGE, PICKER, SHOTS, WEB
+from conftest import PACKAGE, PICKER, WEB, open_form, shot, submitted
 from selenium.webdriver.common.by import By
 from server import fold
 from showcase import FILE, PAGES, PNG
 from survey import NATIVE, Survey
-
-
-@pytest.fixture(autouse=True)
-def picture_of_failure(driver, request):
-    failed = request.session.testsfailed
-    yield
-    if request.session.testsfailed > failed:
-        shot(driver, f"appium-{request.node.name}-failed")
 
 
 @pytest.fixture
@@ -30,25 +22,6 @@ def picture(driver):
     driver.execute_script("mobile: shell", {"command": "content", "args": scan})
     yield path
     driver.execute_script("mobile: deleteFile", {"remotePath": path})
-
-
-def shot(driver, name: str) -> None:
-    driver.switch_to.context(NATIVE)
-    SHOTS.mkdir(parents=True, exist_ok=True)
-    driver.get_screenshot_as_file(str(SHOTS / f"{name}.png"))
-
-
-def open_form(driver, form) -> Survey:
-    url = f"formbuilder://o/{form['tenantId']}/take/{form['shareToken']}"
-    driver.execute_script("mobile: deepLink", {"url": url, "package": PACKAGE})
-    survey = Survey(driver, WEB).attach()
-    survey.find(".sd-page")
-    return survey
-
-
-def submitted(s: Survey, server, form) -> dict:
-    """The stored form, once the submit has reached the server."""
-    return s.wait(lambda: (f := server.call("GET", f"/api/forms/{form['id']}"))["submittedAt"] and f)
 
 
 def test_list_open_answer_submit(driver, server, form_of):

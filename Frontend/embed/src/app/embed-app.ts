@@ -56,9 +56,9 @@ function linkFromUrl(search: string): ShareLink | null {
         }
       }
       @default {
-        <!-- A one-item loop tracked by token gives each form of a battery a fresh component. -->
-        @for (l of [link()!]; track l.token) {
-          <app-take-form [link]="l" [slot]="slot()" />
+        <!-- A one-item loop gives each form of a battery, and one opened again, a fresh component. -->
+        @for (l of [link()!]; track l) {
+          <app-take-form [link]="l" [slot]="slot()" [canSignIn]="canSignIn()" />
         }
       }
     }
@@ -70,6 +70,8 @@ export class EmbedApp {
   protected readonly done = signal(false)
   protected readonly link = signal<ShareLink | null>(null)
   protected readonly slot = signal(false)
+  /** Only the app has a sign-in screen, and only a visitor needs it. */
+  protected readonly canSignIn = signal(false)
   protected readonly view = signal<'wait' | 'sample' | 'form'>('wait')
 
   constructor() {
@@ -79,7 +81,13 @@ export class EmbedApp {
     }
     // More than once for a battery: .NET opens the next form after each submit.
     this.channel.on((message) => {
-      if (message.type === 'open') this.show(message.link, message.slot)
+      if (message.type === 'open') {
+        this.canSignIn.set(!message.signedIn)
+        this.show(message.link, message.slot)
+      } else if (message.type === 'signed-in') {
+        this.canSignIn.set(false)
+        this.link.update((link) => link && { ...link })
+      }
     })
     this.channel.send({ type: 'hello' })
   }

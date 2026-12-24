@@ -33,6 +33,7 @@
                 <Button AutomationId="check-live" Text="Check live updates" Command="{Binding CheckLiveCommand}" />
                 <Label AutomationId="live-check" Text="{Binding LiveCheck}" />
             </VerticalStackLayout>
+            <Button AutomationId="survey-check" Text="Survey check" Clicked="OnSurveyCheck" />
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>
