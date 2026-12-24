@@ -17,7 +17,7 @@ Design, messages and failure cases: [Backend/README.md](../../Backend/README.md#
 - **A new write to the respondent log must publish.** Otherwise other pages see it only after their 30 s load.
 - **A stream checks access only when it opens.** Making a form type private does not close its open streams. This is safe only while a signal holds no answers, and while `GET .../commands` starts from `ReachableIn(tenant.Id, user)`.
 - Do not hold a `DbContext` query or connection open in a stream.
-- `RecordedSurvey` opens its stream and sends its page-close beacon only through `SURVEY_TRANSPORT` (`lib/survey-transport.ts`): `EventSource` and a keepalive fetch in a browser, the .NET bridge in the mobile app.
+- `RecordedSurvey` opens its stream, sends its page-close beacon and learns that the page is hidden, shown or closed only through `SURVEY_TRANSPORT` (`lib/survey-transport.ts`): `EventSource`, a keepalive fetch and the document's events in a browser, the .NET bridge in the mobile app. Never read `document.hidden` or listen to `visibilitychange` or `pagehide` in it.
 
 To add a message type, a queue or a consumer, follow [messaging.instructions.md](messaging.instructions.md).
 

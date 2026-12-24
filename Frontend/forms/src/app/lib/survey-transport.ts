@@ -8,17 +8,58 @@ export interface SignalStream {
   close(): void
 }
 
+export interface PageEvents {
+  shown(): void
+  /** Not on screen, but it may come back. Send now what is unsent. */
+  hidden(): void
+  /** The page goes away. Its last chance to send. */
+  closed(): void
+  /** A closed page came back with its state. */
+  reopened(): void
+}
+
+export interface PageLifecycle {
+  readonly hidden: boolean
+  /** Returns the function that stops watching. */
+  watch(on: PageEvents): () => void
+}
+
 /**
- * The two ways `RecordedSurvey` reaches the server outside `HttpClient`. In a browser: an
- * `EventSource` and a keepalive fetch. The mobile app's survey bundle sends both through .NET.
+ * What `RecordedSurvey` needs from its surroundings besides `HttpClient`. In a browser: an
+ * `EventSource`, a keepalive fetch and the document's events. In the mobile app .NET does all three.
  */
 export interface SurveyTransport {
+  readonly page: PageLifecycle
   stream(onSignal: (signal: FormSignalDto) => void): SignalStream
   /** Fire and forget, and survives the page closing. */
   beacon(url: string, body: unknown): void
 }
 
+const browserPage: PageLifecycle = {
+  get hidden() {
+    return document.hidden
+  },
+  watch(on) {
+    const onVisibility = () => (document.visibilityState === 'hidden' ? on.hidden() : on.shown())
+    // pagehide, not visibilitychange: switching tabs hides the page but does not close it.
+    const onPageHide = () => on.closed()
+    // Only a page restored from the back/forward cache; the first load also fires pageshow.
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) on.reopened()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pagehide', onPageHide)
+    window.addEventListener('pageshow', onPageShow)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', onPageHide)
+      window.removeEventListener('pageshow', onPageShow)
+    }
+  },
+}
+
 export const browserTransport: SurveyTransport = {
+  page: browserPage,
   stream: (onSignal) => new FormStream(onSignal),
   beacon: (url, body) =>
     void fetch(url, {

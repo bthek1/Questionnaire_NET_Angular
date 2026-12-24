@@ -5,7 +5,7 @@ import { By } from '@angular/platform-browser'
 import type { Model } from 'survey-core'
 import { apiInterceptor } from '@/api/http'
 import { fold, formHash, type RespondentCommand } from '@/lib/respondent-commands'
-import { SURVEY_TRANSPORT, type SurveyTransport } from '@/lib/survey-transport'
+import { SURVEY_TRANSPORT, type PageEvents, type SurveyTransport } from '@/lib/survey-transport'
 import { RecordedSurvey } from './recorded-survey'
 import { SurveyRenderer } from './survey-renderer'
 
@@ -548,7 +548,8 @@ describe('RecordedSurvey', () => {
       const fetch = vi.fn()
       vi.stubGlobal('fetch', fetch)
       const stream = { open: vi.fn(), close: vi.fn() }
-      const transport: SurveyTransport = { stream: vi.fn(() => stream), beacon: vi.fn() }
+      const page = { hidden: false, watch: () => () => undefined }
+      const transport: SurveyTransport = { page, stream: vi.fn(() => stream), beacon: vi.fn() }
       const { fixture } = await setup(json, { stored: [], transport })
 
       expect(stream.open).toHaveBeenCalledWith(`${COMMANDS_URL}/stream`)
@@ -561,6 +562,49 @@ describe('RecordedSurvey', () => {
       })
       expect(stream.close).toHaveBeenCalled()
       expect(fetch).not.toHaveBeenCalled()
+    })
+
+    it('follows an injected page lifecycle, not the document', async () => {
+      let on!: PageEvents
+      const unwatch = vi.fn()
+      const page = {
+        hidden: false,
+        watch: (events: PageEvents) => {
+          on = events
+          return unwatch
+        },
+      }
+      const stream = { open: vi.fn(), close: vi.fn() }
+      const transport: SurveyTransport = { page, stream: () => stream, beacon: vi.fn() }
+      const { fixture, http, log, appended, settle } = await setup(json, { stored: [], transport })
+      const beaconed = () =>
+        (vi.mocked(transport.beacon).mock.lastCall![1] as { commands: RespondentCommand[] })
+          .commands
+
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+      expect(transport.beacon).not.toHaveBeenCalled()
+      expect(log()).toHaveLength(1)
+
+      page.hidden = true
+      on.hidden()
+      expect(stream.close).toHaveBeenCalledTimes(1)
+      expect(beaconed().map((e) => e.command)).toEqual(['StartForm'])
+
+      page.hidden = false
+      on.shown()
+      expect(stream.open).toHaveBeenCalledTimes(2)
+      await appended()
+      await settle()
+      http.expectOne({ method: 'GET', url: `${COMMANDS_URL}?after=0` }).flush([])
+      await settle()
+
+      on.closed()
+      expect(beaconed().map((e) => e.command)).toEqual(['CloseForm'])
+      expect(stream.close).toHaveBeenCalledTimes(2)
+      fixture.destroy()
+      expect(unwatch).toHaveBeenCalled()
+      expect(log().map((e) => e.command)).toEqual(['StartForm', 'CloseForm'])
     })
 
     it('beacons the queue when the page is hidden and when it is destroyed', async () => {

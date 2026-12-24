@@ -241,39 +241,35 @@ export class RecordedSurvey {
   readonly log = this.events.asReadonly()
 
   constructor() {
+    const { page } = this.transport
     const refresh = () => {
-      if (!document.hidden) this.listen()
+      if (!page.hidden) this.listen()
       void this.sync()
     }
     const timer = setInterval(refresh, FALLBACK_MS)
-    // A hidden page needs no news, and a browser allows only a few connections per site.
-    const onVisibility = () => {
-      if (document.visibilityState !== 'hidden') return refresh()
-      this.buffer.beacon()
-      this.stream.close()
-    }
-    // pagehide, not visibilitychange: switching tabs hides the page but does not close it.
-    // Beacon at once: the page may be gone before the next flush.
-    const onPageHide = () => {
-      this.close()
-      this.buffer.beacon()
-      this.stream.close()
-    }
-    // A page restored from the back/forward cache is a new open with the same log.
-    const onPageShow = (e: PageTransitionEvent) => {
-      if (!e.persisted) return
-      this.open()
-      refresh()
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('pagehide', onPageHide)
-    window.addEventListener('pageshow', onPageShow)
+    const unwatch = page.watch({
+      shown: refresh,
+      // A hidden page needs no news, and a browser allows only a few connections per site.
+      hidden: () => {
+        this.buffer.beacon()
+        this.stream.close()
+      },
+      // Beacon at once: the page may be gone before the next flush.
+      closed: () => {
+        this.close()
+        this.buffer.beacon()
+        this.stream.close()
+      },
+      // A new open with the same log.
+      reopened: () => {
+        this.open()
+        refresh()
+      },
+    })
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer)
       clearTimeout(this.travelTimer)
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('pagehide', onPageHide)
-      window.removeEventListener('pageshow', onPageShow)
+      unwatch()
       this.close()
       clearTimeout(this.sendTimer)
       this.buffer.beacon()
@@ -347,7 +343,7 @@ export class RecordedSurvey {
   }
 
   private isBehind() {
-    return !document.hidden && this.latestSeq > this.storedThrough
+    return !this.transport.page.hidden && this.latestSeq > this.storedThrough
   }
 
   private async checkSubmitted() {
@@ -400,7 +396,7 @@ export class RecordedSurvey {
       // The model was rebuilt under an existing log: put the respondent back where they were.
       this.restoreTo(this.steps().at(-1)!)
     }
-    if (!document.hidden) this.listen()
+    if (!this.transport.page.hidden) this.listen()
   }
 
   protected onValueChanged(change: ValueChange) {

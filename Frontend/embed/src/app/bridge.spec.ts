@@ -117,6 +117,46 @@ describe('bridgeTransport', () => {
     ])
   })
 
+  it('follows the app to the background and back, and forgets when told', () => {
+    const { reply, channel } = fakeApp()
+    // Before anyone watches: the app may go to the background while the form loads.
+    reply({ type: 'hide' })
+    const { page } = bridgeTransport(channel)
+    expect(page.hidden).toBe(true)
+
+    const seen: string[] = []
+    const unwatch = page.watch({
+      shown: () => seen.push(`shown ${page.hidden}`),
+      hidden: () => seen.push(`hidden ${page.hidden}`),
+      closed: () => seen.push('closed'),
+      reopened: () => seen.push('reopened'),
+    })
+    reply({ type: 'show' })
+    reply({ type: 'hide' })
+    reply({ type: 'close' })
+    expect(seen).toEqual(['shown false', 'hidden true', 'closed'])
+    unwatch()
+    reply({ type: 'show' })
+    expect(seen).toHaveLength(3)
+  })
+
+  it('answers close after the last beacon, with the number of beacons', () => {
+    const { sent, reply, channel } = fakeApp()
+    const transport = bridgeTransport(channel)
+    const send = () => transport.beacon('/c', {})
+    transport.page.watch({ shown: vi.fn(), hidden: send, closed: send, reopened: vi.fn() })
+    reply({ type: 'hide' })
+    reply({ type: 'close' })
+    expect(sent.map((m) => m.type)).toEqual(['beacon', 'beacon', 'closed'])
+    expect(sent.at(-1)).toEqual({ type: 'closed', beacons: 2 })
+  })
+
+  it('answers close when no form is open', () => {
+    const { sent, reply } = fakeApp()
+    reply({ type: 'close' })
+    expect(sent).toEqual([{ type: 'closed', beacons: 0 }])
+  })
+
   it('beacons the body as JSON', () => {
     const { sent, channel } = fakeApp()
     bridgeTransport(channel).beacon('/api/x/commands', { commands: [1] })

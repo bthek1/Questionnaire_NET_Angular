@@ -93,6 +93,18 @@ class BridgeStream implements SignalStream {
 
 export function bridgeTransport(channel: NativeChannel): SurveyTransport {
   return {
+    // The app's own events, not the web view's: Android reports those late or not at all.
+    page: {
+      get hidden() {
+        return channel.hidden
+      },
+      watch: (on) =>
+        channel.on(({ type }) => {
+          if (type === 'show') on.shown()
+          if (type === 'hide') on.hidden()
+          if (type === 'close') on.closed()
+        }),
+    },
     stream: (onSignal) => new BridgeStream(channel, onSignal),
     beacon: (url, body) => channel.send({ type: 'beacon', url, body: JSON.stringify(body) }),
   }

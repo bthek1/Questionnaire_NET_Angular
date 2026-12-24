@@ -11,6 +11,8 @@ public static class PhoneLinks
 	public static LinkInbox Inbox(IServiceProvider services) => new(link => MainThread.InvokeOnMainThreadAsync(async () =>
 	{
 		var model = services.GetRequiredService<OpenLinkViewModel>();
+		// Closes a form that is open, or it would stay behind under its tab.
+		await Shell.Current.Navigation.PopToRootAsync(animated: false);
 		await Shell.Current.GoToAsync(Tab);
 		model.Text = link;
 		await model.OpenCommand.ExecuteAsync(null);

@@ -10,7 +10,9 @@ Installs and starts the app, and checks in order:
      messages reach the native side,
   5. the Open link tab: pasted links to no form say "Form not found.", and with --live a
      formbuilder:// link from the phone opens the seeded form,
-  6. with --live: the seeded form opens from the list and is answered and submitted.
+  6. with --live: another person's answers appear, also those given while the app was in the
+     background, and leaving the form (back, or a second link) logs CloseForm,
+  7. with --live: the seeded form opens from the list and is answered and submitted.
 Screenshots go to Mobile/test-results/screenshots/. Exit code 1 on the first failed check.
 """
 
@@ -21,9 +23,11 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 import uuid
 import xml.etree.ElementTree as ET
+from datetime import UTC, datetime
 from pathlib import Path
 
 PACKAGE = "io.github.bthek1.inform"
@@ -134,6 +138,38 @@ def seeded_form(server: str) -> tuple[str, str]:
     if form is None:
         fail(f"no open Mobile check form on {origin}")
     return form["tenantId"], form["shareToken"]
+
+
+class OtherPerson:
+    """Someone else with the same share link, as a browser on this machine would be."""
+
+    def __init__(self, server: str, tenant: str, token: str) -> None:
+        self.url = f"{server.replace('10.0.2.2', 'localhost')}/api/tenants/{tenant}/forms/by-token/{token}/commands"
+
+    def log(self) -> list[dict]:
+        with urllib.request.urlopen(self.url, timeout=15) as r:
+            return json.load(r)
+
+    def answer(self, value: str) -> None:
+        for _ in range(5):
+            command = {"seq": self.log()[-1]["seq"] + 1, "command": "ChangeAnswer",
+                       "at": datetime.now(UTC).isoformat(), "payload": {"name": "name", "value": value, "title": "Your name"}}
+            request = urllib.request.Request(self.url, json.dumps({"commands": [command]}).encode(),
+                                             {"Content-Type": "application/json"})
+            try:
+                urllib.request.urlopen(request, timeout=15).close()
+                return
+            except urllib.error.HTTPError as e:
+                if e.code != 409:  # 409: the app stored that seq first
+                    fail(f"the other person's answer: {e.code} {e.read().decode()[:300]}")
+        fail("the other person's answer: 409 five times")
+
+    def wait_closed(self, times: int, seconds: float = 15) -> None:
+        end = time.monotonic() + seconds
+        while (names := [c["command"] for c in self.log()]).count("CloseForm") < times:
+            if time.monotonic() > end:
+                fail(f"expected {times} CloseForm in the log: {names}")
+            time.sleep(0.5)
 
 
 def shot(name: str) -> None:
@@ -264,8 +300,35 @@ def main() -> None:
     wait_for(r"Your name", 30)
     ok("a formbuilder:// link from the phone opens the form")
     shot("deep-link")
+
+    other = OtherPerson(args.server, tenant, token)
+    # Shorter than the page's 30 s fallback load, so the signal must have worked.
+    other.answer("LiveAnswer")
+    wait_for(r"LiveAnswer", 15)
+    ok("another person's answer appears in the open form")
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(3)
+    other.answer("AwayAnswer")
+    adb("shell", "am", "start", "-n", activity)
+    wait_for(r"AwayAnswer", 15)
+    ok("back from the background, the form shows what changed meanwhile")
+    shot("take-resumed")
+
+    closed = [c["command"] for c in other.log()].count("CloseForm")
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     wait_for(r"^Share link$", 15)
+    other.wait_closed(closed + 1)
+    ok("going back logs that the form was closed")
+
+    view = ("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d")
+    adb(*view, f"formbuilder://o/{tenant}/take/{token}")
+    wait_for(r"AwayAnswer", 60)
+    adb(*view, f"formbuilder://o/{uuid.uuid4()}/take/{uuid.uuid4()}")
+    wait_for(r"^Form not found\.$", 60)
+    other.wait_closed(closed + 2)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for(r"^Share link$", 15)
+    ok("a second link closes the form that was open")
 
     # Last, because it submits the seeded form that the live check listens to.
     tap(wait_for(r"^Forms$"))

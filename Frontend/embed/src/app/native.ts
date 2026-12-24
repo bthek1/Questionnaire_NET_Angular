@@ -23,6 +23,7 @@ export type ToNative =
   | { type: 'beacon'; url: string; body: string }
   | { type: 'stream-open'; id: number; url: string }
   | { type: 'stream-close'; id: number }
+  | { type: 'closed'; beacons: number }
 
 /** What the app tells the page. */
 export type FromNative =
@@ -30,6 +31,7 @@ export type FromNative =
   | { type: 'http'; id: number; status: number; body: string }
   | { type: 'signal'; id: number; seq: number | null; submitted: boolean }
   | { type: 'stream-closed'; id: number }
+  | { type: 'show' | 'hide' | 'close' }
 
 /** Tells the app what happened. In a browser (dev and specs) it only logs. */
 export function tellNative(message: ToNative, target: Window = window) {
@@ -46,13 +48,20 @@ export class NativeChannel {
   private readonly target = inject(NATIVE_WINDOW)
   private readonly listeners = new Set<(message: FromNative) => void>()
   private lastId = 0
+  private beacons = 0
+  private isHidden = false
 
   constructor() {
     this.target.addEventListener('HybridWebViewMessageReceived', (e) => {
       const message = JSON.parse(
         (e as CustomEvent<{ message: string }>).detail.message,
       ) as FromNative
+      if (message.type === 'show' || message.type === 'hide') {
+        this.isHidden = message.type === 'hide'
+      }
       for (const listener of [...this.listeners]) listener(message)
+      // Messages can overtake each other on the way to .NET, so it waits for this many beacons.
+      if (message.type === 'close') this.send({ type: 'closed', beacons: this.beacons })
     })
   }
 
@@ -61,11 +70,17 @@ export class NativeChannel {
     return !!this.target.HybridWebView
   }
 
+  /** The app is in the background, or shows another screen. */
+  get hidden() {
+    return this.isHidden
+  }
+
   nextId() {
     return ++this.lastId
   }
 
   send(message: ToNative) {
+    if (message.type === 'beacon') this.beacons++
     tellNative(message, this.target)
   }
 

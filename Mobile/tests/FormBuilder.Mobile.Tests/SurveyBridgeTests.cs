@@ -31,6 +31,8 @@ public class SurveyBridgeTests
             Bridge = new SurveyBridge(api, link ?? Link, m => { lock (Sent) Sent.Add(JsonDocument.Parse(m).RootElement); }, Log.Add);
         }
 
+        public string[] SentTypes => [.. Sent.Select(m => m.GetProperty("type").GetString()!)];
+
         public Task Page(object message) => Bridge.HandleAsync(JsonSerializer.Serialize(message));
 
         public void Dispose() => Bridge.Dispose();
@@ -183,6 +185,60 @@ public class SurveyBridgeTests
         await WaitFor(() => handler.Cancelled);
         await Task.Delay(50);
         Assert.Empty(sent);
+    }
+
+    [Fact]
+    public async Task Tells_the_page_once_when_it_is_hidden_and_shown()
+    {
+        using var h = new Harness();
+        h.Bridge.SetVisible(true);
+        h.Bridge.SetVisible(false);
+        h.Bridge.SetVisible(false);
+        h.Bridge.SetVisible(true);
+        Assert.Equal(["hide", "show"], h.SentTypes);
+        await h.Page(new { type = "hello" });
+        Assert.Equal(["hide", "show", "open"], h.SentTypes);
+    }
+
+    [Fact]
+    public async Task A_page_that_loads_in_the_background_learns_that_it_is_hidden()
+    {
+        using var h = new Harness();
+        h.Bridge.SetVisible(false);
+        await h.Page(new { type = "hello" });
+        Assert.Equal(["hide", "open", "hide"], h.SentTypes);
+    }
+
+    [Fact]
+    public async Task Close_waits_for_every_beacon_also_one_that_comes_after_closed()
+    {
+        using var h = new Harness();
+        var close = h.Bridge.CloseAsync();
+        Assert.Equal(["close"], h.SentTypes);
+        var beacon = new { type = "beacon", url = Form + "/commands", body = "{}" };
+        await h.Page(beacon);
+        await h.Page(new { type = "closed", beacons = 2 });
+        await Task.Delay(50);
+        Assert.False(close.IsCompleted);
+
+        await h.Page(beacon);
+        await close.WaitAsync(TimeSpan.FromSeconds(1));
+        Assert.Equal(2, h.Requests.Count);
+        Assert.Empty(h.Log);
+    }
+
+    [Fact]
+    public async Task Close_gives_up_on_a_page_that_does_not_answer_and_ends_its_stream()
+    {
+        var handler = new HangingHandler();
+        var api = new ApiConnection(ServerAddress.Parse("http://10.0.2.2:4200", true), new CookieJar(new MemoryStore()), _ => handler);
+        var log = new List<string>();
+        using var bridge = new SurveyBridge(api, Link, _ => { }, log.Add) { CloseTimeout = TimeSpan.FromMilliseconds(50) };
+        await bridge.HandleAsync($$"""{"type":"stream-open","id":1,"url":"{{Form}}/commands/stream"}""");
+        await WaitFor(() => handler.Started);
+        await bridge.CloseAsync();
+        await WaitFor(() => handler.Cancelled);
+        Assert.Equal("Bridge: the page did not answer close", Assert.Single(log));
     }
 
     [Fact]

@@ -14,16 +14,62 @@ public sealed record ShareLink(Guid Tenant, Guid Token);
 public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<string> send, Action<string>? log = null) : IDisposable
 {
     internal static TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(30);
+    internal TimeSpan CloseTimeout { get; init; } = TimeSpan.FromSeconds(2);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly ConcurrentDictionary<int, CancellationTokenSource> _streams = new();
     private readonly CancellationTokenSource _life = new();
+    private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Lock _gate = new();
+    private bool _visible = true;
+    private int _beacons;
+    private int? _expectedBeacons;
 
     // The page's own messages, for the app: "submitted" here; "ready" and "completed" on the sample.
     public event Action<string>? PageMessage;
 
     private string? FormPath => link is null ? null : $"/api/tenants/{link.Tenant}/forms/by-token/{link.Token}";
+
+    // False while the app is in the background or shows another screen: the page then sends what is
+    // unsent and closes its stream. True again: it opens the stream and loads what is new.
+    public void SetVisible(bool visible)
+    {
+        lock (_gate)
+        {
+            if (_visible == visible) return;
+            _visible = visible;
+        }
+        Send(new { type = visible ? "show" : "hide" });
+    }
+
+    // Lets the page log that it closed and send its last events. Keep the web view until this
+    // returns; it gives up after CloseTimeout, for a page that never loaded or hangs.
+    public async Task CloseAsync()
+    {
+        Send(new { type = "close" });
+        try
+        {
+            await _closed.Task.WaitAsync(CloseTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            log?.Invoke("Bridge: the page did not answer close");
+        }
+        Dispose();
+    }
+
+    // Messages can overtake each other, so "closed" says how many beacons to wait for. Received is
+    // enough: a beacon's request outlives the page and this bridge.
+    private void CountBeacons(int received, int? expected = null)
+    {
+        lock (_gate)
+        {
+            _beacons += received;
+            _expectedBeacons = expected ?? _expectedBeacons;
+            if (_beacons >= _expectedBeacons) _closed.TrySetResult();
+        }
+    }
 
     public async Task HandleAsync(string raw)
     {
@@ -43,12 +89,20 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
         {
             case "hello":
                 Send(new { type = "open", link = link is null ? null : new { tenant = link.Tenant.ToString(), token = link.Token.ToString() } });
+                // A hide sent before the page listened is lost.
+                bool visible;
+                lock (_gate) visible = _visible;
+                if (!visible) Send(new { type = "hide" });
                 break;
             case "http":
                 await FetchAsync(message.GetProperty("id").GetInt32(), message.GetProperty("method").GetString()!,
                     message.GetProperty("url").GetString()!, Text(message, "body")).ConfigureAwait(false);
                 break;
+            case "closed":
+                CountBeacons(0, message.GetProperty("beacons").GetInt32());
+                break;
             case "beacon":
+                CountBeacons(1);
                 await BeaconAsync(message.GetProperty("url").GetString()!, Text(message, "body") ?? "").ConfigureAwait(false);
                 break;
             case "stream-open":
