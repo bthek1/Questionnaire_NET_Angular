@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView
+    x:Class="FormBuilder.Mobile.Controls.ListRow"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:controls="clr-namespace:FormBuilder.Mobile.Controls"
+    x:Name="Row"
+    x:DataType="controls:ListRow">
+
+    <Border Padding="16,12" StrokeShape="RoundRectangle 8" Stroke="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray600}}">
+        <Border.GestureRecognizers>
+            <TapGestureRecognizer
+                Command="{Binding Command, Source={x:Reference Row}}"
+                CommandParameter="{Binding CommandParameter, Source={x:Reference Row}}" />
+        </Border.GestureRecognizers>
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="4">
+            <VerticalStackLayout Spacing="2">
+                <Label Text="{Binding Title, Source={x:Reference Row}}" FontAttributes="Bold" MaxLines="3" LineBreakMode="TailTruncation" />
+                <Label Text="{Binding Detail, Source={x:Reference Row}}" FontSize="13" Style="{StaticResource Muted}" />
+            </VerticalStackLayout>
+            <!-- Beside the text, or below it when the text is large. -->
+            <HorizontalStackLayout x:Name="State" Grid.Column="1" Spacing="12" VerticalOptions="Center">
+                <Label Text="Private" IsVisible="{Binding IsPrivate, Source={x:Reference Row}}" FontSize="12" VerticalOptions="Center" Style="{StaticResource Muted}" />
+                <controls:StatusBadge VerticalOptions="Center" Status="{Binding Status, Source={x:Reference Row}}" Text="{Binding StatusText, Source={x:Reference Row}}" />
+            </HorizontalStackLayout>
+        </Grid>
+    </Border>
+</ContentView>

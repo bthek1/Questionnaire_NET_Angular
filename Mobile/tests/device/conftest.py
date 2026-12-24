@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from appium import webdriver
 from appium.options.android import UiAutomator2Options
+from screen import Screen
 from selenium.common.exceptions import WebDriverException
 from server import Server
 from survey import NATIVE, Survey
@@ -84,6 +85,19 @@ def form_of(server: Server) -> Iterator[Callable[[str], dict]]:
     yield deploy
     for form in made:
         server.call("DELETE", f"/api/forms/{form['id']}")
+
+
+@pytest.fixture
+def screen(driver) -> Iterator[Screen]:
+    """Starts and ends signed out."""
+    s = Screen(driver, WEB)
+    s.sign_out()
+    yield s
+    driver.switch_to.context(NATIVE)
+    # A test that failed can leave a sign-in screen open, or a screen without tabs.
+    driver.terminate_app(PACKAGE)
+    driver.activate_app(PACKAGE)
+    s.sign_out()
 
 
 @pytest.hookimpl(wrapper=True)

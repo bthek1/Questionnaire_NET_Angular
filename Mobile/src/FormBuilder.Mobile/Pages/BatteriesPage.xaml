@@ -20,24 +20,16 @@
                 ItemsSource="{Binding Items}"
                 RemainingItemsThreshold="5"
                 RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
-                <CollectionView.ItemsLayout>
-                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="8" />
-                </CollectionView.ItemsLayout>
                 <CollectionView.ItemTemplate>
                     <DataTemplate x:DataType="lists:BatteryRow">
-                        <Border Padding="16,12" StrokeShape="RoundRectangle 8" Stroke="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray600}}">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer
-                                    Command="{Binding OpenCommand, Source={RelativeSource AncestorType={x:Type lists:BatteryListViewModel}}, x:DataType=lists:BatteryListViewModel}"
-                                    CommandParameter="{Binding .}" />
-                            </Border.GestureRecognizers>
-                            <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2">
-                                <Label Text="{Binding Name}" FontAttributes="Bold" LineBreakMode="TailTruncation" />
-                                <Label Grid.Row="1" Text="{Binding Details}" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
-                                <Label Grid.RowSpan="2" Grid.Column="1" Text="Private" IsVisible="{Binding IsPrivate}" FontSize="12" VerticalOptions="Center" TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
-                                <controls:StatusBadge Grid.RowSpan="2" Grid.Column="2" VerticalOptions="Center" Status="{Binding Status}" Text="{Binding StatusLabel}" />
-                            </Grid>
-                        </Border>
+                        <controls:ListRow
+                            Title="{Binding Name}"
+                            Detail="{Binding Details}"
+                            IsPrivate="{Binding IsPrivate}"
+                            Status="{Binding Status}"
+                            StatusText="{Binding StatusLabel}"
+                            Command="{Binding OpenCommand, Source={RelativeSource AncestorType={x:Type lists:BatteryListViewModel}}, x:DataType=lists:BatteryListViewModel}"
+                            CommandParameter="{Binding .}" />
                     </DataTemplate>
                 </CollectionView.ItemTemplate>
                 <CollectionView.Footer>

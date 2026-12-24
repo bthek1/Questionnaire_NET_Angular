@@ -134,6 +134,10 @@ class Survey:
         """Complete, Next and Previous of the survey."""
         self.click(self.find(f'input[type="button"][value="{button}"]'))
 
+    def open_history(self) -> None:
+        buttons = lambda: self.driver.find_elements(By.CSS_SELECTOR, "button")
+        self.click(self.wait(lambda: next((b for b in buttons() if b.text.startswith("History")), None)))
+
     def top(self) -> tuple[float, float, float]:
         """Where the page is on the screen, and the pixels of one CSS pixel."""
         self.driver.switch_to.context(NATIVE)
@@ -163,16 +167,20 @@ class Survey:
 
     def tap_text(self, text: str, skip: int = 0) -> None:
         """On the native screen: the element with this text, after `skip` others."""
+        self.tap(lambda: self.driver.find_elements(By.XPATH, f'//*[@text="{text}"]')[skip:])
 
-        def tap() -> bool:
-            found = self.driver.find_elements(By.XPATH, f'//*[@text="{text}"]')[skip:]
+    def tap(self, find: Callable[[], list]) -> None:
+        """The first element `find` gives. A screen drawn again meanwhile replaces it, and then
+        nothing was tapped, so it is looked up again."""
+
+        def tapped() -> bool:
+            found = find()
             try:
                 return bool(found) and found[0].click() is None
             except StaleElementReferenceException:
-                # A list that loads again replaces its rows, and nothing was tapped.
                 return False
 
-        self.wait(tap)
+        self.wait(tapped)
 
     def touch(self, element: WebElement, path: list[tuple[float, float]], hold: float = 0.05, scroll: bool = True) -> None:
         """A finger along `path`, in fractions of the width and height of the element."""

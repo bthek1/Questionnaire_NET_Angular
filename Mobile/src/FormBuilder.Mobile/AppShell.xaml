@@ -10,26 +10,31 @@
         <ShellContent
             Title="Forms"
             AutomationId="tab-forms"
+            Icon="tab_forms.png"
             ContentTemplate="{DataTemplate pages:FormsPage}"
             Route="forms" />
         <ShellContent
             Title="Batteries"
             AutomationId="tab-batteries"
+            Icon="tab_batteries.png"
             ContentTemplate="{DataTemplate pages:BatteriesPage}"
             Route="batteries" />
         <ShellContent
             Title="Open link"
             AutomationId="tab-open"
+            Icon="tab_open.png"
             ContentTemplate="{DataTemplate pages:OpenLinkPage}"
             Route="open" />
         <ShellContent
             Title="Account"
             AutomationId="tab-account"
+            Icon="tab_account.png"
             ContentTemplate="{DataTemplate pages:AccountPage}"
             Route="account" />
         <ShellContent
             Title="Server"
             AutomationId="tab-server"
+            Icon="tab_server.png"
             ContentTemplate="{DataTemplate pages:HealthPage}"
             Route="server" />
     </TabBar>

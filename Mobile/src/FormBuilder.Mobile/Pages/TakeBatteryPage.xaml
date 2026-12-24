@@ -3,6 +3,7 @@
     x:Class="FormBuilder.Mobile.Pages.TakeBatteryPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:controls="clr-namespace:FormBuilder.Mobile.Controls"
     xmlns:pages="clr-namespace:FormBuilder.Mobile.Pages"
     xmlns:vm="clr-namespace:FormBuilder.Mobile.Core.Batteries;assembly=FormBuilder.Mobile.Core"
     xmlns:accounts="clr-namespace:FormBuilder.Mobile.Core.Accounts;assembly=FormBuilder.Mobile.Core"
@@ -23,14 +24,14 @@
         <ContentView x:Name="SurveyHolder" Grid.Row="1" IsVisible="{Binding HasSlot}" />
         <ActivityIndicator Grid.Row="1" IsRunning="{Binding IsLoading}" IsVisible="{Binding IsLoading}" HorizontalOptions="Center" VerticalOptions="Center" />
         <VerticalStackLayout Grid.Row="1" Padding="24" Spacing="12" VerticalOptions="Center" IsVisible="{Binding HasError}">
-            <Label AutomationId="battery-error" Text="{Binding Error}" TextColor="#DC2626" FontAttributes="Bold" HorizontalTextAlignment="Center" />
+            <controls:ErrorLabel AutomationId="battery-error" Text="{Binding Error}" FontAttributes="Bold" HorizontalTextAlignment="Center" />
             <Label Text="{Binding Hint}" FontSize="13" HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
             <Label Text="{x:Static accounts:SignInReturn.Hint}" FontSize="13" HorizontalTextAlignment="Center" IsVisible="{Binding CanSignIn}" Style="{StaticResource Muted}" />
             <Button AutomationId="not-found-sign-in" Text="Sign in" Command="{Binding SignInCommand}" IsVisible="{Binding CanSignIn}" HorizontalOptions="Center" />
             <Button Text="Try again" Command="{Binding LoadCommand}" HorizontalOptions="Center" IsVisible="{Binding CanRetry}" />
         </VerticalStackLayout>
         <VerticalStackLayout Grid.Row="1" Padding="24" Spacing="12" VerticalOptions="Center" IsVisible="{Binding IsDone}">
-            <Label Text="All done!" Style="{StaticResource SubHeadline}" HorizontalOptions="Center" />
+            <Label Text="All done!" Style="{StaticResource SubHeadline}" HorizontalTextAlignment="Center" HorizontalOptions="Center" />
             <Label Text="Thank you — all surveys in this battery are complete." HorizontalTextAlignment="Center" TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
         </VerticalStackLayout>
     </Grid>

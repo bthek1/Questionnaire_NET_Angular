@@ -19,28 +19,31 @@
             Command="{Binding SeeOtherCommand}"
             IsVisible="{Binding HasTenant}"
             HorizontalOptions="Start" />
-        <Picker
-            AutomationId="list-scope"
-            Title="Show"
-            ItemsSource="{Binding ScopeChoices}"
-            ItemDisplayBinding="{Binding Label, x:DataType=lists:Choice}"
-            SelectedItem="{Binding Scope}"
-            IsVisible="{Binding HasScopes}" />
-        <SearchBar
-            AutomationId="list-search"
-            Placeholder="{Binding SearchLabel}"
-            Text="{Binding Search}"
-            SemanticProperties.Description="{Binding SearchLabel}" />
-
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+        <!-- ListControls.xaml.cs gives each its place. -->
+        <Grid x:Name="Fields" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12">
             <Picker
+                x:Name="Scope"
+                AutomationId="list-scope"
+                Title="Show"
+                ItemsSource="{Binding ScopeChoices}"
+                ItemDisplayBinding="{Binding Label, x:DataType=lists:Choice}"
+                SelectedItem="{Binding Scope}"
+                IsVisible="{Binding HasScopes}" />
+            <SearchBar
+                x:Name="Search"
+                AutomationId="list-search"
+                Placeholder="{Binding SearchLabel}"
+                Text="{Binding Search}"
+                SemanticProperties.Description="{Binding SearchLabel}" />
+            <Picker
+                x:Name="Status"
                 AutomationId="list-status"
                 Title="Status"
                 ItemsSource="{Binding StatusChoices}"
                 ItemDisplayBinding="{Binding Label, x:DataType=lists:Choice}"
                 SelectedItem="{Binding Status}" />
             <Picker
-                Grid.Column="1"
+                x:Name="Sort"
                 AutomationId="list-sort"
                 Title="Order"
                 ItemsSource="{Binding SortChoices}"

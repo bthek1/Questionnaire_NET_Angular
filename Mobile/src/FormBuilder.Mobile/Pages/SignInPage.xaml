@@ -10,11 +10,11 @@
     Title="Sign in">
 
     <ScrollView SafeAreaEdges="SoftInput">
-        <VerticalStackLayout Padding="24" Spacing="16">
+        <VerticalStackLayout Padding="24" Style="{StaticResource Body}">
             <Label Text="Sign in to open the forms of your organisation." Style="{StaticResource Muted}" />
             <controls:FormEntry AutomationId="email" Label="Email" Value="{Binding Email}" Keyboard="Email" />
             <controls:FormEntry AutomationId="password" Label="Password" Value="{Binding Password}" IsPassword="True" />
-            <Label AutomationId="form-error" Text="{Binding Error}" IsVisible="{Binding HasError}" Style="{StaticResource ErrorText}" />
+            <controls:ErrorLabel AutomationId="form-error" Text="{Binding Error}" IsVisible="{Binding HasError}" />
             <Button AutomationId="submit" Text="{Binding SubmitLabel}" Command="{Binding SubmitCommand}" />
             <Button Text="Forgot password?" Command="{Binding ForgotPasswordCommand}" Style="{StaticResource LinkButton}" />
             <Button Text="No account? Create one" Command="{Binding RegisterCommand}" IsVisible="{Binding CanRegister}" Style="{StaticResource LinkButton}" />

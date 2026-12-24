@@ -63,6 +63,11 @@
 		<SurveyBundle>$(MSBuildThisFileDirectory)../../../Frontend/dist/embed/browser/</SurveyBundle>
 	</PropertyGroup>
 
+	<!-- A release build that logs time marks and may talk to `just dev` over plain http: just mobile-measure. -->
+	<PropertyGroup Condition="'$(Measure)' == 'true'">
+		<DefineConstants>$(DefineConstants);MEASURE</DefineConstants>
+	</PropertyGroup>
+
 	<ItemGroup>
 		<AssemblyMetadata Include="ServerUrl" Value="$(ServerUrl)" />
 		<MauiAsset Include="$(SurveyBundle)**" LogicalName="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" />

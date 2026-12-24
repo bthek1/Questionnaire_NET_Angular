@@ -3,6 +3,7 @@ using FormBuilder.Mobile.Core;
 using FormBuilder.Mobile.Core.Accounts;
 using FormBuilder.Mobile.Core.Api;
 using FormBuilder.Mobile.Core.Bridge;
+using FormBuilder.Mobile.Services;
 
 namespace FormBuilder.Mobile.Pages;
 
@@ -21,20 +22,30 @@ public abstract class SurveyPage(Connections connections, ISettings settings, Bu
 	// Made once the link is known, so the bridge exists before the page says hello.
 	protected View ShowForm(ShareLink link, bool slot = false, Action? submitted = null)
 	{
+		Timeline.Mark("open");
 		var web = new HybridWebView { HybridRoot = "wwwroot", AutomationId = "take-survey" };
 		// The web view outlives this page for a moment: it still has to send its last events.
 		HandlerProperties.SetDisconnectPolicy(web, HandlerDisconnectPolicy.Manual);
 		var bridge = new SurveyBridge(connections.Saved(settings, build), link,
-			message => Dispatcher.Dispatch(() => web.SendRawMessage(message)),
+			message => Dispatcher.Dispatch(() =>
+			{
+				Timeline.Mark("app", message);
+				web.SendRawMessage(message);
+			}),
 			line => Debug.WriteLine(line), slot);
 		bridge.PageMessage += type =>
 		{
 			if (type == "submitted" && submitted is not null) Dispatcher.Dispatch(submitted);
 			if (type == "sign-in") Dispatcher.Dispatch(() => _ = _signIn.AskAsync());
 		};
+		bridge.Prefetch();
 		Open.Add(this);
 		// Raised on a WebView background thread; the bridge does its network work off it too.
-		web.RawMessageReceived += (_, e) => _ = Task.Run(() => bridge.HandleAsync(e.Message ?? ""));
+		web.RawMessageReceived += (_, e) =>
+		{
+			Timeline.Mark("page", e.Message);
+			_ = Task.Run(() => bridge.HandleAsync(e.Message ?? ""));
+		};
 		(_bridge, _web) = (bridge, web);
 		UpdateVisible();
 		// The web view gets smaller when the keyboard opens, so the page scrolls to the question. A

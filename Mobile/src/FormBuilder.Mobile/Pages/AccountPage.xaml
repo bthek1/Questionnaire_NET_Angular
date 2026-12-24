@@ -10,25 +10,25 @@
 
     <ScrollView SafeAreaEdges="SoftInput">
         <Grid Padding="24">
-            <VerticalStackLayout Spacing="16" IsVisible="{Binding IsSignedOut}">
-                <Label Text="You are not signed in" Style="{StaticResource SubHeadline}" HorizontalOptions="Start" />
+            <VerticalStackLayout Style="{StaticResource Body}" IsVisible="{Binding IsSignedOut}">
+                <Label Text="You are not signed in" Style="{StaticResource SubHeadline}" />
                 <Label Text="Sign in to open the forms of your organisation. Public forms and share links work without an account." Style="{StaticResource Muted}" />
                 <Button AutomationId="account-sign-in" Text="Sign in" Command="{Binding SignInCommand}" />
                 <Button AutomationId="account-register" Text="Create an account" Command="{Binding RegisterCommand}" IsVisible="{Binding CanRegister}" Style="{StaticResource LinkButton}" />
             </VerticalStackLayout>
 
-            <VerticalStackLayout Spacing="16" IsVisible="{Binding IsSignedIn}">
+            <VerticalStackLayout Style="{StaticResource Body}" IsVisible="{Binding IsSignedIn}">
                 <Label AutomationId="account-email" Text="{Binding Email}" FontSize="18" FontAttributes="Bold" LineBreakMode="CharacterWrap" />
                 <Label AutomationId="email-confirmed" Text="Email confirmed." IsVisible="{Binding IsConfirmed, FallbackValue=False, TargetNullValue=False}" Style="{StaticResource Muted}" />
                 <Label Text="Email not confirmed. Password reset codes go only to confirmed addresses." IsVisible="{Binding NeedsConfirmation}" />
                 <Button Text="Send confirmation email" Command="{Binding ResendCommand}" IsVisible="{Binding CanResend}" HorizontalOptions="Start" />
                 <Label Text="Confirmation email sent." IsVisible="{Binding ShowsResent}" Style="{StaticResource Muted}" />
-                <Label AutomationId="account-error" Text="{Binding LoadError}" IsVisible="{Binding HasLoadError}" Style="{StaticResource ErrorText}" />
+                <controls:ErrorLabel AutomationId="account-error" Text="{Binding LoadError}" IsVisible="{Binding HasLoadError}" />
 
-                <Label Text="Change password" FontSize="18" FontAttributes="Bold" Margin="0,16,0,0" />
+                <Label Text="Change password" FontSize="18" FontAttributes="Bold" SemanticProperties.HeadingLevel="Level2" Margin="0,16,0,0" />
                 <controls:FormEntry AutomationId="current-password" Label="Current password" Value="{Binding Current}" IsPassword="True" />
                 <controls:FormEntry AutomationId="new-password" Label="New password" Value="{Binding Next}" Hint="{Binding PasswordHint}" IsPassword="True" />
-                <Label AutomationId="form-error" Text="{Binding Error}" IsVisible="{Binding HasError}" Style="{StaticResource ErrorText}" />
+                <controls:ErrorLabel AutomationId="form-error" Text="{Binding Error}" IsVisible="{Binding HasError}" />
                 <Label AutomationId="password-changed" Text="Password changed." IsVisible="{Binding IsDone}" Style="{StaticResource Muted}" />
                 <Button AutomationId="submit" Text="{Binding SubmitLabel}" Command="{Binding SubmitCommand}" />
 

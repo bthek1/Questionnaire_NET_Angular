@@ -3,8 +3,8 @@ using Android.Runtime;
 
 namespace FormBuilder.Mobile;
 
-// Plain http only in debug builds, for the dev proxy at http://10.0.2.2 (ServerAddress refuses it in release).
-#if DEBUG
+// Plain http only in debug builds and the one that measures, for the dev proxy at http://10.0.2.2 (ServerAddress refuses it in release).
+#if DEBUG || MEASURE
 [Application(UsesCleartextTraffic = true)]
 #else
 [Application]

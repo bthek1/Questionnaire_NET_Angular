@@ -2,5 +2,3 @@
 
 
 - [ ] MAUI
-
-- [ ] Autofac

@@ -170,6 +170,8 @@ export class RecordedSurvey {
   /** Stores the log under this form and resumes from it. Without one the log stays local. */
   readonly link = input<ShareLink | undefined>(undefined)
   /** The answers, after a `CompleteForm` event is recorded and the log is sent. */
+  /** The first question can be answered. */
+  readonly ready = output<void>()
   readonly complete = output<object>()
   /** Someone else submitted the form while it was open here. */
   readonly submittedElsewhere = output<Form>()
@@ -384,6 +386,7 @@ export class RecordedSurvey {
 
   protected onReady(step: Step) {
     this.stopTravel()
+    this.ready.emit()
     this.persist = !!this.link() && this.stored.hasValue()
     // A reload: continue the stored log instead of starting a new one.
     if (this.events().length === 0 && this.stored.hasValue()) {

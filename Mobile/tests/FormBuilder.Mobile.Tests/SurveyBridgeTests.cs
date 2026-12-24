@@ -49,6 +49,50 @@ public class SurveyBridgeTests
     }
 
     [Fact]
+    public async Task What_the_page_asks_first_is_fetched_once_before_it_asks()
+    {
+        using var h = new Harness(r => FakeHandler.Json($"{{\"path\":\"{r.RequestUri!.AbsolutePath[Form.Length..]}\"}}"));
+        h.Bridge.Prefetch();
+        string[] rests = ["", "/prior-answers", "/commands"];
+        foreach (var rest in rests) await h.Page(new { type = "http", id = 1, method = "GET", url = Form + rest });
+        Assert.Equal(rests, h.Sent.Select(m => JsonDocument.Parse(m.GetProperty("body").GetString()!).RootElement.GetProperty("path").GetString()!));
+        Assert.Equal(3, h.Requests.Count);
+
+        // A later request gets the state of its own moment.
+        await h.Page(new { type = "http", id = 2, method = "GET", url = Form });
+        Assert.Equal(4, h.Requests.Count);
+    }
+
+    [Fact]
+    public async Task An_early_request_that_failed_is_sent_again_when_the_page_asks()
+    {
+        var asked = new HashSet<string>();
+        using var h = new Harness(r =>
+        {
+            lock (asked) return asked.Add(r.RequestUri!.AbsolutePath) ? throw new HttpRequestException("offline") : FakeHandler.Json("{\"ok\":true}");
+        });
+        h.Bridge.Prefetch();
+        await h.Page(new { type = "http", id = 1, method = "GET", url = Form + "/commands" });
+        Assert.Equal(200, h.Sent.Single().GetProperty("status").GetInt32());
+        Assert.Equal(2, h.Requests.Count(r => r.Path == Form + "/commands"));
+    }
+
+    [Fact]
+    public async Task The_next_form_of_a_battery_and_signing_in_fetch_again()
+    {
+        var next = Link with { Token = Guid.Parse("33333333-3333-3333-3333-333333333333") };
+        using var h = new Harness();
+        h.Bridge.Prefetch();
+        h.Bridge.Open(next);
+        var path = $"/api/tenants/{next.Tenant}/forms/by-token/{next.Token}";
+        await h.Page(new { type = "http", id = 1, method = "GET", url = path });
+        Assert.Single(h.Requests, r => r.Path == path);
+        h.Bridge.SignedIn();
+        await h.Page(new { type = "http", id = 2, method = "GET", url = path });
+        Assert.Equal(2, h.Requests.Count(r => r.Path == path));
+    }
+
+    [Fact]
     public async Task Without_a_form_hello_opens_the_sample_and_nothing_passes()
     {
         var handler = new FakeHandler(_ => FakeHandler.Json("{}"));

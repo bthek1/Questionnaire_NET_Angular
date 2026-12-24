@@ -5,3 +5,9 @@
 @source '../../forms/src/app/survey';
 @source '../../forms/src/app/ui/recording-notice.ts';
 @source '../../shared/ui';
+
+/* The app's own buttons (History, Close, Try again) are 48 px high here: Android's minimum for a finger. */
+app-embed button[appButton],
+app-embed [data-testid='history-panel'] > button {
+  min-height: 48px;
+}

@@ -61,6 +61,11 @@ describe('TakeForm', () => {
     expect(survey()).toBeUndefined()
   })
 
+  it('tells the app when the first question can be answered', async () => {
+    const { send } = await setup()
+    expect(send).toHaveBeenCalledWith({ type: 'ready' })
+  })
+
   it('submits with metrics after the log, thanks, and tells the app', async () => {
     const { survey, respond, text, settle, send } = await setup()
     expect(text()).toContain('Mood Check')

@@ -19,6 +19,7 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly ConcurrentDictionary<int, CancellationTokenSource> _streams = new();
+    private readonly ConcurrentDictionary<string, Task<Answer>> _early = new();
     private readonly CancellationTokenSource _life = new();
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Lock _gate = new();
@@ -33,6 +34,23 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
 
     private string? FormPath => _link is not { } link ? null : $"/api/tenants/{link.Tenant}/forms/by-token/{link.Token}";
 
+    private readonly record struct Answer(int Status, string Body);
+
+    // Asks now for what the page asks first. A web view takes about a second to start, and then the
+    // page asks for these one after the other. The first signal of the stream names the newest
+    // command, so a page that got them early still loads what came after.
+    public void Prefetch()
+    {
+        _early.Clear();
+        if (FormPath is not { } form) return;
+        foreach (var path in slot ? [form, form + "/commands"] : new[] { form, form + "/prior-answers", form + "/commands" })
+            _early[path] = Task.Run(async () =>
+            {
+                await api.Session.LoadAsync().ConfigureAwait(false);
+                return await RequestAsync("GET", path, null).ConfigureAwait(false);
+            });
+    }
+
     // Shows another form in the same page, for the next form of a battery. From here on only that
     // form's endpoints pass; the one before it is submitted, so it has nothing left to send.
     public void Open(ShareLink next)
@@ -40,11 +58,16 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
         _link = next;
         foreach (var id in _streams.Keys)
             if (_streams.TryRemove(id, out var stream)) stream.Cancel();
+        Prefetch();
         SendOpen();
     }
 
     // The person signed in to see a form that was not found: the page loads it again.
-    public void SignedIn() => Send(new { type = "signed-in" });
+    public void SignedIn()
+    {
+        Prefetch();
+        Send(new { type = "signed-in" });
+    }
 
     // signedIn: whether "not found" offers to sign in. A slot of a battery ends with "submitted" and waits for the next form; see TakeForm.
     private void SendOpen() =>
@@ -160,21 +183,42 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
             Send(new { type = "http", id, status = 403, body = """{"title":"Refused by the app","detail":"The app does not pass this request."}""" });
             return;
         }
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
-        timeout.CancelAfter(RequestTimeout);
         try
         {
-            using var request = new HttpRequestMessage(new HttpMethod(method), target.PathAndQuery);
-            if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
-            using var response = await api.Http.SendAsync(request, timeout.Token).ConfigureAwait(false);
-            var text = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-            Send(new { type = "http", id, status = (int)response.StatusCode, body = text });
+            var answer = await EarlyAsync(method, target.PathAndQuery).ConfigureAwait(false)
+                ?? await RequestAsync(method, target.PathAndQuery, body).ConfigureAwait(false);
+            Send(new { type = "http", id, status = answer.Status, body = answer.Body });
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
         {
             if (_life.IsCancellationRequested) return;
             Send(new { type = "http", id, status = 0, body = e.Message });
         }
+    }
+
+    // An early answer serves one request; a later one wants the state of its own moment. One that
+    // did not get through counts as not asked.
+    private async Task<Answer?> EarlyAsync(string method, string path)
+    {
+        if (method != "GET" || !_early.TryRemove(path, out var early)) return null;
+        try
+        {
+            return await early.ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException && !_life.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    private async Task<Answer> RequestAsync(string method, string path, string? body)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
+        timeout.CancelAfter(RequestTimeout);
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        using var response = await api.Http.SendAsync(request, timeout.Token).ConfigureAwait(false);
+        return new((int)response.StatusCode, await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false));
     }
 
     // The page may be gone by now; the app is not, so this is an ordinary POST.

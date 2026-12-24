@@ -15,6 +15,17 @@ A .NET MAUI app that works as a client portal: people sign in or create an accou
 
 The app talks to one origin, as the browser does behind the dev proxy: `/api/auth` goes to AuthApi, the rest of `/api` to FormApi. In debug builds that origin is `http://10.0.2.2:4200`, the Forms dev server of `just dev` as the emulator sees this machine. A release build needs `-p:ServerUrl=https://...`.
 
+### What the app does, where, and which test covers it
+
+| In the app | Screen | Covered by |
+|---|---|---|
+| Sign in, create an account, reset the password, sign out | Account tab, `SignInPage`, `RegisterPage`, `ForgotPasswordPage`, `ResetPasswordPage` | `AccountTests`, `SessionTests`; `test_sign_up_private_form_restart_reset_sign_out` |
+| Email, confirmation, change password | `AccountPage` | `AccountTests`; the same device test, without changing the password there |
+| Find a form or a battery | `FormsPage`, `BatteriesPage` | `FormListViewModelTests`, `OrganisationListTests`, `OwnListTests`; `device.py`, `test_list_open_answer_submit`, `test_list_of_one_organisation` |
+| Open a link | `OpenLinkPage`, `formbuilder://` | `LinkTests`; `device.py`, `test_link_while_the_file_picker_is_open` |
+| Complete a form | `TakePage` with the survey bundle | `SurveyBridgeTests`, `take-form.spec.ts`; `test_showcase`, `test_jump_back`, `test_live_updates_arrive_within_a_second` |
+| Complete a battery | `TakeBatteryPage` | `BatteryTests`; `device.py --only batteries`, `test_an_own_battery_opens_from_the_list` |
+
 ## Sign-in
 
 The API refuses bearer tokens, so the app signs in like a browser: `POST /api/auth/login?useCookies=true`, then `POST /api/auth/token`. A `CookieJar` holds the `session`, `access` and `visitor` cookies in one `CookieContainer` and saves them in `SecureStorage` after each response that sets one. The platform handler (`AndroidMessageHandler`) gets that container once, so the jar never replaces it. Android backup is off, because `SecureStorage` keys cannot be restored on another device.
@@ -65,6 +76,27 @@ A public row of the Batteries tab does not open. The API blanks the share tokens
 
 A link can arrive before the first screen exists (a cold start from the link). `LinkInbox` keeps the newest one until `AppShell` has loaded. `https` links (Android App Links) need a verified `assetlinks.json` on the server, and are not done.
 
+## Accessibility and layouts
+
+`test_every_screen_has_names_and_large_targets` opens every screen at normal and at double text size, reads what Android gives to accessibility services, and fails on a control without a name or smaller than 48 dp (`tests/device/audit.py`). Look at its pictures too (`a11y-*.png`): a cut-off word is not a finding of the test.
+
+- An error text is an `ErrorLabel`: a screen reader says it when it appears.
+- From a text size of 1.3 (`TextSize.IsLarge`), a list row puts its status below the name, and the list controls stand below each other.
+- From 560 dp the list controls share one row, and from 600 dp a list has two columns. So a phone in landscape keeps room for its list. Screens with fields are at most 560 dp wide (style `Body`).
+- "Remove animations" in Android's settings reaches the survey as `prefers-reduced-motion`: a jump in the history then lands at once.
+- The survey itself has the colours of its theme. White on SurveyJS's default green has a contrast of 2.65, below the 4.5 of WCAG AA, on the web as in the app. `survey-theme.css` sets the brand colours, but the default theme that SurveyJS writes on the element overrides it.
+
+## Speed
+
+`just mobile-measure` builds a release package that logs time marks (`Timeline`), installs it on the connected phone or emulator, and prints the median of 7 starts and 7 opened forms, step by step. The phone reaches `just dev` over USB (`adb reverse`), so it needs no server address. This build allows plain http; never hand it out.
+
+| Emulator behind an SSH tunnel, release build | Before | After | Target |
+|---|---|---|---|
+| Tap to the first question | 1943 ms | 1121 ms | 1500 ms |
+| Cold start to the first list | 2560 ms | 2474 ms | 2500 ms |
+
+A form opened slowly because its three requests waited for the web view, which takes 0.9 s to start. `SurveyBridge.Prefetch` now sends them at the tap, and the page gets the answers when it asks. The difference in the cold start is noise: nothing changed there, and most of it is the first request through the tunnel. The numbers of a real phone are still missing.
+
 ## The survey bridge
 
 Open on a row of the Forms tab pushes the Take page: a `HybridWebView` with the survey bundle (`Frontend/embed/`) and a `SurveyBridge` (Core) for that one form. The page and .NET talk in JSON raw messages, both ways:
@@ -78,7 +110,7 @@ Open on a row of the Forms tab pushes the Take page: a `HybridWebView` with the 
 | `beacon` (`url`, `body`) | none | the page-close send (a keepalive fetch in a browser) |
 | none | `hide`, `show` | the app went to the background or shows another screen, and came back |
 | `closed` (`beacons`) | `close` | the form's screen goes away: log `CloseForm` and send the last events |
-| `submitted`, `ready`, `completed` | none | for the app |
+| `submitted`, `ready`, `completed` | none | for the app; `ready`: the first question can be answered |
 
 `RecordedSurvey` takes its stream, beacon and page lifecycle from `SURVEY_TRANSPORT` (`forms/src/app/lib/survey-transport.ts`); the embed bundle provides the bridge versions only inside the app, so in a plain browser `ng serve embed` with `?tenant=&token=` calls `/api` directly. The bridge passes only `GET` of the form, `GET .../prior-answers`, `GET` and `POST .../commands`, `PATCH .../submit` and the stream, all under `/api/tenants/{tenant}/forms/by-token/{token}` of the opened form. Everything else gets 403 and a log line. Status 0 means .NET could not reach the server (30 s at most).
 
@@ -110,6 +142,7 @@ just mobile-emulator    # start the emulator without a window; Ctrl+C stops it
 just mobile-run         # build, install and start the app on the emulator or phone
 just mobile-check       # the app on the running emulator: form list, APIs, live stream, survey (needs just dev)
 just mobile-appium      # Appium tests of the installed app (needs just dev, and just mobile-check once before); -k "live or jump" runs some
+just mobile-measure     # start and open times of a release build on the connected phone; android-x64 for an emulator
 just mobile-shot name   # screenshot of the device to Mobile/test-results/screenshots/
 ```
 
@@ -117,7 +150,7 @@ just mobile-shot name   # screenshot of the device to Mobile/test-results/screen
 
 ### Appium tests
 
-`Mobile/scripts/appium.sh` installs a pinned Appium and its UiAutomator2 driver in `~/.cache/inform-appium` on the first run, starts the server, runs pytest on `Mobile/tests/device/`, and stops the server. It tests the app that is installed on the device, so run `just mobile-check` first after a change. Appium downloads the chromedriver for the device's WebView. The whole suite takes about 6 minutes; `-s` prints the times.
+`Mobile/scripts/appium.sh` installs a pinned Appium and its UiAutomator2 driver in `~/.cache/inform-appium` on the first run, starts the server, runs pytest on `Mobile/tests/device/`, and stops the server. It tests the app that is installed on the device, so run `just mobile-check` first after a change. Appium downloads the chromedriver for the device's WebView. The whole suite takes about 9 minutes; `-s` prints the times.
 
 | Test | Shows |
 |---|---|
@@ -132,6 +165,9 @@ just mobile-shot name   # screenshot of the device to Mobile/test-results/screen
 | `test_sign_up_private_form_restart_reset_sign_out` | a new account, still signed in after a restart, a private form of the own organisation completed, another organisation's private form "not found", confirm the email, sign out, reset the password with the emailed code, sign in; no password for accessibility services |
 | `test_sign_in_returns_to_the_private_form` | a visitor's link to a private form, wrong password, sign in, the form; signing out logs `CloseForm` first |
 | `test_an_own_battery_opens_from_the_list` | an own battery opens, and the picker leads to everyone's |
+| `test_every_screen_has_names_and_large_targets` | see [Accessibility and layouts](#accessibility-and-layouts) |
+| `test_turning_the_phone_keeps_the_answers` | landscape in the middle of a form, submit, the list in landscape |
+| `test_remove_animations_reaches_the_survey` | no history animation when Android's animations are off |
 
 The sign-up test leaves one new account and its organisation behind on each run (`appium-<time>@example.com`), because no endpoint deletes an account. It reads the confirmation link and the reset code from the development mailbox.
 
@@ -219,6 +255,13 @@ Host emulator-host
    ```
    With the tunnel open, `adb kill-server` stops the server on the emulator host. `just mobile-setup` does not put `adb` on the PATH, so use the full path.
 3. Dev machine: `~/Android/Sdk/platform-tools/adb devices` lists `emulator-5554` as `device`. `offline` means that it is still booting. Its network comes up some seconds after the boot: until then the app cannot reach the server ("Network is unreachable"). Run `just dev`, then `just mobile-run` or `just mobile-check` as usual. Do not run `just mobile-emulator`, because that starts a second emulator on the dev machine.
+
+With software drawing (`-gpu swiftshader_indirect`) the emulator's memory grows while it runs: 4.5 GB after 25 minutes of tests with a 2 GB phone. Start it fresh before a long run, and with a limit, so that it cannot take the whole machine down:
+
+```bash
+systemd-run --user --unit=inform-emulator --collect -p MemoryMax=4500M -p MemorySwapMax=0 $ANDROID_HOME/emulator/emulator -avd inform-api36 -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot-save -memory 2048 -cores 3
+systemctl --user stop inform-emulator   # and to end it
+```
 
 If VS Code Remote-SSH from the emulator host to the dev machine is open, VS Code may already forward port 4200 on the emulator host. Both forwards lead to the same `just dev`, so the app works either way. SSH then gets only the IPv6 side of the port and prints no warning. The app uses the IPv4 side, so it depends on VS Code: if you close VS Code, open the tunnel again.
 

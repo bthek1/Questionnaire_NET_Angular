@@ -153,9 +153,7 @@ def test_jump_back(driver, server, form_of):
     s.wait(lambda: changes() == ["Ann"])
     s.type("name", "ie")
     s.wait(lambda: changes() == ["Ann", "Annie"])
-    s.click(
-        s.wait(lambda: next((b for b in driver.find_elements(By.CSS_SELECTOR, "button") if b.text.startswith("History")), None))
-    )
+    s.open_history()
     rows = lambda: [r for r in driver.find_elements(By.CSS_SELECTOR, '[data-testid="history-row"]') if "Ann" in r.text]
     s.wait(lambda: len(rows()) == 2)
     s.click(rows()[1])

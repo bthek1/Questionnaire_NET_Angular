@@ -335,6 +335,13 @@ mobile-release server: mobile-embed
     cd {{mobile_dir}} && dotnet build {{mobile_app}} -f {{mobile_tfm}} -c Release -m:1 -r android-arm64 -p:ServerUrl={{server}} -v q --nologo
     ls -l {{mobile_dir}}/{{mobile_app}}/bin/Release/{{mobile_tfm}}/android-arm64/*-Signed.apk
 
+# Start and open times of a release build on the connected phone or emulator (needs just dev). x64 for an emulator: just mobile-measure android-x64
+[group('mobile')]
+mobile-measure rid="android-arm64": mobile-embed
+    cd {{mobile_dir}} && dotnet build {{mobile_app}} -f {{mobile_tfm}} -c Release -m:1 -r {{rid}} -p:Measure=true -p:ServerUrl=http://localhost:4200 -v q --nologo
+    $HOME/Android/Sdk/platform-tools/adb install -r {{mobile_dir}}/{{mobile_app}}/bin/Release/{{mobile_tfm}}/{{rid}}/io.github.bthek1.inform-Signed.apk
+    {{mobile_dir}}/scripts/measure.py
+
 # Unit tests of FormBuilder.Mobile.Core and of the survey bundle, under the test lock
 [group('mobile')]
 mobile-test:

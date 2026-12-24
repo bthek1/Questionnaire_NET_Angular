@@ -3,14 +3,15 @@
     x:Class="FormBuilder.Mobile.Pages.OpenLinkPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:controls="clr-namespace:FormBuilder.Mobile.Controls"
     xmlns:vm="clr-namespace:FormBuilder.Mobile.Core.Links;assembly=FormBuilder.Mobile.Core"
     xmlns:accounts="clr-namespace:FormBuilder.Mobile.Core.Accounts;assembly=FormBuilder.Mobile.Core"
     x:DataType="vm:OpenLinkViewModel"
     Title="Open link">
 
     <ScrollView>
-        <VerticalStackLayout Padding="24" Spacing="12">
-            <Label Text="Share link" Style="{StaticResource SubHeadline}" HorizontalOptions="Start" />
+        <VerticalStackLayout Padding="24" Spacing="12" Style="{StaticResource Body}">
+            <Label Text="Share link" Style="{StaticResource SubHeadline}" />
             <Label
                 Text="Paste the link you were sent to fill in a form or a battery."
                 TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
@@ -25,10 +26,9 @@
                 SemanticProperties.Description="Share link" />
             <Button AutomationId="open-link" Text="Open" Command="{Binding OpenCommand}" />
             <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
-            <Label
+            <controls:ErrorLabel
                 AutomationId="open-link-error"
                 Text="{Binding Error}"
-                TextColor="#DC2626"
                 FontAttributes="Bold"
                 IsVisible="{Binding HasError}" />
             <Label

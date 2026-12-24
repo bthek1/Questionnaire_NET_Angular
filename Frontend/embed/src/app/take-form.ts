@@ -76,6 +76,7 @@ import { NativeChannel } from './native'
               [surveyJson]="json"
               [priorAnswers]="priorAnswers()"
               [link]="link()"
+              (ready)="onReady()"
               (complete)="onComplete($event)"
               (submittedElsewhere)="instance.set($event)"
             />
@@ -119,6 +120,10 @@ export class TakeForm {
       if (!this.slot() || !this.instance.hasValue() || !this.instance.value().submittedAt) return
       this.channel.send({ type: 'submitted' })
     })
+  }
+
+  protected onReady() {
+    this.channel.send({ type: 'ready' })
   }
 
   protected signIn() {

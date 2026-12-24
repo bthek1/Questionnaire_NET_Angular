@@ -96,13 +96,17 @@ def screen_height() -> int:
     return int(size.group(2)) if size else 2400
 
 
+def tab_bar_top() -> int:
+    return min(bounds(n)[1] for n in nodes() if n.get("content-desc") in ("Forms", "Batteries", "Open link", "Account", "Server"))
+
+
 def scroll_to(pattern: str, below: str | None = None, tries: int = 8) -> ET.Element:
-    """A node with its whole box above the node matching `below` (else the lowest fifth of the
-    screen, where the tab bar is). A web view lists elements under the fold too, and may clamp
-    their bounds to its edge, so a tap on one there lands outside the page."""
+    """A node with its whole box above the node matching `below` (else the tab bar). A web view
+    lists elements under the fold too, and may clamp their bounds to its edge, so a tap on one
+    there lands outside the page."""
     for _ in range(tries):
         found = wait_for(pattern, 10)
-        limit = bounds(wait_for(below, 10))[1] if below else screen_height() * 4 // 5
+        limit = bounds(wait_for(below, 10))[1] if below else tab_bar_top()
         x1, y1, x2, y2 = bounds(found)
         print(f"  {pattern} at [{x1},{y1}][{x2},{y2}], visible above y={limit}")
         if y2 - y1 > 10 and y2 <= limit:

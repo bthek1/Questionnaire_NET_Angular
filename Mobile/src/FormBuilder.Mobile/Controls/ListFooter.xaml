@@ -3,6 +3,7 @@
     x:Class="FormBuilder.Mobile.Controls.ListFooter"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:controls="clr-namespace:FormBuilder.Mobile.Controls"
     xmlns:lists="clr-namespace:FormBuilder.Mobile.Core.Lists;assembly=FormBuilder.Mobile.Core"
     x:DataType="lists:ListViewModel">
 
@@ -14,7 +15,7 @@
             IsVisible="{Binding Session.IsSettingUp}"
             HorizontalTextAlignment="Center" />
         <VerticalStackLayout IsVisible="{Binding HasError}" Spacing="12">
-            <Label AutomationId="list-error" Text="{Binding Error}" TextColor="#DC2626" HorizontalOptions="Center" />
+            <controls:ErrorLabel AutomationId="list-error" Text="{Binding Error}" HorizontalOptions="Center" />
             <Button Text="Try again" Command="{Binding LoadCommand}" HorizontalOptions="Center" />
         </VerticalStackLayout>
         <Label AutomationId="list-empty" Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" HorizontalOptions="Center" />

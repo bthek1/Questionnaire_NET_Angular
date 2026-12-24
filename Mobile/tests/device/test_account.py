@@ -1,81 +1,16 @@
 """Signing in: a new account, a private form, staying signed in, and what a visitor gets instead."""
 
 import json
-import time
 import urllib.request
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
 import pytest
-from appium.webdriver.common.appiumby import AppiumBy
-from conftest import ORIGIN, PACKAGE, WEB, open_link, shot, submitted
-from selenium.webdriver.common.by import By
+from conftest import ORIGIN, PACKAGE, open_link, shot, submitted
 from server import EMAIL, PASSWORD, Server, fold
-from survey import NATIVE, Survey
+from survey import NATIVE
 
 NEW_PASSWORD = "a password from appium"
-
-
-class Screen(Survey):
-    """The app's own screens."""
-
-    def tab(self, name: str) -> "Screen":
-        self.driver.switch_to.context(NATIVE)
-        self.first(lambda: self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, name)).click()
-        return self
-
-    def text(self, text: str):
-        return self.first(lambda: self.driver.find_elements(By.XPATH, f'//*[contains(@text, "{text}")]'))
-
-    def shows(self, text: str) -> bool:
-        return bool(self.driver.find_elements(By.XPATH, f'//*[contains(@text, "{text}")]'))
-
-    def button(self, text: str) -> None:
-        self.first(lambda: self.driver.find_elements(By.XPATH, f'//android.widget.Button[@text="{text}"]')).click()
-
-    def fill(self, label: str, text: str) -> None:
-        path = f'//android.widget.TextView[@text="{label}"]/following::android.widget.EditText[1]'
-        field = self.first(lambda: self.driver.find_elements(By.XPATH, path))
-        field.clear()
-        field.send_keys(text)
-        self.driver.hide_keyboard()
-
-    def sign_in(self, email: str, password: str) -> None:
-        self.fill("Email", email)
-        self.fill("Password", password)
-        self.button("Sign in")
-
-    def sign_out(self) -> None:
-        self.tab("Account")
-        self.wait(lambda: self.shows("You are not signed in") or self.shows("Sign out") or self.shows("Change password"))
-        if self.shows("You are not signed in"):
-            return
-        # Below the fold on a small screen.
-        self.driver.execute_script(
-            "mobile: scroll", {"strategy": "-android uiautomator", "selector": 'new UiSelector().text("Sign out")'}
-        )
-        # A tap while the page still scrolls only stops it.
-        self.wait(lambda: self._place("Sign out") == self._place("Sign out"))
-        self.button("Sign out")
-        self.text("You are not signed in")
-
-    def _place(self, text: str) -> dict:
-        place = self.text(text).location
-        time.sleep(0.3)
-        return place
-
-
-@pytest.fixture
-def screen(driver) -> Iterator[Screen]:
-    """Starts and ends signed out."""
-    s = Screen(driver, WEB)
-    s.sign_out()
-    yield s
-    driver.switch_to.context(NATIVE)
-    # A test that failed can leave a sign-in screen open, or a screen without tabs.
-    driver.terminate_app(PACKAGE)
-    driver.activate_app(PACKAGE)
-    s.sign_out()
 
 
 @pytest.fixture

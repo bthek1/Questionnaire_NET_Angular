@@ -18,6 +18,7 @@ public static class MauiProgram
 {
 	public static MauiApp CreateMauiApp()
 	{
+		Timeline.Mark("program");
 		var builder = MauiApp.CreateBuilder();
 		builder.UseMauiApp<App>();
 #if ANDROID
@@ -36,13 +37,15 @@ public static class MauiProgram
 #if DEBUG
 		builder.Logging.AddDebug();
 		builder.Services.AddHybridWebViewDeveloperTools();
-		const bool debug = true;
+#endif
+#if DEBUG || MEASURE
+		const bool plainHttp = true;
 #else
-		const bool debug = false;
+		const bool plainHttp = false;
 #endif
 		var server = typeof(MauiProgram).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
 			.FirstOrDefault(a => a.Key == "ServerUrl")?.Value ?? "";
-		builder.Services.AddSingleton(new BuildInfo(server, AllowPlainHttp: debug));
+		builder.Services.AddSingleton(new BuildInfo(server, AllowPlainHttp: plainHttp));
 		builder.Services.AddSingleton<ISecretStore, SecureSecretStore>();
 		builder.Services.AddSingleton<ISettings, PreferenceSettings>();
 		builder.Services.AddSingleton<CookieJar>();

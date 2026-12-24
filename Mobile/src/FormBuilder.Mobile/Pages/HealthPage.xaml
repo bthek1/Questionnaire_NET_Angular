@@ -3,24 +3,24 @@
     x:Class="FormBuilder.Mobile.Pages.HealthPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:controls="clr-namespace:FormBuilder.Mobile.Controls"
     xmlns:vm="clr-namespace:FormBuilder.Mobile.Core.ViewModels;assembly=FormBuilder.Mobile.Core"
     x:DataType="vm:HealthViewModel"
     Title="Server">
 
     <ScrollView>
-        <VerticalStackLayout Padding="24" Spacing="16">
+        <VerticalStackLayout Padding="24" Style="{StaticResource Body}">
             <Image Source="splash.png" HeightRequest="96" SemanticProperties.Description="Inform logo" />
-            <Label Text="Server address" Style="{StaticResource SubHeadline}" HorizontalOptions="Start" />
+            <Label Text="Server address" Style="{StaticResource SubHeadline}" />
             <Entry
                 AutomationId="server-address"
                 Text="{Binding ServerText}"
                 IsEnabled="{Binding CanEditServer}"
                 Keyboard="Url"
                 SemanticProperties.Description="Server address" />
-            <Label
+            <controls:ErrorLabel
                 AutomationId="server-error"
                 Text="{Binding Error}"
-                TextColor="Red"
                 IsVisible="{Binding HasError}" />
             <Button AutomationId="check" Text="Check connection" Command="{Binding CheckCommand}" />
             <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">

@@ -18,11 +18,10 @@
             IsTextPredictionEnabled="False"
             IsSpellCheckEnabled="False"
             SemanticProperties.Hint="{Binding Label, Source={x:Reference Field}}" />
-        <Label
+        <controls:ErrorLabel
             Text="{Binding Value.Error, Source={x:Reference Field}}"
             IsVisible="{Binding Value.HasError, Source={x:Reference Field}}"
-            FontSize="13"
-            Style="{StaticResource ErrorText}" />
+            FontSize="13" />
         <Label
             Text="{Binding Hint, Source={x:Reference Field}}"
             FontSize="13"
