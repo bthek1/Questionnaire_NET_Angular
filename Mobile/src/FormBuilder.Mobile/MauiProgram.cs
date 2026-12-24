@@ -1,12 +1,14 @@
 using System.Reflection;
 using FormBuilder.Mobile.Core;
 using FormBuilder.Mobile.Core.Api;
+using FormBuilder.Mobile.Core.Links;
 using FormBuilder.Mobile.Core.Lists;
 using FormBuilder.Mobile.Core.Session;
 using FormBuilder.Mobile.Core.ViewModels;
 using FormBuilder.Mobile.Pages;
 using FormBuilder.Mobile.Services;
 using Microsoft.Extensions.Logging;
+using Microsoft.Maui.LifecycleEvents;
 
 namespace FormBuilder.Mobile;
 
@@ -16,6 +18,15 @@ public static class MauiProgram
 	{
 		var builder = MauiApp.CreateBuilder();
 		builder.UseMauiApp<App>();
+		builder.ConfigureLifecycleEvents(events =>
+		{
+#if ANDROID
+			// A saved state means Android rebuilt the activity: its link was opened already.
+			events.AddAndroid(android => android
+				.OnCreate((activity, saved) => { if (saved is null) PhoneLinks.Receive(activity.Intent?.DataString); })
+				.OnNewIntent((_, intent) => PhoneLinks.Receive(intent?.DataString)));
+#endif
+		});
 
 #if DEBUG
 		builder.Logging.AddDebug();
@@ -36,6 +47,9 @@ public static class MauiProgram
 		builder.Services.AddTransient<FormListViewModel>();
 		builder.Services.AddTransient<FormsPage>();
 		builder.Services.AddTransient<TakePage>();
+		builder.Services.AddSingleton<OpenLinkViewModel>();
+		builder.Services.AddTransient<OpenLinkPage>();
+		builder.Services.AddSingleton(PhoneLinks.Inbox);
 		builder.Services.AddSingleton<INavigator, ShellNavigator>();
 		builder.Services.AddTransient<SurveyCheckPage>();
 

@@ -2,9 +2,11 @@ namespace FormBuilder.Mobile;
 
 public partial class AppShell : Shell
 {
-	public AppShell()
+	public AppShell(Core.Links.LinkInbox links)
 	{
 		InitializeComponent();
 		Routing.RegisterRoute(Pages.TakePage.Route, typeof(Pages.TakePage));
+		// A link that started the app waits until the shell can navigate.
+		Loaded += (_, _) => Dispatcher.Dispatch(() => _ = links.ReadyAsync());
 	}
 }

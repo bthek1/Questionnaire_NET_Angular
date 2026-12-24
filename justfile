@@ -363,7 +363,7 @@ mobile-coverage:
 mobile-run: mobile-embed
     cd {{mobile_dir}} && dotnet build {{mobile_app}} -t:Run -f {{mobile_tfm}} -v q --nologo
 
-# Check the debug app on the running emulator: form list, APIs, live stream, survey (needs just dev on :4200)
+# Check the debug app on the running emulator: form list, APIs, live stream, survey, share links (needs just dev on :4200)
 [group('mobile')]
 mobile-check: mobile-embed
     cd {{mobile_dir}} && dotnet build {{mobile_app}} -f {{mobile_tfm}} -r android-x64 -p:EmbedAssembliesIntoApk=true -v q --nologo

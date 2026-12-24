@@ -42,6 +42,7 @@ describe('TakeForm', () => {
   it('says when the form is not found', async () => {
     const { text } = await setup(404)
     expect(text()).toContain('Form not found.')
+    expect(text()).toContain('The link may be invalid, or the form has been removed or is private.')
   })
 
   it('says when the form is already submitted', async () => {

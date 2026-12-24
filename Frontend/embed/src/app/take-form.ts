@@ -15,9 +15,13 @@ import { NativeChannel } from './native'
     @if (instance.isLoading() && !instance.hasValue()) {
       <p class="p-6 text-center text-[var(--color-muted-foreground)]">Loading form…</p>
     } @else if (!instance.hasValue()) {
-      <p class="p-6 text-center font-medium text-red-600" data-testid="take-not-found">
-        Form not found.
-      </p>
+      <!-- The text of the web's NotFoundHint; signing in comes with the app's sign-in screen. -->
+      <div class="flex flex-col items-center gap-4 p-6 text-center" data-testid="take-not-found">
+        <p class="font-medium text-red-600">Form not found.</p>
+        <p class="max-w-md text-sm text-[var(--color-muted-foreground)]">
+          The link may be invalid, or the form has been removed or is private.
+        </p>
+      </div>
     } @else {
       @let q = instance.value();
       @if (submitted()) {

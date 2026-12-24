@@ -7,16 +7,22 @@ Installs and starts the app, and checks in order:
   2. with --server: both APIs answer "ok" through the app's own HTTP stack,
   3. with --live: the live stream of an open public form gives a signal,
   4. the survey tab: SurveyJS renders in the web view, can be answered and completed, and its
-     messages reach the native side.
+     messages reach the native side,
+  5. the Open link tab: pasted links to no form say "Form not found.", and with --live a
+     formbuilder:// link from the phone opens the seeded form,
+  6. with --live: the seeded form opens from the list and is answered and submitted.
 Screenshots go to Mobile/test-results/screenshots/. Exit code 1 on the first failed check.
 """
 
 import argparse
+import json
 import os
 import re
 import subprocess
 import sys
 import time
+import urllib.request
+import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -109,6 +115,27 @@ def web_field(seconds: float = 10) -> ET.Element:
     fail(f"no text field in the survey; classes on screen: {sorted({n.get('class', '') for n in nodes()})}")
 
 
+def replace_text(field: ET.Element, text: str) -> None:
+    tap(field)
+    adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
+    for _ in range(len(label(field))):
+        adb("shell", "input", "keyevent", "KEYCODE_DEL")
+    adb("shell", "input", "text", text)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")  # close the keyboard
+
+
+def seeded_form(server: str) -> tuple[str, str]:
+    """Tenant and share token of the newest open "Mobile check" form, read from this machine. The
+    emulator reaches this machine as 10.0.2.2."""
+    origin = server.replace("10.0.2.2", "localhost")
+    with urllib.request.urlopen(f"{origin}/api/public/forms?search=Mobile%20check&pageSize=25", timeout=15) as r:
+        items = json.load(r)["items"]
+    form = next((f for f in items if f["name"].startswith("Mobile check") and not f.get("submittedAt")), None)
+    if form is None:
+        fail(f"no open Mobile check form on {origin}")
+    return form["tenantId"], form["shareToken"]
+
+
 def shot(name: str) -> None:
     SHOTS.mkdir(parents=True, exist_ok=True)
     (SHOTS / f"{name}.png").write_bytes(subprocess.run([ADB, "exec-out", "screencap", "-p"], capture_output=True, check=True).stdout)
@@ -179,13 +206,8 @@ def main() -> None:
     shot("server")
 
     if args.server:
-        field = text_field(r"https?://")  # Android puts the description first: "Server address, http://..."
-        tap(field)
-        adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
-        for _ in range(len(label(field))):
-            adb("shell", "input", "keyevent", "KEYCODE_DEL")
-        adb("shell", "input", "text", args.server)
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")  # close the keyboard
+        # Android puts the description first: "Server address, http://..."
+        replace_text(text_field(r"https?://"), args.server)
         tap(wait_for(r"^Check connection$"))
         end = time.monotonic() + 30
         while sum(label(n) == "ok" for n in nodes()) < 2:
@@ -214,6 +236,36 @@ def main() -> None:
     wait_for(r'"type":"completed".*"name":"Ann"', 30)
     ok("the survey completed and sent its answers to the app")
     shot("survey-done")
+
+    tap(wait_for(r"^Open link$"))
+    wait_for(r"^Share link$", 15)
+    shot("open-link")
+    replace_text(text_field(r"Share link"), f"https://example.invalid/o/{uuid.uuid4()}/take/{uuid.uuid4()}")
+    tap(wait_for(r"^Open$"))
+    wait_for(r"^Form not found\.$", 60)
+    wait_for(r"^The link may be invalid, or the form has been removed or is private\.$", 10)
+    ok("a pasted link to no form opens the survey screen, which says Form not found.")
+    shot("take-not-found")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    replace_text(text_field(r"Share link"), f"/take/{uuid.uuid4()}")
+    tap(wait_for(r"^Open$"))
+    wait_for(r"^Form not found\.$", 30)
+    wait_for(r"^The link may be invalid, or the form has been removed or is private\.$", 10)
+    ok("a pasted old link to no form says Form not found. after asking the server")
+    shot("open-link-not-found")
+
+    if not args.live:
+        return
+    tenant, token = seeded_form(args.server)
+    # Through the intent filter, as a browser or a chat app would open it.
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE",
+        "-d", f"formbuilder://o/{tenant}/take/{token}")
+    wait_for(r"recorded|Recording", 60)
+    wait_for(r"Your name", 30)
+    ok("a formbuilder:// link from the phone opens the form")
+    shot("deep-link")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for(r"^Share link$", 15)
 
     # Last, because it submits the seeded form that the live check listens to.
     tap(wait_for(r"^Forms$"))

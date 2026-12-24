@@ -20,6 +20,12 @@ The API refuses bearer tokens, so the app signs in like a browser: `POST /api/au
 
 The web view never gets a cookie or a token. It sends every request through the bridge to .NET.
 
+## Share links
+
+The Open link tab takes a pasted share link. A phone link `formbuilder://o/<tenant>/take/<token>` (the web's path under the app's own scheme; `MainActivity` has the intent filter) lands on the same tab, so a link that fails shows its message there. `ShareLinkText.Parse` (Core) reads both, and also the old `/take/<token>`, which has no organisation: `OpenLinkViewModel` asks `/api/share-links/{token}` for it, and a 404 says "Form not found." with the web's hint. A new link opens the survey screen at once, and the survey bundle says "Form not found." itself. The host of a pasted link is ignored: the app asks its own server, which knows no other server's tokens. A battery link says "This app cannot open batteries yet." until batteries come (issue #29, phase 2).
+
+A link can arrive before the first screen exists (a cold start from the link). `LinkInbox` keeps the newest one until `AppShell` has loaded. `https` links (Android App Links) need a verified `assetlinks.json` on the server, and are not done.
+
 ## The survey bridge
 
 Open on a row of the Forms tab pushes the Take page: a `HybridWebView` with the survey bundle (`Frontend/embed/`) and a `SurveyBridge` (Core) for that one form. The page and .NET talk in JSON raw messages, both ways:
@@ -54,7 +60,7 @@ just mobile-check       # the app on the running emulator: form list, APIs, live
 just mobile-shot name   # screenshot of the device to Mobile/test-results/screenshots/
 ```
 
-`Mobile/scripts/device.py <apk> [--server URL] [--live]` installs an APK built with `-p:EmbedAssembliesIntoApk=true` (a debug build leaves the assemblies out for fast deployment, and a plain install of it cannot start) and starts the app on the running emulator or phone and drives it through `adb` and `uiautomator`: the first screen, the public form list (with the cold start time; search with no matches and Clear filters), both APIs through the app's own HTTP stack, the live stream of an open public form, the sample survey in the web view, answered and completed, and last the seeded form opened from the list, answered and submitted through the bridge, then shown as Submitted. Screenshots go to `Mobile/test-results/screenshots/`. `Mobile/scripts/seed.sh [origin]` makes the open public form (account `mobile-check@example.com`). `just mobile-check` runs both against `just dev`. CI (`.github/workflows/mobile.yml`) runs the same on an emulator, with its own Postgres, APIs and Forms dev server.
+`Mobile/scripts/device.py <apk> [--server URL] [--live]` installs an APK built with `-p:EmbedAssembliesIntoApk=true` (a debug build leaves the assemblies out for fast deployment, and a plain install of it cannot start) and starts the app on the running emulator or phone and drives it through `adb` and `uiautomator`: the first screen, the public form list (with the cold start time; search with no matches and Clear filters), both APIs through the app's own HTTP stack, the live stream of an open public form, the sample survey in the web view, answered and completed, pasted links to no form on the Open link tab ("Form not found." from the survey screen and from the old-link lookup), a `formbuilder://` link from `am start` that opens the seeded form, and last the seeded form opened from the list, answered and submitted through the bridge, then shown as Submitted. Screenshots go to `Mobile/test-results/screenshots/`. `Mobile/scripts/seed.sh [origin]` makes the open public form (account `mobile-check@example.com`). `just mobile-check` runs both against `just dev`. CI (`.github/workflows/mobile.yml`) runs the same on an emulator, with its own Postgres, APIs and Forms dev server.
 
 The release build runs as one build process (`-m:1`). The trimmer was killed for lack of memory (exit 137) when MSBuild ran it next to other work on a 10 GB machine.
 

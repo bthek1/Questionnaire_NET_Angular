@@ -13,6 +13,11 @@
             ContentTemplate="{DataTemplate pages:FormsPage}"
             Route="forms" />
         <ShellContent
+            Title="Open link"
+            AutomationId="tab-open"
+            ContentTemplate="{DataTemplate pages:OpenLinkPage}"
+            Route="open" />
+        <ShellContent
             Title="Server"
             AutomationId="tab-server"
             ContentTemplate="{DataTemplate pages:HealthPage}"

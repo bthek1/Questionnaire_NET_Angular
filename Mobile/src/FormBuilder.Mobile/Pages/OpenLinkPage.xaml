@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FormBuilder.Mobile.Pages.OpenLinkPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:vm="clr-namespace:FormBuilder.Mobile.Core.Links;assembly=FormBuilder.Mobile.Core"
+    x:DataType="vm:OpenLinkViewModel"
+    Title="Open link">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="24" Spacing="12">
+            <Label Text="Share link" Style="{StaticResource SubHeadline}" HorizontalOptions="Start" />
+            <Label
+                Text="Paste the link you were sent to fill in a form."
+                TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+            <Entry
+                AutomationId="share-link"
+                Text="{Binding Text}"
+                Placeholder="https://…/o/…/take/…"
+                Keyboard="Url"
+                ClearButtonVisibility="WhileEditing"
+                ReturnType="Go"
+                ReturnCommand="{Binding OpenCommand}"
+                SemanticProperties.Description="Share link" />
+            <Button AutomationId="open-link" Text="Open" Command="{Binding OpenCommand}" />
+            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
+            <Label
+                AutomationId="open-link-error"
+                Text="{Binding Error}"
+                TextColor="#DC2626"
+                FontAttributes="Bold"
+                IsVisible="{Binding HasError}" />
+            <Label
+                AutomationId="open-link-hint"
+                Text="{Binding Hint}"
+                FontSize="13"
+                TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}"
+                IsVisible="{Binding HasError}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

@@ -49,6 +49,23 @@ public class LiveApiTests
     }
 
     [LiveApiFact]
+    public async Task An_unknown_old_link_is_not_found_and_opens_nothing()
+    {
+        var connections = new Connections(new CookieJar(new MemoryStore()), c => new AuthRoute(new SocketsHttpHandler { CookieContainer = c, UseCookies = true }));
+        connections.Use(Server);
+        var navigator = new FakeNavigator();
+        var vm = new FormBuilder.Mobile.Core.Links.OpenLinkViewModel(connections, new MemorySettings(), new BuildInfo(Server.ToString(), true), navigator)
+        {
+            Text = $"/take/{Guid.NewGuid()}",
+        };
+
+        await vm.OpenCommand.ExecuteAsync(null);
+
+        Assert.Equal(FormBuilder.Mobile.Core.Links.OpenLinkViewModel.NotFound, vm.Error);
+        Assert.Empty(navigator.Opened);
+    }
+
+    [LiveApiFact]
     public async Task Stays_signed_in_after_a_restart_and_hears_a_form_change()
     {
         var store = new MemoryStore();
