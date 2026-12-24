@@ -30,4 +30,5 @@ Overview, commands and the emulator setup: [Docs/mobile.md](../../Docs/mobile.md
 - The survey bundle: Vitest specs next to the code in `Frontend/embed/src/`, run by `just mobile-test`.
 - An APK for `adb install` (CI, `device.py`) needs `-p:EmbedAssembliesIntoApk=true`: a debug build leaves the assemblies out for fast deployment and cannot start without `dotnet build -t:Run`.
 - On a device: `just mobile-check` (`Mobile/scripts/device.py`; CI runs it on an emulator). A new screen gets a check there, found by visible text. Check every changed screen with `just mobile-shot <name>` at phone size, in light and dark mode, and look at the image.
+- No `/dev/kvm` here: use the emulator on another machine through an SSH tunnel ([Docs/mobile.md](../../Docs/mobile.md#the-emulator-on-another-machine)). The recipes stay the same, except `just mobile-emulator`, which you do not run. Never run `adb kill-server` while the tunnel is open: it stops the server on the other machine. Use the `adb` in `$ANDROID_HOME/platform-tools`, the same version on both machines.
 - After a change: `just mobile-test`, `just mobile-build`, `just mobile-api-check`, `just lint`.

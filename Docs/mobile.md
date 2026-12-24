@@ -81,7 +81,66 @@ lxc.cgroup2.devices.allow: c 10:232 rwm
 lxc.mount.entry: /dev/kvm dev/kvm none bind,optional,create=file
 ```
 
-The emulator takes about 3 GB of memory and 2 cores. Do not run it next to `just dev` and a test suite on a 10 GB machine.
+The emulator takes about 3 GB of memory and 2 cores. Do not run it next to `just dev` and a test suite on a 10 GB machine. If the host cannot pass `/dev/kvm` in, run the emulator on another machine (next section).
+
+## The emulator on another machine
+
+If the dev machine cannot get `/dev/kvm`, run only the emulator on a second Linux machine that has it, for example a VM with a desktop. The checkout, the builds, `just dev` and the mobile recipes stay on the dev machine. One SSH connection from the dev machine joins the two:
+
+```
+ dev machine                                    emulator host
+ +--------------------------------+             +----------------------------------+
+ | just mobile-run / mobile-check |             |                                  |
+ | adb client -> :5037 -----------+-- -L 5037 ->| adb server :5037 -> emulator     |
+ | just dev :4200 <---------------+-- -R 4200 --+ :4200 <- app at 10.0.2.2:4200    |
+ +--------------------------------+             +----------------------------------+
+```
+
+- `-L 5037`: adb on the dev machine uses the adb server on the emulator host. So `just mobile-run`, `just mobile-check` and `just mobile-shot` install and drive the emulator there.
+- `-R 4200`: in the emulator, `10.0.2.2` is the loopback of the emulator host, not of the dev machine. This forward takes the debug app's `http://10.0.2.2:4200` back to `just dev`.
+
+### Once, on the emulator host
+
+The emulator host needs no .NET and no checkout. It needs JDK 17 or newer, write access to `/dev/kvm`, and about 3 GB of free memory. Unpack the "Command line tools only" zip from developer.android.com/studio to `$ANDROID_HOME/cmdline-tools/latest`, then:
+
+```bash
+export ANDROID_HOME=$HOME/Android/Sdk
+image="system-images;android-36;google_apis;x86_64"
+yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install platform-tools emulator "$image"
+echo no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd --name inform-api36 --package "$image" --device pixel_7
+```
+
+These are the image and device of `just mobile-setup`. Use the adb in `$ANDROID_HOME/platform-tools`, not a distribution package such as `/usr/bin/adb`. The adb client on the dev machine and the adb server must be the same version. A client that finds a server of another version kills it and starts its own, and through the tunnel that is the server on the emulator host. Compare `adb version` on both machines.
+
+On the dev machine, put the forwards in `~/.ssh/config`:
+
+```
+Host emulator-host
+    HostName <address of the emulator host>
+    User <your user there>
+    LocalForward 5037 localhost:5037
+    RemoteForward 4200 localhost:4200
+    ServerAliveInterval 30
+```
+
+### Each session
+
+1. Emulator host: start the adb server, then the emulator. With a desktop the emulator opens a window, so scrcpy is not needed.
+   ```bash
+   $ANDROID_HOME/platform-tools/adb start-server
+   $ANDROID_HOME/emulator/emulator -avd inform-api36 -no-audio -no-boot-anim -no-snapshot-save -memory 3072 -cores 2
+   ```
+2. Dev machine: stop a local adb server if one runs, because it holds port 5037. Then open the tunnel and leave it open.
+   ```bash
+   ~/Android/Sdk/platform-tools/adb kill-server   # only before the tunnel is open
+   ssh -N emulator-host
+   ```
+   With the tunnel open, `adb kill-server` stops the server on the emulator host. `just mobile-setup` does not put `adb` on the PATH, so use the full path.
+3. Dev machine: `~/Android/Sdk/platform-tools/adb devices` lists `emulator-5554` as `device`. `offline` means that it is still booting. Its network comes up some seconds after the boot: until then the app cannot reach the server ("Network is unreachable"). Run `just dev`, then `just mobile-run` or `just mobile-check` as usual. Do not run `just mobile-emulator`, because that starts a second emulator on the dev machine.
+
+If VS Code Remote-SSH from the emulator host to the dev machine is open, VS Code may already forward port 4200 on the emulator host. Both forwards lead to the same `just dev`, so the app works either way. SSH then gets only the IPv6 side of the port and prints no warning. The app uses the IPv4 side, so it depends on VS Code: if you close VS Code, open the tunnel again.
+
+Checked on 2026-12-24: adb 37.0.1 on both machines, a screenshot through the tunnel, and a request from the emulator to `10.0.2.2:4200` answered by a test server on the dev machine (with the VS Code forward open). Not run yet through the tunnel: `just mobile-run` and `just mobile-check`.
 
 ## Seeing the emulator from a laptop
 

@@ -63,7 +63,7 @@ just audit-report   # change history (command_log) rows and bytes per tenant, pe
 
 ### Mobile
 
-`Mobile/` holds the MAUI 11 app (issue #29). `Mobile/global.json` selects the .NET 11 SDK and the root `global.json` keeps the backend on .NET 10, so run every mobile command from `Mobile/` (the recipes do). Details, the emulator in an LXC container and scrcpy: [Docs/mobile.md](Docs/mobile.md).
+`Mobile/` holds the MAUI 11 app (issue #29). `Mobile/global.json` selects the .NET 11 SDK and the root `global.json` keeps the backend on .NET 10, so run every mobile command from `Mobile/` (the recipes do). Details, the emulator in an LXC container or on another machine over an SSH tunnel, and scrcpy: [Docs/mobile.md](Docs/mobile.md).
 
 ```bash
 just mobile-setup      # .NET 11 SDK, maui-android, OpenJDK 21, Android SDK, emulator (no sudo, safe to run again)
@@ -72,7 +72,7 @@ just mobile-test       # Core xUnit tests + survey bundle specs, under the test 
 just mobile-test-live  # Core tests against own AuthApi :8110 and FormApi :8010
 just mobile-coverage   # Core line coverage table (97.9% at last run, target 90%)
 just mobile-api        # regenerate the Kiota clients; just mobile-api-check fails on drift
-just mobile-emulator   # headless emulator (needs /dev/kvm); just mobile-run installs and starts the app
+just mobile-emulator   # headless emulator (needs /dev/kvm; without it, use an emulator on another machine over SSH); just mobile-run installs and starts the app
 just mobile-check      # the app on the emulator: form list, APIs, live stream, survey, share links (needs just dev)
 ```
 
