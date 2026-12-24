@@ -64,12 +64,15 @@ public class FormListViewModelTests
         var (vm, handler) = Model(r => FakeHandler.Json(Query(r.RequestUri!.PathAndQuery, "page") == "1"
             ? Page(27, Enumerable.Range(0, 25).Select(i => Form($"F{i}")).ToArray())
             : Page(27, Form("F25"), Form("F26"))));
+        var firstPages = 0;
+        vm.FirstPageLoaded += () => firstPages++;
 
         await vm.LoadCommand.ExecuteAsync(null);
         await vm.LoadMoreCommand.ExecuteAsync(null);
         await vm.LoadMoreCommand.ExecuteAsync(null);
 
         Assert.Equal(27, vm.Items.Count);
+        Assert.Equal(1, firstPages);
         Assert.Equal(["1", "2"], handler.Paths.Select(p => Query(p, "page")));
     }
 

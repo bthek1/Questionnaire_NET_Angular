@@ -1,0 +1,96 @@
+using System.Diagnostics;
+using FormBuilder.Mobile.Core;
+using FormBuilder.Mobile.Core.Api;
+using FormBuilder.Mobile.Core.Bridge;
+
+namespace FormBuilder.Mobile.Pages;
+
+// A screen that shows a form in the survey bundle, and tells it when the app hides or closes it.
+public abstract class SurveyPage(Connections connections, ISettings settings, BuildInfo build) : ContentPage
+{
+	private SurveyBridge? _bridge;
+	private HybridWebView? _web;
+	private Window? _window;
+	private bool _onScreen = true;
+	private bool _stopped;
+
+	// Made once the link is known, so the bridge exists before the page says hello.
+	protected View ShowForm(ShareLink link, bool slot = false, Action? submitted = null)
+	{
+		var web = new HybridWebView { HybridRoot = "wwwroot", AutomationId = "take-survey" };
+		// The web view outlives this page for a moment: it still has to send its last events.
+		HandlerProperties.SetDisconnectPolicy(web, HandlerDisconnectPolicy.Manual);
+		var bridge = new SurveyBridge(connections.Saved(settings, build), link,
+			message => Dispatcher.Dispatch(() => web.SendRawMessage(message)),
+			line => Debug.WriteLine(line), slot);
+		if (submitted is not null) bridge.PageMessage += type => { if (type == "submitted") Dispatcher.Dispatch(submitted); };
+		// Raised on a WebView background thread; the bridge does its network work off it too.
+		web.RawMessageReceived += (_, e) => _ = Task.Run(() => bridge.HandleAsync(e.Message ?? ""));
+		(_bridge, _web) = (bridge, web);
+		UpdateVisible();
+		return web;
+	}
+
+	protected bool HasForm => _bridge is not null;
+
+	protected void ShowNext(ShareLink link) => _bridge?.Open(link);
+
+	protected override void OnNavigatedTo(NavigatedToEventArgs args)
+	{
+		base.OnNavigatedTo(args);
+		if (_window is not null || Window is not { } window) return;
+		_window = window;
+		window.Stopped += OnStopped;
+		window.Resumed += OnResumed;
+	}
+
+	// Another tab, or a page on top of this one.
+	protected override void OnAppearing()
+	{
+		base.OnAppearing();
+		_onScreen = true;
+		UpdateVisible();
+	}
+
+	protected override void OnDisappearing()
+	{
+		base.OnDisappearing();
+		_onScreen = false;
+		UpdateVisible();
+	}
+
+	private void OnStopped(object? sender, EventArgs e)
+	{
+		_stopped = true;
+		UpdateVisible();
+	}
+
+	private void OnResumed(object? sender, EventArgs e)
+	{
+		_stopped = false;
+		UpdateVisible();
+	}
+
+	private void UpdateVisible() => _bridge?.SetVisible(_onScreen && !_stopped);
+
+	// The page is popped: nothing may start a new form in it.
+	protected bool IsClosed { get; private set; }
+
+	protected override async void OnNavigatedFrom(NavigatedFromEventArgs args)
+	{
+		base.OnNavigatedFrom(args);
+		if (args.NavigationType is not (NavigationType.Pop or NavigationType.PopToRoot)) return;
+		IsClosed = true;
+		if (_window is not null)
+		{
+			_window.Stopped -= OnStopped;
+			_window.Resumed -= OnResumed;
+			_window = null;
+		}
+		var (bridge, web) = (_bridge, _web);
+		(_bridge, _web) = (null, null);
+		if (bridge is null) return;
+		await bridge.CloseAsync();
+		web?.Handler?.DisconnectHandler();
+	}
+}

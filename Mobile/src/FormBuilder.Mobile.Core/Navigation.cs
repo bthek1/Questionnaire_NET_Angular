@@ -6,4 +6,5 @@ namespace FormBuilder.Mobile.Core;
 public interface INavigator
 {
     Task OpenFormAsync(ShareLink link, string title);
+    Task OpenBatteryAsync(ShareLink link);
 }

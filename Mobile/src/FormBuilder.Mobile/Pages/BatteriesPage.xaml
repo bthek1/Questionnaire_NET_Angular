@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<pages:ListPage
+    x:Class="FormBuilder.Mobile.Pages.BatteriesPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:lists="clr-namespace:FormBuilder.Mobile.Core.Lists;assembly=FormBuilder.Mobile.Core"
+    xmlns:controls="clr-namespace:FormBuilder.Mobile.Controls"
+    xmlns:pages="clr-namespace:FormBuilder.Mobile.Pages"
+    x:DataType="lists:BatteryListViewModel"
+    Title="Batteries">
+
+    <Grid RowDefinitions="Auto,Auto,*" Padding="16,8" RowSpacing="8">
+        <Label Text="To fill in a battery, open the link you were sent." FontSize="13" TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+        <controls:ListControls Grid.Row="1" />
+
+        <RefreshView Grid.Row="2" Command="{Binding RefreshCommand}" IsRefreshing="{Binding IsRefreshing}">
+            <CollectionView
+                x:Name="Rows"
+                AutomationId="batteries-list"
+                ItemsSource="{Binding Items}"
+                RemainingItemsThreshold="5"
+                RemainingItemsThresholdReachedCommand="{Binding LoadMoreCommand}">
+                <CollectionView.ItemsLayout>
+                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="8" />
+                </CollectionView.ItemsLayout>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="lists:BatteryRow">
+                        <Border Padding="16,12" StrokeShape="RoundRectangle 8" Stroke="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray600}}">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2">
+                                <Label Text="{Binding Name}" FontAttributes="Bold" LineBreakMode="TailTruncation" />
+                                <Label Grid.Row="1" Text="{Binding Details}" FontSize="13" TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+                                <controls:StatusBadge Grid.RowSpan="2" Grid.Column="1" VerticalOptions="Center" Status="{Binding Status}" Text="{Binding StatusLabel}" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+                <CollectionView.Footer>
+                    <controls:ListFooter />
+                </CollectionView.Footer>
+            </CollectionView>
+        </RefreshView>
+    </Grid>
+</pages:ListPage>

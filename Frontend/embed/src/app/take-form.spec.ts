@@ -22,12 +22,12 @@ function instance(overrides: Partial<Form> = {}): Form {
   })
 }
 
-async function setup(q: Form | number = instance()) {
+async function setup(q: Form | number = instance(), slot = false) {
   const send = vi.spyOn(NativeChannel.prototype, 'send').mockImplementation(() => undefined)
-  const page = await renderPage(TakeForm, { link: { tenant: 'org', token: 'tok' } }, [
+  const page = await renderPage(TakeForm, { link: { tenant: 'org', token: 'tok' }, slot }, [
     RecordedSurvey,
   ])
-  await page.respond('GET', `${BY_TOKEN}/prior-answers`, { answers: {} })
+  if (!slot) await page.respond('GET', `${BY_TOKEN}/prior-answers`, { answers: {} })
   await page.respond('GET', BY_TOKEN, q)
   for (const req of page.http.match({ method: 'GET', url: `/api${COMMANDS}` })) req.flush([])
   await page.settle()
@@ -60,6 +60,25 @@ describe('TakeForm', () => {
     const req = await respond('PATCH', `${BY_TOKEN}/submit`, instance({ submittedAt: 'now' }))
     expect(req.body).toEqual({ answers: { mood: 4 }, metrics: { mood_score: 8 } })
     expect(text()).toContain('Thank you!')
+    expect(send).toHaveBeenCalledWith({ type: 'submitted' })
+  })
+
+  it('as a battery slot asks for no prior answers and waits for the next form', async () => {
+    const { survey, respond, text, settle, send, http } = await setup(instance(), true)
+    http.expectNone(`/api${BY_TOKEN}/prior-answers`)
+    expect(text()).not.toContain('Mood Check')
+    survey()!.complete.emit({ mood: 4 })
+    await settle()
+    await respond('POST', COMMANDS)
+    await respond('PATCH', `${BY_TOKEN}/submit`, instance({ submittedAt: 'now' }))
+    expect(text()).toContain('Submitting…')
+    expect(text()).not.toContain('Thank you!')
+    expect(send.mock.calls.filter(([m]) => m.type === 'submitted')).toHaveLength(1)
+  })
+
+  it('as a battery slot goes on when someone else submitted the form', async () => {
+    const { text, send } = await setup(instance({ submittedAt: '2026-01-01T00:00:00Z' }), true)
+    expect(text()).toContain('Submitting…')
     expect(send).toHaveBeenCalledWith({ type: 'submitted' })
   })
 

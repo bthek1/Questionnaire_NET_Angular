@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core'
+import { Component, computed, effect, inject, input, signal } from '@angular/core'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { firstValueFrom } from 'rxjs'
 import { PublicService, type ShareLink } from '@/api/public.service'
@@ -7,7 +7,11 @@ import { RecordedSurvey } from '@/survey/recorded-survey'
 import { mutation } from '@shared/lib/mutation'
 import { NativeChannel } from './native'
 
-/** The web's take page (pages/take) in the app: the same texts, no links; the app has its own back. */
+/**
+ * The web's take page (pages/take) in the app: the same texts, no links; the app has its own back.
+ * As a slot it is the web's slot-survey: one form of a battery, without prior answers, and the app
+ * opens the next one after `submitted`.
+ */
 @Component({
   selector: 'app-take-form',
   imports: [RecordedSurvey],
@@ -24,7 +28,9 @@ import { NativeChannel } from './native'
       </div>
     } @else {
       @let q = instance.value();
-      @if (submitted()) {
+      @if (slot() && (submitted() || q.submittedAt)) {
+        <p class="p-6 text-center text-[var(--color-muted-foreground)]">Submitting…</p>
+      } @else if (submitted()) {
         <div class="flex flex-col items-center gap-3 p-6 text-center" data-testid="take-done">
           <h1 class="text-2xl font-semibold">Thank you!</h1>
           <p class="text-[var(--color-muted-foreground)]">
@@ -50,7 +56,7 @@ import { NativeChannel } from './native'
         </div>
       } @else if (q.formType?.formJson; as json) {
         <div class="p-3">
-          @if (q.formType?.title; as title) {
+          @if (!slot() && q.formType?.title; as title) {
             <h1 class="mb-4 text-xl font-semibold">{{ title }}</h1>
           }
           @if (!prior.isLoading()) {
@@ -73,6 +79,7 @@ import { NativeChannel } from './native'
 })
 export class TakeForm {
   readonly link = input.required<ShareLink>()
+  readonly slot = input(false)
   private readonly api = inject(PublicService)
   private readonly channel = inject(NativeChannel)
 
@@ -81,7 +88,7 @@ export class TakeForm {
     stream: ({ params }) => this.api.getForm(params),
   })
   protected readonly prior = rxResource({
-    params: () => this.link(),
+    params: () => (this.slot() ? undefined : this.link()),
     stream: ({ params }) => this.api.priorAnswers(params),
   })
   protected readonly priorAnswers = computed(() =>
@@ -92,6 +99,14 @@ export class TakeForm {
       this.api.submitAnswers(this.link(), answers, metrics),
   )
   protected readonly submitted = signal(false)
+
+  constructor() {
+    // Someone else submitted this form of the battery: go on to the next one.
+    effect(() => {
+      if (!this.slot() || !this.instance.hasValue() || !this.instance.value().submittedAt) return
+      this.channel.send({ type: 'submitted' })
+    })
+  }
 
   protected async onComplete(data: object) {
     const answers = data as Record<string, unknown>

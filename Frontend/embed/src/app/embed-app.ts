@@ -56,7 +56,10 @@ function linkFromUrl(search: string): ShareLink | null {
         }
       }
       @default {
-        <app-take-form [link]="link()!" />
+        <!-- A one-item loop tracked by token gives each form of a battery a fresh component. -->
+        @for (l of [link()!]; track l.token) {
+          <app-take-form [link]="l" [slot]="slot()" />
+        }
       }
     }
   `,
@@ -66,6 +69,7 @@ export class EmbedApp {
   protected readonly survey = SAMPLE_SURVEY
   protected readonly done = signal(false)
   protected readonly link = signal<ShareLink | null>(null)
+  protected readonly slot = signal(false)
   protected readonly view = signal<'wait' | 'sample' | 'form'>('wait')
 
   constructor() {
@@ -73,16 +77,18 @@ export class EmbedApp {
       this.show(linkFromUrl(location.search))
       return
     }
-    const off = this.channel.on((message) => {
-      if (message.type !== 'open') return
-      off()
-      this.show(message.link)
+    // More than once for a battery: .NET opens the next form after each submit.
+    this.channel.on((message) => {
+      if (message.type === 'open') this.show(message.link, message.slot)
     })
     this.channel.send({ type: 'hello' })
   }
 
-  private show(link: ShareLink | null) {
+  private show(link: ShareLink | null, slot = false) {
+    // The answer to hello may name the form that is already open.
+    if (link && link.token === this.link()?.token) return
     this.link.set(link)
+    this.slot.set(slot)
     this.view.set(link ? 'form' : 'sample')
   }
 

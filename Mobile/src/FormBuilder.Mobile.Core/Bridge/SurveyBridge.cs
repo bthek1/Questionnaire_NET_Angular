@@ -11,7 +11,7 @@ public sealed record ShareLink(Guid Tenant, Guid Token);
 // The .NET end of Frontend/embed/src/app/bridge.ts: the survey page asks, this calls the API with
 // the app's cookies and answers. The page never holds a cookie or a token, and only the
 // share-token endpoints of the one form the app opened pass; everything else gets 403.
-public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<string> send, Action<string>? log = null) : IDisposable
+public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<string> send, Action<string>? log = null, bool slot = false) : IDisposable
 {
     internal static TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(30);
     internal TimeSpan CloseTimeout { get; init; } = TimeSpan.FromSeconds(2);
@@ -22,6 +22,7 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
     private readonly CancellationTokenSource _life = new();
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Lock _gate = new();
+    private volatile ShareLink? _link = link;
     private bool _visible = true;
     private int _beacons;
     private int? _expectedBeacons;
@@ -29,7 +30,21 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
     // The page's own messages, for the app: "submitted" here; "ready" and "completed" on the sample.
     public event Action<string>? PageMessage;
 
-    private string? FormPath => link is null ? null : $"/api/tenants/{link.Tenant}/forms/by-token/{link.Token}";
+    private string? FormPath => _link is not { } link ? null : $"/api/tenants/{link.Tenant}/forms/by-token/{link.Token}";
+
+    // Shows another form in the same page, for the next form of a battery. From here on only that
+    // form's endpoints pass; the one before it is submitted, so it has nothing left to send.
+    public void Open(ShareLink next)
+    {
+        _link = next;
+        foreach (var id in _streams.Keys)
+            if (_streams.TryRemove(id, out var stream)) stream.Cancel();
+        SendOpen();
+    }
+
+    // A slot of a battery ends with "submitted" and waits for the next form; see TakeForm.
+    private void SendOpen() =>
+        Send(new { type = "open", link = _link is not { } l ? null : new { tenant = l.Tenant.ToString(), token = l.Token.ToString() }, slot });
 
     // False while the app is in the background or shows another screen: the page then sends what is
     // unsent and closes its stream. True again: it opens the stream and loads what is new.
@@ -88,7 +103,7 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
         switch (type)
         {
             case "hello":
-                Send(new { type = "open", link = link is null ? null : new { tenant = link.Tenant.ToString(), token = link.Token.ToString() } });
+                SendOpen();
                 // A hide sent before the page listened is lost.
                 bool visible;
                 lock (_gate) visible = _visible;

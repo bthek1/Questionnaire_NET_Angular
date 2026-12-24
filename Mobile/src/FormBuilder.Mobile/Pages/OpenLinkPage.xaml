@@ -11,7 +11,7 @@
         <VerticalStackLayout Padding="24" Spacing="12">
             <Label Text="Share link" Style="{StaticResource SubHeadline}" HorizontalOptions="Start" />
             <Label
-                Text="Paste the link you were sent to fill in a form."
+                Text="Paste the link you were sent to fill in a form or a battery."
                 TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
             <Entry
                 AutomationId="share-link"

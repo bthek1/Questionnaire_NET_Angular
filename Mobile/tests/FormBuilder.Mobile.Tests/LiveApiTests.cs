@@ -61,7 +61,7 @@ public class LiveApiTests
 
         await vm.OpenCommand.ExecuteAsync(null);
 
-        Assert.Equal(FormBuilder.Mobile.Core.Links.OpenLinkViewModel.NotFound, vm.Error);
+        Assert.Equal("Form not found.", vm.Error);
         Assert.Empty(navigator.Opened);
     }
 
@@ -143,6 +143,52 @@ public class LiveApiTests
         bool HasSignal(int seq)
         {
             lock (sent) return sent.Any(m => m.GetProperty("type").GetString() == "signal" && m.GetProperty("seq").GetInt32() == seq);
+        }
+    }
+
+    [LiveApiFact]
+    public async Task A_battery_moves_to_the_next_form_after_each_submit()
+    {
+        var api = Connect(new CookieJar(new MemoryStore()));
+        await api.Auth.Api.Auth.Login.PostAsync(new() { Email = "e2e-owner@example.com", Password = "e2e owner password" },
+            c => c.QueryParameters.UseCookies = true);
+        var tenant = (await api.Auth.Api.Auth.Token.PostAsync())!.User!.TenantId!.Value;
+        var title = $"mobile-it-{Guid.NewGuid():N}";
+        var types = new List<Guid>();
+        Guid? type = null, battery = null;
+        async Task<Created> Create(string path, object body)
+        {
+            var response = await api.Http.PostAsJsonAsync(path, body);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<Created>())!;
+        }
+        try
+        {
+            foreach (var n in new[] { "A", "B" })
+                types.Add((await Create("/api/form-types", new { title = $"{title} {n}", formJson = new { pages = Array.Empty<object>() }, isPublic = true })).Id);
+            type = (await Create("/api/battery-types", new { title, formTypeIds = types })).Id;
+            var created = await Create("/api/batteries", new { batteryTypeId = type, name = title });
+            battery = created.Id;
+
+            // A visitor: only the link, no session.
+            var connections = new Connections(new CookieJar(new MemoryStore()), c => new AuthRoute(new SocketsHttpHandler { CookieContainer = c, UseCookies = true }));
+            var vm = new FormBuilder.Mobile.Core.Batteries.BatteryViewModel(connections, new MemorySettings(), new BuildInfo(Server.ToString(), true));
+            await vm.OpenAsync(new ShareLink(tenant, created.ShareToken));
+            Assert.Equal((title, "Survey 1 of 2", $"{title} A"), (vm.Title, vm.Progress, vm.SlotName));
+            foreach (var expected in new[] { "Survey 2 of 2", null })
+            {
+                var submit = await api.Http.PatchAsJsonAsync($"/api/tenants/{tenant}/forms/by-token/{vm.Slot!.Token}/submit", new { answers = new { }, metrics = new { } });
+                Assert.True(submit.IsSuccessStatusCode);
+                await vm.LoadCommand.ExecuteAsync(null);
+                Assert.Equal(expected is null, vm.IsDone);
+                if (expected is not null) Assert.Equal(expected, vm.Progress);
+            }
+        }
+        finally
+        {
+            if (battery is not null) await api.Http.DeleteAsync($"/api/batteries/{battery}");
+            if (type is not null) await api.Http.DeleteAsync($"/api/battery-types/{type}");
+            foreach (var id in types) await api.Http.DeleteAsync($"/api/form-types/{id}");
         }
     }
 

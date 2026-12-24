@@ -18,6 +18,14 @@ public static class FormStatuses
         _ => "Submitted",
     };
 
+    // batteryStatus() in the web app: in progress once any form has history.
+    public static FormStatus OfBattery(bool complete, IEnumerable<FormStatus> forms) =>
+        complete ? FormStatus.Submitted
+        : forms.Any(f => f != FormStatus.Pending) ? FormStatus.InProgress
+        : FormStatus.Pending;
+
+    public static string BatteryLabel(this FormStatus status) => status == FormStatus.Submitted ? "Complete" : status.Label();
+
     // The value of the API's status filter.
     public static string Query(this FormStatus status) => status switch
     {

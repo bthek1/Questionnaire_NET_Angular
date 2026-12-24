@@ -140,16 +140,42 @@ public class OpenLinkViewModelTests
     }
 
     [Theory]
-    [InlineData("not a link", OpenLinkViewModel.NotALink)]
-    [InlineData("https://x/o/{t}/take-battery/{k}", OpenLinkViewModel.NoBatteries)]
-    public async Task Refuses_what_it_cannot_open(string text, string error)
+    [InlineData("/o/{t}/take-battery/{k}", 0)]
+    [InlineData("/take-battery/{k}", 1)]
+    public async Task Opens_a_battery_link_also_an_old_one(string text, int requests)
     {
-        var (vm, handler, navigator) = Model(_ => throw new InvalidOperationException("no request expected"));
+        var (vm, handler, navigator) = Model(_ => FakeHandler.Json($$"""{"tenantId":"{{Tenant}}"}"""));
         vm.Text = text.Replace("{t}", Tenant.ToString()).Replace("{k}", Token.ToString());
 
         await vm.OpenCommand.ExecuteAsync(null);
 
-        Assert.Equal(error, vm.Error);
+        Assert.Equal(new ShareLink(Tenant, Token), Assert.Single(navigator.Batteries));
+        Assert.Empty(navigator.Opened);
+        Assert.Equal(requests, handler.Paths.Count);
+    }
+
+    [Fact]
+    public async Task An_old_battery_link_that_leads_nowhere_names_the_battery()
+    {
+        var (vm, _, navigator) = Model(_ => Problem(HttpStatusCode.NotFound));
+        vm.Text = $"/take-battery/{Token}";
+
+        await vm.OpenCommand.ExecuteAsync(null);
+
+        Assert.Empty(navigator.Batteries);
+        Assert.Equal("Battery not found.", vm.Error);
+        Assert.Equal("The link may be invalid, or the battery has been removed or is private.", vm.Hint);
+    }
+
+    [Fact]
+    public async Task Refuses_text_that_is_not_a_link()
+    {
+        var (vm, handler, navigator) = Model(_ => throw new InvalidOperationException("no request expected"));
+        vm.Text = "not a link";
+
+        await vm.OpenCommand.ExecuteAsync(null);
+
+        Assert.Equal("This is not a share link.", vm.Error);
         Assert.Empty(navigator.Opened);
         Assert.Empty(handler.Paths);
     }

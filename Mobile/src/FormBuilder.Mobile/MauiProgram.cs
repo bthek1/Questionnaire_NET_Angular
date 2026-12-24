@@ -1,6 +1,7 @@
 using System.Reflection;
 using FormBuilder.Mobile.Core;
 using FormBuilder.Mobile.Core.Api;
+using FormBuilder.Mobile.Core.Batteries;
 using FormBuilder.Mobile.Core.Links;
 using FormBuilder.Mobile.Core.Lists;
 using FormBuilder.Mobile.Core.Session;
@@ -47,6 +48,10 @@ public static class MauiProgram
 		builder.Services.AddTransient<FormListViewModel>();
 		builder.Services.AddTransient<FormsPage>();
 		builder.Services.AddTransient<TakePage>();
+		builder.Services.AddTransient<BatteryListViewModel>();
+		builder.Services.AddTransient<BatteriesPage>();
+		builder.Services.AddTransient<BatteryViewModel>();
+		builder.Services.AddTransient<TakeBatteryPage>();
 		builder.Services.AddSingleton<OpenLinkViewModel>();
 		builder.Services.AddTransient<OpenLinkPage>();
 		builder.Services.AddSingleton(PhoneLinks.Inbox);

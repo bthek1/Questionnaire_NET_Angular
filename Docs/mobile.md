@@ -22,7 +22,15 @@ The web view never gets a cookie or a token. It sends every request through the 
 
 ## Share links
 
-The Open link tab takes a pasted share link. A phone link `formbuilder://o/<tenant>/take/<token>` (the web's path under the app's own scheme; `MainActivity` has the intent filter) lands on the same tab, so a link that fails shows its message there. `ShareLinkText.Parse` (Core) reads both, and also the old `/take/<token>`, which has no organisation: `OpenLinkViewModel` asks `/api/share-links/{token}` for it, and a 404 says "Form not found." with the web's hint. A new link opens the survey screen at once, and the survey bundle says "Form not found." itself. The host of a pasted link is ignored: the app asks its own server, which knows no other server's tokens. A battery link says "This app cannot open batteries yet." until batteries come (issue #29, phase 2).
+The Open link tab takes a pasted share link. A phone link `formbuilder://o/<tenant>/take/<token>` (the web's path under the app's own scheme; `MainActivity` has the intent filter) lands on the same tab, so a link that fails shows its message there. `ShareLinkText.Parse` (Core) reads both, and also the old `/take/<token>`, which has no organisation: `OpenLinkViewModel` asks `/api/share-links/{token}` for it, and a 404 says "Form not found." with the web's hint. A new link opens the survey screen at once, and the survey bundle says "Form not found." itself. The host of a pasted link is ignored: the app asks its own server, which knows no other server's tokens. A battery link opens the battery screen, which says "Battery not found." itself.
+
+## Lists and batteries
+
+The Forms and Batteries tabs share `ListViewModel` (Core: search, status, order, pages), `ListPage` and the controls in `Controls/`. A new list derives from both and adds only its rows. When a first page has loaded, the page scrolls to the top: rows arrive above the loading footer, and Android would keep the footer in place and hide the first row.
+
+A row of the Batteries tab does not open. The API blanks the share tokens of public batteries, and the web opens one from its list only in the browser that created it, which the app never does. So a battery opens from its link.
+
+`TakeBatteryPage` follows the web's take-battery page. `BatteryViewModel` loads the battery and picks the first form that is not submitted ("Survey 1 of 2"). When the survey page says `submitted`, it loads the battery again and `SurveyBridge.Open` shows the next form in the same web view, then "All done!". As a slot (`slot: true` in the `open` message) a form asks for no prior answers, has no title of its own, and also goes on when someone else submitted it.
 
 A link can arrive before the first screen exists (a cold start from the link). `LinkInbox` keeps the newest one until `AppShell` has loaded. `https` links (Android App Links) need a verified `assetlinks.json` on the server, and are not done.
 
@@ -32,7 +40,7 @@ Open on a row of the Forms tab pushes the Take page: a `HybridWebView` with the 
 
 | Page to .NET | .NET to page | Purpose |
 |---|---|---|
-| `hello` | `open` with `{ tenant, token }`, or `null` for the sample | which form to show |
+| `hello` | `open` with `{ tenant, token }`, or `null` for the sample, and `slot` | which form to show; again for each next form of a battery |
 | `http` (`id`, `method`, `url`, `body`) | `http` (`id`, `status`, `body`) | every `HttpClient` request (`BridgeBackend`) |
 | `stream-open`, `stream-close` (`id`, `url`) | `signal` (`id`, `seq`, `submitted`), `stream-closed` | the live stream (`FormStream` in a browser) |
 | `beacon` (`url`, `body`) | none | the page-close send (a keepalive fetch in a browser) |
@@ -64,7 +72,7 @@ just mobile-check       # the app on the running emulator: form list, APIs, live
 just mobile-shot name   # screenshot of the device to Mobile/test-results/screenshots/
 ```
 
-`Mobile/scripts/device.py <apk> [--server URL] [--live]` installs an APK built with `-p:EmbedAssembliesIntoApk=true` (a debug build leaves the assemblies out for fast deployment, and a plain install of it cannot start) and starts the app on the running emulator or phone and drives it through `adb` and `uiautomator`: the first screen, the public form list (with the cold start time; search with no matches and Clear filters), both APIs through the app's own HTTP stack, the live stream of an open public form, the sample survey in the web view, answered and completed, pasted links to no form on the Open link tab ("Form not found." from the survey screen and from the old-link lookup), a `formbuilder://` link from `am start` that opens the seeded form, another person's answer that appears in it, also one given while the app was in the background, `CloseForm` in the log after going back and after a second link, and last the seeded form opened from the list, answered and submitted through the bridge, then shown as Submitted. Screenshots go to `Mobile/test-results/screenshots/`. `Mobile/scripts/seed.sh [origin]` makes the open public form (account `mobile-check@example.com`). `just mobile-check` runs both against `just dev`. CI (`.github/workflows/mobile.yml`) runs the same on an emulator, with its own Postgres, APIs and Forms dev server.
+`Mobile/scripts/device.py <apk> [--server URL] [--live]` installs an APK built with `-p:EmbedAssembliesIntoApk=true` (a debug build leaves the assemblies out for fast deployment, and a plain install of it cannot start) and starts the app on the running emulator or phone and drives it through `adb` and `uiautomator`: the first screen, the public form list (with the cold start time; search with no matches and Clear filters), both APIs through the app's own HTTP stack, the live stream of an open public form, the sample survey in the web view, answered and completed, pasted links to no form on the Open link tab ("Form not found." from the survey screen and from the old-link lookup), a `formbuilder://` link from `am start` that opens the seeded form, another person's answer that appears in it, also one given while the app was in the background, `CloseForm` in the log after going back and after a second link, the seeded form opened from the list, answered and submitted through the bridge, then shown as Submitted, and last a battery of two forms, left in between and opened again, up to "All done!" and Complete in the list. `--only batteries` runs just that part. Screenshots go to `Mobile/test-results/screenshots/`. `Mobile/scripts/seed.sh [origin]` makes the open public form and a battery type (account `mobile-check@example.com`). `just mobile-check` runs both against `just dev`. CI (`.github/workflows/mobile.yml`) runs the same on an emulator, with its own Postgres, APIs and Forms dev server.
 
 The release build runs as one build process (`-m:1`). The trimmer was killed for lack of memory (exit 137) when MSBuild ran it next to other work on a 10 GB machine.
 

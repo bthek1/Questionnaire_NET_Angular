@@ -6,16 +6,18 @@ using Microsoft.Kiota.Abstractions;
 
 namespace FormBuilder.Mobile.Core.Links;
 
-// Opens a pasted share link, or one the phone handed to the app (formbuilder://). A form link
-// opens at once: the survey screen says "Form not found." itself, as the web's take page does.
+// Opens a pasted share link, or one the phone handed to the app (formbuilder://). A link that
+// names its organisation opens at once: the next screen says "not found" itself, as on the web.
 public sealed partial class OpenLinkViewModel(Connections connections, ISettings settings, BuildInfo build, INavigator navigator) : ObservableObject
 {
     public const string NotALink = "This is not a share link.";
-    public const string NoBatteries = "This app cannot open batteries yet.";
-    public const string NotFound = "Form not found.";
-    // The web's NotFoundHint: the API answers the same 404 for a private form as for a missing one.
-    public const string NotFoundHint = "The link may be invalid, or the form has been removed or is private.";
     public const string Unreachable = "Could not reach the server.";
+
+    public static string NotFound(LinkKind kind) => kind == LinkKind.Battery ? "Battery not found." : "Form not found.";
+
+    // The web's NotFoundHint: the API answers the same 404 for a private form as for a missing one.
+    public static string NotFoundHint(LinkKind kind) =>
+        $"The link may be invalid, or the {(kind == LinkKind.Battery ? "battery" : "form")} has been removed or is private.";
 
     [ObservableProperty]
     public partial string Text { get; set; } = "";
@@ -42,15 +44,11 @@ public sealed partial class OpenLinkViewModel(Connections connections, ISettings
             Error = NotALink;
             return;
         }
-        if (parsed.Kind == LinkKind.Battery)
-        {
-            Error = NoBatteries;
-            return;
-        }
         IsBusy = true;
         try
         {
-            if ((parsed.Link ?? await FindAsync(parsed.Token)) is { } link) await navigator.OpenFormAsync(link, "Form");
+            if ((parsed.Link ?? await FindAsync(parsed)) is not { } link) return;
+            await (parsed.Kind == LinkKind.Battery ? navigator.OpenBatteryAsync(link) : navigator.OpenFormAsync(link, "Form"));
         }
         finally
         {
@@ -59,12 +57,12 @@ public sealed partial class OpenLinkViewModel(Connections connections, ISettings
     }
 
     // An old link names no organisation; the API finds it, and only for someone who may open it.
-    private async Task<ShareLink?> FindAsync(Guid token)
+    private async Task<ShareLink?> FindAsync(ParsedLink parsed)
     {
         try
         {
-            var found = await connections.Saved(settings, build).Form.Api.ShareLinks[token].GetAsync();
-            if (found?.TenantId is { } tenant) return new ShareLink(tenant, token);
+            var found = await connections.Saved(settings, build).Form.Api.ShareLinks[parsed.Token].GetAsync();
+            if (found?.TenantId is { } tenant) return new ShareLink(tenant, parsed.Token);
         }
         catch (ApiException e) when (e.ResponseStatusCode == 404)
         {
@@ -74,8 +72,8 @@ public sealed partial class OpenLinkViewModel(Connections connections, ISettings
             Error = Unreachable;
             return null;
         }
-        Error = NotFound;
-        Hint = NotFoundHint;
+        Error = NotFound(parsed.Kind);
+        Hint = NotFoundHint(parsed.Kind);
         return null;
     }
 }

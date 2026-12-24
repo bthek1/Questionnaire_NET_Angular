@@ -6,6 +6,7 @@ public partial class AppShell : Shell
 	{
 		InitializeComponent();
 		Routing.RegisterRoute(Pages.TakePage.Route, typeof(Pages.TakePage));
+		Routing.RegisterRoute(Pages.TakeBatteryPage.Route, typeof(Pages.TakeBatteryPage));
 		// A link that started the app waits until the shell can navigate.
 		Loaded += (_, _) => Dispatcher.Dispatch(() => _ = links.ReadyAsync());
 	}

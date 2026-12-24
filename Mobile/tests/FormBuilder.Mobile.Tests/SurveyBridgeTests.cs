@@ -57,7 +57,7 @@ public class SurveyBridgeTests
         using var bridge = new SurveyBridge(api, null, sent.Add);
         await bridge.HandleAsync("""{"type":"hello"}""");
         await bridge.HandleAsync($$"""{"type":"http","id":1,"method":"GET","url":"{{Form}}"}""");
-        Assert.Equal("""{"type":"open","link":null}""", sent[0]);
+        Assert.Equal("""{"type":"open","link":null,"slot":false}""", sent[0]);
         Assert.Contains("\"status\":403", sent[1]);
         Assert.Empty(handler.Paths);
     }
@@ -185,6 +185,19 @@ public class SurveyBridgeTests
         await WaitFor(() => handler.Cancelled);
         await Task.Delay(50);
         Assert.Empty(sent);
+    }
+
+    [Fact]
+    public async Task Opens_the_next_form_of_a_battery_and_then_passes_only_that_one()
+    {
+        using var h = new Harness();
+        var next = new ShareLink(Link.Tenant, Guid.NewGuid());
+        h.Bridge.Open(next);
+        Assert.Equal(next.Token.ToString(), h.Sent.Single().GetProperty("link").GetProperty("token").GetString());
+
+        await h.Page(new { type = "http", id = 1, method = "GET", url = Form });
+        await h.Page(new { type = "http", id = 2, method = "GET", url = Form.Replace(Link.Token.ToString(), next.Token.ToString()) });
+        Assert.Equal([403, 200], h.Sent.Skip(1).Select(m => m.GetProperty("status").GetInt32()));
     }
 
     [Fact]

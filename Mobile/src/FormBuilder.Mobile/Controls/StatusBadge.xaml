@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView
+    x:Class="FormBuilder.Mobile.Controls.StatusBadge"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:lists="clr-namespace:FormBuilder.Mobile.Core.Lists;assembly=FormBuilder.Mobile.Core"
+    xmlns:controls="clr-namespace:FormBuilder.Mobile.Controls"
+    x:Name="Badge">
+
+    <Border
+        Padding="10,4"
+        VerticalOptions="Center"
+        StrokeThickness="0"
+        StrokeShape="RoundRectangle 12"
+        BackgroundColor="#FEFCE8">
+        <Border.Triggers>
+            <DataTrigger TargetType="Border" Binding="{Binding Status, Source={x:Reference Badge}, x:DataType=controls:StatusBadge}" Value="{x:Static lists:FormStatus.InProgress}">
+                <Setter Property="BackgroundColor" Value="#EFF6FF" />
+            </DataTrigger>
+            <DataTrigger TargetType="Border" Binding="{Binding Status, Source={x:Reference Badge}, x:DataType=controls:StatusBadge}" Value="{x:Static lists:FormStatus.Submitted}">
+                <Setter Property="BackgroundColor" Value="#F0FDF4" />
+            </DataTrigger>
+        </Border.Triggers>
+        <Label Text="{Binding Text, Source={x:Reference Badge}, x:DataType=controls:StatusBadge}" FontSize="12" TextColor="#A16207">
+            <Label.Triggers>
+                <DataTrigger TargetType="Label" Binding="{Binding Status, Source={x:Reference Badge}, x:DataType=controls:StatusBadge}" Value="{x:Static lists:FormStatus.InProgress}">
+                    <Setter Property="TextColor" Value="#1D4ED8" />
+                </DataTrigger>
+                <DataTrigger TargetType="Label" Binding="{Binding Status, Source={x:Reference Badge}, x:DataType=controls:StatusBadge}" Value="{x:Static lists:FormStatus.Submitted}">
+                    <Setter Property="TextColor" Value="#15803D" />
+                </DataTrigger>
+            </Label.Triggers>
+        </Label>
+    </Border>
+</ContentView>

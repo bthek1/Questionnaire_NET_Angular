@@ -1,6 +1,6 @@
 """Checks the app on a running emulator or phone through adb and uiautomator. Used by CI and by hand.
 
-    python3 Mobile/scripts/device.py <apk> [--server URL] [--live]
+    python3 Mobile/scripts/device.py <apk> [--server URL] [--live] [--only batteries]
 
 Installs and starts the app, and checks in order:
   1. the first screen shows (and how long a cold start takes),
@@ -12,7 +12,10 @@ Installs and starts the app, and checks in order:
      formbuilder:// link from the phone opens the seeded form,
   6. with --live: another person's answers appear, also those given while the app was in the
      background, and leaving the form (back, or a second link) logs CloseForm,
-  7. with --live: the seeded form opens from the list and is answered and submitted.
+  7. with --live: the seeded form opens from the list and is answered and submitted,
+  8. with --live: a battery opens from its link, goes through its two forms, also after leaving in
+     between, ends with "All done!" and is Complete in the list.
+--only batteries runs 1 and 8, for a quick check of that part.
 Screenshots go to Mobile/test-results/screenshots/. Exit code 1 on the first failed check.
 """
 
@@ -172,6 +175,80 @@ class OtherPerson:
             time.sleep(0.5)
 
 
+def call(url: str, body: dict | None = None) -> dict | list:
+    data = None if body is None else json.dumps(body).encode()
+    with urllib.request.urlopen(urllib.request.Request(url, data, {"Content-Type": "application/json"}), timeout=15) as r:
+        return json.load(r)
+
+
+def open_link(path: str) -> None:
+    """Through the intent filter, as a browser or a chat app would open it."""
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", f"formbuilder://{path}")
+
+
+def answer_and_complete(question: str, text: str) -> None:
+    tap(wait_for(question, 60))
+    tap(web_field())
+    adb("shell", "input", "text", text)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap(scroll_to(r"^Complete$"))
+
+
+def check_batteries(server: str) -> None:
+    origin = server.replace("10.0.2.2", "localhost")
+    types = call(f"{origin}/api/public/battery-types/options")
+    kind = next((t for t in types if t["title"] == "Mobile check battery"), None)
+    if kind is None:
+        fail(f"no Mobile check battery type on {origin}")
+    name = f"Battery {datetime.now(UTC):%H%M%S}"
+    battery = call(f"{origin}/api/tenants/{kind['tenantId']}/batteries", {"batteryTypeId": kind["id"], "name": name})
+    url = f"{origin}/api/tenants/{kind['tenantId']}/batteries/by-token/{battery['shareToken']}"
+    link = f"o/{kind['tenantId']}/take-battery/{battery['shareToken']}"
+
+    open_link(link)
+    wait_for(r"^Survey 1 of 2$", 60)
+    wait_for(r"Your name", 60)
+    shot("battery-1")
+    answer_and_complete(r"Your name", "Ann")
+    wait_for(r"^Survey 2 of 2$", 30)
+    wait_for(r"Your town", 30)
+    ok("a battery link opens the first form, and its submit leads to the second")
+    shot("battery-2")
+
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for(r"^Share link$", 15)
+    tap(wait_for(r"^Batteries$"))
+    wait_for(rf"^{name}$", 30)
+    wait_for(r"1 of 2 submitted", 10)
+    shot("batteries")
+    ok("the battery list shows it with 1 of 2 submitted")
+    open_link(link)
+    wait_for(r"^Survey 2 of 2$", 60)
+    answer_and_complete(r"Your town", "Perth")
+    wait_for(r"^All done!$", 30)
+    shot("battery-done")
+    if not call(url)["isComplete"]:
+        fail("the server does not have the battery as complete")
+    ok("opened again it goes on with the second form, and ends with All done!")
+
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait_for(r"^Share link$", 15)
+    open_link(f"o/{uuid.uuid4()}/take-battery/{uuid.uuid4()}")
+    wait_for(r"^Battery not found\.$", 30)
+    ok("a battery link that leads nowhere says Battery not found.")
+    shot("battery-not-found")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap(wait_for(r"^Batteries$", 15))
+    end = time.monotonic() + 30
+    while not any(label(n) == "Complete" for n in nodes()):
+        if time.monotonic() > end:
+            fail("the battery list does not say Complete")
+        adb("shell", "input", "swipe", "500", "1100", "500", "1900", "300")  # pull to refresh
+        time.sleep(2)
+    ok("after a pull to refresh, the battery list says Complete")
+    shot("batteries-after")
+
+
 def shot(name: str) -> None:
     SHOTS.mkdir(parents=True, exist_ok=True)
     (SHOTS / f"{name}.png").write_bytes(subprocess.run([ADB, "exec-out", "screencap", "-p"], capture_output=True, check=True).stdout)
@@ -211,6 +288,7 @@ def main() -> None:
     parser.add_argument("apk")
     parser.add_argument("--server", help="the address the app checks, as the device sees it")
     parser.add_argument("--live", action="store_true", help="also check the live stream (needs an open public form)")
+    parser.add_argument("--only", choices=["batteries"], help="run only this part, after the first screen")
     args = parser.parse_args()
 
     print(adb("install", "-r", args.apk).strip().splitlines()[-1])
@@ -228,6 +306,21 @@ def main() -> None:
     if not label(first).startswith("Mobile check"):
         fail(f"the form list of the build's server: {label(first)}")
     ok("the public form list shows the seeded form")
+    if args.live:
+        # The list once opened scrolled past its first row: rows arrive above the loading footer.
+        origin = args.server.replace("10.0.2.2", "localhost")
+        newest = call(f"{origin}/api/public/forms?pageSize=1")["items"][0]["name"]
+        time.sleep(1)
+        rows = {label(n): bounds(n) for n in nodes() if re.search(r"^Mobile check \d", label(n))}
+        heights = {name: y2 - y1 for name, (_, y1, _, y2) in rows.items()}
+        # A row under the top edge is cut, so its text is less high than the others.
+        if heights.get(newest, 0) < max(heights.values(), default=1):
+            fail(f"the newest form {newest!r} is not fully on screen: {rows}")
+        ok("the list opens at the top, with the newest form")
+
+    if args.only == "batteries":
+        check_batteries(args.server)
+        return
 
     tap(text_field())
     adb("shell", "input", "text", "zz-no-match")
@@ -293,9 +386,7 @@ def main() -> None:
     if not args.live:
         return
     tenant, token = seeded_form(args.server)
-    # Through the intent filter, as a browser or a chat app would open it.
-    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE",
-        "-d", f"formbuilder://o/{tenant}/take/{token}")
+    open_link(f"o/{tenant}/take/{token}")
     wait_for(r"recorded|Recording", 60)
     wait_for(r"Your name", 30)
     ok("a formbuilder:// link from the phone opens the form")
@@ -320,10 +411,9 @@ def main() -> None:
     other.wait_closed(closed + 1)
     ok("going back logs that the form was closed")
 
-    view = ("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d")
-    adb(*view, f"formbuilder://o/{tenant}/take/{token}")
+    open_link(f"o/{tenant}/take/{token}")
     wait_for(r"AwayAnswer", 60)
-    adb(*view, f"formbuilder://o/{uuid.uuid4()}/take/{uuid.uuid4()}")
+    open_link(f"o/{uuid.uuid4()}/take/{uuid.uuid4()}")
     wait_for(r"^Form not found\.$", 60)
     other.wait_closed(closed + 2)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
@@ -335,11 +425,7 @@ def main() -> None:
     tap(wait_for(r"^Mobile check \d", 15))
     wait_for(r"recorded|Recording", 60)
     shot("take")
-    tap(wait_for(r"Your name", 30))
-    tap(web_field())
-    adb("shell", "input", "text", "Ann")
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    tap(scroll_to(r"^Complete$"))
+    answer_and_complete(r"Your name", "Ann")
     wait_for(r"^Thank you!$", 30)
     ok("a public form opened from the list, answered and submitted through the bridge")
     shot("take-done")
@@ -347,6 +433,7 @@ def main() -> None:
     wait_for(r"^Submitted$", 30)
     ok("back on the list, the form is Submitted")
     shot("forms-after")
+    check_batteries(args.server)
 
 
 if __name__ == "__main__":

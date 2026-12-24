@@ -363,12 +363,13 @@ mobile-coverage:
 mobile-run: mobile-embed
     cd {{mobile_dir}} && dotnet build {{mobile_app}} -t:Run -f {{mobile_tfm}} -v q --nologo
 
-# Check the debug app on the running emulator: form list, APIs, live stream, survey, share links, background and return (needs just dev on :4200)
+# Check the debug app on the running emulator: form list, APIs, live stream, survey, share links, background and return, batteries (needs just dev on :4200). One part: just mobile-check --only batteries
 [group('mobile')]
-mobile-check: mobile-embed
+[positional-arguments]
+mobile-check *args: mobile-embed
     cd {{mobile_dir}} && dotnet build {{mobile_app}} -f {{mobile_tfm}} -r android-x64 -p:EmbedAssembliesIntoApk=true -v q --nologo
     {{mobile_dir}}/scripts/seed.sh http://localhost:4200
-    python3 {{mobile_dir}}/scripts/device.py {{mobile_dir}}/{{mobile_app}}/bin/Debug/{{mobile_tfm}}/android-x64/io.github.bthek1.inform-Signed.apk --server http://10.0.2.2:4200 --live
+    python3 {{mobile_dir}}/scripts/device.py {{mobile_dir}}/{{mobile_app}}/bin/Debug/{{mobile_tfm}}/android-x64/io.github.bthek1.inform-Signed.apk --server http://10.0.2.2:4200 --live "$@"
 
 # Save the screen of the emulator or phone: just mobile-shot health
 [group('mobile')]

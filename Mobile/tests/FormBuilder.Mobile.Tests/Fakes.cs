@@ -52,4 +52,12 @@ public sealed class FakeNavigator : INavigator
         Opened.Add((link, title));
         return Task.CompletedTask;
     }
+
+    public List<FormBuilder.Mobile.Core.Bridge.ShareLink> Batteries { get; } = [];
+
+    public Task OpenBatteryAsync(FormBuilder.Mobile.Core.Bridge.ShareLink link)
+    {
+        Batteries.Add(link);
+        return Task.CompletedTask;
+    }
 }

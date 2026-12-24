@@ -27,7 +27,7 @@ export type ToNative =
 
 /** What the app tells the page. */
 export type FromNative =
-  | { type: 'open'; link: ShareLink | null }
+  | { type: 'open'; link: ShareLink | null; slot: boolean }
   | { type: 'http'; id: number; status: number; body: string }
   | { type: 'signal'; id: number; seq: number | null; submitted: boolean }
   | { type: 'stream-closed'; id: number }
