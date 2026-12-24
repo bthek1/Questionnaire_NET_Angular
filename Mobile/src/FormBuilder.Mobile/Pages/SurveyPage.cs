@@ -28,7 +28,9 @@ public abstract class SurveyPage(Connections connections, ISettings settings, Bu
 		web.RawMessageReceived += (_, e) => _ = Task.Run(() => bridge.HandleAsync(e.Message ?? ""));
 		(_bridge, _web) = (bridge, web);
 		UpdateVisible();
-		return web;
+		// The web view gets smaller when the keyboard opens, so the page scrolls to the question. A
+		// web view has no SafeAreaEdges of its own.
+		return new ContentView { Content = web, SafeAreaEdges = new SafeAreaEdges(SafeAreaRegions.None, SafeAreaRegions.None, SafeAreaRegions.None, SafeAreaRegions.SoftInput) };
 	}
 
 	protected bool HasForm => _bridge is not null;

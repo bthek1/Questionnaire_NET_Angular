@@ -47,6 +47,11 @@ public sealed partial class OpenLinkViewModel(Connections connections, ISettings
         IsBusy = true;
         try
         {
+            if (parsed is { Kind: LinkKind.FormList or LinkKind.BatteryList, Tenant: { } tenant })
+            {
+                await (parsed.Kind == LinkKind.FormList ? navigator.OpenFormListAsync(tenant) : navigator.OpenBatteryListAsync(tenant));
+                return;
+            }
             if ((parsed.Link ?? await FindAsync(parsed)) is not { } link) return;
             await (parsed.Kind == LinkKind.Battery ? navigator.OpenBatteryAsync(link) : navigator.OpenFormAsync(link, "Form"));
         }

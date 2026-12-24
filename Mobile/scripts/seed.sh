@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Makes sure the server has an open public form, for `device.py --live`: registers (or signs in)
 # the mobile check account, then creates a public form type and one form of it, and a battery type
-# of two forms (device.py creates its battery as a visitor).
+# of two forms (device.py creates its battery as a visitor), and the Feature Showcase for the
+# Appium tests.
 #   Mobile/scripts/seed.sh [origin]   default http://localhost:4200 (the dev proxy)
 # Needs registration on (Development) or the account made once with just net-create-user.
 set -euo pipefail
@@ -31,4 +32,7 @@ second='{"pages":[{"name":"p1","elements":[{"type":"text","name":"town","title":
 town=$(call -f -X POST "$origin/api/form-types" -d "{\"title\":\"Mobile check town\",\"formJson\":$second,\"isPublic\":true}" \
     | python3 -c "import json,sys;print(json.load(sys.stdin)['id'])")
 call -f -o /dev/null -X POST "$origin/api/battery-types" -d "{\"title\":\"Mobile check battery\",\"formTypeIds\":[\"$type\",\"$town\"]}"
-echo "Seeded an open public form and a battery type on $origin."
+showcase=$(dirname "$0")/../../Docs/SurveyJS/question-types-showcase.survey.json
+python3 -c 'import json,sys;print(json.dumps({"title":"Mobile check showcase","isPublic":True,"formJson":json.load(open(sys.argv[1]))}))' "$showcase" \
+    | call -f -o /dev/null -X POST "$origin/api/form-types" -d @-
+echo "Seeded an open public form, a battery type and the showcase on $origin."

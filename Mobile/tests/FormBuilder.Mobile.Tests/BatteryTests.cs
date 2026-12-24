@@ -83,7 +83,7 @@ public class BatteryTests
               {{Battery("", false, Slot(0, Guid.Empty, "A", true, true), Slot(1, Guid.Empty, "B"))}},
               {{Battery("Done", true, Slot(0, Guid.Empty, "A", true, true))}}]}
             """));
-        var vm = new BatteryListViewModel(Connect(handler), new MemorySettings(), Build);
+        var vm = new BatteryListViewModel(Connect(handler), new MemorySettings(), Build, new FakeNavigator());
         await vm.LoadCommand.ExecuteAsync(null);
 
         Assert.Equal("/api/public/batteries?page=1&pageSize=25", handler.Paths.Single());
@@ -98,7 +98,7 @@ public class BatteryTests
     {
         var fail = false;
         var handler = new FakeHandler(_ => fail ? throw new HttpRequestException("down") : FakeHandler.Json("""{"items":[],"total":0}"""));
-        var vm = new BatteryListViewModel(Connect(handler), new MemorySettings(), Build);
+        var vm = new BatteryListViewModel(Connect(handler), new MemorySettings(), Build, new FakeNavigator());
         await vm.LoadCommand.ExecuteAsync(null);
         Assert.True(vm.IsEmpty);
         Assert.Equal("No batteries yet.", vm.EmptyText);

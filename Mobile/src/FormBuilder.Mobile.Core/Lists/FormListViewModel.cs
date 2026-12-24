@@ -21,7 +21,8 @@ public sealed record FormRow(string Name, string TypeTitle, FormStatus Status, G
         dto.ShareToken);
 }
 
-// The public forms of every organisation, as /forms shows them to a visitor.
+// The public forms of every organisation, as /forms shows them to a visitor, or with a Tenant those
+// of one, as /o/<tenant>/forms does.
 public sealed partial class FormListViewModel(Connections connections, ISettings settings, BuildInfo build, INavigator navigator) : ListViewModel
 {
     public static IReadOnlyList<Choice> Statuses { get; } =
@@ -37,6 +38,9 @@ public sealed partial class FormListViewModel(Connections connections, ISettings
     public override IReadOnlyList<Choice> SortChoices => Sorts;
     public override string SearchLabel => "Search forms";
     public override string EmptyText => "No forms yet.";
+    protected override string Kind => "forms";
+    public override string OtherLabel => "See the public batteries";
+    protected override Task OpenOtherAsync(Guid tenant) => navigator.OpenBatteryListAsync(tenant);
     protected override string LoadError => "Could not load the forms.";
     protected override int Count => Items.Count;
 
@@ -44,14 +48,26 @@ public sealed partial class FormListViewModel(Connections connections, ISettings
 
     protected override async Task<int?> LoadRowsAsync(int page, CancellationToken cancel)
     {
-        var result = await connections.Saved(settings, build).Form.Api.Public.Forms.GetAsync(c =>
-        {
-            c.QueryParameters.Page = page;
-            c.QueryParameters.PageSize = PageSize;
-            if (Search.Trim() is { Length: > 0 } search) c.QueryParameters.Search = search;
-            if (Status.Value != "") c.QueryParameters.Status = Status.Value;
-            if (Sort.Value != "") c.QueryParameters.Sort = Sort.Value;
-        }, cancel);
+        var api = connections.Saved(settings, build).Form.Api;
+        var (search, status, sort) = (Sent(Search), Sent(Status.Value), Sent(Sort.Value));
+        // Two endpoints with the same parameters, but Kiota gives each its own type.
+        var result = Tenant is { } tenant
+            ? await api.Tenants[tenant].Forms.GetAsync(c =>
+            {
+                c.QueryParameters.Page = page;
+                c.QueryParameters.PageSize = PageSize;
+                c.QueryParameters.Search = search;
+                c.QueryParameters.Status = status;
+                c.QueryParameters.Sort = sort;
+            }, cancel)
+            : await api.Public.Forms.GetAsync(c =>
+            {
+                c.QueryParameters.Page = page;
+                c.QueryParameters.PageSize = PageSize;
+                c.QueryParameters.Search = search;
+                c.QueryParameters.Status = status;
+                c.QueryParameters.Sort = sort;
+            }, cancel);
         if (cancel.IsCancellationRequested) return null;
         foreach (var dto in result?.Items ?? []) Items.Add(FormRow.From(dto));
         return result?.Total;

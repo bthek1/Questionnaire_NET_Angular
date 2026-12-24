@@ -44,6 +44,21 @@ public class ShareLinkTextTests
     }
 
     [Theory]
+    [InlineData("https://x/o/{t}", LinkKind.FormList)]
+    [InlineData("https://x/o/{t}/forms?search=a", LinkKind.FormList)]
+    [InlineData("formbuilder://o/{t}/batteries", LinkKind.BatteryList)]
+    public void Reads_the_public_page_of_an_organisation(string text, LinkKind kind)
+    {
+        var parsed = ShareLinkText.Parse(Fill(text));
+
+        Assert.Equal(new ParsedLink(kind, Tenant, Guid.Empty), parsed);
+        Assert.Null(parsed!.Link);
+    }
+
+    [Theory]
+    [InlineData("https://x/o/not-a-guid")]
+    [InlineData("https://x/o/{t}/forms/new")]
+    [InlineData("https://x/forms")]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("hello")]
@@ -152,6 +167,21 @@ public class OpenLinkViewModelTests
         Assert.Equal(new ShareLink(Tenant, Token), Assert.Single(navigator.Batteries));
         Assert.Empty(navigator.Opened);
         Assert.Equal(requests, handler.Paths.Count);
+    }
+
+    [Theory]
+    [InlineData("forms")]
+    [InlineData("batteries")]
+    public async Task Opens_the_public_list_of_an_organisation(string kind)
+    {
+        var (vm, handler, navigator) = Model(_ => throw new InvalidOperationException("no request expected"));
+        vm.Text = $"https://x/o/{Tenant}/{kind}";
+
+        await vm.OpenCommand.ExecuteAsync(null);
+
+        Assert.Equal((kind, Tenant), Assert.Single(navigator.Lists));
+        Assert.Empty(handler.Paths);
+        Assert.False(vm.HasError || vm.IsBusy);
     }
 
     [Fact]

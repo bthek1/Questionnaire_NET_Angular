@@ -243,7 +243,9 @@ def check_batteries(server: str) -> None:
     while not any(label(n) == "Complete" for n in nodes()):
         if time.monotonic() > end:
             fail("the battery list does not say Complete")
-        adb("shell", "input", "swipe", "500", "1100", "500", "1900", "300")  # pull to refresh
+        # Pull to refresh, in parts of the screen: CI's emulator has 320 x 640 pixels.
+        height = screen_height()
+        adb("shell", "input", "swipe", "160", str(height * 45 // 100), "160", str(height * 4 // 5), "300")
         time.sleep(2)
     ok("after a pull to refresh, the battery list says Complete")
     shot("batteries-after")

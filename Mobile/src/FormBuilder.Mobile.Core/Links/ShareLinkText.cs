@@ -2,17 +2,18 @@ using FormBuilder.Mobile.Core.Bridge;
 
 namespace FormBuilder.Mobile.Core.Links;
 
-public enum LinkKind { Form, Battery }
+public enum LinkKind { Form, Battery, FormList, BatteryList }
 
 // What a pasted or opened link names. Tenant is null for a link from before issue #22, which the
-// API looks up (/api/share-links/{token}).
+// API looks up (/api/share-links/{token}). A list has no token (Guid.Empty).
 public sealed record ParsedLink(LinkKind Kind, Guid? Tenant, Guid Token)
 {
-    public ShareLink? Link => Tenant is { } tenant ? new ShareLink(tenant, Token) : null;
+    public ShareLink? Link => Tenant is { } tenant && Token != Guid.Empty ? new ShareLink(tenant, Token) : null;
 }
 
 // The web's respondent paths (lib/share-links.ts): /o/<tenant>/take/<token>,
-// /o/<tenant>/take-battery/<token>, and the old /take/<token> and /take-battery/<token>. The
+// /o/<tenant>/take-battery/<token>, the old /take/<token> and /take-battery/<token>, and the
+// public page of an organisation: /o/<tenant>, /o/<tenant>/forms and /o/<tenant>/batteries. The
 // host is ignored: the app asks its own server, which answers "not found" for another's token.
 public static class ShareLinkText
 {
@@ -27,6 +28,9 @@ public static class ShareLinkText
         {
             ["o", var tenant, var kind, var token] when Kind(kind) is { } k
                 && Guid.TryParse(tenant, out var t) && Guid.TryParse(token, out var g) => new ParsedLink(k, t, g),
+            ["o", var tenant] when Guid.TryParse(tenant, out var t) => new ParsedLink(LinkKind.FormList, t, Guid.Empty),
+            ["o", var tenant, "forms"] when Guid.TryParse(tenant, out var t) => new ParsedLink(LinkKind.FormList, t, Guid.Empty),
+            ["o", var tenant, "batteries"] when Guid.TryParse(tenant, out var t) => new ParsedLink(LinkKind.BatteryList, t, Guid.Empty),
             [var kind, var token] when Kind(kind) is { } k && Guid.TryParse(token, out var g) => new ParsedLink(k, null, g),
             _ => null,
         };

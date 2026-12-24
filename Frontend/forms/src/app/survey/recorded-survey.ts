@@ -356,13 +356,16 @@ export class RecordedSurvey {
   private async pull(): Promise<boolean> {
     // The frames of a jump hold positions in the log. It lasts a second at most.
     if (this.travel()) return false
+    // Cleared first, so that what the server says during the load stays, and asks for another one.
     const asked = this.latestSeq
+    this.latestSeq = -1
     const incoming = await firstValueFrom(
       this.api.listCommands(this.link()!, this.storedThrough),
     ).catch(() => undefined)
-    if (!incoming || this.travel()) return false
-    // Everything the server had is here, unless it said more in the meantime.
-    if (this.latestSeq === asked) this.latestSeq = -1
+    if (!incoming || this.travel()) {
+      this.latestSeq = Math.max(this.latestSeq, asked)
+      return false
+    }
     if (!incoming.length) return false
     const before = this.steps().at(-1)!.data
     const merged = mergeCommands(this.events(), this.storedThrough, incoming)

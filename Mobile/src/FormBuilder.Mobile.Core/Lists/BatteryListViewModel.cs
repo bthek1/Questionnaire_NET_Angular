@@ -21,9 +21,10 @@ public sealed record BatteryRow(string Name, string TypeTitle, FormStatus Status
     }
 }
 
-// The public batteries of every organisation, as /batteries shows them to a visitor. The API
+// The public batteries of every organisation, as /batteries shows them to a visitor, or with a
+// Tenant those of one, as /o/<tenant>/batteries does. The API
 // blanks their share tokens, so a row does not open: only the battery's link does.
-public sealed class BatteryListViewModel(Connections connections, ISettings settings, BuildInfo build) : ListViewModel
+public sealed class BatteryListViewModel(Connections connections, ISettings settings, BuildInfo build, INavigator navigator) : ListViewModel
 {
     public static IReadOnlyList<Choice> Statuses { get; } =
         [Any, .. Enum.GetValues<FormStatus>().Select(s => new Choice(s.BatteryLabel(), s.Query()))];
@@ -37,6 +38,9 @@ public sealed class BatteryListViewModel(Connections connections, ISettings sett
     public override IReadOnlyList<Choice> SortChoices => Sorts;
     public override string SearchLabel => "Search batteries";
     public override string EmptyText => "No batteries yet.";
+    protected override string Kind => "batteries";
+    public override string OtherLabel => "See the public forms";
+    protected override Task OpenOtherAsync(Guid tenant) => navigator.OpenFormListAsync(tenant);
     protected override string LoadError => "Could not load the batteries.";
     protected override int Count => Items.Count;
 
@@ -44,14 +48,26 @@ public sealed class BatteryListViewModel(Connections connections, ISettings sett
 
     protected override async Task<int?> LoadRowsAsync(int page, CancellationToken cancel)
     {
-        var result = await connections.Saved(settings, build).Form.Api.Public.Batteries.GetAsync(c =>
-        {
-            c.QueryParameters.Page = page;
-            c.QueryParameters.PageSize = PageSize;
-            if (Search.Trim() is { Length: > 0 } search) c.QueryParameters.Search = search;
-            if (Status.Value != "") c.QueryParameters.Status = Status.Value;
-            if (Sort.Value != "") c.QueryParameters.Sort = Sort.Value;
-        }, cancel);
+        var api = connections.Saved(settings, build).Form.Api;
+        var (search, status, sort) = (Sent(Search), Sent(Status.Value), Sent(Sort.Value));
+        // Two endpoints with the same parameters, but Kiota gives each its own type.
+        var result = Tenant is { } tenant
+            ? await api.Tenants[tenant].Batteries.GetAsync(c =>
+            {
+                c.QueryParameters.Page = page;
+                c.QueryParameters.PageSize = PageSize;
+                c.QueryParameters.Search = search;
+                c.QueryParameters.Status = status;
+                c.QueryParameters.Sort = sort;
+            }, cancel)
+            : await api.Public.Batteries.GetAsync(c =>
+            {
+                c.QueryParameters.Page = page;
+                c.QueryParameters.PageSize = PageSize;
+                c.QueryParameters.Search = search;
+                c.QueryParameters.Status = status;
+                c.QueryParameters.Sort = sort;
+            }, cancel);
         if (cancel.IsCancellationRequested) return null;
         foreach (var dto in result?.Items ?? []) Items.Add(BatteryRow.From(dto));
         return result?.Total;

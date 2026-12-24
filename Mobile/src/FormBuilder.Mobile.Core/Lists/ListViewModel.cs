@@ -18,6 +18,24 @@ public abstract partial class ListViewModel : ObservableObject
     protected static readonly Choice ByName = new("Name, A to Z", "name");
     protected static readonly Choice ByType = new("Type, A to Z", "typeTitle");
 
+    public const string UnknownTenant = "Organisation not found.";
+
+    // Set before the first load for the public list of one organisation; null lists all of them.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTenant), nameof(Intro))]
+    public partial Guid? Tenant { get; set; }
+
+    public bool HasTenant => Tenant is not null;
+    public string Intro => Tenant is { } tenant ? $"The public {Kind} of organisation {tenant}." : "";
+
+    // "forms" or "batteries", and the list that the organisation also has.
+    protected abstract string Kind { get; }
+    public abstract string OtherLabel { get; }
+    protected abstract Task OpenOtherAsync(Guid tenant);
+
+    [RelayCommand]
+    private Task SeeOtherAsync() => Tenant is { } tenant ? OpenOtherAsync(tenant) : Task.CompletedTask;
+
     public abstract IReadOnlyList<Choice> StatusChoices { get; }
     public abstract IReadOnlyList<Choice> SortChoices { get; }
     public abstract string SearchLabel { get; }
@@ -29,6 +47,9 @@ public abstract partial class ListViewModel : ObservableObject
 
     // Adds the rows of a page, unless cancelled by then, and returns the total of the server.
     protected abstract Task<int?> LoadRowsAsync(int page, CancellationToken cancel);
+
+    // An empty parameter is left out of the URL.
+    protected static string? Sent(string value) => value.Trim() is { Length: > 0 } text ? text : null;
 
     internal static TimeSpan SearchDelay { get; set; } = TimeSpan.FromMilliseconds(300);
 
@@ -169,7 +190,7 @@ public abstract partial class ListViewModel : ObservableObject
         catch (Exception e) when (e is HttpRequestException or ApiException or FormatException or TaskCanceledException)
         {
             if (cancel.IsCancellationRequested) return;
-            Error = LoadError;
+            Error = Tenant is not null && e is ApiException { ResponseStatusCode: 404 } ? UnknownTenant : LoadError;
         }
         finally
         {

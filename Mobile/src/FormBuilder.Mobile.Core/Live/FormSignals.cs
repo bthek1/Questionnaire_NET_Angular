@@ -38,7 +38,7 @@ public static class FormSignals
         if (response.StatusCode == HttpStatusCode.NoContent) yield break;
         response.EnsureSuccessStatusCode();
         await using var body = await response.Content.ReadAsStreamAsync(cancel).ConfigureAwait(false);
-        await foreach (var item in SseParser.Create(body).EnumerateAsync(cancel).ConfigureAwait(false))
+        await foreach (var item in SseParser.Create(new EagerStream(body)).EnumerateAsync(cancel).ConfigureAwait(false))
         {
             if (item.EventType != Changed) continue;
             var signal = JsonSerializer.Deserialize<FormSignal>(item.Data, Json)!;

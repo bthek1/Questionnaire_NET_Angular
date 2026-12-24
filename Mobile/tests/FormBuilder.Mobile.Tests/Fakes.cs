@@ -60,4 +60,19 @@ public sealed class FakeNavigator : INavigator
         Batteries.Add(link);
         return Task.CompletedTask;
     }
+
+    // The lists opened, as "forms" or "batteries" and the organisation.
+    public List<(string Kind, Guid Tenant)> Lists { get; } = [];
+
+    public Task OpenFormListAsync(Guid tenant)
+    {
+        Lists.Add(("forms", tenant));
+        return Task.CompletedTask;
+    }
+
+    public Task OpenBatteryListAsync(Guid tenant)
+    {
+        Lists.Add(("batteries", tenant));
+        return Task.CompletedTask;
+    }
 }

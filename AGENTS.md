@@ -70,10 +70,11 @@ just mobile-setup      # .NET 11 SDK, maui-android, OpenJDK 21, Android SDK, emu
 just mobile-build      # survey bundle (ng build embed) + debug Android build
 just mobile-test       # Core xUnit tests + survey bundle specs, under the test lock
 just mobile-test-live  # Core tests against own AuthApi :8110 and FormApi :8010
-just mobile-coverage   # Core line coverage table (97.1% at last run, target 90%)
+just mobile-coverage   # Core line coverage table (95.8% at last run, target 90%)
 just mobile-api        # regenerate the Kiota clients; just mobile-api-check fails on drift
 just mobile-emulator   # headless emulator (needs /dev/kvm; without it, use an emulator on another machine over SSH); just mobile-run installs and starts the app
 just mobile-check      # the app on the emulator: form list, APIs, live stream, survey, share links, background and return, batteries (needs just dev; --only batteries for that part)
+just mobile-appium     # Appium tests of the installed app: every question type, file, signature, keyboard, jump back, live updates (needs just dev)
 ```
 
 - The release build (`just mobile-release <server>`) runs with `-m:1`: the trimmer was OOM-killed (exit 137) beside other work.
@@ -252,7 +253,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 669 frontend unit tests: 636 in the Forms run (`shared/` included, 54 files) and 33 in the auth app (4 files); 575 backend tests; 59 Playwright tests plus the `setup` project; 108 mobile Core tests (the 5 `LiveApiTests` run only with `MOBILE_API_URL`) and 20 survey bundle specs.
+- **Counts**: 670 frontend unit tests: 637 in the Forms run (`shared/` included, 54 files) and 33 in the auth app (4 files); 575 backend tests; 59 Playwright tests plus the `setup` project; 129 mobile Core tests (the 5 `LiveApiTests` run only with `MOBILE_API_URL`), 20 survey bundle specs and 8 Appium tests.
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `forms/src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `forms/src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=forms/src/app/pages/**/*.spec.ts'`, then `just test '--include=forms/src/app/{lib,api,ui,survey,builder,layouts}/**/*.spec.ts' '--include=forms/src/app/*.spec.ts' '--include=../../shared/**/*.spec.ts'`, then `just test-auth`. `ng test` resolves `--include` from the workspace root for a path under the project's own `src/`, and from that `src/` for any other, hence `../../shared`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
@@ -320,7 +321,7 @@ Paths are under `Frontend/forms/src/app/`; `shared/...` and `auth/...` are under
 | `ui/list-controls.spec.ts` | `ListControls` (debounced search, status, order), `Pager` |
 | `survey/survey-renderer.spec.ts` | the real patched `survey-angular-ui`: render, complete, `prior_*` variables, embedded `themeJson`, change events, `restore`, `reveal`, read-only, SurveyJS event order findings |
 | `survey/shared-survey.spec.ts` | two browsers on one form: merged answers, user names, pages, submit by someone else, expressions logged before `CompleteForm`, randomized runs that lose no event, also with signals only |
-| `survey/live-survey.spec.ts` | `RecordedSurvey` timing on fake timers and `FakeEventSource`: send delay, retry, signals (own, old, during a load or a jump, failed load, submit), 30 s fallback, hidden page, back/forward cache |
+| `survey/live-survey.spec.ts` | `RecordedSurvey` timing on fake timers and `FakeEventSource`: send delay, retry, signals (own, old, during a load, the 30 s load or a jump, failed load, submit), 30 s fallback, hidden page, back/forward cache |
 | `survey/recorded-survey.spec.ts` | `RecordedSurvey`: recording notice, live panel, looking back logs nothing until an edit or complete (pages, rebuild, Back to latest, nothing sent), jump back, derived recomputes, resume (also after the owner changed an expression), flush before complete, resend, beacon, stream, beacon and page lifecycle through an injected `SURVEY_TRANSPORT`, randomized `fold == data` runs, rewind and fast-forward frames |
 | `builder/visual-editor.spec.ts` | `VisualEditor` and `ElementEditor`: add, move and delete questions and pages, flat surveys, every field editor, cleared fields drop their key; survey settings (title, question numbers, progress bar) |
 | `app.routes.spec.ts` | redirects, literal routes win over `:id`, the builder and the battery type and battery pages open, Not Found, guards (signed out to `/auth/login` with `returnUrl`, public pages, `/activity` and `/history` guarded), the four sign-in paths load the auth app with their query, signed in or not, `/` by session, old `browse/*`, `instances/*` and `take/*` links, `AppShell` around every page, and every route without `authGuard` is on an explicit public list |

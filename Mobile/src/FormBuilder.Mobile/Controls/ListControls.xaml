@@ -7,6 +7,18 @@
     x:DataType="lists:ListViewModel">
 
     <VerticalStackLayout Spacing="8">
+        <Label
+            AutomationId="list-intro"
+            Text="{Binding Intro}"
+            IsVisible="{Binding HasTenant}"
+            FontSize="13"
+            TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+        <Button
+            AutomationId="list-other"
+            Text="{Binding OtherLabel}"
+            Command="{Binding SeeOtherCommand}"
+            IsVisible="{Binding HasTenant}"
+            HorizontalOptions="Start" />
         <SearchBar
             AutomationId="list-search"
             Placeholder="{Binding SearchLabel}"

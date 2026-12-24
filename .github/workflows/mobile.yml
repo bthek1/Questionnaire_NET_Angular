@@ -103,6 +103,7 @@ jobs:
             sleep 1
           done
           Mobile/scripts/seed.sh http://localhost:4200
+      - uses: astral-sh/setup-uv@v7
       # Hardware acceleration for the emulator: the runner has KVM, but only root may use it.
       - name: Enable KVM
         run: |
@@ -117,7 +118,10 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: python3 Mobile/scripts/device.py Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/android-x64/io.github.bthek1.inform-Signed.apk --server http://10.0.2.2:4200 --live
+          # Each line runs in a shell of its own.
+          script: |
+            python3 Mobile/scripts/device.py Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/android-x64/io.github.bthek1.inform-Signed.apk --server http://10.0.2.2:4200 --live
+            Mobile/scripts/appium.sh -s
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -371,6 +371,12 @@ mobile-check *args: mobile-embed
     {{mobile_dir}}/scripts/seed.sh http://localhost:4200
     python3 {{mobile_dir}}/scripts/device.py {{mobile_dir}}/{{mobile_app}}/bin/Debug/{{mobile_tfm}}/android-x64/io.github.bthek1.inform-Signed.apk --server http://10.0.2.2:4200 --live "$@"
 
+# Appium tests (Mobile/tests/device) of the app that just mobile-check installed: every question type, file picker, signature, keyboard, jump back, live updates (needs just dev on :4200). Some of them: just mobile-appium -k "live or jump"
+[group('mobile')]
+[positional-arguments]
+mobile-appium *args:
+    {{test_lock}} {{mobile_dir}}/scripts/appium.sh "$@"
+
 # Save the screen of the emulator or phone: just mobile-shot health
 [group('mobile')]
 mobile-shot name:

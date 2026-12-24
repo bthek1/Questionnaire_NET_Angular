@@ -180,6 +180,16 @@ describe('a signal', () => {
     expect(model().getValue('b')).toBe('two')
   })
 
+  it('during the 30 s load is not lost', async () => {
+    const { stream, wait, load, model } = await setup()
+    await wait(30_000)
+    // The server read the log for this load just before someone stored seq 1.
+    stream().changed({ seq: 1 })
+    await load([], 0)
+    await load([other(1, 'b', 'one')], 0)
+    expect(model().getValue('b')).toBe('one')
+  })
+
   it('during a jump is handled when the jump lands', async () => {
     const { fixture, stream, wait, load, loads, model, sent } = await setup()
     model().setValue('a', '1')

@@ -28,6 +28,26 @@ public class FormSignalsTests
         Assert.Equal([new FormSignal(4, false), new FormSignal(7, false)], await All(Client(HttpStatusCode.OK, body)));
     }
 
+    // Android's handler wraps the answer in a BufferedStream. Its ReadAsync holds back the end of an
+    // event that did not fit the reader's buffer until more bytes arrive, up to 15 s later (a ping).
+    [Fact]
+    public async Task Gives_every_signal_at_once_also_over_a_buffered_stream()
+    {
+        var server = new System.IO.Pipelines.Pipe();
+        var http = new HttpClient(new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new BufferedStream(server.Reader.AsStream())),
+        })) { BaseAddress = new Uri("https://forms.example.com") };
+        await using var signals = FormSignals.ReadAsync(http, "/stream").GetAsyncEnumerator();
+
+        for (var seq = 0; seq < 200; seq++)
+        {
+            await server.Writer.WriteAsync(Encoding.UTF8.GetBytes($"event: changed\ndata: {{\"seq\":{seq},\"submitted\":false}}\n\n"));
+            Assert.True(await signals.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)), $"signal {seq}");
+            Assert.Equal(seq, signals.Current.Seq);
+        }
+    }
+
     [Fact]
     public async Task Stops_after_the_submit()
     {
