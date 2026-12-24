@@ -31,6 +31,11 @@ public static class MauiProgram
 			events.AddAndroid(android => android
 				.OnCreate((activity, saved) => { if (saved is null) PhoneLinks.Receive(activity.Intent?.DataString); })
 				.OnNewIntent((_, intent) => PhoneLinks.Receive(intent?.DataString)));
+#elif IOS
+			// The first starts the app from a link, the second reaches the running app.
+			events.AddiOS(ios => ios
+				.SceneWillConnect((_, _, options) => PhoneLinks.Receive(options.UrlContexts))
+				.SceneOpenUrl((_, contexts) => PhoneLinks.Receive(contexts)));
 #endif
 		});
 
@@ -78,7 +83,8 @@ public static class MauiProgram
 		return builder.Build();
 	}
 
-	// The platform's own HTTP stack (TLS, proxies), with the app's cookie jar.
+	// Android: the platform's own HTTP stack (TLS, proxies), with the app's cookie jar. iOS: .NET's
+	// stack, the one the Core tests run on. The one of iOS keeps cookies of its own beside the jar.
 	private static HttpMessageHandler PlatformHandler(System.Net.CookieContainer cookies) =>
 #if ANDROID
 		new Xamarin.Android.Net.AndroidMessageHandler { CookieContainer = cookies, UseCookies = true };

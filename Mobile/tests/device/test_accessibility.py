@@ -1,6 +1,7 @@
 """Every screen as an accessibility service sees it, large text, landscape, and less motion."""
 
 import os
+import time
 from collections.abc import Callable, Iterator
 
 import pytest
@@ -20,14 +21,29 @@ def restart(driver) -> None:
     driver.activate_app(PACKAGE)
 
 
-@pytest.fixture(params=os.environ.get("MOBILE_FONT_SCALES", "1.0 2.0").split())
-def font_scale(driver, request) -> Iterator[str]:
-    setting(driver, "system", "font_scale", request.param)
+LOOKS = {"light": ("1.0", "no"), "dark": ("1.0", "yes"), "large-text": ("2.0", "no")}
+
+
+@pytest.fixture(params=os.environ.get("MOBILE_LOOKS", " ".join(LOOKS)).split())
+def appearance(driver, request) -> Iterator[str]:
+    def use(font_scale: str, night: str) -> None:
+        setting(driver, "system", "font_scale", font_scale)
+        driver.execute_script("mobile: shell", {"command": "cmd", "args": ["uimode", "night", night]})
+
+    use(*LOOKS[request.param])
     yield request.param
-    setting(driver, "system", "font_scale", "1.0")
+    use(*LOOKS["light"])
 
 
-def test_every_screen_has_names_and_large_targets(driver, font_scale, screen, server, form_of):
+@pytest.fixture
+def battery(server) -> Iterator[dict]:
+    made = server.battery()
+    yield made
+    server.call("DELETE", f"/api/batteries/{made['id']}")
+
+
+def test_every_screen_has_names_and_large_targets(driver, appearance, screen, server, form_of, battery):
+    """Also takes the pictures of every screen, screen-<look>-<name>.png."""
     # Android draws an activity again for a new font size, and MAUI's pages with it.
     restart(driver)
     found: list[Problem] = []
@@ -36,7 +52,7 @@ def test_every_screen_has_names_and_large_targets(driver, font_scale, screen, se
         driver.switch_to.context(NATIVE)
         ready()
         found.extend(problems(driver, name))
-        shot(driver, f"a11y-{font_scale}-{name}")
+        shot(driver, f"screen-{appearance}-{name}")
 
     form = form_of("Mobile check showcase")
     look("forms", lambda: screen.text(form["name"]))
@@ -45,6 +61,9 @@ def test_every_screen_has_names_and_large_targets(driver, font_scale, screen, se
     screen.button("Open")
     look("open-link-error", lambda: screen.text("link"))
     look("server", lambda: screen.tab("Server").text("Server"))
+    screen.tap_below("Survey check")
+    look("survey-check", lambda: screen.text("Your name"))
+    driver.back()
     look("signed-out", lambda: screen.tab("Account").text("You are not signed in"))
     screen.button("Create an account")
     look("register", lambda: screen.text("Password"))
@@ -53,6 +72,10 @@ def test_every_screen_has_names_and_large_targets(driver, font_scale, screen, se
     look("sign-in", lambda: screen.text("Forgot password?"))
     screen.tap_below("Forgot password?")
     look("forgot-password", lambda: screen.text("Send code"))
+    screen.fill("Email", "nobody@example.com")
+    screen.button("Send code")
+    screen.tap_below("Enter the code")
+    look("reset-password", lambda: screen.text("Reset code"))
     driver.back()
     screen.tab("Account")
     if screen.shows("You are not signed in"):
@@ -66,11 +89,19 @@ def test_every_screen_has_names_and_large_targets(driver, font_scale, screen, se
     look("survey", lambda: screen.text("History ("))
     s.attach()
     s.open_history()
-    look("survey-history", lambda: None)
+    # Accessibility services know of the panel a moment before it is drawn.
+    look("survey-history", lambda: (screen.text("Close"), time.sleep(1)))
     driver.back()
     missing = open_link(driver, {**form, "shareToken": "0" * 8 + "-0000-4000-8000-" + "0" * 12})
     missing.find('[data-testid="take-not-found"]')
     look("not-found", lambda: None)
+    driver.back()
+    link = lambda path: driver.execute_script("mobile: deepLink", {"url": f"formbuilder://o/{form['tenantId']}/{path}", "package": PACKAGE})
+    link(f"take-battery/{battery['shareToken']}")
+    look("battery", lambda: (screen.text("Survey 1 of 2"), screen.text("Your name")))
+    driver.back()
+    link("forms")
+    look("organisation-forms", lambda: screen.text("The public forms of organisation"))
     driver.back()
     assert not found, "\n" + "\n".join(map(str, found))
 

@@ -43,8 +43,13 @@ def adb(*args: str, check: bool = True) -> str:
     return subprocess.run([ADB, *args], capture_output=True, text=True, check=check).stdout
 
 
+last_dump = ""
+
+
 def nodes() -> list[ET.Element]:
-    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
+    global last_dump
+    # Without the old file: a dump that fails would leave it, and the screen before would pass for this one.
+    last_dump = adb("shell", "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml 2>&1", check=False).strip()
     xml = adb("shell", "cat", "/sdcard/ui.xml", check=False)
     try:
         return list(ET.fromstring(xml).iter("node"))
@@ -257,13 +262,21 @@ def check_batteries(server: str) -> None:
 
 
 def shot(name: str) -> None:
+    """A picture for people to look at. It is no check, so a phone too busy to take one does not end the run."""
     SHOTS.mkdir(parents=True, exist_ok=True)
-    (SHOTS / f"{name}.png").write_bytes(subprocess.run([ADB, "exec-out", "screencap", "-p"], capture_output=True, check=True).stdout)
+    for _ in range(3):
+        taken = subprocess.run([ADB, "exec-out", "screencap", "-p"], capture_output=True)
+        if taken.returncode == 0:
+            (SHOTS / f"{name}.png").write_bytes(taken.stdout)
+            return
+        time.sleep(2)
+    print(f"No picture {name}: screencap gave {taken.returncode} {taken.stderr.decode(errors='replace').strip()}")
 
 
 def crashed() -> bool:
+    # The process that crashed, in managed or in native code: uiautomator crashes now and then too.
     log = adb("logcat", "-d", check=False)
-    return any(PACKAGE in block for block in log.split("FATAL EXCEPTION")[1:])
+    return re.search(rf"Process: {re.escape(PACKAGE)}\b|>>> {re.escape(PACKAGE)} <<<", log) is not None
 
 
 APP_LOG = re.compile(rf"{PACKAGE}|monodroid|DOTNET|coreclr|FATAL|Fatal signal|ActivityTaskManager|ActivityManager|HybridWebView|chromium")
@@ -271,6 +284,7 @@ APP_LOG = re.compile(rf"{PACKAGE}|monodroid|DOTNET|coreclr|FATAL|Fatal signal|Ac
 
 def fail(message: str):
     print(f"FAIL: {message}")
+    print("On screen:", [label(n) for n in nodes() if label(n)], "|", last_dump)
     shot("failed")
     print("Installed:", adb("shell", "pm", "list", "packages", PACKAGE, check=False).strip() or "no")
     print("Process:", adb("shell", "pidof", PACKAGE, check=False).strip() or "not running")

@@ -18,6 +18,15 @@ public static class PhoneLinks
 		await model.OpenCommand.ExecuteAsync(null);
 	}));
 
+#if IOS
+	public static bool Receive(Foundation.NSSet<UIKit.UIOpenUrlContext>? contexts)
+	{
+		if (contexts?.AnyObject?.Url.AbsoluteString is not { } link) return false;
+		Receive(link);
+		return true;
+	}
+#endif
+
 	// From the platform's start and new-intent events; the app may not have a window yet.
 	public static void Receive(string? link) =>
 		_ = IPlatformApplication.Current?.Services.GetRequiredService<LinkInbox>().ReceiveAsync(link);

@@ -11,5 +11,12 @@ public sealed class ErrorLabel : Label
 		base.OnHandlerChanged();
 		if (Handler?.PlatformView is Android.Views.View view) view.AccessibilityLiveRegion = Android.Views.AccessibilityLiveRegion.Polite;
 	}
+#elif IOS
+	// iOS has no live regions.
+	protected override void OnPropertyChanged(string? propertyName = null)
+	{
+		base.OnPropertyChanged(propertyName);
+		if (propertyName == nameof(Text) && !string.IsNullOrEmpty(Text)) SemanticScreenReader.Announce(Text);
+	}
 #endif
 }

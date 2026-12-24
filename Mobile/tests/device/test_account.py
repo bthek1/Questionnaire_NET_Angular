@@ -123,10 +123,8 @@ def test_sign_in_returns_to_the_private_form(driver, screen, server, private_for
 
 
 def test_an_own_battery_opens_from_the_list(driver, screen, server):
-    kinds = server.call("GET", "/api/battery-types?search=Mobile%20check&pageSize=100")["items"]
-    kind = next(k for k in kinds if k["title"] == "Mobile check battery")
-    name = f"Appium {datetime.now(UTC):%H%M%S%f}"
-    battery = server.call("POST", "/api/batteries", {"batteryTypeId": kind["id"], "name": name})
+    battery = server.battery()
+    name = battery["name"]
     try:
         shot(driver, "appium-signed-out")
         screen.button("Sign in")

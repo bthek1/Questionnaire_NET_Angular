@@ -1,7 +1,7 @@
 name: api-types
 
-# Fails when Frontend/forms/src/app/api/schema.d.ts or Frontend/shared/api/auth-schema.d.ts does not match
-# the committed OpenAPI document of its API. The backend workflow's ContractTests catch a DTO change
+# Fails when the API types of the web apps (schema.d.ts, auth-schema.d.ts) or the API clients of the
+# mobile app do not match the committed OpenAPI documents. The backend workflow's ContractTests catch a DTO change
 # that was made without regenerating the document.
 on:
   push:
@@ -10,6 +10,10 @@ on:
       - "Backend/openapi/**"
       - "Frontend/forms/src/app/api/schema.d.ts"
       - "Frontend/shared/api/auth-schema.d.ts"
+      - "Mobile/src/FormBuilder.Mobile.Core/Api/Form/**"
+      - "Mobile/src/FormBuilder.Mobile.Core/Api/Auth/**"
+      - "Mobile/scripts/api.sh"
+      - "Mobile/dotnet-tools.json"
       - "Frontend/package.json"
       - "pnpm-lock.yaml"
       - ".github/workflows/api-types.yml"
@@ -18,6 +22,10 @@ on:
       - "Backend/openapi/**"
       - "Frontend/forms/src/app/api/schema.d.ts"
       - "Frontend/shared/api/auth-schema.d.ts"
+      - "Mobile/src/FormBuilder.Mobile.Core/Api/Form/**"
+      - "Mobile/src/FormBuilder.Mobile.Core/Api/Auth/**"
+      - "Mobile/scripts/api.sh"
+      - "Mobile/dotnet-tools.json"
       - "Frontend/package.json"
       - "pnpm-lock.yaml"
       - ".github/workflows/api-types.yml"
@@ -38,3 +46,7 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter form-builder run api-types:check
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: Mobile/global.json
+      - run: Mobile/scripts/api.sh --check

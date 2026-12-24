@@ -25,6 +25,7 @@ on:
       - "pnpm-lock.yaml"
       - "Backend/openapi/**"
       - ".github/workflows/mobile.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -65,7 +66,7 @@ jobs:
         with:
           distribution: microsoft
           java-version: "21"
-      # .NET 10 for the APIs (root global.json), .NET 11 for the app (Mobile/global.json).
+      # .NET 10 is the runtime of the APIs, .NET 11 builds the app (Mobile/global.json).
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
@@ -86,23 +87,11 @@ jobs:
         with:
           name: android-debug-apk
           path: Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/android-x64/*-Signed.apk
-      # The server the app talks to: Postgres, both APIs and the Forms dev server as the proxy, at
-      # http://10.0.2.2:4200 from the emulator (the debug build's default), and one open public form.
+      # http://10.0.2.2:4200 from the emulator, the debug build's default.
       - name: Server
         run: |
           docker compose -f Backend/docker-compose.yml up -d --wait db
-          dotnet build Backend -v q --nologo
-          dotnet run --no-build --project Backend/src/FormBuilder.AuthApi -- migrate
-          dotnet run --no-build --project Backend/src/FormBuilder.FormApi -- migrate
-          # The launch profiles give the ports of just dev: AuthApi :8100, FormApi :8000.
-          nohup dotnet run --no-build --project Backend/src/FormBuilder.AuthApi > auth.log 2>&1 &
-          nohup dotnet run --no-build --project Backend/src/FormBuilder.FormApi > form.log 2>&1 &
-          (cd Frontend && nohup pnpm exec ng serve forms > ../ng.log 2>&1 &)
-          for _ in $(seq 180); do
-            curl -sf localhost:4200/api/health > /dev/null && curl -sf localhost:4200/api/auth/health > /dev/null && break
-            sleep 1
-          done
-          Mobile/scripts/seed.sh http://localhost:4200
+          Mobile/scripts/ci-server.sh
       - uses: astral-sh/setup-uv@v7
       # Hardware acceleration for the emulator: the runner has KVM, but only root may use it.
       - name: Enable KVM
@@ -118,10 +107,7 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          # Each line runs in a shell of its own.
-          script: |
-            python3 Mobile/scripts/device.py Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/android-x64/io.github.bthek1.inform-Signed.apk --server http://10.0.2.2:4200 --live
-            Mobile/scripts/appium.sh -s
+          script: Mobile/scripts/ci-android.sh Mobile/src/FormBuilder.Mobile/bin/Debug/net11.0-android/android-x64/io.github.bthek1.inform-Signed.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -129,3 +115,111 @@ jobs:
           path: |
             Mobile/test-results/
             *.log
+
+  ios:
+    # The .NET 11 iOS workload needs Xcode 27.
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: Frontend/.nvmrc
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Survey bundle
+        working-directory: Frontend
+        run: pnpm exec ng build embed
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+          global-json-file: Mobile/global.json
+      # Each workload version accepts one Xcode version: change the two together.
+      - name: iOS workload
+        working-directory: Mobile
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          dotnet workload install maui-ios --version 11.0.101.1
+      - name: Build
+        working-directory: Mobile
+        run: dotnet build src/FormBuilder.Mobile -f net11.0-ios -r iossimulator-arm64 -v q --nologo
+      # No Docker on a macOS runner. The login is the one of Backend/docker-compose.yml.
+      - name: Server
+        run: |
+          brew install --quiet postgresql@16
+          brew services start postgresql@16
+          export PATH="$(brew --prefix postgresql@16)/bin:$PATH"
+          for _ in $(seq 30); do pg_isready -q && break; sleep 1; done
+          psql -d postgres -c "CREATE ROLE questionnaire_user SUPERUSER LOGIN PASSWORD 'questionnaire_pass'"
+          createdb -O questionnaire_user form_builder_catalog
+          Mobile/scripts/ci-server.sh
+      - uses: astral-sh/setup-uv@v7
+      - name: Start the app on a simulator
+        run: echo "MOBILE_SIMULATOR=$(Mobile/scripts/simulator.sh | tail -1)" >> "$GITHUB_ENV"
+      - name: App tests on the simulator
+        run: Mobile/scripts/appium.sh -s
+      - name: Log of the app
+        if: always() && env.MOBILE_SIMULATOR != ''
+        run: xcrun simctl spawn "$MOBILE_SIMULATOR" log show --last 30m --style compact --predicate 'process == "FormBuilder.Mobile"' > ios-app.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-checks
+          path: |
+            Mobile/test-results/
+            *.log
+
+  release:
+    # The signed package for phones. Docs/mobile.md says how to make the key and set the secrets.
+    if: github.event_name != 'pull_request'
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+      ANDROID_SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+      SERVER_URL: ${{ vars.MOBILE_SERVER_URL }}
+    steps:
+      - name: Signing key and server address
+        id: signing
+        run: |
+          if [ -n "$ANDROID_KEYSTORE" ] && [ -n "$ANDROID_SIGNING_PASSWORD" ] && [[ $SERVER_URL == https://* ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No signed package: set the secrets ANDROID_KEYSTORE and ANDROID_SIGNING_PASSWORD and the variable MOBILE_SERVER_URL (https://...). See Docs/mobile.md."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.signing.outputs.ready
+      - uses: actions/setup-node@v4
+        if: steps.signing.outputs.ready
+        with:
+          node-version-file: Frontend/.nvmrc
+      - name: Survey bundle
+        if: steps.signing.outputs.ready
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          cd Frontend && pnpm exec ng build embed
+      - uses: actions/setup-java@v4
+        if: steps.signing.outputs.ready
+        with:
+          distribution: microsoft
+          java-version: "21"
+      - uses: actions/setup-dotnet@v4
+        if: steps.signing.outputs.ready
+        with:
+          global-json-file: Mobile/global.json
+      - name: Build
+        if: steps.signing.outputs.ready
+        working-directory: Mobile
+        run: |
+          dotnet workload install maui-android
+          dotnet build src/FormBuilder.Mobile -t:InstallAndroidDependencies -f net11.0-android \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True -v q --nologo
+          printf %s "$ANDROID_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          MOBILE_KEYSTORE="$RUNNER_TEMP/release.keystore" scripts/release.sh "$SERVER_URL" ${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.ready
+        with:
+          name: android-release-apk
+          path: Mobile/src/FormBuilder.Mobile/bin/Release/net11.0-android/android-arm64/*-Signed.apk

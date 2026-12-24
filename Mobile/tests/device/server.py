@@ -46,6 +46,12 @@ class Server:
     def form_of(self, type_id: str) -> dict:
         return self.call("POST", "/api/forms", {"formTypeId": type_id, "name": f"Appium {datetime.now(UTC):%H%M%S%f}"})
 
+    def battery(self) -> dict:
+        """A battery of the two seeded forms. The caller deletes it."""
+        kinds = self.call("GET", "/api/battery-types?search=Mobile%20check&pageSize=100")["items"]
+        kind = next(k for k in kinds if k["title"] == "Mobile check battery")
+        return self.call("POST", "/api/batteries", {"batteryTypeId": kind["id"], "name": f"Appium {datetime.now(UTC):%H%M%S%f}"})
+
     def private_type(self) -> dict:
         """A form type that only the users of its organisation see. The caller deletes it."""
         survey = {"pages": [{"name": "p1", "elements": [{"type": "text", "name": "name", "title": "Your name"}]}]}

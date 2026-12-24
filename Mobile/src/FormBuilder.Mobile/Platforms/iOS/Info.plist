@@ -43,6 +43,23 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- formbuilder://o/<tenant>/take/<token>: the web's share link path under the app's own scheme. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>io.github.bthek1.inform</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>formbuilder</string>
+			</array>
+		</dict>
+	</array>
+	<!-- A file question offers "Take Photo or Video". iOS ends an app that asks for these without a reason. -->
+	<key>NSCameraUsageDescription</key>
+	<string>To add a photo or video as an answer to a form.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>To record the sound of a video that you add to a form.</string>
 	<key>XSAppIconAssets</key>
 	<string>Assets.xcassets/appicon.appiconset</string>
 </dict>

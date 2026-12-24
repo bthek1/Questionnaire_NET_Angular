@@ -44,8 +44,8 @@ just net-tenant-backup <tenant>   # one tenant to Backend/backups/ (holds answer
 just net-tenant-backup-check      # backup and restore on throwaway tenants
 just connection-bench [tenants]   # database connections of two instances with every tenant in use
 just net-coverage   # the tests plus a per-file line coverage table (98.9% at last run)
-just api-types      # regenerate Backend/openapi/FormBuilder.{FormApi,AuthApi}.json and Frontend/forms/src/app/api/schema.d.ts and Frontend/shared/api/auth-schema.d.ts
-just api-types-check  # fail if a type file differs from its committed document (also the api-types workflow)
+just api-types      # regenerate Backend/openapi/FormBuilder.{FormApi,AuthApi}.json, the web types (schema.d.ts, auth-schema.d.ts) and the mobile API clients
+just api-types-check  # fail if the types of the web or mobile app differ from the committed documents (also the api-types workflow)
 just sync-bench     # p50 and p95 of a change until another client has loaded it, on one API and across two (throwaway database)
 just list-bench     # p50, p95 and size of the list endpoints on 10,000 forms (throwaway database)
 just events-report  # event log reliability per tenant and in total: mismatch and gap rates, latest problem forms, unsigned events
@@ -55,7 +55,7 @@ just audit-report   # change history (command_log) rows and bytes per tenant, pe
 - EF SQL logging (`Microsoft.EntityFrameworkCore.Database.Command`) is at `Warning` in `appsettings*.json`. Set it to `Information` to see the SQL. Development logs are single-line with a timestamp.
 - `just dev` frees ports 8000, 8100 and 4200 when it exits. Do not run it while other agents use servers on those ports.
 - `Backend/docker-compose.yml` holds Postgres, an opt-in `rabbitmq` service (`--profile mq`) and an opt-in `api` service (`--profile api`, built from `Backend/Dockerfile`). The compose project name `backend` comes from the folder name and owns the dev DB volume, so do not move the file.
-- API conventions (controller actions, problem+json errors, typed requests checked by `[ApiController]`, `TypedResults`, OpenAPI at `/openapi/v1.json`, `TimeProvider`, snake case names) are in [Backend/README.md](Backend/README.md#api-conventions). The Angular apps and the mobile app are the clients: change the API, run `just api-types`, then change the Angular service and spec and the e2e seeds in the same step, and run `just mobile-api` when the change touches a path in `Mobile/scripts/api.sh` (`just mobile-api-check` fails otherwise). See [openapi-types.instructions.md](.github/instructions/openapi-types.instructions.md).
+- API conventions (controller actions, problem+json errors, typed requests checked by `[ApiController]`, `TypedResults`, OpenAPI at `/openapi/v1.json`, `TimeProvider`, snake case names) are in [Backend/README.md](Backend/README.md#api-conventions). The Angular apps and the mobile app are the clients: change the API, run `just api-types` (it writes the types of the web and the mobile app), then change the Angular service and spec, the mobile view model if the app uses the endpoint, and the e2e seeds in the same step. See [openapi-types.instructions.md](.github/instructions/openapi-types.instructions.md).
 - API routes have no trailing slash (DRF needed one; ASP.NET routing does not). Write URLs without it in services, specs and e2e seeds.
 - Write a rename migration as SQL renames (EF would drop and rebuild keys). `SchemaTests` fails if the names in a new database drift from the models.
 - Use "form", never "questionnaire", in new code, routes, tables and UI text. Only the local database credentials keep the old word (a new name would not work with an existing Docker volume).
@@ -63,7 +63,7 @@ just audit-report   # change history (command_log) rows and bytes per tenant, pe
 
 ### Mobile
 
-`Mobile/` holds the MAUI 11 app (issue #29). `Mobile/global.json` selects the .NET 11 SDK and the root `global.json` keeps the backend on .NET 10, so run every mobile command from `Mobile/` (the recipes do). Details, the emulator in an LXC container or on another machine over an SSH tunnel, and scrcpy: [Docs/mobile.md](Docs/mobile.md).
+`Mobile/` holds the MAUI 11 app (issue #29). `Mobile/global.json` selects the SDK of the mobile workloads and the root `global.json` the one of the backend (which targets .NET 10), so run every mobile command from `Mobile/` (the recipes do). Details, the emulator in an LXC container or on another machine over an SSH tunnel, and scrcpy: [Docs/mobile.md](Docs/mobile.md).
 
 ```bash
 just mobile-setup      # .NET 11 SDK, maui-android, OpenJDK 21, Android SDK, emulator (no sudo, safe to run again)
@@ -74,10 +74,12 @@ just mobile-coverage   # Core line coverage table (96.1% at last run, target 90%
 just mobile-api        # regenerate the Kiota clients; just mobile-api-check fails on drift
 just mobile-emulator   # headless emulator (needs /dev/kvm; without it, use an emulator on another machine over SSH); just mobile-run installs and starts the app
 just mobile-check      # the app on the emulator: form list, APIs, live stream, survey, share links, sign-in screen, background and return, batteries (needs just dev; --only batteries for that part)
+just mobile-release <server>   # signed release package (https server only); just mobile-signing-key makes the key, outside the repository
 just mobile-appium     # Appium tests of the installed app: every question type, file, signature, keyboard, jump back, live updates, sign-up to sign-out, private forms, names and sizes of controls, large text, landscape (needs just dev); the sign-up test leaves one account behind per run
 just mobile-measure    # cold start and open times of a release build on the connected phone, step by step (android-x64 for an emulator; needs just dev)
 ```
 
+- iOS builds only on macOS: the CI job `ios` (`mobile.yml`) builds it and runs `Mobile/tests/ios/` on a simulator. The CI job `release` makes the signed Android package once its secrets are set ([Docs/mobile.md](Docs/mobile.md#release-packages)).
 - Run `just mobile-check` before `just mobile-appium`: it installs a package that starts on its own. The package of `just mobile-build` leaves the assemblies out and crashes after a plain `adb install`.
 - The release build (`just mobile-release <server>`) runs with `-m:1`: the trimmer was OOM-killed (exit 137) beside other work.
 - The generated clients in `Mobile/src/FormBuilder.Mobile.Core/Api/` are never edited by hand. A new endpoint for the app goes in the path list of `Mobile/scripts/api.sh`.
@@ -255,7 +257,7 @@ Frontend conventions are in [angular.instructions.md](.github/instructions/angul
 
 ## Testing
 
-- **Counts**: 670 frontend unit tests: 637 in the Forms run (`shared/` included, 54 files) and 33 in the auth app (4 files); 575 backend tests; 59 Playwright tests plus the `setup` project; 192 mobile Core tests (the 6 `LiveApiTests` run only with `MOBILE_API_URL`), 23 survey bundle specs and 15 Appium tests.
+- **Counts**: 670 frontend unit tests: 637 in the Forms run (`shared/` included, 54 files) and 33 in the auth app (4 files); 575 backend tests; 59 Playwright tests plus the `setup` project; 192 mobile Core tests (the 6 `LiveApiTests` run only with `MOBILE_API_URL`), 23 survey bundle specs and 16 Appium tests on Android, and 8 on an iPhone simulator (CI only).
 - **Unit**: Vitest through `ng test`, `*.spec.ts` next to the code, globals on. No `vi.mock` in the Angular builder: page specs use `renderPage` from `forms/src/app/testing/page.ts` (real services over `HttpTestingController`, stub `SurveyRenderer`). Service specs use `setupHttp`/`expectRequest` from `forms/src/app/api/testing.ts`.
   - The stub renderer never emits `ready`, and `RecordedSurvey` sends no events before it. See [surveyjs.instructions.md](.github/instructions/surveyjs.instructions.md#testing).
   - On an 8 GB machine a single `just test` run has been OOM-killed (exit 137). That is a hang, not a failure. Run it in two batches instead: `just test '--include=forms/src/app/pages/**/*.spec.ts'`, then `just test '--include=forms/src/app/{lib,api,ui,survey,builder,layouts}/**/*.spec.ts' '--include=forms/src/app/*.spec.ts' '--include=../../shared/**/*.spec.ts'`, then `just test-auth`. `ng test` resolves `--include` from the workspace root for a path under the project's own `src/`, and from that `src/` for any other, hence `../../shared`. A new top-level spec folder must be added to the second batch here and in the `coverage` recipe.
@@ -395,4 +397,5 @@ When any of the triggers below apply, create the file immediately alongside the 
 | [`.github/prompts/add-route.prompt.md`](.github/prompts/add-route.prompt.md) | Scaffold a lazy page route and its spec |
 | [`.github/prompts/add-api-service.prompt.md`](.github/prompts/add-api-service.prompt.md) | Add an `HttpClient` service, types and spec |
 | [`.github/prompts/add-endpoint.prompt.md`](.github/prompts/add-endpoint.prompt.md) | Add an API endpoint as a controller action: route, operation id, auth, tenant scope, tests |
+| [`.github/prompts/add-mobile-page.prompt.md`](.github/prompts/add-mobile-page.prompt.md) | Add a screen to the mobile app: view model, page, navigation, tests on both platforms |
 | [`.github/prompts/add-command.prompt.md`](.github/prompts/add-command.prompt.md) | Add a FormApi write: command, handler (audited when an owner makes it), endpoint and tests |

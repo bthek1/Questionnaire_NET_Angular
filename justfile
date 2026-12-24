@@ -185,18 +185,20 @@ net-coverage:
     {{test_lock}} dotnet test {{net_dir}} --nologo -v q --collect:"XPlat Code Coverage" --results-directory {{net_dir}}/TestResults/coverage
     uv run --no-project --with rich {{net_dir}}/scripts/coverage.py {{net_dir}}/TestResults/coverage
 
-# Regenerate the OpenAPI documents of both APIs and the frontend API types. Run after any DTO or request change.
+# Regenerate the OpenAPI documents of both APIs and the API types of the web and mobile apps. Run after any DTO or request change.
 [group('dotnet')]
 api-types:
     dotnet build {{net_auth}} -v q --nologo -p:OpenApiGenerateDocumentsOnBuild=true
     dotnet build {{net_api}} -v q --nologo -p:OpenApiGenerateDocumentsOnBuild=true
     just fe api-types
+    just mobile-api
 
-# Fail if schema.d.ts or auth-schema.d.ts differs from its committed OpenAPI document (the backend
+# Fail if the types of the web or the mobile app differ from the committed OpenAPI documents (the backend
 # test Openapi_document_matches_the_committed_file guards the document itself)
 [group('dotnet')]
 api-types-check:
     just fe api-types:check
+    just mobile-api-check
 
 # Time the list endpoints on 10,000 forms, in a throwaway database. Needs Postgres (`just db-up`)
 [group('dotnet')]
@@ -329,11 +331,15 @@ mobile-embed:
 mobile-build: mobile-embed
     cd {{mobile_dir}} && dotnet build {{mobile_app}} -f {{mobile_tfm}} -v q --nologo
 
-# Build a release package for phones, as one build process (the trimmer runs out of memory beside other builds): just mobile-release https://forms.example.com
+# Build a release package for phones: just mobile-release https://forms.example.com. Signed with the key of just mobile-signing-key, if there is one
 [group('mobile')]
 mobile-release server: mobile-embed
-    cd {{mobile_dir}} && dotnet build {{mobile_app}} -f {{mobile_tfm}} -c Release -m:1 -r android-arm64 -p:ServerUrl={{server}} -v q --nologo
-    ls -l {{mobile_dir}}/{{mobile_app}}/bin/Release/{{mobile_tfm}}/android-arm64/*-Signed.apk
+    {{mobile_dir}}/scripts/release.sh {{server}}
+
+# Make the key that signs release packages, outside the repository, and show how to give it to CI
+[group('mobile')]
+mobile-signing-key:
+    {{mobile_dir}}/scripts/signing-key.sh
 
 # Start and open times of a release build on the connected phone or emulator (needs just dev). x64 for an emulator: just mobile-measure android-x64
 [group('mobile')]
@@ -391,7 +397,7 @@ mobile-shot name:
     ${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb exec-out screencap -p > {{mobile_dir}}/test-results/screenshots/{{name}}.png
     @echo {{mobile_dir}}/test-results/screenshots/{{name}}.png
 
-# Regenerate the mobile API clients from Backend/openapi (after just api-types)
+# Regenerate the mobile API clients from Backend/openapi (just api-types does it too)
 [group('mobile')]
 mobile-api:
     {{mobile_dir}}/scripts/api.sh

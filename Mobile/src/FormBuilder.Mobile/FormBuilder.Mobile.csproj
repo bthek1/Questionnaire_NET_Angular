@@ -1,16 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
+		<!-- One platform per machine: iOS needs macOS and Xcode, and the build of one platform should not
+		     need the workload of the other. -->
 		<TargetFrameworks>net11.0-android</TargetFrameworks>
-		<TargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('linux'))">$(TargetFrameworks);net11.0-ios;net11.0-maccatalyst</TargetFrameworks>
-		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net11.0-windows10.0.19041.0</TargetFrameworks>
-
-		<!-- Note for MacCatalyst:
-		The default runtime is maccatalyst-x64, except in Release config, in which case the default is maccatalyst-x64;maccatalyst-arm64.
-		When specifying both architectures, use the plural <RuntimeIdentifiers> instead of the singular <RuntimeIdentifier>.
-		The Mac App Store will NOT accept apps with ONLY maccatalyst-arm64 indicated;
-		either BOTH runtimes must be indicated or ONLY macatalyst-x64. -->
-		<!-- For example: <RuntimeIdentifiers>maccatalyst-x64;maccatalyst-arm64</RuntimeIdentifiers> -->
+		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('osx'))">net11.0-ios</TargetFrameworks>
 
 		<OutputType>Exe</OutputType>
 		<RootNamespace>FormBuilder.Mobile</RootNamespace>
@@ -31,14 +25,8 @@
 		<ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
 		<ApplicationVersion>1</ApplicationVersion>
 
-		<!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
-		<WindowsPackageType>None</WindowsPackageType>
-
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
-		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">17.0</SupportedOSPlatformVersion>
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
-		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
-		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -56,8 +44,9 @@
 	</ItemGroup>
 
 	<PropertyGroup>
-		<!-- The server a new install talks to. Debug: the dev proxy of `just dev`, as the emulator
-		     sees this machine. Release: pass -p:ServerUrl=https://... (there is no public server yet). -->
+		<!-- The server a new install talks to. Debug: the dev proxy of `just dev`, as the simulator or
+		     the emulator sees this machine. Release: pass -p:ServerUrl=https://... (there is no public server yet). -->
+		<ServerUrl Condition="'$(ServerUrl)' == '' and '$(Configuration)' == 'Debug' and $(TargetFramework.EndsWith('-ios'))">http://localhost:4200</ServerUrl>
 		<ServerUrl Condition="'$(ServerUrl)' == '' and '$(Configuration)' == 'Debug'">http://10.0.2.2:4200</ServerUrl>
 		<!-- Built by `just mobile-embed` (ng build embed): RecordedSurvey and SurveyRenderer. -->
 		<SurveyBundle>$(MSBuildThisFileDirectory)../../../Frontend/dist/embed/browser/</SurveyBundle>
@@ -68,6 +57,10 @@
 		<DefineConstants>$(DefineConstants);MEASURE</DefineConstants>
 	</PropertyGroup>
 
+	<PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('iossimulator'))">
+		<CodesignEntitlements>Platforms/iOS/Entitlements.Simulator.plist</CodesignEntitlements>
+	</PropertyGroup>
+
 	<ItemGroup>
 		<AssemblyMetadata Include="ServerUrl" Value="$(ServerUrl)" />
 		<MauiAsset Include="$(SurveyBundle)**" LogicalName="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" />
@@ -75,6 +68,8 @@
 
 	<Target Name="CheckSurveyBundle" BeforeTargets="Build">
 		<Error Condition="!Exists('$(SurveyBundle)index.html')" Text="The survey bundle is missing. Run: just mobile-embed" />
+		<!-- People cannot change the address in a release build, and the app cannot start without one. -->
+		<Error Condition="'$(ServerUrl)' == ''" Text="A release build needs its server: -p:ServerUrl=https://..." />
 	</Target>
 
 	<ItemGroup>

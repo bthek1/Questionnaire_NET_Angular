@@ -9,10 +9,11 @@ Overview, commands and the emulator setup: [Docs/mobile.md](../../Docs/mobile.md
 
 ## Rules
 
-- Run `dotnet` for the app from `Mobile/`. `Mobile/global.json` selects the .NET 11 SDK; from the repo root you get .NET 10, and the Android build fails.
+- Run `dotnet` for the app from `Mobile/`. `Mobile/global.json` selects the .NET 11 SDK of the mobile workloads; the root one belongs to the backend.
 - The app only signs people in and completes forms and batteries. Never add a screen that creates, edits or deletes; the web app owns those.
 - Put logic in `FormBuilder.Mobile.Core` (view models, HTTP, state), never in a page's code-behind. Core has no MAUI reference: a platform service gets an interface in Core (`ISecretStore`, `ISettings`) and its MAUI version in `FormBuilder.Mobile/Services/`.
 - View models use CommunityToolkit.Mvvm partial properties (`[ObservableProperty] public partial string X { get; set; }`) and `[RelayCommand]`. Pages bind with `x:DataType` (compiled bindings), take their view model in the constructor, and give every control a test needs an `AutomationId`.
+- The app has one source for Android and iOS. Keep platform code in `Platforms/<platform>/` or behind `#if ANDROID` / `#elif IOS`, and give both branches the same behaviour ([what differs](../../Docs/mobile.md#ios)). Linux cannot build the iOS app: only the CI job `ios` can. Change its Xcode and workload versions together.
 - One `CookieJar` and one `CookieContainer` for the life of the app. Never create a second `HttpClient` handler with its own cookies, and never log in without `useCookies=true` (the API refuses bearer tokens).
 - The session follows the web: change `UserSession` and `SessionHandler` together with `AuthService` and `apiInterceptor`, with the same case in `SessionTests`. A view model that reads `Session.User` calls `connections.Saved(settings, build)` and `await Session.LoadAsync()` first. `UserSession` changes on background threads: bind to it, or read it after an `await`.
 - A call whose error text a person sees goes through `ApiConnection.CallAsync` (`ApiError` has the server's text), with the `To...RequestInformation` of the generated client. A form of fields derives from `AccountForm`, with `FormField` for the checks and `FormEntry` on the page.
@@ -41,4 +42,6 @@ Overview, commands and the emulator setup: [Docs/mobile.md](../../Docs/mobile.md
 - On a device: `just mobile-check` (`Mobile/scripts/device.py`; CI runs it on an emulator). A new screen gets a check there, found by visible text. Check every changed screen with `just mobile-shot <name>` at phone size, in light and dark mode, and look at the image.
 - What `device.py` cannot reach (questions, file picker, keyboard, history) goes in an Appium test in `Mobile/tests/device/`, run by `just mobile-appium` against the installed app. Answer questions through `Survey` (`survey.py`), touch with positions relative to the element, and never use fixed pixels: CI's screen is 320 x 640. A new question type of the Feature Showcase needs an answer in `showcase.py`.
 - No `/dev/kvm` here: use the emulator on another machine through an SSH tunnel ([Docs/mobile.md](../../Docs/mobile.md#the-emulator-on-another-machine)). The recipes stay the same, except `just mobile-emulator`, which you do not run. Never run `adb kill-server` while the tunnel is open: it stops the server on the other machine. Use the `adb` in `$ANDROID_HOME/platform-tools`, the same version on both machines.
+- iOS: `Mobile/tests/ios/` covers only what differs from Android, found by visible text (`phone.py`). A new screen gets a `look(...)` in both tours.
+- The key that signs release packages, and its password, never go in the repository, a log or a command line ([Docs/mobile.md](../../Docs/mobile.md#release-packages)).
 - After a change: `just mobile-test`, `just mobile-build`, `just mobile-api-check`, `just lint`.

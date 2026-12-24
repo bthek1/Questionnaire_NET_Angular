@@ -49,6 +49,13 @@ class Screen(Survey):
         self.driver.execute_script(
             "mobile: scroll", {"strategy": "-android uiautomator", "selector": f'new UiSelector().text("{text}")'}
         )
+        # That scroll stops at the first edge of the button. A tap on the edge hits what lies over it.
+        for _ in range(5):
+            page = self.driver.find_element(By.CLASS_NAME, "android.widget.ScrollView")
+            area, button = page.rect, self.text(text).rect
+            if button["y"] + button["height"] < area["y"] + area["height"] - 2:
+                break
+            self.driver.execute_script("mobile: scrollGesture", {"elementId": page.id, "direction": "down", "percent": 0.25})
         # A tap while the page still scrolls only stops it.
         self.wait(lambda: self._place(text) == self._place(text))
         self.button(text)

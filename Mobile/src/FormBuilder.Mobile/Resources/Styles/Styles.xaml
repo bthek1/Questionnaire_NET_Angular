@@ -250,6 +250,8 @@
         <Setter Property="BackgroundColor" Value="Transparent" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="MinimumHeightRequest" Value="48"/>
+        <!-- Android's bar ignores the minimum, and the field in it, which takes the tap, is 1 dp lower than the bar. -->
+        <Setter Property="HeightRequest" Value="{OnPlatform Android=50, Default=-1}"/>
         <Setter Property="MinimumWidthRequest" Value="48"/>
         <Setter Property="VisualStateManager.VisualStateGroups">
             <VisualStateGroupList>

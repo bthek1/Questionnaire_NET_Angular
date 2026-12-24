@@ -38,6 +38,16 @@ def problems(driver, screen: str) -> list[Problem]:
     dp = driver.execute_script("mobile: getDisplayDensity") / 160
     found = []
 
+    boxes = [tuple(map(int, re.findall(r"-?\d+", n.get("bounds", "")))) for n in root.iter() if _on(n, "clickable")]
+
+    def in_a_field(box: tuple[int, ...]) -> bool:
+        """The arrow of a dropdown: the field around it is large enough, and opens the same list."""
+        return any(
+            b != box and b[0] <= box[0] and b[1] <= box[1] and b[2] >= box[2] and b[3] >= box[3]
+            and TARGET * dp - 1 <= b[3] - b[1] < 2 * TARGET * dp
+            for b in boxes if b
+        )
+
     def visit(node, clip: tuple[int, ...]) -> None:
         box = tuple(map(int, re.findall(r"-?\d+", node.get("bounds", "")))) or clip
         if (_on(node, "clickable") or _on(node, "checkable")) and _on(node, "enabled"):
@@ -48,7 +58,9 @@ def problems(driver, screen: str) -> list[Problem]:
                 found.append(Problem(screen, "no name", f"{what} {box}"))
             # A control that touches the edge of what scrolls it is cut off there, not small.
             cut = top <= clip[1] or bottom >= clip[3]
-            if not cut and min(right - left, bottom - top) < TARGET * dp - 1:
+            # SurveyJS shrinks the inputs of its choices to a point: the label beside one takes the tap.
+            hidden = max(right - left, bottom - top) < 4 * dp
+            if not cut and not hidden and min(right - left, bottom - top) < TARGET * dp - 1 and not in_a_field(box):
                 found.append(Problem(screen, "small", f"{what} {(right - left) / dp:.0f}x{(bottom - top) / dp:.0f} dp"))
         for child in node:
             visit(child, box if _on(node, "scrollable") else clip)
