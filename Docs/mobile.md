@@ -152,7 +152,7 @@ just mobile-shot name   # screenshot of the device to Mobile/test-results/screen
 
 ### Appium tests
 
-`Mobile/scripts/appium.sh` installs a pinned Appium and its UiAutomator2 driver in `~/.cache/inform-appium` on the first run, starts the server, runs pytest on `Mobile/tests/device/`, and stops the server. It tests the app that is installed on the device, so run `just mobile-check` first after a change. Appium downloads the chromedriver for the device's WebView. The whole suite takes about 9 minutes; `-s` prints the times.
+`Mobile/scripts/appium.sh` installs a pinned Appium and its UiAutomator2 driver in `~/.cache/inform-appium` on the first run, starts the server, runs pytest on `Mobile/tests/device/`, and stops the server. It tests the app that is installed on the device, so run `just mobile-check` first after a change. Appium downloads the chromedriver for the device's WebView. The whole suite takes about 9 minutes; `-s` prints the times. In CI, `ci-android.sh` saves the log of Android in `logcat.log`, and runs the Appium tests once more only when the emulator itself disappeared, with a warning.
 
 | Test | Shows |
 |---|---|
@@ -213,7 +213,7 @@ What differs from Android:
 | `test_a_photo_answers_a_file_question` | the photo picker, and the photo in the stored answers |
 | `test_every_screen` | pictures of every screen in light and dark mode (`ios-*.png`, artifact `ios-checks`), and no button without a name |
 
-On a Mac: `just mobile-embed`, then in `Mobile/` `dotnet build src/FormBuilder.Mobile -f net11.0-ios -r iossimulator-arm64`, then `MOBILE_SIMULATOR=$(scripts/simulator.sh | tail -1) scripts/appium.sh`, with `just dev` running. A failed test leaves a picture and the tree of the screen (`.xml`) in `Mobile/test-results/`.
+On a Mac: `just mobile-embed`, then in `Mobile/` `dotnet build src/FormBuilder.Mobile -f net11.0-ios -r iossimulator-arm64`, then `MOBILE_SIMULATOR=$(scripts/simulator.sh | tail -1) scripts/appium.sh`, with `just dev` running. A failed test leaves a picture and the tree of the screen (`.xml`) in `Mobile/test-results/`. WebDriverAgent listens on 8105, because its default, 8100, is AuthApi's port.
 
 ## The emulator in an LXC container
 

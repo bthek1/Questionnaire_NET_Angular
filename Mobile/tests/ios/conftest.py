@@ -28,6 +28,10 @@ def driver() -> Iterator[webdriver.Remote]:
     options.wda_launch_timeout = 600_000
     options.wda_connection_timeout = 600_000
     options.set_capability("appium:simulatorStartupTimeout", 300_000)
+    # The default port of WebDriverAgent is 8100, which is AuthApi's.
+    options.wda_local_port = 8105
+    # Without it Appium boots the simulator again to show its window: 5 minutes in CI.
+    options.set_capability("appium:isHeadless", True)
     # MAUI nests its views deeper than the 50 levels that WebDriverAgent reads by default.
     options.set_capability("appium:settings[snapshotMaxDepth]", 120)
     session = webdriver.Remote("http://127.0.0.1:4723", options=options)

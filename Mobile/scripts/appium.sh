@@ -29,7 +29,8 @@ if ! grep -qs "$appium $driver" "$APPIUM_HOME/versions"; then
 fi
 
 mkdir -p test-results
-"$APPIUM_HOME/node_modules/.bin/appium" server --address 127.0.0.1 --port 4723 --log-timestamp \
+# The first iOS session builds WebDriverAgent and gets no answer until then: more than the default 600 s in CI.
+"$APPIUM_HOME/node_modules/.bin/appium" server --address 127.0.0.1 --port 4723 --log-timestamp --keep-alive-timeout 1200 \
     ${insecure[@]+"${insecure[@]}"} > test-results/appium.log 2>&1 &
 server=$!
 trap 'kill $server 2>/dev/null || true' EXIT
