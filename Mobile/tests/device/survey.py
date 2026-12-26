@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable
 
 from appium import webdriver
-from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
+from selenium.common.exceptions import StaleElementReferenceException, TimeoutException, WebDriverException
 from selenium.webdriver.common.actions.action_builder import ActionBuilder
 from selenium.webdriver.common.actions.pointer_input import PointerInput
 from selenium.webdriver.common.by import By
@@ -26,10 +26,19 @@ class Survey:
         """To the web view that is on screen now."""
         self.driver.switch_to.context(NATIVE)
         self.wait(lambda: self.web in self.driver.contexts)
-        self.driver.switch_to.context(self.web)
+        self.wait(self._enter_web)
         # A form left a moment ago can still have its page open while it sends its last events.
         self.wait(self._visible_window)
         return self
+
+    def _enter_web(self) -> bool:
+        """The web view exists before its page does, and chromedriver cannot connect without a page."""
+        try:
+            self.driver.switch_to.context(self.web)
+        except WebDriverException as e:
+            print(f"No page in the web view yet: {(e.msg or '').splitlines()[:1]}")
+            return False
+        return True
 
     def _visible_window(self) -> bool:
         for handle in self.driver.window_handles:

@@ -34,6 +34,10 @@ class Phone:
     def text(self, text: str, seconds: float = 30) -> WebElement:
         return self.find(f'label CONTAINS "{text}"', seconds)
 
+    def chosen(self, choice: str) -> WebElement:
+        """A picker: its label is its name, and its value the choice."""
+        return self.find(f'type == "{BUTTON}" AND value == "{choice}"')
+
     def shows(self, text: str) -> bool:
         return bool(self.all(f'label CONTAINS "{text}"'))
 

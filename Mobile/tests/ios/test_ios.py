@@ -76,12 +76,20 @@ def sign_out(phone) -> None:
     phone.text("You are not signed in")
 
 
+def start_signed_out(phone) -> None:
+    """A test that failed can leave its session in the keychain."""
+    phone.tab("Account")
+    phone.wait(lambda: phone.shows("You are not signed in") or phone.shows(EMAIL))
+    if phone.shows(EMAIL):
+        sign_out(phone)
+
+
 def test_signed_in_after_a_restart_until_signed_out(phone):
     """The cookies are in the keychain, and the app's HTTP stack sends them again."""
     sign_in(phone)
     phone.restart()
     phone.tab("Account").text(EMAIL)
-    phone.tab("Forms").text("Your organisation")
+    phone.tab("Forms").chosen("Your organisation")
     sign_out(phone)
     phone.restart()
     phone.tab("Account").text("You are not signed in")
@@ -93,6 +101,7 @@ def test_a_photo_answers_a_file_question(phone, server, file_form):
     phone.button("Photo Library")
     # A new simulator has sample photos.
     phone.tap('type == "XCUIElementTypeImage" AND (name BEGINSWITH "PXGGridLayout" OR label BEGINSWITH "Photo")')
+    phone.button("Done")
     changes = lambda: [c for c in server.log(file_form) if c["command"] == "ChangeAnswer"]
     phone.wait(changes, what="The photo did not reach the server")
     phone.shot("ios-file")
@@ -111,9 +120,10 @@ def test_every_screen(phone, form_of, style):
         # Past the animation that brought the screen.
         time.sleep(1)
         phone.shot(f"ios-{style}-{name}")
-        unnamed.extend(f"{name}: {b.rect}" for b in phone.all(f'type == "{BUTTON}"') if not (b.get_attribute("label") or "").strip())
+        unnamed.extend(f"{name}: {b.rect}" for b in phone.all(f'type == "{BUTTON}" AND accessible == 1') if not (b.get_attribute("label") or "").strip())
 
     form = form_of("Mobile check showcase")
+    start_signed_out(phone)
     phone.appearance(style)
     try:
         phone.restart()
@@ -140,7 +150,7 @@ def test_every_screen(phone, form_of, style):
         phone.restart()
         sign_in(phone)
         look("account")
-        phone.tab("Forms").text("Your organisation")
+        phone.tab("Forms").chosen("Your organisation")
         look("own-forms")
         phone.open_link(form)
         phone.text("History (")

@@ -152,7 +152,7 @@ just mobile-shot name   # screenshot of the device to Mobile/test-results/screen
 
 ### Appium tests
 
-`Mobile/scripts/appium.sh` installs a pinned Appium and its UiAutomator2 driver in `~/.cache/inform-appium` on the first run, starts the server, runs pytest on `Mobile/tests/device/`, and stops the server. It tests the app that is installed on the device, so run `just mobile-check` first after a change. Appium downloads the chromedriver for the device's WebView. The whole suite takes about 9 minutes; `-s` prints the times. In CI, `ci-android.sh` saves the log of Android in `logcat.log`, and runs the Appium tests once more only when the emulator itself disappeared, with a warning.
+`Mobile/scripts/appium.sh` installs a pinned Appium and its UiAutomator2 driver in `~/.cache/inform-appium` on the first run, starts the server, runs pytest on `Mobile/tests/device/`, and stops the server. It tests the app that is installed on the device, so run `just mobile-check` first after a change. Appium downloads the chromedriver for the device's WebView. The whole suite takes about 9 minutes; `-s` prints the times. In CI, `ci-android.sh` saves the log of Android in `logcat.log`, and runs the Appium tests once more only when the emulator disappeared or Android's system process restarted, with a warning.
 
 | Test | Shows |
 |---|---|

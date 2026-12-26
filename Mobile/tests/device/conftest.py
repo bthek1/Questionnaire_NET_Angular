@@ -59,6 +59,11 @@ def driver() -> Iterator[webdriver.Remote]:
     options.set_capability("appium:webviewDevtoolsPort", 8202)
     options.set_capability("appium:chromeOptions", {"androidDevToolsPort": 8201})
     options.set_capability("appium:chromedriverAutodownload", True)
+    # Both off, or Appium runs `dumpsys activity cao` at every change of context. In Android 16 that dump
+    # and a change of window take the same two locks in opposite order: Android can hang, and then its
+    # watchdog kills every app.
+    options.set_capability("appium:ensureWebviewsHavePages", False)
+    options.set_capability("appium:enableWebviewDetailsCollection", False)
     session = webdriver.Remote("http://127.0.0.1:4723", options=options)
     # A run that failed can leave Android's file picker on top of the app.
     for app in (PICKER, PACKAGE):

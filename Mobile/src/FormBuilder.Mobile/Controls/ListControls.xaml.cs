@@ -7,6 +7,10 @@ public partial class ListControls : ContentView
 	public ListControls()
 	{
 		InitializeComponent();
+#if IOS
+		// Android reads a picker's title as its name, iOS only its value: "All", without saying of what.
+		foreach (var picker in new[] { Scope, Status, Sort }) SemanticProperties.SetDescription(picker, picker.Title);
+#endif
 		Scope.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(IsVisible)) Arrange(); };
 	}
 
