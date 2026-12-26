@@ -123,7 +123,7 @@ The live stream goes through `EagerStream`. Android's HTTP handler wraps an answ
 
 ## Files, signature and keyboard
 
-- File question: Android's web view opens no file picker by itself. `FileChooser` (`Platforms/Android/`) opens the system picker for the types the question accepts (`FileAccept` in Core), and always answers the web view, also when the person leaves without a file; otherwise the button would stay dead. Taking a photo from the question is not supported; the picker offers pictures already on the phone. An answer over 64 KB is refused by the event log, as on the web, so a file question needs a `maxSize` (the showcase uses 40 KB).
+- File question: Android's web view opens no file picker by itself. `FileChooser` (`Platforms/Android/`) opens the system picker for the types the question accepts (`FileAccept` in Core), and always answers the web view, also when the person leaves without a file; otherwise the button would stay dead. Taking a photo from the question is not supported; the picker offers pictures already on the phone. An answer over 64 KB is refused by the event log, as on the web, so a file question needs a `maxSize` (the showcase uses 40 KB). Without one, a full-size photo stays first in the send queue: neither it nor any later answer is stored until the submit, which does carry them all.
 - Signature: works by touch as it is.
 - Keyboard: the web view gets smaller when the keyboard opens, and Chromium then scrolls to the field. That needs both `UseWindowSoftInputModeAdjust(Resize)` in `App` (MAUI resets the manifest's value to "pan") and the `SafeAreaEdges` around the web view in `SurveyPage`.
 
