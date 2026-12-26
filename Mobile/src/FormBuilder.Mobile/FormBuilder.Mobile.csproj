@@ -59,6 +59,8 @@
 
 	<PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('iossimulator'))">
 		<CodesignEntitlements>Platforms/iOS/Entitlements.Simulator.plist</CodesignEntitlements>
+		<!-- With entitlements the SDK asks for an Apple certificate, which a simulator does not need. -->
+		<CodesignRequireProvisioningProfile>false</CodesignRequireProvisioningProfile>
 	</PropertyGroup>
 
 	<ItemGroup>

@@ -5,7 +5,7 @@
 	<!-- SecureStorage needs it on a simulator. A device build gets its keychain group from its signing profile. -->
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)io.github.bthek1.inform</string>
+		<string>io.github.bthek1.inform</string>
 	</array>
 </dict>
 </plist>
