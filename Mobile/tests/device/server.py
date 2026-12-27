@@ -23,7 +23,7 @@ class Server:
         data = None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(self.origin + path, data, {"Content-Type": "application/json"}, method=method)
         try:
-            with self._http.open(request, timeout=15) as response:
+            with self._http.open(request, timeout=60) as response:
                 text = response.read()
         except urllib.error.HTTPError as e:
             # A new organisation's database is not ready yet.

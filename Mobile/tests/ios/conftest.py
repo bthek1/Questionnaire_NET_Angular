@@ -23,7 +23,8 @@ def driver() -> Iterator[webdriver.Remote]:
     options.udid = os.environ["MOBILE_SIMULATOR"]
     options.bundle_id = BUNDLE
     options.no_reset = True
-    options.new_command_timeout = 120
+    # The Mac in CI has stood still for two minutes, and an ended session fails every test after it.
+    options.new_command_timeout = 600
     # The first session builds WebDriverAgent with Xcode, which takes minutes.
     options.wda_launch_timeout = 600_000
     options.wda_connection_timeout = 600_000

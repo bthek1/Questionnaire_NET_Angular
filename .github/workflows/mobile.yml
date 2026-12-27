@@ -157,7 +157,10 @@ jobs:
       - name: Start the app on a simulator
         run: echo "MOBILE_SIMULATOR=$(Mobile/scripts/simulator.sh | tail -1)" >> "$GITHUB_ENV"
       - name: App tests on the simulator
-        run: Mobile/scripts/appium.sh -s
+        # mac-load.log shows whether the Mac was short of memory when a test was slow.
+        run: |
+          (set +e; while sleep 15; do date -u +%T; sysctl -n vm.loadavg vm.swapusage; memory_pressure | tail -1; top -l 1 -n 8 -o mem -stats command,mem,cpu | tail -8; done) > mac-load.log 2>&1 &
+          Mobile/scripts/appium.sh -s
       - name: Log of the app
         if: always() && env.MOBILE_SIMULATOR != ''
         run: xcrun simctl spawn "$MOBILE_SIMULATOR" log show --last 30m --style compact --predicate 'process == "FormBuilder.Mobile"' > ios-app.log
