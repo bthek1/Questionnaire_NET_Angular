@@ -1,5 +1,6 @@
 """The app on an iPhone, found by what accessibility services see. A web view is part of that tree."""
 
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -26,7 +27,7 @@ class Phone:
         return WebDriverWait(self.driver, seconds, 0.3, ignored_exceptions=gone).until(lambda _: condition(), what)
 
     def all(self, predicate: str) -> list[WebElement]:
-        return self.driver.find_elements(AppiumBy.IOS_PREDICATE, f"visible == 1 AND {predicate}")
+        return self.driver.find_elements(AppiumBy.IOS_PREDICATE, f"visible == 1 AND ({predicate})")
 
     def find(self, predicate: str, seconds: float = 30) -> WebElement:
         return self.wait(lambda: next(iter(self.all(predicate)), None), seconds, f"Not on screen: {predicate}")
@@ -70,6 +71,13 @@ class Phone:
     def open_link(self, form: dict) -> None:
         url = f"formbuilder://o/{form['tenantId']}/take/{form['shareToken']}"
         self.driver.execute_script("mobile: deepLink", {"url": url, "bundleId": BUNDLE})
+        self.form_shown()
+
+    def form_shown(self) -> None:
+        """The processes of a web view can take 27 s to start on the simulator in CI, usually 1 to 11."""
+        start = time.monotonic()
+        self.text("History (", seconds=120)
+        print(f"form shown after {time.monotonic() - start:.0f} s")
 
     def question(self, title: str) -> WebElement:
         return self.find(f'type == "{FIELD}" AND label CONTAINS "{title}"')
