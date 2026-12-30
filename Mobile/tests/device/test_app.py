@@ -16,10 +16,12 @@ from survey import NATIVE, Survey
 
 
 @pytest.fixture
-def picture(driver):
-    """A picture in Downloads. Android's picker lists it only after a scan, which a push does not do."""
+def picture(driver, request):
+    """A picture in Downloads, with `param` extra bytes. Android's picker lists it only after a scan, which a push does not do."""
     path = f"/sdcard/Download/{FILE}"
-    driver.push_file(path, PNG)
+    # Bytes after the end of a PNG are ignored, so this is still a picture.
+    content = base64.b64decode(PNG) + os.urandom(getattr(request, "param", 0))
+    driver.push_file(path, base64.b64encode(content).decode())
     scan = ["call", "--uri", "content://media", "--method", "scan_file", "--arg", path]
     driver.execute_script("mobile: shell", {"command": "content", "args": scan})
     yield path
@@ -98,11 +100,12 @@ def test_keyboard_does_not_cover_the_field(driver, form_of):
     driver.hide_keyboard()
 
 
+LARGE = 4_900_000
+
+
+@pytest.mark.parametrize("picture", [LARGE], indirect=True, ids=["4.9 MB"])
 def test_a_large_photo_is_stored_at_once(driver, server, picture):
     """Close to the limit of 5 MB. It crosses from the page to .NET in parts of 1 MB."""
-    size = 4_900_000
-    # Bytes after the end of a PNG are ignored, so this is still a picture.
-    driver.push_file(picture, base64.b64encode(base64.b64decode(PNG) + os.urandom(size)).decode())
     survey = {"elements": [{"type": "file", "name": "photo"}, {"type": "text", "name": "name"}]}
     kind = server.call("POST", "/api/form-types", {"title": "Appium photo", "formJson": survey, "isPublic": True})
     try:
@@ -117,7 +120,7 @@ def test_a_large_photo_is_stored_at_once(driver, server, picture):
         s.type("name", "Ann")
         s.press("Complete")
         answers = submitted(s, server, form)["answers"]
-        assert len(answers["photo"][0]["content"]) > size
+        assert len(answers["photo"][0]["content"]) > LARGE
         assert fold(server.log(form)) == answers
     finally:
         server.call("DELETE", f"/api/form-types/{kind['id']}")
