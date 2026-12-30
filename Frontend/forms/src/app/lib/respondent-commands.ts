@@ -138,12 +138,19 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? 'null'
 }
 
+function isFile(value: unknown): value is { name: string; content: string } {
+  const file = value as { name?: unknown; content?: unknown }
+  return typeof file.name === 'string' && typeof file.content === 'string'
+}
+
 /** A short, readable answer for the history panel. */
 export function formatValue(value: unknown, max = 40): string {
   let text: string
   if (value === undefined || value === null || value === '') text = 'cleared'
   else if (typeof value === 'boolean') text = value ? 'Yes' : 'No'
   else if (Array.isArray(value)) text = value.map((v) => formatValue(v, Infinity)).join(', ')
+  // A file: its name, not megabytes of content.
+  else if (isFile(value)) text = value.name
   else if (typeof value === 'object') text = JSON.stringify(value)
   else text = String(value)
   return text.length > max ? `${text.slice(0, max - 3)}...` : text

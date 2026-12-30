@@ -49,6 +49,29 @@ public class FormActivityTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
+    public async Task Leaves_the_content_of_large_answers_out()
+    {
+        var form = await SeedForm("Ada");
+        // Random, because the size that counts is the compressed one.
+        var noise = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(50_000));
+        await using (var db = Db())
+        {
+            db.CommandLog.AddRange(
+                RespondentRow(form.Id, 0, "StartForm", $$"""{"data": {"x": "{{noise}}"}, "pageNo": 0, "formHash": "h"}""", T0, T0),
+                RespondentRow(form.Id, 1, "ChangeAnswer", $$"""{"name": "photo", "title": "Photo", "value": [{"name": "a.jpg", "type": "image/jpeg", "content": "{{noise}}"}]}""", T0, T0),
+                RespondentRow(form.Id, 2, "ChangeAnswer", $$"""{"name": "essay", "value": "{{noise}}"}""", T0, T0));
+            await db.SaveChangesAsync();
+        }
+
+        var body = (await Body(await Client.GetAsync(Url))).AsArray();
+
+        var payloads = body[0]!["commands"]!.AsArray().Select(c => c!["payload"]).ToList();
+        Assert.True(JsonEquals(payloads[0], """{"name": "essay", "value": "(large answer)"}"""));
+        Assert.True(JsonEquals(payloads[1], """{"name": "photo", "title": "Photo", "value": ["a.jpg"]}"""));
+        Assert.Null(payloads[2]!["data"]);
+    }
+
+    [Fact]
     public async Task Orders_by_server_time_even_when_a_client_clock_is_wrong()
     {
         // The newer batch comes from a browser whose clock is a day behind.

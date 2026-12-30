@@ -58,16 +58,22 @@ const browserPage: PageLifecycle = {
   },
 }
 
+const KEEPALIVE_BYTES = 60 * 1024
+
 export const browserTransport: SurveyTransport = {
   page: browserPage,
   stream: (onSignal) => new FormStream(onSignal),
-  beacon: (url, body) =>
+  beacon: (url, body) => {
+    const json = JSON.stringify(body)
     void fetch(url, {
       method: 'POST',
-      keepalive: true,
+      // A browser refuses a keepalive body over 64 KB. Without it a photo still gets through
+      // when the page is only hidden; when the page closes, the browser may cut it off.
+      keepalive: new Blob([json]).size < KEEPALIVE_BYTES,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }).catch(() => undefined),
+      body: json,
+    }).catch(() => undefined)
+  },
 }
 
 export const SURVEY_TRANSPORT = new InjectionToken<SurveyTransport>('SURVEY_TRANSPORT', {

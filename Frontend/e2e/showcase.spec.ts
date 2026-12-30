@@ -98,7 +98,7 @@ test('the showcase template is created, answered and scored', async ({ page, req
 
   await next(page, 'Display & Calculated Elements')
   await next(page, 'File & Signature')
-  // A drawn signature is stored as an image, and the event log refuses a payload over 64 KB.
+  // A drawn signature is stored as an image.
   const canvas = question(page, 'signature').locator('canvas')
   await canvas.scrollIntoViewIfNeeded()
   const pad = (await canvas.boundingBox())!

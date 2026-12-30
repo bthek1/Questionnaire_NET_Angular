@@ -1,4 +1,4 @@
-import { BATCH_SIZE, CommandBuffer, type CommandSink } from './command-buffer'
+import { BATCH_CHARS, BATCH_SIZE, CommandBuffer, type CommandSink } from './command-buffer'
 import { nextCommand, type RespondentCommand } from './respondent-commands'
 
 function events(n: number, from = 0): RespondentCommand[] {
@@ -46,6 +46,24 @@ describe('CommandBuffer', () => {
     events(BATCH_SIZE + 2).forEach((e) => buffer.push(e))
     await buffer.flush()
     expect(sent.map((b) => b.length)).toEqual([BATCH_SIZE, 2])
+  })
+
+  it('sends large commands in batches of their own', async () => {
+    const { s, sent } = sink()
+    const buffer = new CommandBuffer(s)
+    const photo = 'x'.repeat(BATCH_CHARS / 2)
+    events(4).forEach((e, i) =>
+      buffer.push(
+        i === 1 || i === 2
+          ? { ...e, command: 'ChangeAnswer', payload: { name: 'p', value: photo } }
+          : e,
+      ),
+    )
+    await buffer.flush()
+    expect(sent).toEqual([
+      [0, 1],
+      [2, 3],
+    ])
   })
 
   it('keeps a failed batch and sends it with the next flush', async () => {

@@ -1,6 +1,8 @@
 """The app as a person uses it: Android's touch, keyboard and file picker, and the web view."""
 
+import base64
 import json
+import os
 import statistics
 import time
 
@@ -94,6 +96,31 @@ def test_keyboard_does_not_cover_the_field(driver, form_of):
     print("field", box, "of", full)
     shot(driver, "appium-keyboard")
     driver.hide_keyboard()
+
+
+def test_a_large_photo_is_stored_at_once(driver, server, picture):
+    """Close to the limit of 5 MB. It crosses from the page to .NET in parts of 1 MB."""
+    size = 4_900_000
+    # Bytes after the end of a PNG are ignored, so this is still a picture.
+    driver.push_file(picture, base64.b64encode(base64.b64decode(PNG) + os.urandom(size)).decode())
+    survey = {"elements": [{"type": "file", "name": "photo"}, {"type": "text", "name": "name"}]}
+    kind = server.call("POST", "/api/form-types", {"title": "Appium photo", "formJson": survey, "isPublic": True})
+    try:
+        form = server.form_of(kind["id"])
+        s = open_form(driver, form)
+        s.click(s.within("photo", "label.sd-file__choose-btn"))
+        s.tap_native(FILE)
+        s.wait(lambda: FILE in s.question("photo").text, seconds=60)
+        started = time.monotonic()
+        s.wait(lambda: "photo" in fold(server.log(form)), seconds=60)
+        print(f"large photo: stored {time.monotonic() - started:.1f} s after it was shown")
+        s.type("name", "Ann")
+        s.press("Complete")
+        answers = submitted(s, server, form)["answers"]
+        assert len(answers["photo"][0]["content"]) > size
+        assert fold(server.log(form)) == answers
+    finally:
+        server.call("DELETE", f"/api/form-types/{kind['id']}")
 
 
 def test_link_while_the_file_picker_is_open(driver, form_of):

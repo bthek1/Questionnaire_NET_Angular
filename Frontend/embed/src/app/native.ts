@@ -25,6 +25,7 @@ export type ToNative =
   | { type: 'stream-open'; id: number; url: string }
   | { type: 'stream-close'; id: number }
   | { type: 'closed'; beacons: number }
+  | { type: 'part'; id: number; index: number; count: number; text: string }
 
 /** What the app tells the page. */
 export type FromNative =
@@ -35,11 +36,25 @@ export type FromNative =
   | { type: 'stream-closed'; id: number }
   | { type: 'show' | 'hide' | 'close' }
 
+/**
+ * A longer message goes in parts, which .NET puts together. Android carries a message in a request
+ * header, and only messages up to 4 MB were seen to arrive; a photo is larger.
+ */
+export const PART_CHARS = 1024 * 1024
+let lastPartId = 0
+
 /** Tells the app what happened. In a browser (dev and specs) it only logs. */
 export function tellNative(message: ToNative, target: Window = window) {
   const text = JSON.stringify(message)
-  if (target.HybridWebView) target.HybridWebView.SendRawMessage(text)
-  else console.info('[native]', text)
+  const app = target.HybridWebView
+  if (!app) return console.info('[native]', text)
+  if (text.length <= PART_CHARS) return app.SendRawMessage(text)
+  const id = ++lastPartId
+  const count = Math.ceil(text.length / PART_CHARS)
+  for (let index = 0; index < count; index++) {
+    const part = text.slice(index * PART_CHARS, (index + 1) * PART_CHARS)
+    app.SendRawMessage(JSON.stringify({ type: 'part', id, index, count, text: part }))
+  }
 }
 
 export const NATIVE_WINDOW = new InjectionToken<Window>('NATIVE_WINDOW', { factory: () => window })

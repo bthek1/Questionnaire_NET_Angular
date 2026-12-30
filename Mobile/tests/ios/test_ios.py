@@ -103,13 +103,16 @@ def test_a_photo_answers_a_file_question(phone, server, file_form):
     # A new simulator has sample photos.
     phone.tap('type == "XCUIElementTypeImage" AND (name BEGINSWITH "PXGGridLayout" OR label BEGINSWITH "Photo")')
     phone.button("Done")
-    # Not from the server's log: it refuses a change over 64 KB, so a full-size photo arrives with the submit.
     phone.text("History (1)")
     phone.shot("ios-file")
     phone.button("Complete")
-    photo = submitted(phone, server, file_form)["answers"]["photo"][0]
+    saved = submitted(phone, server, file_form)
+    photo = saved["answers"]["photo"][0]
+    print(f"photo: {len(photo['content']) / 1e6:.1f} MB as text")
     assert photo["type"].startswith("image/")
     assert photo["content"].startswith("data:image/")
+    # The server took the photo as a change too, not only with the submit.
+    assert fold(server.log(file_form)) == saved["answers"]
 
 
 @pytest.mark.parametrize("style", ["light", "dark"])

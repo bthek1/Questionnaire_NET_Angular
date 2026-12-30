@@ -189,6 +189,21 @@ public class SurveyBridgeTests
     }
 
     [Fact]
+    public async Task Puts_a_message_that_came_in_parts_together_in_any_order()
+    {
+        using var h = new Harness();
+        var text = JsonSerializer.Serialize(new { type = "http", id = 9, method = "POST", url = Form + "/commands", body = "{\"commands\":[]}" });
+        object Part(int index) => new { type = "part", id = 1, index, count = 3, text = text[(index * 40)..(index == 2 ? text.Length : (index + 1) * 40)] };
+        await h.Page(Part(2));
+        await h.Page(Part(0));
+        Assert.Empty(h.Requests);
+        await h.Page(Part(1));
+
+        Assert.Equal(("POST", Form + "/commands", "{\"commands\":[]}"), Assert.Single(h.Requests));
+        Assert.Equal(9, Assert.Single(h.Sent).GetProperty("id").GetInt32());
+    }
+
+    [Fact]
     public async Task Streams_the_signals_of_its_form_and_says_when_the_stream_ends()
     {
         using var h = new Harness(_ => new HttpResponseMessage(HttpStatusCode.OK)

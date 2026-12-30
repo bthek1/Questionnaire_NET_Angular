@@ -118,6 +118,7 @@ describe('formatValue', () => {
     [7, '7'],
     [['a', 'b', true], 'a, b, Yes'],
     [{ row: 'col' }, '{"row":"col"}'],
+    [[{ name: 'a.jpg', type: 'image/jpeg', content: 'data:image/jpeg;base64,AA' }], 'a.jpg'],
   ])('formats %j as %s', (value, text) => {
     expect(formatValue(value)).toBe(text)
   })

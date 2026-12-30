@@ -14,6 +14,7 @@ namespace FormBuilder.FormApi.Api;
 public sealed class FormActivityController : ControllerBase
 {
     public const int CommandsPerForm = 10;
+    private const int LargePayload = 8 * 1024;
 
     [HttpGet]
     [EndpointName("ListFormActivity")]
@@ -34,7 +35,7 @@ public sealed class FormActivityController : ControllerBase
             .Select(f => new { f.Id, f.Name, f.FormTypeId, f.FormType.Title, f.StartedAt, f.SubmittedAt })
             .ToDictionaryAsync(f => f.Id);
         // EF cannot translate a Take inside a GroupBy; the (entity_id, seq) index serves this count.
-        var events = (await db.RespondentLog
+        var events = (await Shortened(db)
                 .Where(e => ids.Contains(e.EntityId)
                     && db.RespondentLog.Count(o => o.EntityId == e.EntityId && o.Seq > e.Seq) < CommandsPerForm)
                 .ToListAsync())
@@ -48,4 +49,16 @@ public sealed class FormActivityController : ControllerBase
                 [.. events[x.FormId].OrderByDescending(e => e.Seq).Select(e => RespondentCommandDto.ForOwner(e, User.TenantId(), visitor.Current))]);
         }).ToList());
     }
+
+    // The page shows 40 characters of an answer. A photo stays in the database: of a large
+    // payload only the file names come out, or a note when it holds none.
+    private static IQueryable<CommandLogEntry> Shortened(TenantDbContext db) => db.CommandLog.FromSql($"""
+        SELECT id, tenant_id, at, user_id, visitor_id, seq, client_at, command, entity, entity_id, action, label, changes_json,
+               CASE WHEN pg_column_size(payload_json) <= {LargePayload} THEN payload_json
+                    ELSE payload_json - 'data' - 'value' || jsonb_build_object('value', coalesce(
+                        nullif(jsonb_path_query_array(payload_json, '$.value[*] ? (@.content.type() == "string").name'), '[]'),
+                        '"(large answer)"'))
+               END AS payload_json
+        FROM command_log WHERE seq IS NOT NULL
+        """).AsNoTracking();
 }

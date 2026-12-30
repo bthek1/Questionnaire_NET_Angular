@@ -60,7 +60,14 @@ public static class RespondentLimits
 {
     public const int BatchSize = 500;
     public const int PerForm = 5000;
-    public const int PayloadBytes = 64 * 1024;
+    // A file of 5 MB (MAX_FILE_BYTES in Frontend/forms/src/app/lib/answer-limits.ts) is 6.7 MB as base64 text.
+    public const int PayloadBytes = 7 * 1024 * 1024;
+    // All payloads of a form that receives a payload over LargePayloadBytes. Smaller ones are
+    // bounded by PerForm alone, so a normal append never has to add up the log.
+    public const int LargePayloadBytes = 64 * 1024;
+    public const int LogBytes = 50 * 1024 * 1024;
+    // A submit holds every answer again, so it must accept what the log accepted.
+    public const int SubmitBytes = 60 * 1024 * 1024;
 }
 
 // A blank Description clears it.

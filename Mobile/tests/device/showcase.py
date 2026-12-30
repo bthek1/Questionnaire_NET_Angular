@@ -2,7 +2,7 @@
 
 from survey import Survey
 
-# One transparent pixel; the question takes at most 40 KB.
+# One transparent pixel.
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 FILE = "inform-test.png"
 

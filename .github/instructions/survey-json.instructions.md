@@ -215,6 +215,17 @@ const survey = useMemo(() => new Model(surveyJson), [surveyJson])
 - Event text for people comes from `describeCommand` in `Frontend/forms/src/app/lib/respondent-commands.ts`: the history panel and the activity page (`/activity`) both use it, and it hides `JumpTo` and `derived` events. Do not write a second label switch.
 - `fold` exists twice: `Frontend/forms/src/app/lib/respondent-commands.ts` and `Backend/src/FormBuilder.FormApi/Data/FormEventFold.cs`. Both run the cases in `testdata/respondent-commands.json`. To add a type, follow [add-respondent-command.prompt.md](../prompts/add-respondent-command.prompt.md).
 
+### Large answers
+
+A file is stored in the answer as base64 text, so each change of a file question logs the whole file.
+
+- A file may be 5 MB, and so may all files of one answer together (`lib/answer-limits.ts`). `SurveyRenderer` sets it as the default `maxSize` of every file question. A smaller `maxSize` in the definition wins; a larger one does not help.
+- An answer over the limit is put back to what it was, with an error under the question. It is never logged, so it cannot block the answers after it.
+- When the server refuses a batch for good (400 or 413, for example a log over 50 MB), `RecordedSurvey` stops sending and shows `answers-refused`: the submit still carries every answer.
+- A dynamic panel or matrix is one answer. Each change in it logs all its files again, so keep file questions outside of them.
+- The page-close send of a photo is best effort: a browser refuses a keepalive request over 64 KB.
+- Text for people shows the name of a file, never the content (`formatValue`, and `Format` in the PDF).
+
 ---
 
 ## Checklist — JSON Editor Route

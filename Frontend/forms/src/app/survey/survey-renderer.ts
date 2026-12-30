@@ -1,5 +1,6 @@
 import { Component, computed, effect, input, output, untracked } from '@angular/core'
-import { Model } from 'survey-core'
+import { Model, Serializer } from 'survey-core'
+import { ANSWER_TOO_LARGE, MAX_FILE_BYTES, isTooLarge } from '@/lib/answer-limits'
 import type { Step } from '@/lib/respondent-commands'
 import {
   BorderlessLight,
@@ -12,6 +13,10 @@ import {
 import { SurveyModule } from 'survey-angular-ui'
 
 type SurveyTheme = typeof DefaultLight
+
+// For a file question without its own maxSize, also one inside a dynamic panel. Refuses a file
+// before it is read into memory.
+Serializer.findProperty('file', 'maxSize').defaultValue = MAX_FILE_BYTES
 
 export const SURVEY_THEMES: Record<string, SurveyTheme> = {
   Default: DefaultLight,
@@ -123,6 +128,22 @@ export class SurveyRenderer {
       m.showNavigationButtons = false
     }
     m.onComplete.add((sender) => this.complete.emit(sender.data as object))
+    // Several files, or a maxSize above the limit, can still be too much for one answer.
+    m.onValueChanging.add((_, o) => {
+      if (this.restoring || !isTooLarge(o.value)) return
+      o.value = o.oldValue
+      // After SurveyJS has finished the change, which clears the errors of the question.
+      setTimeout(() => {
+        // A question inside a dynamic panel still shows the refused file.
+        this.restoring = true
+        try {
+          o.question?.updateValueFromSurvey(m.getValue(o.name), true)
+        } finally {
+          this.restoring = false
+        }
+        o.question?.addError(ANSWER_TOO_LARGE)
+      })
+    })
     m.onValueChanged.add((_, o) => {
       if (this.restoring) return
       this.valueChanged.emit({

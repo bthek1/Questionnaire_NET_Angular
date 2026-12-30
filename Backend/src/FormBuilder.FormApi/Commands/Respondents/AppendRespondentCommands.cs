@@ -42,6 +42,8 @@ public sealed class AppendRespondentCommandsHandler(TenantDbContext db, TimeProv
             return new CommandResult<Unit>.Conflict("Someone else changed this form. Load the new commands and send yours again.");
         if (stored + seqs.Length - taken.Count > RespondentLimits.PerForm)
             return new CommandResult<Unit>.BadRequest($"A form stores at most {RespondentLimits.PerForm} commands.");
+        if (await IsFull(form.Id, events.Where(e => !taken.ContainsKey(e.Seq!.Value)), ct))
+            return new CommandResult<Unit>.BadRequest($"A form stores at most {RespondentLimits.LogBytes / 1024 / 1024} MB of changes.");
 
         var commands = events.Select(e => e.Command!).ToArray();
         var ids = events.Select(_ => Guid.CreateVersion7()).ToArray();
@@ -71,6 +73,19 @@ public sealed class AppendRespondentCommandsHandler(TenantDbContext db, TimeProv
         return new Unit();
     }
 
+    private async Task<bool> IsFull(Guid formId, IEnumerable<RespondentCommandInput> added, CancellationToken ct)
+    {
+        var sizes = added.Select(Size).ToList();
+        if (!sizes.Any(s => s > RespondentLimits.LargePayloadBytes)) return false;
+        var stored = await db.Database.SqlQuery<long>($"""
+            SELECT coalesce(sum(octet_length(payload_json::text)), 0)::bigint AS "Value"
+            FROM command_log WHERE entity_id = {formId} AND seq IS NOT NULL
+            """).SingleAsync(ct);
+        return stored + sizes.Sum(s => (long)s) > RespondentLimits.LogBytes;
+    }
+
+    private static int Size(RespondentCommandInput e) => Encoding.UTF8.GetByteCount(e.Payload.GetRawText());
+
     // Not the visitor: a resend may come from a browser whose first cookie was never stored.
     // Postgres keeps microseconds, so the stored time can be slightly earlier.
     private static bool IsResend(CommandLogEntry stored, RespondentCommandInput sent) =>
@@ -90,8 +105,8 @@ public sealed class AppendRespondentCommandsHandler(TenantDbContext db, TimeProv
                 return new($"commands[{i}].payload", ["The Payload field is required."]);
             if (payload.ValueKind != JsonValueKind.Object)
                 return new($"commands[{i}].payload", ["The payload must be a JSON object."]);
-            if (Encoding.UTF8.GetByteCount(payload.GetRawText()) > RespondentLimits.PayloadBytes)
-                return new($"commands[{i}].payload", ["The payload may be at most 64 KB."]);
+            if (Size(events[i]) > RespondentLimits.PayloadBytes)
+                return new($"commands[{i}].payload", [$"The payload may be at most {RespondentLimits.PayloadBytes / 1024 / 1024} MB."]);
         }
         return null;
     }

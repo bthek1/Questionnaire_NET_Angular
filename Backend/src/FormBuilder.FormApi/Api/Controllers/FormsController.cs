@@ -146,6 +146,7 @@ public sealed class PublicFormsController : ControllerBase
 
     // The body is optional: a submit without one stores empty answers.
     [HttpPatch("by-token/{token:guid}/submit")]
+    [RequestSizeLimit(RespondentLimits.SubmitBytes)]
     [EndpointName("SubmitForm")]
     [ProducesValidationProblem]
     [ProducesProblem(StatusCodes.Status409Conflict)]

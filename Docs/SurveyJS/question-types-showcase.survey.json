@@ -1069,9 +1069,9 @@
           "type": "file",
           "name": "file_upload",
           "title": "File upload (type: file)",
-          "description": "One small file, 40 KB at most. The event log stores the content and refuses an event over 64 KB.",
+          "description": "One file, 5 MB at most, which is the largest a form takes.",
           "allowMultiple": false,
-          "maxSize": 40960,
+          "maxSize": 5242880,
           "acceptedTypes": ".pdf,.jpg,.jpeg,.png"
         },
         {

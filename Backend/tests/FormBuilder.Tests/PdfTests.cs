@@ -23,6 +23,14 @@ public class QuestionResolverTests
         Assert.Equal("", Resolve("""[{"type": "text", "name": "q1", "title": "Q1"}]""", "{}")[0].DisplayValue);
 
     [Fact]
+    public void Files_print_their_names_and_a_signature_no_content()
+    {
+        var qs = Resolve("""[{"type": "file", "name": "f"}, {"type": "signaturepad", "name": "s"}]""",
+            """{"f": [{"name": "a.jpg", "type": "image/jpeg", "content": "data:image/jpeg;base64,AA"}, {"name": "b.pdf", "content": "data:x"}], "s": "data:image/png;base64,AA"}""");
+        Assert.Equal(["a.jpg, b.pdf", "(picture)"], qs.Select(q => q.DisplayValue));
+    }
+
+    [Fact]
     public void Title_falls_back_to_name_and_handles_localised_titles()
     {
         var qs = Resolve("""[{"type": "text", "name": "plain"}, {"type": "text", "name": "loc", "title": {"default": "Hello", "fr": "Bonjour"}}]""", "{}");

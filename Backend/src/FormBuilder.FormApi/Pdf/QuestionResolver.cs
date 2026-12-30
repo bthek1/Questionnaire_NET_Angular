@@ -116,12 +116,16 @@ public static class QuestionResolver
         null => "",
         JsonValue v => v.GetValueKind() switch
         {
+            // A signature. Its text is the encoded picture, thousands of characters long.
+            JsonValueKind.String when v.GetValue<string>().StartsWith("data:", StringComparison.Ordinal) => "(picture)",
             JsonValueKind.String => v.GetValue<string>(),
             JsonValueKind.True => "Yes",
             JsonValueKind.False => "No",
             _ => v.ToJsonString(),
         },
         JsonArray a => string.Join(", ", a.Select(Format).Where(s => s.Length > 0)),
+        // A file answer: the name, not the content.
+        JsonObject o when Str(o["name"]) is { } name && Str(o["content"]) is not null => name,
         JsonObject o => string.Join("; ", o.Select(p => $"{p.Key}: {Format(p.Value)}")),
         _ => node.ToJsonString(),
     };

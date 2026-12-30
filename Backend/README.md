@@ -451,8 +451,12 @@ Every visitor and respondent row of `command_log` stores `visitor_id`: a random 
 |---|---|---|
 | Commands per batch | 500 | 400 validation problem on `commands` |
 | Commands per form | 5000 | 400 problem |
-| Payload size | 64 KB | 400 validation problem on `commands[i].payload` |
+| Payload size | 7 MB: a file of 5 MB as base64 text | 400 validation problem on `commands[i].payload` |
+| Payloads of one form together | 50 MB, checked only when a payload over 64 KB arrives | 400 problem |
+| Submit body | 60 MB (`SubmitBytes`) | 413 |
 | Commands | `StartForm`, `ChangeAnswer`, `ChangePage`, `JumpTo`, `CompleteForm`, `OpenForm`, `CloseForm` | 400 validation problem on `commands[i].command` |
+
+The browser keeps to the limits before it sends (`lib/answer-limits.ts`, `BATCH_CHARS` in `lib/command-buffer.ts`): see [survey-json.instructions.md](../.github/instructions/survey-json.instructions.md#large-answers). `GET /api/forms/activity` leaves the content of a payload over 8 KB in the database and returns the file names.
 
 Payload shapes are in [survey-json.instructions.md](../.github/instructions/survey-json.instructions.md#form-event-log). To add a respondent command, follow [add-respondent-command.prompt.md](../.github/prompts/add-respondent-command.prompt.md).
 

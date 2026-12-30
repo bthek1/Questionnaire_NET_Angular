@@ -143,6 +143,27 @@ describe('sending', () => {
     expect(await sent()).toEqual([1])
     expect(loads()).toHaveLength(0)
   })
+
+  it('that the server refuses is not tried again, and the page says so', async () => {
+    const { fixture, model, wait, load, loads, sends, http } = await setup()
+    model().setValue('a', '1')
+    await wait(300)
+    sends()[0].flush(
+      { detail: 'A form stores at most 50 MB of changes.' },
+      { status: 400, statusText: 'Bad Request' },
+    )
+    await wait()
+    await load([], 0)
+    http.expectOne('/api/tenants/org/forms/by-token/tok').flush({ submittedAt: null })
+    await wait()
+    fixture.detectChanges()
+    const alert = (fixture.nativeElement as HTMLElement).querySelector('[role=alert]')
+    expect(alert?.textContent).toContain('A form stores at most 50 MB of changes.')
+    model().setValue('b', '2')
+    await wait(10_000)
+    expect(sends()).toHaveLength(0)
+    loads()
+  })
 })
 
 describe('a signal', () => {

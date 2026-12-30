@@ -244,11 +244,29 @@ public class FormEventTests(PostgresFixture fx) : ApiTest(fx)
     }
 
     [Fact]
-    public async Task A_payload_over_64_kb_returns_400()
+    public async Task Stores_a_5_mb_file_and_refuses_a_payload_over_7_mb()
     {
         var form = await SeedForm();
-        var errors = await Errors(await Append(form.ShareToken, Event(0, payload: new { name = "q1", value = new string('x', 64 * 1024) })));
-        Assert.Equal("The payload may be at most 64 KB.", (string?)errors["commands[0].payload"]![0]);
+        var file = "data:image/jpeg;base64," + Convert.ToBase64String(new byte[5 * 1024 * 1024]);
+        var stored = await Append(form.ShareToken, Event(0, payload: new { name = "photo", value = new[] { new { name = "a.jpg", type = "image/jpeg", content = file } } }));
+        Assert.Equal(204, (int)stored.StatusCode);
+
+        var errors = await Errors(await Append(form.ShareToken, Event(1, payload: new { name = "q1", value = new string('x', 7 * 1024 * 1024) })));
+        Assert.Equal("The payload may be at most 7 MB.", (string?)errors["commands[0].payload"]![0]);
+        Assert.Equal(1, await Stored(form.Id));
+    }
+
+    [Fact]
+    public async Task A_form_stores_at_most_50_mb_but_still_takes_small_answers_and_resends()
+    {
+        var form = await SeedForm();
+        object Large(int seq) => Event(seq, payload: new { name = "photo", value = new string('x', 7 * 1024 * 1024 - 100) });
+        for (var seq = 0; seq < 7; seq++) Assert.Equal(204, (int)(await Append(form.ShareToken, Large(seq))).StatusCode);
+
+        await AssertProblem(await Append(form.ShareToken, Large(7)), 400, "A form stores at most 50 MB of changes.");
+        Assert.Equal(204, (int)(await Append(form.ShareToken, Large(6))).StatusCode);
+        Assert.Equal(204, (int)(await Append(form.ShareToken, Event(7))).StatusCode);
+        Assert.Equal(8, await Stored(form.Id));
     }
 
     [Fact]

@@ -111,19 +111,20 @@ Open on a row of the Forms tab pushes the Take page: a `HybridWebView` with the 
 | `beacon` (`url`, `body`) | none | the page-close send (a keepalive fetch in a browser) |
 | none | `hide`, `show` | the app went to the background or shows another screen, and came back |
 | `closed` (`beacons`) | `close` | the form's screen goes away: log `CloseForm` and send the last events |
+| `part` (`id`, `index`, `count`, `text`) | none | a piece of a message over 1 MB |
 | `submitted`, `ready`, `completed` | none | for the app; `ready`: the first question can be answered |
 
-`RecordedSurvey` takes its stream, beacon and page lifecycle from `SURVEY_TRANSPORT` (`forms/src/app/lib/survey-transport.ts`); the embed bundle provides the bridge versions only inside the app, so in a plain browser `ng serve embed` with `?tenant=&token=` calls `/api` directly. The bridge passes only `GET` of the form, `GET .../prior-answers`, `GET` and `POST .../commands`, `PATCH .../submit` and the stream, all under `/api/tenants/{tenant}/forms/by-token/{token}` of the opened form. Everything else gets 403 and a log line. Status 0 means .NET could not reach the server (30 s at most).
+`RecordedSurvey` takes its stream, beacon and page lifecycle from `SURVEY_TRANSPORT` (`forms/src/app/lib/survey-transport.ts`); the embed bundle provides the bridge versions only inside the app, so in a plain browser `ng serve embed` with `?tenant=&token=` calls `/api` directly. The bridge passes only `GET` of the form, `GET .../prior-answers`, `GET` and `POST .../commands`, `PATCH .../submit` and the stream, all under `/api/tenants/{tenant}/forms/by-token/{token}` of the opened form. Everything else gets 403 and a log line. Status 0 means .NET could not reach the server (30 s at most, and 1 s more for each 100 KB sent).
 
 The app's own events replace `visibilitychange` and `pagehide`. `TakePage` calls `SurveyBridge.SetVisible` when the app stops or resumes (`Window.Stopped`, `Window.Resumed`) and when another tab covers the form. On `hide` the page beacons its unsent events and closes the stream; on `show` it opens the stream and loads what is new. When the screen is popped, `CloseAsync` sends `close` and keeps the web view until the page answered `closed` and every beacon it counted has arrived, 2 s at most. The count is needed because messages can overtake each other. A link that arrives while a form is open closes that form first (`PhoneLinks`).
 
-On Android a page-to-.NET message travels URL-encoded in a request header. Messages of 10 KB to 4 MB all arrived on the emulator (WebView 133, up to 0.9 s), far more than the event log accepts in one event (64 KB).
+On Android a page-to-.NET message travels URL-encoded in a request header. Messages of 10 KB to 4 MB all arrived on the emulator (WebView 133, up to 0.9 s). A photo of 5 MB makes a longer one, so `tellNative` splits every message over 1 MB into `part` messages, and `SurveyBridge` puts them together in any order.
 
 The live stream goes through `EagerStream`. Android's HTTP handler wraps an answer in a `BufferedStream`, whose `ReadAsync` holds back its last bytes until more arrive. Without `EagerStream` a signal that crossed the 1 KB buffer of the SSE parser came up to 15 s late, with the next ping.
 
 ## Files, signature and keyboard
 
-- File question: Android's web view opens no file picker by itself. `FileChooser` (`Platforms/Android/`) opens the system picker for the types the question accepts (`FileAccept` in Core), and always answers the web view, also when the person leaves without a file; otherwise the button would stay dead. Taking a photo from the question is not supported; the picker offers pictures already on the phone. An answer over 64 KB is refused by the event log, as on the web, so a file question needs a `maxSize` (the showcase uses 40 KB). Without one, a full-size photo stays first in the send queue: neither it nor any later answer is stored until the submit, which does carry them all.
+- File question: Android's web view opens no file picker by itself. `FileChooser` (`Platforms/Android/`) opens the system picker for the types the question accepts (`FileAccept` in Core), and always answers the web view, also when the person leaves without a file; otherwise the button would stay dead. Taking a photo from the question is not supported; the picker offers pictures already on the phone. A file may be 5 MB at most, as on the web ([large answers](../.github/instructions/survey-json.instructions.md#large-answers)).
 - Signature: works by touch as it is.
 - Keyboard: the web view gets smaller when the keyboard opens, and Chromium then scrolls to the field. That needs both `UseWindowSoftInputModeAdjust(Resize)` in `App` (MAUI resets the manifest's value to "pan") and the `SafeAreaEdges` around the web view in `SurveyPage`.
 
@@ -157,6 +158,7 @@ just mobile-shot name   # screenshot of the device to Mobile/test-results/screen
 | Test | Shows |
 |---|---|
 | `test_list_open_answer_submit` | search in the list, open, answer, submit; `fold(log) == answers` |
+| `test_a_large_photo_is_stored_at_once` | a photo just under 5 MB through the bridge, in the log before the submit |
 | `test_showcase` | an answer to every question of the Feature Showcase by touch, with a file, a signature, ranking and sliders; `fold(log) == answers` |
 | `test_bridge_refuses_an_owner_endpoint` | 403 for owner paths, and no cookie in the page |
 | `test_keyboard_does_not_cover_the_field` | the field is above the keyboard |
@@ -305,7 +307,7 @@ systemctl --user stop inform-emulator   # and to end it
 
 If VS Code Remote-SSH from the emulator host to the dev machine is open, VS Code may already forward port 4200 on the emulator host. Both forwards lead to the same `just dev`, so the app works either way. SSH then gets only the IPv6 side of the port and prints no warning. The app uses the IPv4 side, so it depends on VS Code: if you close VS Code, open the tunnel again.
 
-Checked on 2026-12-24: adb 37.0.1 on both machines, a screenshot through the tunnel, and a request from the emulator to `10.0.2.2:4200` answered by a test server on the dev machine (with the VS Code forward open). `just mobile-check` passes through the tunnel (2.5 minutes, cold start 4.9 s for the debug build), with `just net-dev` and `just fe dev` in place of `just dev` to save memory: the app does not need the auth web app. Not run yet through the tunnel: `just mobile-run`.
+Checked on 2026-12-24: adb 37.0.1 on both machines, a screenshot through the tunnel, and a request from the emulator to `10.0.2.2:4200` answered by a test server on the dev machine (with the VS Code forward open). `just mobile-check` passes through the tunnel (2.5 minutes, cold start 4.9 s for the debug build), with `just net-dev` and `just fe dev` in place of `just dev` to save memory: the app does not need the auth web app. `just mobile-run` works through the tunnel too (2026-12-30): it installed and started the debug app in 31 s, after an earlier build. A memory limit of 3500M is too low for the emulator at full resolution: it was killed 18 s after the boot. Use the 4500M above.
 
 ## Seeing the emulator from a laptop
 

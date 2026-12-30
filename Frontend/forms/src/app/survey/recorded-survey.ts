@@ -8,6 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core'
+import { HttpErrorResponse } from '@angular/common/http'
 import { rxResource } from '@angular/core/rxjs-interop'
 import { firstValueFrom, of } from 'rxjs'
 import { PublicService, type ShareLink } from '@/api/public.service'
@@ -26,6 +27,7 @@ import {
   type PayloadOf,
   type Step,
 } from '@/lib/respondent-commands'
+import { asError } from '@shared/api/http'
 import { ButtonDirective } from '@shared/ui/button'
 import { RecordingNotice } from '@/ui/recording-notice'
 import { EditHistoryPanel } from './edit-history-panel'
@@ -120,6 +122,16 @@ interface Travel {
             </button>
           </div>
         }
+        @if (refused(); as reason) {
+          <p
+            role="alert"
+            data-testid="answers-refused"
+            class="mb-3 rounded-lg border border-red-600 px-3 py-2 text-sm text-red-600"
+          >
+            Your latest answers are not saved yet: {{ reason }} Do not close this page before you
+            press Complete, which sends all your answers.
+          </p>
+        }
         <!-- The stored log must be in place before the model reports ready. -->
         @if (stored.isLoading()) {
           <p class="py-8 text-center text-sm text-[var(--color-muted-foreground)]">
@@ -188,7 +200,16 @@ export class RecordedSurvey {
   private persist = false
   private readonly buffer = new CommandBuffer({
     send: async (events) => {
-      await firstValueFrom(this.api.appendCommands(this.link()!, events))
+      // The server would refuse the same batch again, and it can hold megabytes.
+      if (this.refused()) throw new Error(this.refused())
+      try {
+        await firstValueFrom(this.api.appendCommands(this.link()!, events))
+      } catch (e) {
+        const cause = (e as Error).cause ?? e
+        if (cause instanceof HttpErrorResponse && [400, 413].includes(cause.status))
+          this.refused.set(asError(e).message)
+        throw e
+      }
       this.storedThrough = events.at(-1)!.seq
     },
     pull: () => this.pull(),
@@ -196,6 +217,8 @@ export class RecordedSurvey {
       this.transport.beacon(this.api.commandsUrl(this.link()!), { commands: events }),
   })
 
+  /** Why the server refuses the queue for good, unlike a lost connection or a taken seq. */
+  protected readonly refused = signal('')
   /** The highest seq this page knows to be stored; a pull asks for what comes after it. */
   private storedThrough = -1
   /** How often someone else's events joined the log. */
@@ -341,7 +364,7 @@ export class RecordedSurvey {
     } finally {
       this.syncing = false
     }
-    if (!sent || this.isBehind() || this.submittedSignal) this.syncIn(RETRY_MS)
+    if ((!sent && !this.refused()) || this.isBehind() || this.submittedSignal) this.syncIn(RETRY_MS)
   }
 
   private isBehind() {

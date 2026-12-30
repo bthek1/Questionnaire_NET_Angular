@@ -14,12 +14,16 @@ public sealed record ShareLink(Guid Tenant, Guid Token);
 public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<string> send, Action<string>? log = null, bool slot = false) : IDisposable
 {
     internal static TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(30);
+    // Time for a body: a photo of 5 MB takes a minute on a slow connection.
+    private static TimeSpan SendTimeout(string? body) => RequestTimeout + TimeSpan.FromSeconds((body?.Length ?? 0) / 100_000);
+
     internal TimeSpan CloseTimeout { get; init; } = TimeSpan.FromSeconds(2);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly ConcurrentDictionary<int, CancellationTokenSource> _streams = new();
     private readonly ConcurrentDictionary<string, Task<Answer>> _early = new();
+    private readonly ConcurrentDictionary<int, ConcurrentDictionary<int, string>> _parts = new();
     private readonly CancellationTokenSource _life = new();
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Lock _gate = new();
@@ -141,6 +145,9 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
                 await FetchAsync(message.GetProperty("id").GetInt32(), message.GetProperty("method").GetString()!,
                     message.GetProperty("url").GetString()!, Text(message, "body")).ConfigureAwait(false);
                 break;
+            case "part":
+                if (Whole(message) is { } whole) await HandleAsync(whole).ConfigureAwait(false);
+                break;
             case "closed":
                 CountBeacons(0, message.GetProperty("beacons").GetInt32());
                 break;
@@ -158,6 +165,17 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
                 PageMessage?.Invoke(type ?? "");
                 break;
         }
+    }
+
+    // A long message comes in parts (PART_CHARS in native.ts), in any order. The call that brings
+    // the last one gets the message.
+    private string? Whole(JsonElement part)
+    {
+        var (id, count) = (part.GetProperty("id").GetInt32(), part.GetProperty("count").GetInt32());
+        var parts = _parts.GetOrAdd(id, _ => new());
+        parts[part.GetProperty("index").GetInt32()] = part.GetProperty("text").GetString()!;
+        if (parts.Count < count || !_parts.TryRemove(id, out _)) return null;
+        return string.Concat(Enumerable.Range(0, count).Select(i => parts[i]));
     }
 
     // The requests of RecordedSurvey and the take page: method and path, nothing else.
@@ -214,10 +232,12 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
     private async Task<Answer> RequestAsync(string method, string path, string? body)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
-        timeout.CancelAfter(RequestTimeout);
+        timeout.CancelAfter(SendTimeout(body));
         using var request = new HttpRequestMessage(new HttpMethod(method), path);
         if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
-        using var response = await api.Http.SendAsync(request, timeout.Token).ConfigureAwait(false);
+        using var response = await api.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+        // The answer has begun. A log with photos is long.
+        timeout.CancelAfter(4 * RequestTimeout);
         return new((int)response.StatusCode, await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false));
     }
 
@@ -233,7 +253,7 @@ public sealed class SurveyBridge(ApiConnection api, ShareLink? link, Action<stri
         try
         {
             using var content = new StringContent(body, Encoding.UTF8, "application/json");
-            using var cancel = new CancellationTokenSource(RequestTimeout);
+            using var cancel = new CancellationTokenSource(SendTimeout(body));
             using var _ = await api.Http.PostAsync(target.PathAndQuery, content, cancel.Token).ConfigureAwait(false);
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException)

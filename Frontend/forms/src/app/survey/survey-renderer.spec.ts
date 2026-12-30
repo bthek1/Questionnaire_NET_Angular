@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing'
-import type { Model } from 'survey-core'
+import type { Model, QuestionFileModel, QuestionPanelDynamicModel } from 'survey-core'
+import { ANSWER_TOO_LARGE } from '@/lib/answer-limits'
 import { SurveyRenderer, type ValueChange } from './survey-renderer'
 import type { Step } from '@/lib/respondent-commands'
 
@@ -78,6 +79,66 @@ describe('SurveyRenderer', () => {
     const { model } = setup(json, { readOnly: true })
     expect(model().mode).toBe('display')
     expect(model().showNavigationButtons).toBe(false)
+  })
+
+  describe('files', () => {
+    const file = (chars: number) => ({
+      name: 'a.jpg',
+      type: 'image/jpeg',
+      content: 'x'.repeat(chars),
+    })
+    const MB = 1024 * 1024
+    const question = { type: 'file', name: 'photo', allowMultiple: true }
+    const errors = (q: { errors: { getText(): string }[] }) => q.errors.map((e) => e.getText())
+    const settled = () => new Promise((resolve) => setTimeout(resolve))
+
+    it('refuses a file over 5 MB, unless the form asks for less', () => {
+      const { model } = setup({
+        elements: [question, { type: 'file', name: 'small', maxSize: 2048 }],
+      })
+      for (const [name, size, text] of [
+        ['photo', 5 * MB + 1, '5.00 MB'],
+        ['small', 2049, '2 KB'],
+      ] as const) {
+        const q = model().getQuestionByName(name) as QuestionFileModel
+        q.loadFiles([new File([new Uint8Array(size)], 'a.jpg')])
+        expect(errors(q)).toEqual([`The file size should not exceed ${text}.`])
+        expect(q.isEmpty()).toBe(true)
+      }
+    })
+
+    it('keeps the files it has when one more is too much for the answer', async () => {
+      const { model, changes } = setup({ elements: [question] })
+      const q = model().getQuestionByName('photo') as QuestionFileModel
+      q.value = [file(4 * MB)]
+      q.value = [file(4 * MB), file(4 * MB)]
+      await settled()
+      expect(q.value).toHaveLength(1)
+      expect((model().data as { photo: unknown[] }).photo).toHaveLength(1)
+      expect(changes).toHaveLength(1)
+      expect(errors(q)).toEqual([ANSWER_TOO_LARGE])
+      q.value = [file(10)]
+      await settled()
+      expect(changes).toHaveLength(2)
+    })
+
+    it('does the same inside a dynamic panel', async () => {
+      const { model, changes } = setup({
+        elements: [
+          { type: 'paneldynamic', name: 'items', panelCount: 1, templateElements: [question] },
+        ],
+      })
+      const panel = model().getQuestionByName('items') as QuestionPanelDynamicModel
+      const q = panel.panels[0].getQuestionByName('photo') as QuestionFileModel
+      expect(q.maxSize).toBe(5 * MB)
+      const before = changes.length
+      q.value = [file(4 * MB), file(4 * MB)]
+      await settled()
+      expect(changes).toHaveLength(before)
+      expect(JSON.stringify(model().data).length).toBeLessThan(MB)
+      expect(q.isEmpty()).toBe(true)
+      expect(errors(panel)).toEqual([ANSWER_TOO_LARGE])
+    })
   })
 
   it('scrolls a named question into view and ignores an unknown one', () => {

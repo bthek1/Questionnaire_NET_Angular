@@ -2,6 +2,8 @@ import type { RespondentCommand } from './respondent-commands'
 
 /** Matches RespondentLimits.BatchSize on the backend. */
 export const BATCH_SIZE = 500
+/** A server reads 30 MB of a request at most. A larger command goes alone. */
+export const BATCH_CHARS = 8 * 1024 * 1024
 
 export interface CommandSink {
   send(events: RespondentCommand[]): Promise<void>
@@ -58,13 +60,21 @@ export class CommandBuffer {
 
   /** For page hide: the events stay queued, so a normal flush still sends them later. */
   beacon() {
-    if (this.pending.length) this.sink.beacon(this.pending.slice(0, BATCH_SIZE))
+    if (this.pending.length) this.sink.beacon(this.nextBatch())
+  }
+
+  private nextBatch(): RespondentCommand[] {
+    let chars = 0
+    const end = this.pending.findIndex(
+      (e, i) => i === BATCH_SIZE || ((chars += JSON.stringify(e).length) > BATCH_CHARS && i > 0),
+    )
+    return end < 0 ? [...this.pending] : this.pending.slice(0, end)
   }
 
   private async sendAll(): Promise<boolean> {
     let retries = 0
     while (this.pending.length) {
-      const batch = this.pending.slice(0, BATCH_SIZE)
+      const batch = this.nextBatch()
       try {
         await this.sink.send(batch)
       } catch {
