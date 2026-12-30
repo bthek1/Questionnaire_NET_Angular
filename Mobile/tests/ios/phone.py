@@ -66,7 +66,14 @@ class Phone:
 
     def restart(self) -> None:
         self.driver.terminate_app(BUNDLE)
-        self.driver.activate_app(BUNDLE)
+        try:
+            self.driver.activate_app(BUNDLE)
+        except WebDriverException as e:
+            # The simulator in CI can be too busy to start a process within the 30 s of iOS.
+            if "Timed out attempting to launch app" not in str(e):
+                raise
+            print("the simulator did not start the app in 30 s; once more")
+            self.driver.activate_app(BUNDLE)
 
     def open_link(self, form: dict) -> None:
         url = f"formbuilder://o/{form['tenantId']}/take/{form['shareToken']}"
