@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Times the installed measuring build (just mobile-measure) on the connected phone or emulator:
+"""Times the installed measuring build (-p:Measure=true, Docs/mobile.md) on the connected phone or emulator:
 cold start until the first list, and opening a form until its first question can be answered.
 Needs the servers of just dev on :4200; the phone reaches them through `adb reverse`."""
 
@@ -31,7 +31,7 @@ def marks(until: str, seconds: float = 40) -> list[tuple[int, str]]:
         if any(what == until for _, what in found):
             return found
         time.sleep(0.3)
-    sys.exit(f"no mark {until!r} in {seconds} s: is the build of just mobile-measure installed? {found}")
+    sys.exit(f"no mark {until!r} in {seconds} s: is the measuring build (-p:Measure=true) installed? {found}")
 
 
 def at(found: list[tuple[int, str]], what: str) -> int:

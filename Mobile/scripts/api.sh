@@ -2,7 +2,7 @@
 # Generates the API clients of the endpoints the app uses from Backend/openapi/*.json (Kiota).
 #   scripts/api.sh          write them to src/FormBuilder.Mobile.Core/Api
 #   scripts/api.sh --check  fail if the committed clients differ from the documents
-# A new endpoint for the app: add its path here, then run `just mobile-api`.
+# A new endpoint for the app: add its path here, then run this script.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 openapi=../Backend/openapi
@@ -40,7 +40,7 @@ if [ "${1:-}" = --check ]; then
     # The lock files name their document by a path relative to the output, so they differ here.
     if ! diff -r -x kiota-lock.json src/FormBuilder.Mobile.Core/Api/Form "$out/Form" > /dev/null \
         || ! diff -r -x kiota-lock.json src/FormBuilder.Mobile.Core/Api/Auth "$out/Auth" > /dev/null; then
-        echo "The mobile API clients are out of date. Run: just mobile-api"
+        echo "The mobile API clients are out of date. Run: Mobile/scripts/api.sh"
         exit 1
     fi
     echo "The mobile API clients match Backend/openapi."

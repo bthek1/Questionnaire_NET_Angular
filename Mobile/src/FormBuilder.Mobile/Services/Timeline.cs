@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace FormBuilder.Mobile.Services;
 
-// Time marks in the phone's log, only in the build of `just mobile-measure` (Mobile/scripts/measure.py).
+// Time marks in the phone's log, only in the measuring build (Mobile/scripts/measure.py).
 // The clock is Android's time since boot, so a mark compares with the start of the process.
 public static class Timeline
 {

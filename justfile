@@ -191,14 +191,14 @@ api-types:
     dotnet build {{net_auth}} -v q --nologo -p:OpenApiGenerateDocumentsOnBuild=true
     dotnet build {{net_api}} -v q --nologo -p:OpenApiGenerateDocumentsOnBuild=true
     just fe api-types
-    just mobile-api
+    {{mobile_dir}}/scripts/api.sh
 
 # Fail if the types of the web or the mobile app differ from the committed OpenAPI documents (the backend
 # test Openapi_document_matches_the_committed_file guards the document itself)
 [group('dotnet')]
 api-types-check:
     just fe api-types:check
-    just mobile-api-check
+    {{mobile_dir}}/scripts/api.sh --check
 
 # Time the list endpoints on 10,000 forms, in a throwaway database. Needs Postgres (`just db-up`)
 [group('dotnet')]
@@ -316,37 +316,10 @@ mobile_dir := "Mobile"
 mobile_app := "src/FormBuilder.Mobile"
 mobile_tfm := "net11.0-android"
 
-# Install the .NET 11 SDK, maui-android, OpenJDK 21, the Android SDK and the emulator (no sudo)
-[group('mobile')]
-mobile-setup:
-    {{mobile_dir}}/scripts/setup.sh
-
 # Build the survey bundle (Frontend/embed) that the app shows in its web view
-[group('mobile')]
+[private]
 mobile-embed:
     just fe exec ng build embed
-
-# Build the Android app (debug), with a fresh survey bundle
-[group('mobile')]
-mobile-build: mobile-embed
-    cd {{mobile_dir}} && dotnet build {{mobile_app}} -f {{mobile_tfm}} -v q --nologo
-
-# Build a release package for phones: just mobile-release https://forms.example.com. Signed with the key of just mobile-signing-key, if there is one
-[group('mobile')]
-mobile-release server: mobile-embed
-    {{mobile_dir}}/scripts/release.sh {{server}}
-
-# Make the key that signs release packages, outside the repository, and show how to give it to CI
-[group('mobile')]
-mobile-signing-key:
-    {{mobile_dir}}/scripts/signing-key.sh
-
-# Start and open times of a release build on the connected phone or emulator (needs just dev). x64 for an emulator: just mobile-measure android-x64
-[group('mobile')]
-mobile-measure rid="android-arm64": mobile-embed
-    cd {{mobile_dir}} && dotnet build {{mobile_app}} -f {{mobile_tfm}} -c Release -m:1 -r {{rid}} -p:Measure=true -p:ServerUrl=http://localhost:4200 -v q --nologo
-    $HOME/Android/Sdk/platform-tools/adb install -r {{mobile_dir}}/{{mobile_app}}/bin/Release/{{mobile_tfm}}/{{rid}}/io.github.bthek1.inform-Signed.apk
-    {{mobile_dir}}/scripts/measure.py
 
 # Unit tests of FormBuilder.Mobile.Core and of the survey bundle, under the test lock
 [group('mobile')]
@@ -354,55 +327,18 @@ mobile-test:
     cd {{mobile_dir}} && {{test_lock}} dotnet test tests/FormBuilder.Mobile.Tests --nologo -v q
     {{test_lock}} just fe exec ng test embed --watch=false
 
-# The Core tests against real APIs: starts AuthApi on :8110 and FormApi on :8010, under the lock
-[group('mobile')]
-mobile-test-live:
-    {{test_lock}} {{mobile_dir}}/scripts/test-live.sh
-
-# Start the emulator without a window and wait for it to boot; Ctrl+C stops it
-[group('mobile')]
-mobile-emulator:
-    {{mobile_dir}}/scripts/emulator.sh
-
-# Core tests with line coverage (Kiota code excluded), and a per-file table. Target: 90%
-[group('mobile')]
-mobile-coverage:
-    rm -rf {{mobile_dir}}/test-results/coverage
-    cd {{mobile_dir}} && {{test_lock}} dotnet test tests/FormBuilder.Mobile.Tests --nologo -v q --collect:"XPlat Code Coverage" --results-directory test-results/coverage -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ExcludeByAttribute=GeneratedCodeAttribute
-    uv run --no-project --with rich {{mobile_dir}}/scripts/coverage.py {{mobile_dir}}/test-results/coverage
-
 # Build, install and start the app on the running emulator or phone
 [group('mobile')]
 mobile-run: mobile-embed
     cd {{mobile_dir}} && dotnet build {{mobile_app}} -t:Run -f {{mobile_tfm}} -v q --nologo
 
-# Check the debug app on the running emulator: form list, APIs, live stream, survey, share links, background and return, batteries (needs just dev on :4200). One part: just mobile-check --only batteries
+# Start the emulator on the SSH host emulator-host, open the tunnel, then build, install and start the app (needs just dev). Safe to run again after a change
 [group('mobile')]
-[positional-arguments]
-mobile-check *args: mobile-embed
-    cd {{mobile_dir}} && dotnet build {{mobile_app}} -f {{mobile_tfm}} -r android-x64 -p:EmbedAssembliesIntoApk=true -v q --nologo
-    {{mobile_dir}}/scripts/seed.sh http://localhost:4200
-    python3 {{mobile_dir}}/scripts/device.py {{mobile_dir}}/{{mobile_app}}/bin/Debug/{{mobile_tfm}}/android-x64/io.github.bthek1.inform-Signed.apk --server http://10.0.2.2:4200 --live "$@"
+mobile-remote:
+    {{mobile_dir}}/scripts/remote.sh start
+    just mobile-run
 
-# Appium tests (Mobile/tests/device) of the app that just mobile-check installed: every question type, file picker, signature, keyboard, jump back, live updates (needs just dev on :4200). Some of them: just mobile-appium -k "live or jump"
+# Stop the emulator and the tunnel of just mobile-remote
 [group('mobile')]
-[positional-arguments]
-mobile-appium *args:
-    {{test_lock}} {{mobile_dir}}/scripts/appium.sh "$@"
-
-# Save the screen of the emulator or phone: just mobile-shot health
-[group('mobile')]
-mobile-shot name:
-    mkdir -p {{mobile_dir}}/test-results/screenshots
-    ${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb exec-out screencap -p > {{mobile_dir}}/test-results/screenshots/{{name}}.png
-    @echo {{mobile_dir}}/test-results/screenshots/{{name}}.png
-
-# Regenerate the mobile API clients from Backend/openapi (just api-types does it too)
-[group('mobile')]
-mobile-api:
-    {{mobile_dir}}/scripts/api.sh
-
-# Fail if the mobile API clients differ from Backend/openapi
-[group('mobile')]
-mobile-api-check:
-    {{mobile_dir}}/scripts/api.sh --check
+mobile-remote-stop:
+    {{mobile_dir}}/scripts/remote.sh stop

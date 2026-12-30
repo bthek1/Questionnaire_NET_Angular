@@ -52,7 +52,7 @@
 		<SurveyBundle>$(MSBuildThisFileDirectory)../../../Frontend/dist/embed/browser/</SurveyBundle>
 	</PropertyGroup>
 
-	<!-- A release build that logs time marks and may talk to `just dev` over plain http: just mobile-measure. -->
+	<!-- A release build that logs time marks and may talk to `just dev` over plain http: Docs/mobile.md, "Speed". -->
 	<PropertyGroup Condition="'$(Measure)' == 'true'">
 		<DefineConstants>$(DefineConstants);MEASURE</DefineConstants>
 	</PropertyGroup>

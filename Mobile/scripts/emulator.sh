@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the emulator of `just mobile-setup` without a window, waits until Android has booted,
+# Starts the emulator of `Mobile/scripts/setup.sh` without a window, waits until Android has booted,
 # and stops it when this script ends (Ctrl+C). Watch it from a laptop with scrcpy: Docs/mobile.md.
 set -euo pipefail
 android_home=${ANDROID_HOME:-$HOME/Android/Sdk}

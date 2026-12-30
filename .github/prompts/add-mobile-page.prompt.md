@@ -10,7 +10,7 @@ Rules are in [maui.instructions.md](../instructions/maui.instructions.md), the p
 
 ## Steps
 
-1. **Endpoint**: if the app does not call it yet, add its path to `Mobile/scripts/api.sh` and run `just mobile-api`.
+1. **Endpoint**: if the app does not call it yet, add its path to `Mobile/scripts/api.sh` and run that script.
 
 2. **View model** in `Mobile/src/FormBuilder.Mobile.Core/<area>/`, with its xUnit tests in `Mobile/tests/FormBuilder.Mobile.Tests/`:
    - A list derives from `ListViewModel`, a screen with fields from `AccountForm`. Another one follows [BatteryViewModel.cs](../../Mobile/src/FormBuilder.Mobile.Core/Batteries/BatteryViewModel.cs).
@@ -27,4 +27,4 @@ Rules are in [maui.instructions.md](../instructions/maui.instructions.md), the p
 
 6. **Docs**: a row in the table "What the app does" in [Docs/mobile.md](../../Docs/mobile.md).
 
-7. **Verify**: run `just mobile-test`, `just mobile-build` and `just lint`, then `just mobile-check` and `just mobile-appium -k every_screen` with an emulator. Look at the pictures of the new screen in light, dark and large text. Fix every error.
+7. **Verify**: run `just mobile-test`, `just lint` and `just build`, then with an emulator the device check ([Docs/mobile.md](../../Docs/mobile.md#commands-without-a-recipe)) and `Mobile/scripts/appium.sh -k every_screen`, under the test lock. Look at the pictures of the new screen in light, dark and large text. Fix every error.

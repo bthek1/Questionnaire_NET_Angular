@@ -66,22 +66,14 @@ just audit-report   # change history (command_log) rows and bytes per tenant, pe
 `Mobile/` holds the MAUI 11 app (issue #29). `Mobile/global.json` selects the SDK of the mobile workloads and the root `global.json` the one of the backend (which targets .NET 10), so run every mobile command from `Mobile/` (the recipes do). Details, the emulator in an LXC container or on another machine over an SSH tunnel, and scrcpy: [Docs/mobile.md](Docs/mobile.md).
 
 ```bash
-just mobile-setup      # .NET 11 SDK, maui-android, OpenJDK 21, Android SDK, emulator (no sudo, safe to run again)
-just mobile-build      # survey bundle (ng build embed) + debug Android build
+just mobile-run        # build, install and start the app on the running emulator or phone
 just mobile-test       # Core xUnit tests + survey bundle specs, under the test lock
-just mobile-test-live  # Core tests against own AuthApi :8110 and FormApi :8010
-just mobile-coverage   # Core line coverage table (96.1% at last run, target 90%)
-just mobile-api        # regenerate the Kiota clients; just mobile-api-check fails on drift
-just mobile-emulator   # headless emulator (needs /dev/kvm; without it, use an emulator on another machine over SSH); just mobile-run installs and starts the app
-just mobile-check      # the app on the emulator: form list, APIs, live stream, survey, share links, sign-in screen, background and return, batteries (needs just dev; --only batteries for that part)
-just mobile-release <server>   # signed release package (https server only); just mobile-signing-key makes the key, outside the repository
-just mobile-appium     # Appium tests of the installed app: every question type, file, signature, keyboard, jump back, live updates, sign-up to sign-out, private forms, names and sizes of controls, large text, landscape (needs just dev); the sign-up test leaves one account behind per run
-just mobile-measure    # cold start and open times of a release build on the connected phone, step by step (android-x64 for an emulator; needs just dev)
+just mobile-remote     # emulator on the SSH host emulator-host + tunnel + mobile-run (needs just dev); again after a change; just mobile-remote-stop ends both
 ```
 
 - iOS builds only on macOS: the CI job `ios` (`mobile.yml`) builds it and runs `Mobile/tests/ios/` on a simulator. The CI job `release` makes the signed Android package once its secrets are set ([Docs/mobile.md](Docs/mobile.md#release-packages)).
-- Run `just mobile-check` before `just mobile-appium`: it installs a package that starts on its own. The package of `just mobile-build` leaves the assemblies out and crashes after a plain `adb install`.
-- The release build (`just mobile-release <server>`) runs with `-m:1`: the trimmer was OOM-killed (exit 137) beside other work.
+- The rest has no recipe: setup, API clients, coverage (96.1% at last run, target 90%), the device check, the Appium tests, release packages and speed. Commands: [Docs/mobile.md](Docs/mobile.md#commands-without-a-recipe). Run the device check before `Mobile/scripts/appium.sh`: it installs a package that starts on its own. A plain debug build leaves the assemblies out and crashes after `adb install`.
+- The release build (`Mobile/scripts/release.sh <server>`) runs with `-m:1`: the trimmer was OOM-killed (exit 137) beside other work.
 - The generated clients in `Mobile/src/FormBuilder.Mobile.Core/Api/` are never edited by hand. A new endpoint for the app goes in the path list of `Mobile/scripts/api.sh`.
 
 > **Repo layout**: the root `package.json` and `pnpm-workspace.yaml` delegate to the single `Frontend` package. `pnpm-workspace.yaml` also registers the `survey-angular-ui` patch.
