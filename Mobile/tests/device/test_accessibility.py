@@ -83,6 +83,9 @@ def test_every_screen_has_names_and_large_targets(driver, appearance, screen, se
     screen.sign_in(EMAIL, PASSWORD)
     look("account", lambda: screen.text("Email not confirmed."))
     look("own-forms", lambda: screen.tab("Forms").text("Your organisation"))
+    screen.tap(lambda: driver.find_elements(AppiumBy.XPATH, '//*[contains(@resource-id, "sync-status") or @content-desc="sync-status"]'))
+    look("sync", lambda: screen.text("Last sync"))
+    driver.back()
 
     s = open_form(driver, form)
     # A web view shares its content with accessibility services a moment after it draws it.

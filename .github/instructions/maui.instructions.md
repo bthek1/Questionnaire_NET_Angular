@@ -33,6 +33,15 @@ Overview, commands and the emulator setup: [Docs/mobile.md](../../Docs/mobile.md
 - `RecordedSurvey` reaches the server outside `HttpClient` only through `SURVEY_TRANSPORT`. Never call `fetch` or `EventSource` in survey code: in the app they would bypass the bridge. The same goes for `document.hidden`: the app says when a form is hidden (`SurveyBridge.SetVisible`).
 - A page that shows a form derives from `SurveyPage`, which does the following. A page that owns a `SurveyBridge` calls `SetVisible` when it leaves the screen or the app stops, and `await CloseAsync()` when it is popped. Its web view needs `HandlerDisconnectPolicy.Manual`, and is disconnected only after `CloseAsync`: until then it still sends its last events.
 
+- Unsent commands: only one side sends the commands of a form, the open page or the `Outbox`. A page with a `SurveyBridge` gives it the `Outbox`, which then leaves the form alone. Never delete an unsent command that the server refused ([Docs/mobile.md](../../Docs/mobile.md#unsent-answers)).
+- `CommandMerge` (Core) and `mergeCommands` (`lib/merge-commands.ts`) are one rule in two languages. Change them together, with a case in `testdata/merge-commands.json`.
+- `OfflineStore` never throws: a failed read or write sets `Failed`, and the app goes on online. A change of its tables is a new entry in `Migrations`; never edit one that was released.
+- What the survey page needs to open (a new GET, or a new field of the form) must also come from `SurveyBridge.SavedAsync`, or the form no longer opens offline. Private forms are never stored.
+- `SyncService` starts every sync. Do not call `Outbox.RunAsync` or `Downloader.RunAsync` from a page. A new page gets the sync bar from its style: never set `Shell.TitleView`.
+- A request outside `ApiConnection.Http` does not count for `ServerReach`. Code that gives up waiting for the server on its own calls `Reach.Report(true)`.
+- `Reach.Patience` is one value for all tests: a test class that changes it is in `PatienceCollection`.
+- In a test, never compare a tuple that holds a list with `Assert.Equal`: it compares the lists by reference.
+
 ## Tests
 
 - Core: xUnit in `Mobile/tests/FormBuilder.Mobile.Tests/`, with `FakeHandler` for HTTP and `MemoryStore` for secrets. Assert the exact text a user sees.

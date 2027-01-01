@@ -120,6 +120,23 @@ public record RespondentCommandDto(int Seq, string Command, DateTime At, JsonEle
             VisitorIdentity.Code(scope, e.VisitorId), e.VisitorId is not null && e.VisitorId == caller);
 }
 
+// What a phone needs to know which forms and definitions it has to load (issue #32).
+public record OfflineManifestDto(List<OfflineTypeDto> Types, List<OfflineFormDto> Forms, List<Guid> UnreadTenants);
+
+// Version: when the type last changed.
+public record OfflineTypeDto(Guid Id, Guid TenantId, string Title, DateTime Version);
+
+// Seq: the newest command of its log, null before the first.
+public record OfflineFormDto(Guid Token, Guid TenantId, Guid FormTypeId, string Name, DateTime CreatedAt, DateTime? StartedAt, int? Seq);
+
+// Later: the type ids and tokens that did not fit into this answer.
+public record OfflineContentDto(List<OfflineTypeContentDto> Types, List<OfflineFormContentDto> Forms, List<Guid> Later, List<Guid> UnreadTenants);
+
+public record OfflineTypeContentDto(Guid Id, DateTime Version, JsonElement FormJson);
+
+// Complete: false when the log goes on after these commands.
+public record OfflineFormContentDto(Guid Token, List<RespondentCommandDto> Commands, bool Complete);
+
 // A live stream message: the latest stored seq, or null when unknown. Submitted: the form is
 // closed, and the stream ends.
 public record FormSignalDto(int? Seq, bool Submitted);

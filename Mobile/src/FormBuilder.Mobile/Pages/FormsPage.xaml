@@ -25,6 +25,7 @@
                             Title="{Binding Name}"
                             Detail="{Binding TypeTitle}"
                             IsPrivate="{Binding IsPrivate}"
+                            Unsent="{Binding Unsent}"
                             Status="{Binding Status}"
                             StatusText="{Binding StatusLabel}"
                             Command="{Binding OpenCommand, Source={RelativeSource AncestorType={x:Type lists:FormListViewModel}}, x:DataType=lists:FormListViewModel}"

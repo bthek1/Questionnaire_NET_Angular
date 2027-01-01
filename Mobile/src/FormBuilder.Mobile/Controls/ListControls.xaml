@@ -8,6 +8,12 @@
 
     <VerticalStackLayout Spacing="8">
         <Label
+            AutomationId="list-saved"
+            Text="{Binding SavedNotice}"
+            IsVisible="{Binding HasSavedNotice}"
+            FontSize="13"
+            TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray300}}" />
+        <Label
             AutomationId="list-intro"
             Text="{Binding Intro}"
             IsVisible="{Binding HasTenant}"

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="2378" viewBox="0 0 1680 2378" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="2412" viewBox="0 0 1680 2412" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/>
@@ -20,7 +20,7 @@
       .link { fill: none; stroke: #8b949e; stroke-width: 1.4; }
     </style>
   </defs>
-  <rect width="1680" height="2378" fill="#0d1117"/>
+  <rect width="1680" height="2412" fill="#0d1117"/>
   <text x="20" y="36" class="h1">Form Builder: architecture</text>
   <text x="20" y="55" class="sub">Two Angular apps on one origin (Forms at /, the auth app under /auth/) call two ASP.NET Core APIs over HTTP: AuthApi for accounts (/api/auth) and FormApi for the rest. A MAUI phone app calls the same APIs. Updated on 2026-12-24.</text>
   <text x="20" y="73" class="sub">AuthApi has one PostgreSQL database. FormApi has a catalog and one database per tenant. RabbitMQ (optional) carries messages between them. The lower lane follows the form event log.</text>
@@ -166,7 +166,7 @@
   <text x="700" y="493" class="mono">/{id} (PATCH: types only)</text>
   <text x="567" y="510" class="mono grp">/api/public, /api/tenants/{tenant}</text>
   <text x="580" y="527" class="mono">GET</text>
-  <text x="700" y="527" class="mono pub">/public: lists of every tenant</text>
+  <text x="700" y="527" class="mono pub">/public: lists, /offline (+ POST)</text>
   <text x="580" y="544" class="mono">GET POST</text>
   <text x="700" y="544" class="mono pub">/forms, /batteries</text>
   <text x="580" y="561" class="mono">GET</text>
@@ -636,7 +636,7 @@
   </g>
 
   <!-- ============ Mobile app ============ -->
-  <rect x="20" y="2146" width="1640" height="212" rx="10" fill="#1f1629" stroke="#d2a8ff" stroke-width="1.5"/>
+  <rect x="20" y="2146" width="1640" height="246" rx="10" fill="#1f1629" stroke="#d2a8ff" stroke-width="1.5"/>
   <text x="35" y="2172" class="col" fill="#d2a8ff">Mobile app: .NET MAUI 11, a client portal (issue #29)</text>
   <text x="35" y="2189" class="colsub">Mobile/: sign in, and complete forms and batteries. It creates and edits nothing</text>
   <rect x="35" y="2206" width="310" height="118" rx="6" class="box" stroke="#d2a8ff" stroke-width="1"/>
@@ -673,4 +673,6 @@
   <text x="1411" y="2282" class="mono dim">called by Core only</text>
   <path d="M531,2326 V2343 H1519 V2327" class="link" marker-end="url(#arrow)"/>
   <text x="880" y="2339" class="lbl">HTTP + JSON, SSE, with the cookies of the app</text>
+  <text x="47" y="2368" class="mono">Offline (issue #32): OfflineStore, encrypted SQLite with every open public form and what waits to be sent.</text>
+  <text x="47" y="2384" class="mono dim">SyncService: Outbox (commands, then the submit), then Downloader (/api/public/offline). Its state is in the top bar</text>
 </svg>

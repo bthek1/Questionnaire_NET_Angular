@@ -1,12 +1,13 @@
 using FormBuilder.Mobile.Core;
 using FormBuilder.Mobile.Core.Api;
 using FormBuilder.Mobile.Core.Bridge;
+using FormBuilder.Mobile.Core.Offline;
 
 namespace FormBuilder.Mobile.Pages;
 
 // One form.
-public sealed class TakePage(Connections connections, ISettings settings, BuildInfo build, INavigator navigator)
-	: SurveyPage(connections, settings, build, navigator), IQueryAttributable
+public sealed class TakePage(Connections connections, ISettings settings, BuildInfo build, INavigator navigator, Outbox outbox)
+	: SurveyPage(connections, settings, build, navigator, outbox), IQueryAttributable
 {
 	public const string Route = "take";
 

@@ -3,10 +3,11 @@ using CommunityToolkit.Mvvm.Input;
 using FormBuilder.Mobile.Core.Api;
 using FormBuilder.Mobile.Core.Api.Form.Models;
 using FormBuilder.Mobile.Core.Bridge;
+using FormBuilder.Mobile.Core.Offline;
 
 namespace FormBuilder.Mobile.Core.Lists;
 
-public sealed record FormRow(string Name, string TypeTitle, FormStatus Status, Guid? TenantId, Guid? ShareToken, bool IsPrivate = false)
+public sealed record FormRow(string Name, string TypeTitle, FormStatus Status, Guid? TenantId, Guid? ShareToken, bool IsPrivate = false, string Unsent = "")
 {
     public string StatusLabel => Status.Label();
 
@@ -25,7 +26,7 @@ public sealed record FormRow(string Name, string TypeTitle, FormStatus Status, G
 // The forms of the own organisation, or the public forms of every organisation, as /forms shows
 // them to an owner and to a visitor; or with a Tenant those
 // of one, as /o/<tenant>/forms does.
-public sealed partial class FormListViewModel(Connections connections, ISettings settings, BuildInfo build, INavigator navigator)
+public sealed partial class FormListViewModel(Connections connections, ISettings settings, BuildInfo build, INavigator navigator, OfflineStore? store = null)
     : ListViewModel(connections, settings, build)
 {
     public static IReadOnlyList<Choice> Statuses { get; } =
@@ -81,6 +82,42 @@ public sealed partial class FormListViewModel(Connections connections, ISettings
         if (cancel.IsCancellationRequested) return null;
         foreach (var dto in result?.Items ?? []) Items.Add(FormRow.From(dto));
         return result?.Total;
+    }
+
+    private DateTimeOffset? _savedAt;
+
+    protected override async Task<bool> HasSavedAsync()
+    {
+        _savedAt = store is null ? null : (await store.LastSyncAsync(Server))?.At;
+        return _savedAt is not null;
+    }
+
+    protected override async Task<int?> LoadSavedRowsAsync(int page)
+    {
+        var tenant = Tenant ?? (IsOwn ? Session.User?.TenantId : null);
+        var saved = await store!.SavedFormsAsync(Server, new(tenant, Search, Status.Value, Sort.Value), page, PageSize);
+        foreach (var form in saved.Forms)
+            Items.Add(new(form.Name is "" ? "\u2014" : form.Name, form.TypeTitle, form.IsStarted ? FormStatus.InProgress : FormStatus.Pending, form.Link.Tenant, form.Link.Token));
+        var missing = Status.Value == FormStatus.Submitted.Query() ? " Submitted forms need a connection." : IsOwn ? " Private forms need a connection." : "";
+        SavedNotice = $"Offline. These forms were saved on this phone on {_savedAt!.Value.ToLocalTime():d MMM, HH:mm}.{missing}";
+        return saved.Total;
+    }
+
+    // Rows whose answers the server does not have yet.
+    protected override async Task<bool> MarkWaitingAsync()
+    {
+        if (store is null) return false;
+        var unsent = (await store.UnsentFormsAsync(Server)).ToDictionary(f => f.Link.Token, f => f.Problem is null ? "Waiting to send" : "Needs attention");
+        var wasSent = false;
+        for (var i = 0; i < Items.Count; i++)
+        {
+            var row = Items[i];
+            var text = unsent.GetValueOrDefault(row.ShareToken ?? Guid.Empty, "");
+            if (row.Unsent == text) continue;
+            Items[i] = row with { Unsent = text };
+            wasSent |= text == "";
+        }
+        return wasSent;
     }
 
     [RelayCommand]

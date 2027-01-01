@@ -54,6 +54,16 @@ public record RespondentCommandInput(
     // the generated frontend types cannot use. The handler reports a missing payload.
     JsonElement Payload);
 
+// At most 100 of each: with their sizes the database reads them all, also what does not fit.
+public record OfflineContentRequest(
+    [Required, MaxLength(100)] List<OfflineTypeRef>? Types,
+    [Required, MaxLength(100)] List<OfflineFormRef>? Forms);
+
+public record OfflineTypeRef([Required] Guid? Tenant, [Required] Guid? Id);
+
+// After: the newest command that the phone has, null for none.
+public record OfflineFormRef([Required] Guid? Tenant, [Required] Guid? Token, int? After = null);
+
 // Guesses until measured against real forms: the share token is the only protection
 // on the append endpoint, so these stop one link from filling the table.
 public static class RespondentLimits

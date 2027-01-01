@@ -11,7 +11,10 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <!-- The offline store. SQLite3MC encrypts the file; Microsoft.Data.Sqlite alone cannot. -->
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="11.0.1" />
     <PackageReference Include="Microsoft.Kiota.Bundle" Version="2.2.0" />
+    <PackageReference Include="SQLite3MC.PCLRaw.bundle" Version="2.8.0" />
   </ItemGroup>
 
 </Project>

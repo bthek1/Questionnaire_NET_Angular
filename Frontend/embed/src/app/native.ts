@@ -1,5 +1,7 @@
 import { Injectable, InjectionToken, inject } from '@angular/core'
 import type { ShareLink } from '@/api/public.service'
+import type { RespondentCommand } from '@/lib/respondent-commands'
+import type { UnsentChange } from '@/lib/survey-transport'
 
 /** The object that the MAUI HybridWebView puts on `window`. Missing in a plain browser. */
 interface HybridWebView {
@@ -20,20 +22,38 @@ export type ToNative =
   | { type: 'completed'; data: object }
   | { type: 'submitted' }
   | { type: 'sign-in' }
-  | { type: 'http'; id: number; method: string; url: string; body?: string }
+  /** `saves`: how many `unsent` messages came before it, because it can overtake them. */
+  | { type: 'http'; id: number; method: string; url: string; saves: number; body?: string }
   | { type: 'beacon'; url: string; body: string }
   | { type: 'stream-open'; id: number; url: string }
   | { type: 'stream-close'; id: number }
-  | { type: 'closed'; beacons: number }
+  | ({ type: 'unsent'; n: number; link: ShareLink } & UnsentChange)
+  | { type: 'unsent-load'; n: number; link: ShareLink }
+  | { type: 'closed'; beacons: number; saves: number }
   | { type: 'part'; id: number; index: number; count: number; text: string }
+
+/**
+ * A form completed on this phone. `saved`: it waits until the server is in reach. `review`: others
+ * changed it first, so the person completes it again.
+ */
+export type SubmitState = 'saved' | 'sent' | 'review'
 
 /** What the app tells the page. */
 export type FromNative =
-  | { type: 'open'; link: ShareLink | null; slot: boolean; signedIn: boolean }
+  | {
+      type: 'open'
+      link: ShareLink | null
+      slot: boolean
+      signedIn: boolean
+      state?: SubmitState | null
+    }
+  /** What came of a completed form that had to wait. Null: refused, so the form opens again. */
+  | { type: 'submit'; state: SubmitState | null }
   | { type: 'signed-in' }
   | { type: 'http'; id: number; status: number; body: string }
   | { type: 'signal'; id: number; seq: number | null; submitted: boolean }
   | { type: 'stream-closed'; id: number }
+  | { type: 'unsent'; n: number; commands: RespondentCommand[] }
   | { type: 'show' | 'hide' | 'close' }
 
 /**
@@ -66,6 +86,7 @@ export class NativeChannel {
   private readonly listeners = new Set<(message: FromNative) => void>()
   private lastId = 0
   private beacons = 0
+  private saves = 0
   private isHidden = false
 
   constructor() {
@@ -77,8 +98,9 @@ export class NativeChannel {
         this.isHidden = message.type === 'hide'
       }
       for (const listener of [...this.listeners]) listener(message)
-      // Messages can overtake each other on the way to .NET, so it waits for this many beacons.
-      if (message.type === 'close') this.send({ type: 'closed', beacons: this.beacons })
+      // Messages can overtake each other on the way to .NET, so it waits for this many.
+      if (message.type === 'close')
+        this.send({ type: 'closed', beacons: this.beacons, saves: this.saves })
     })
   }
 
@@ -94,6 +116,15 @@ export class NativeChannel {
 
   nextId() {
     return ++this.lastId
+  }
+
+  get saveCount() {
+    return this.saves
+  }
+
+  /** Numbers the `unsent` messages without a gap: .NET puts them back in this order. */
+  nextSave() {
+    return ++this.saves
   }
 
   send(message: ToNative) {

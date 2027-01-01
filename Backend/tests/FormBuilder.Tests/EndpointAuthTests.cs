@@ -44,6 +44,9 @@ public class EndpointAuthTests(PostgresFixture fx) : ApiTest(fx)
         "GET /api/public/forms/counts",
         "GET /api/public/batteries",
         "GET /api/public/form-types/options",
+        "GET /api/public/offline",
+        // Reads only.
+        "POST /api/public/offline/content",
         "GET /api/public/battery-types/options",
         "GET /api/tenants/{tenant:guid}/forms",
         "GET /api/tenants/{tenant:guid}/forms/counts",

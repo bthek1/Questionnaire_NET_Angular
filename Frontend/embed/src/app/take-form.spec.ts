@@ -1,9 +1,10 @@
+import { HttpErrorResponse } from '@angular/common/http'
 import { makeInstance, makeType } from '@/testing/fixtures'
 import { renderPage } from '@/testing/page'
 import { RecordedSurvey } from '@/survey/recorded-survey'
 import type { Form } from '@/types'
 import { NativeChannel } from './native'
-import { TakeForm } from './take-form'
+import { TakeForm, isRefusal } from './take-form'
 
 const BY_TOKEN = '/tenants/org/forms/by-token/tok'
 const COMMANDS = `${BY_TOKEN}/commands`
@@ -38,6 +39,16 @@ async function setup(q: Form | number = instance(), slot = false, canSignIn = fa
   return { ...page, send }
 }
 
+describe('isRefusal', () => {
+  it('knows an answer of the server from a lost one, with and without the interceptor', () => {
+    const answer = (status: number) => new HttpErrorResponse({ status })
+    expect(isRefusal(answer(404))).toBe(true)
+    expect(isRefusal(new Error('Not found', { cause: answer(404) }))).toBe(true)
+    expect([0, 502].map((status) => isRefusal(answer(status)))).toEqual([false, false])
+    expect(isRefusal(undefined)).toBe(false)
+  })
+})
+
 describe('TakeForm', () => {
   afterEach(() => vi.restoreAllMocks())
 
@@ -53,6 +64,17 @@ describe('TakeForm', () => {
     expect(text()).toContain('If it belongs to your organisation, sign in to open it.')
     button('Sign in')[0].click()
     expect(send).toHaveBeenCalledWith({ type: 'sign-in' })
+  })
+
+  it('says when the server does not answer, and tries again', async () => {
+    const { text, button, respond, settle } = await setup(503)
+    expect(text()).toContain('The server does not answer.')
+    expect(text()).not.toContain('Form not found.')
+    button('Try again')[0].click()
+    await settle()
+    await respond('GET', `${BY_TOKEN}/prior-answers`, { answers: {} })
+    await respond('GET', BY_TOKEN, instance())
+    expect(text()).toContain('Mood Check')
   })
 
   it('says when the form is already submitted', async () => {
@@ -106,5 +128,51 @@ describe('TakeForm', () => {
     await respond('GET', BY_TOKEN, instance())
     expect(text()).toContain('Something went wrong submitting your response.')
     expect(send).not.toHaveBeenCalledWith({ type: 'submitted' })
+  })
+
+  const SAVED = { savedOnPhone: true }
+
+  it('says that a form completed without the server is saved, and thanks once it was sent', async () => {
+    const { survey, respond, text, settle, send, fixture } = await setup()
+    survey()!.complete.emit({ mood: 4 })
+    await settle()
+    await respond('POST', COMMANDS)
+    await respond('PATCH', `${BY_TOKEN}/submit`, SAVED)
+    expect(text()).toContain('Saved on this phone')
+    expect(text()).toContain('It will be sent when you are online.')
+    expect(survey()).toBeUndefined()
+    expect(send).not.toHaveBeenCalledWith({ type: 'submitted' })
+    fixture.componentRef.setInput('state', 'sent')
+    await settle()
+    expect(text()).toContain('Thank you!')
+  })
+
+  it('as a battery slot opens the next form only after the saved one was sent', async () => {
+    const { survey, respond, text, settle, send, fixture } = await setup(instance(), true)
+    survey()!.complete.emit({ mood: 4 })
+    await settle()
+    await respond('POST', COMMANDS)
+    await respond('PATCH', `${BY_TOKEN}/submit`, SAVED)
+    expect(text()).toContain('Then the next form opens.')
+    expect(send).not.toHaveBeenCalledWith({ type: 'submitted' })
+    fixture.componentRef.setInput('state', 'sent')
+    await settle()
+    expect(send.mock.calls.filter(([m]) => m.type === 'submitted')).toHaveLength(1)
+  })
+
+  it('opens a waiting form as saved without asking for it', async () => {
+    vi.spyOn(NativeChannel.prototype, 'send').mockImplementation(() => undefined)
+    const link = { tenant: 'org', token: 'tok' }
+    const page = await renderPage(TakeForm, { link, state: 'saved' }, [RecordedSurvey])
+    expect(page.text()).toContain('Saved on this phone')
+    page.http.expectNone(() => true)
+  })
+
+  it('asks to complete a form again that others changed', async () => {
+    const { text, settle, fixture } = await setup()
+    expect(text()).not.toContain('complete it again')
+    fixture.componentRef.setInput('state', 'review')
+    await settle()
+    expect(text().replace(/\s+/g, ' ')).toContain('Check the answers and complete it again.')
   })
 })

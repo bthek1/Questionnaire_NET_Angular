@@ -21,7 +21,7 @@ class Server:
 
     def call(self, method: str, path: str, body: Any = None, renew: bool = True, tries: int = 30) -> Any:
         data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(self.origin + path, data, {"Content-Type": "application/json"}, method=method)
+        request = urllib.request.Request(self.origin + path, data, {"Content-Type": "application/json", "x-test": "1"}, method=method)
         try:
             with self._http.open(request, timeout=60) as response:
                 text = response.read()

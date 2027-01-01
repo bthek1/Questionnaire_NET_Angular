@@ -53,6 +53,14 @@ public sealed class FakeNavigator : INavigator
         return Task.CompletedTask;
     }
 
+    public List<FormBuilder.Mobile.Core.Offline.UnsentRow> Kept { get; } = [];
+
+    public Task OpenKeptAnswersAsync(FormBuilder.Mobile.Core.Offline.UnsentRow row)
+    {
+        Kept.Add(row);
+        return Task.CompletedTask;
+    }
+
     public List<FormBuilder.Mobile.Core.Bridge.ShareLink> Batteries { get; } = [];
 
     public Task OpenBatteryAsync(FormBuilder.Mobile.Core.Bridge.ShareLink link)

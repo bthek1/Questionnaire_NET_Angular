@@ -3,9 +3,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
 import type { Model } from 'survey-core'
+import { of } from 'rxjs'
 import { apiInterceptor } from '@/api/http'
 import { fold, formHash, type RespondentCommand } from '@/lib/respondent-commands'
-import { SURVEY_TRANSPORT, type PageEvents, type SurveyTransport } from '@/lib/survey-transport'
+import {
+  SURVEY_TRANSPORT,
+  browserTransport,
+  type PageEvents,
+  type SurveyTransport,
+} from '@/lib/survey-transport'
 import { RecordedSurvey } from './recorded-survey'
 import { SurveyRenderer } from './survey-renderer'
 
@@ -549,7 +555,13 @@ describe('RecordedSurvey', () => {
       vi.stubGlobal('fetch', fetch)
       const stream = { open: vi.fn(), close: vi.fn() }
       const page = { hidden: false, watch: () => () => undefined }
-      const transport: SurveyTransport = { page, stream: vi.fn(() => stream), beacon: vi.fn() }
+      const { unsent } = browserTransport
+      const transport: SurveyTransport = {
+        page,
+        stream: vi.fn(() => stream),
+        beacon: vi.fn(),
+        unsent,
+      }
       const { fixture } = await setup(json, { stored: [], transport })
 
       expect(stream.open).toHaveBeenCalledWith(`${COMMANDS_URL}/stream`)
@@ -564,6 +576,67 @@ describe('RecordedSurvey', () => {
       expect(fetch).not.toHaveBeenCalled()
     })
 
+    describe('with a place for unsent events', () => {
+      const event = (seq: number, name: string, value: unknown, s: number): RespondentCommand => ({
+        seq,
+        at: new Date(Date.UTC(2026, 0, 1, 0, 0, s)).toISOString(),
+        command: 'ChangeAnswer',
+        payload: { name, value },
+      })
+      const started: RespondentCommand = {
+        seq: 0,
+        at: '2026-01-01T00:00:00.000Z',
+        command: 'StartForm',
+        payload: { data: {}, pageNo: 0, formHash: formHash(json) },
+      }
+      const withUnsent = (kept: RespondentCommand[]) => {
+        const save = vi.fn()
+        const transport: SurveyTransport = {
+          page: { hidden: false, watch: () => () => undefined },
+          stream: () => ({ open: vi.fn(), close: vi.fn() }),
+          beacon: vi.fn(),
+          unsent: { load: () => of(kept), save },
+        }
+        return { save, transport }
+      }
+
+      it('saves each event at once, and forgets it when the server has it', async () => {
+        const { save, transport } = withUnsent([])
+        const { fixture, model, log, appended } = await setup(json, { stored: [], transport })
+        const link = { tenant: 'org', token: TOKEN }
+        model().setValue('name', 'Ann')
+        const saved = save.mock.calls.flatMap(([, change]) => change.commands)
+        expect(saved.map((e: RespondentCommand) => e.command)).toEqual([
+          'StartForm',
+          'ChangeAnswer',
+        ])
+        void fixture.componentInstance.flush()
+        await appended()
+        expect(save).toHaveBeenLastCalledWith(link, {
+          through: log().at(-1)!.seq,
+          commands: [],
+          replace: false,
+        })
+      })
+
+      it('goes on with events of an earlier visit, behind what others stored', async () => {
+        const { save, transport } = withUnsent([event(1, 'name', 'Ann', 20)])
+        const { fixture, model, log, appended } = await setup(json, {
+          stored: [started, event(1, 'age', 7, 5)],
+          transport,
+        })
+        expect(model().data).toMatchObject({ name: 'Ann', age: 7 })
+        expect(log().map((e) => e.seq)).toEqual(log().map((_, i) => i))
+        expect(save.mock.calls[0][1]).toMatchObject({
+          through: 1,
+          replace: true,
+          commands: [{ seq: 2, payload: { name: 'name', value: 'Ann' } }],
+        })
+        void fixture.componentInstance.flush()
+        expect((await appended())[0]).toBe(2)
+      })
+    })
+
     it('follows an injected page lifecycle, not the document', async () => {
       let on!: PageEvents
       const unwatch = vi.fn()
@@ -575,7 +648,8 @@ describe('RecordedSurvey', () => {
         },
       }
       const stream = { open: vi.fn(), close: vi.fn() }
-      const transport: SurveyTransport = { page, stream: () => stream, beacon: vi.fn() }
+      const { unsent } = browserTransport
+      const transport: SurveyTransport = { page, stream: () => stream, beacon: vi.fn(), unsent }
       const { fixture, http, log, appended, settle } = await setup(json, { stored: [], transport })
       const beaconed = () =>
         (vi.mocked(transport.beacon).mock.lastCall![1] as { commands: RespondentCommand[] })

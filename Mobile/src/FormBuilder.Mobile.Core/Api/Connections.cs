@@ -1,4 +1,5 @@
 using System.Net;
+using FormBuilder.Mobile.Core.Offline;
 using FormBuilder.Mobile.Core.Session;
 
 namespace FormBuilder.Mobile.Core.Api;
@@ -8,8 +9,10 @@ namespace FormBuilder.Mobile.Core.Api;
 public sealed class Connections(CookieJar jar, Func<CookieContainer, HttpMessageHandler>? platformHandler = null, TimeProvider? time = null)
 {
     public ApiConnection? Current { get; private set; }
+    public event Action? ServerChanged;
 
-    // One object for the life of the app, so pages can bind to it.
+    // These two are one object each for the life of the app, so pages can bind to them.
+    public ServerReach Reach { get; } = new();
     public UserSession Session { get; } = new(jar, time);
 
     // The current connection, or one to the saved server (else the build's default) at app start.
@@ -20,7 +23,10 @@ public sealed class Connections(CookieJar jar, Func<CookieContainer, HttpMessage
 
     public ApiConnection Use(ServerAddress server)
     {
-        if (Current?.Server != server) Current = new ApiConnection(server, jar, platformHandler, Session);
+        if (Current is { } current && current.Server == server) return current;
+        var isOther = Current is not null;
+        Current = new ApiConnection(server, jar, platformHandler, Session, Reach);
+        if (isOther) ServerChanged?.Invoke();
         return Current;
     }
 }

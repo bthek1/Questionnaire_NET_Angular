@@ -1,5 +1,6 @@
 using FormBuilder.Mobile.Core.Api.Auth;
 using FormBuilder.Mobile.Core.Api.Form;
+using FormBuilder.Mobile.Core.Offline;
 using FormBuilder.Mobile.Core.Session;
 using Microsoft.Kiota.Abstractions;
 using Microsoft.Kiota.Abstractions.Authentication;
@@ -16,13 +17,14 @@ public sealed class ApiConnection
 
     private readonly HttpClientRequestAdapter _adapter;
 
-    public ApiConnection(ServerAddress server, CookieJar jar, Func<System.Net.CookieContainer, HttpMessageHandler>? platformHandler = null, UserSession? session = null)
+    public ApiConnection(ServerAddress server, CookieJar jar, Func<System.Net.CookieContainer, HttpMessageHandler>? platformHandler = null, UserSession? session = null, ServerReach? reach = null)
     {
         Server = server;
         Session = session ?? new UserSession(jar);
+        Reach = reach ?? new ServerReach();
         var inner = platformHandler?.Invoke(jar.Container)
             ?? new SocketsHttpHandler { CookieContainer = jar.Container, UseCookies = true };
-        Http = new HttpClient(new SessionHandler(Session) { InnerHandler = new SaveCookiesHandler(jar) { InnerHandler = inner } })
+        Http = new HttpClient(new SessionHandler(Session) { InnerHandler = new SaveCookiesHandler(jar) { InnerHandler = new ReachHandler(Reach, inner) } })
         {
             BaseAddress = server.Origin,
             // The live stream stays open; its reads are cancelled by the caller instead.
@@ -39,6 +41,7 @@ public sealed class ApiConnection
 
     public ServerAddress Server { get; }
     public UserSession Session { get; }
+    public ServerReach Reach { get; }
     public HttpClient Http { get; }
     public FormApiClient Form { get; }
     public AuthApiClient Auth { get; }

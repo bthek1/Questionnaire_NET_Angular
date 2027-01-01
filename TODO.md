@@ -1,4 +1,5 @@
 # TODO
 
 
-- [ ] MAUI
+- [ ] app database
+- [ ] app sync, commands run in

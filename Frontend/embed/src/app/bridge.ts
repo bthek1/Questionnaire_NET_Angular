@@ -8,6 +8,7 @@ import {
 import { Injectable, inject } from '@angular/core'
 import { Observable } from 'rxjs'
 import type { FormSignalDto } from '@/types'
+import type { RespondentCommand } from '@/lib/respondent-commands'
 import type { SignalStream, SurveyTransport } from '@/lib/survey-transport'
 import { NativeChannel } from './native'
 
@@ -50,6 +51,7 @@ export class BridgeBackend implements HttpBackend {
         id,
         method: req.method,
         url,
+        saves: this.channel.saveCount,
         ...(typeof body === 'string' ? { body } : {}),
       })
       return off
@@ -107,5 +109,21 @@ export function bridgeTransport(channel: NativeChannel): SurveyTransport {
     },
     stream: (onSignal) => new BridgeStream(channel, onSignal),
     beacon: (url, body) => channel.send({ type: 'beacon', url, body: JSON.stringify(body) }),
+    unsent: {
+      load: (link) =>
+        new Observable<RespondentCommand[]>((subscriber) => {
+          const n = channel.nextSave()
+          const off = channel.on((message) => {
+            if (message.type !== 'unsent' || message.n !== n) return
+            off()
+            subscriber.next(message.commands)
+            subscriber.complete()
+          })
+          channel.send({ type: 'unsent-load', n, link })
+          return off
+        }),
+      save: (link, change) =>
+        channel.send({ type: 'unsent', n: channel.nextSave(), link, ...change }),
+    },
   }
 }

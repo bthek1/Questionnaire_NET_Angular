@@ -17,6 +17,7 @@
             <VerticalStackLayout Spacing="2">
                 <Label Text="{Binding Title, Source={x:Reference Row}}" FontAttributes="Bold" MaxLines="3" LineBreakMode="TailTruncation" />
                 <Label Text="{Binding Detail, Source={x:Reference Row}}" FontSize="13" Style="{StaticResource Muted}" />
+                <Label Text="{Binding Unsent, Source={x:Reference Row}}" FontSize="13" FontAttributes="Bold" IsVisible="{Binding HasUnsent, Source={x:Reference Row}}" />
             </VerticalStackLayout>
             <!-- Beside the text, or below it when the text is large. -->
             <HorizontalStackLayout x:Name="State" Grid.Column="1" Spacing="12" VerticalOptions="Center">

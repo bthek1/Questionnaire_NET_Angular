@@ -4,6 +4,7 @@ using FormBuilder.Mobile.Core.Api.Form.Api.Public.Batteries;
 using FormBuilder.Mobile.Core.Api.Form.Api.Public.BatteryTypes;
 using FormBuilder.Mobile.Core.Api.Form.Api.Public.FormTypes;
 using FormBuilder.Mobile.Core.Api.Form.Api.Public.Forms;
+using FormBuilder.Mobile.Core.Api.Form.Api.Public.Offline;
 using Microsoft.Kiota.Abstractions.Extensions;
 using Microsoft.Kiota.Abstractions;
 using System.Collections.Generic;
@@ -37,6 +38,11 @@ namespace FormBuilder.Mobile.Core.Api.Form.Api.Public
         public global::FormBuilder.Mobile.Core.Api.Form.Api.Public.FormTypes.FormTypesRequestBuilder FormTypes
         {
             get => new global::FormBuilder.Mobile.Core.Api.Form.Api.Public.FormTypes.FormTypesRequestBuilder(PathParameters, RequestAdapter);
+        }
+        /// <summary>The offline property</summary>
+        public global::FormBuilder.Mobile.Core.Api.Form.Api.Public.Offline.OfflineRequestBuilder Offline
+        {
+            get => new global::FormBuilder.Mobile.Core.Api.Form.Api.Public.Offline.OfflineRequestBuilder(PathParameters, RequestAdapter);
         }
         /// <summary>
         /// Instantiates a new <see cref="global::FormBuilder.Mobile.Core.Api.Form.Api.Public.PublicRequestBuilder"/> and sets the default values.

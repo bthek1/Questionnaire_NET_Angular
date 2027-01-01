@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FormBuilder.Mobile.Pages.SyncPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:controls="clr-namespace:FormBuilder.Mobile.Controls"
+    xmlns:offline="clr-namespace:FormBuilder.Mobile.Core.Offline;assembly=FormBuilder.Mobile.Core"
+    x:Name="Page"
+    x:DataType="offline:SyncViewModel"
+    Title="Sync">
+
+    <ContentPage.Resources>
+        <DataTemplate x:Key="UnsentRow" x:DataType="offline:UnsentRow">
+            <Border Padding="16,12" StrokeShape="RoundRectangle 8" Stroke="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource Gray600}}">
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer
+                        Command="{Binding BindingContext.OpenCommand, Source={x:Reference Page}, x:DataType=ContentPage}"
+                        CommandParameter="{Binding .}" />
+                </Border.GestureRecognizers>
+                <VerticalStackLayout Spacing="2">
+                    <Label Text="{Binding Name}" FontAttributes="Bold" />
+                    <Label Text="{Binding Detail}" FontSize="13" Style="{StaticResource Muted}" />
+                </VerticalStackLayout>
+            </Border>
+        </DataTemplate>
+    </ContentPage.Resources>
+
+    <ScrollView>
+        <VerticalStackLayout Padding="24" Style="{StaticResource Body}">
+            <Label AutomationId="sync-state" Text="{Binding Sync.Text}" FontAttributes="Bold" />
+            <controls:ErrorLabel AutomationId="sync-failure" Text="{Binding Sync.Failure}" IsVisible="{Binding Sync.HasFailure}" />
+            <Button AutomationId="sync-now" Text="Sync now" Command="{Binding Sync.SyncNowCommand}" />
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+                <Label Text="Last sync" />
+                <Label Grid.Column="1" AutomationId="sync-last" Text="{Binding LastSync}" HorizontalTextAlignment="End" />
+                <Label Grid.Row="1" Text="Forms on this phone" />
+                <Label Grid.Row="1" Grid.Column="1" AutomationId="sync-saved" Text="{Binding Saved}" HorizontalTextAlignment="End" />
+                <Label Grid.Row="2" Text="Space used" />
+                <Label Grid.Row="2" Grid.Column="1" AutomationId="sync-space" Text="{Binding Space}" HorizontalTextAlignment="End" />
+            </Grid>
+            <VerticalStackLayout Spacing="8" IsVisible="{Binding HasAttention}">
+                <Label Text="Need attention" Style="{StaticResource SubHeadline}" />
+                <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Attention}" BindableLayout.ItemTemplate="{StaticResource UnsentRow}" />
+            </VerticalStackLayout>
+            <VerticalStackLayout Spacing="8" IsVisible="{Binding HasWaiting}">
+                <Label Text="Waiting to send" Style="{StaticResource SubHeadline}" />
+                <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Waiting}" BindableLayout.ItemTemplate="{StaticResource UnsentRow}" />
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

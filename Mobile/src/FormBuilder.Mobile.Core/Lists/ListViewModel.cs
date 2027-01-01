@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FormBuilder.Mobile.Core.Api;
+using FormBuilder.Mobile.Core.Offline;
 using FormBuilder.Mobile.Core.Session;
 using Microsoft.Kiota.Abstractions;
 
@@ -13,6 +14,7 @@ public sealed record Choice(string Label, string Value);
 public abstract partial class ListViewModel(Connections connections, ISettings settings, BuildInfo build) : ObservableObject
 {
     protected Api.Form.Api.ApiRequestBuilder Api => connections.Saved(settings, build).Form.Api;
+    protected Uri Server => connections.Saved(settings, build).Server.Origin;
     public UserSession Session => connections.Session;
 
     public const int PageSize = 25;
@@ -70,6 +72,17 @@ public abstract partial class ListViewModel(Connections connections, ISettings s
     // Adds the rows of a page, unless cancelled by then, and returns the total of the server.
     protected abstract Task<int?> LoadRowsAsync(int page, CancellationToken cancel);
 
+    // The rows of a page from this phone, or null when it has none of this list.
+    protected virtual Task<int?> LoadSavedRowsAsync(int page) => Task.FromResult<int?>(null);
+    protected virtual Task<bool> HasSavedAsync() => Task.FromResult(false);
+
+    // Why the list shows saved rows, null when they come from the server.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSavedNotice))]
+    public partial string? SavedNotice { get; protected set; }
+
+    public bool HasSavedNotice => SavedNotice is not null;
+
     // An empty parameter is left out of the URL.
     protected static string? Sent(string value) => value.Trim() is { Length: > 0 } text ? text : null;
 
@@ -113,6 +126,7 @@ public abstract partial class ListViewModel(Connections connections, ISettings s
     public bool HasNoMatches => Settled && Filtered;
 
     private bool _loaded;
+    private bool _hasSaved;
     private int _page;
     private Guid? _userId;
     private CancellationTokenSource? _load;
@@ -152,6 +166,19 @@ public abstract partial class ListViewModel(Connections connections, ISettings s
     // A row's status may change while it is open, so the list loads again on return. It also does
     // after signing in or out, which gives other rows.
     public bool NeedsReload { get; protected set; }
+
+    // Called after a sync, while the list is on the screen. Rows of the server stay as they are: a
+    // list that starts again every few minutes would lose the place of its reader. Only a row whose
+    // answers have just gone out has another status now.
+    public async Task SyncedAsync()
+    {
+        if (IsLoading) return;
+        var wasSent = await MarkWaitingAsync();
+        if ((wasSent || HasSavedNotice || HasError) && !connections.Reach.IsLost && !IsLoading) await LoadFirstPageAsync();
+    }
+
+    // True when a row that waited does not any more.
+    protected virtual Task<bool> MarkWaitingAsync() => Task.FromResult(false);
 
     [RelayCommand]
     private Task ReturnAsync()
@@ -198,6 +225,7 @@ public abstract partial class ListViewModel(Connections connections, ISettings s
         Total = 0;
         _page = 0;
         Error = null;
+        SavedNotice = null;
         IsLoading = true;
         try
         {
@@ -209,12 +237,35 @@ public abstract partial class ListViewModel(Connections connections, ISettings s
             IsLoading = false;
             return;
         }
-        await Session.LoadAsync();
+        _hasSaved = await HasSavedAsync();
+        var session = Session.LoadAsync();
+        if (_hasSaved) await session.WaitAsync(Reach.Patience).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        else await session;
         if (load.IsCancellationRequested) return;
         _userId = Session.User?.Id;
         HasScopes = Tenant is null && _userId is not null;
         if (!HasScopes) Scope = OwnScope;
         await LoadPageAsync(1, load.Token);
+    }
+
+    // Only a first page can come from the phone instead: saved rows after rows of the server would
+    // repeat some and leave out others.
+    private async Task<int?> LoadFromServerAsync(int page, CancellationToken cancel)
+    {
+        if (page > 1 || !_hasSaved) return await LoadRowsAsync(page, cancel);
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        patience.CancelAfter(Reach.Patience);
+        try
+        {
+            var total = await LoadRowsAsync(page, patience.Token);
+            // Cancelled between the answer and its rows.
+            if (total is not null || cancel.IsCancellationRequested) return total;
+        }
+        catch (Exception e) when (Reach.IsLost(e) && !cancel.IsCancellationRequested)
+        {
+        }
+        connections.Reach.Report(true);
+        return await LoadSavedRowsAsync(page);
     }
 
     private async Task LoadPageAsync(int page, CancellationToken cancel)
@@ -223,11 +274,12 @@ public abstract partial class ListViewModel(Connections connections, ISettings s
         Error = null;
         try
         {
-            var total = await LoadRowsAsync(page, cancel);
+            var total = HasSavedNotice ? await LoadSavedRowsAsync(page) : await LoadFromServerAsync(page, cancel);
             if (cancel.IsCancellationRequested) return;
             Total = total ?? Count;
             _page = page;
             _loaded = true;
+            await MarkWaitingAsync();
             if (page == 1) FirstPageLoaded?.Invoke();
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)

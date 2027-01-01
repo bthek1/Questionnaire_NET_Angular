@@ -161,11 +161,18 @@ public sealed class PublicListsController : ControllerBase
 // Reads from the database of every tenant, one after the other, so a request holds one connection.
 public sealed class EveryTenant(IServiceScopeFactory scopes, ILogger<EveryTenant> log)
 {
-    public async Task<List<T>> ReadAsync<T>(Func<Guid, TenantDbContext, Task<T>> read, CancellationToken ct)
+    public async Task<List<T>> ReadAsync<T>(Func<Guid, TenantDbContext, Task<T>> read, CancellationToken ct) =>
+        (await TryReadAsync(read, null, ct)).Results;
+
+    // Also says which databases did not answer. `where` leaves out tenants before connecting.
+    public async Task<(List<T> Results, List<Guid> Unread)> TryReadAsync<T>(
+        Func<Guid, TenantDbContext, Task<T>> read, Func<Guid, bool>? where, CancellationToken ct)
     {
         var results = new List<T>();
+        var unread = new List<Guid>();
         foreach (var tenant in await Database.TenantIdsAsync(scopes, ct))
         {
+            if (where?.Invoke(tenant) == false) continue;
             try
             {
                 await using var scope = scopes.CreateTenantScope(tenant);
@@ -175,8 +182,9 @@ public sealed class EveryTenant(IServiceScopeFactory scopes, ILogger<EveryTenant
             catch (Exception e) when (!ct.IsCancellationRequested)
             {
                 log.LogWarning("Left {Database} out of a public list: {Reason}", Database.TenantName(tenant), e.Message);
+                unread.Add(tenant);
             }
         }
-        return results;
+        return (results, unread);
     }
 }

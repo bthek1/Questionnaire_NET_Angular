@@ -45,6 +45,7 @@ describe('BridgeBackend', () => {
     expect(sent).toEqual([
       {
         type: 'http',
+        saves: 0,
         id: 1,
         method: 'POST',
         url: '/api/x/commands?after=3',
@@ -59,7 +60,7 @@ describe('BridgeBackend', () => {
   it('sends no body with a GET, and an empty answer is null', async () => {
     const { sent, reply, http } = fakeApp()
     const answer = firstValueFrom(http.get('/api/x'))
-    expect(sent[0]).toEqual({ type: 'http', id: 1, method: 'GET', url: '/api/x' })
+    expect(sent[0]).toEqual({ type: 'http', id: 1, method: 'GET', url: '/api/x', saves: 0 })
     reply({ type: 'http', id: 1, status: 204, body: '' })
     expect(await answer).toBeNull()
   })
@@ -148,13 +149,35 @@ describe('bridgeTransport', () => {
     reply({ type: 'hide' })
     reply({ type: 'close' })
     expect(sent.map((m) => m.type)).toEqual(['beacon', 'beacon', 'closed'])
-    expect(sent.at(-1)).toEqual({ type: 'closed', beacons: 2 })
+    expect(sent.at(-1)).toEqual({ type: 'closed', beacons: 2, saves: 0 })
   })
 
   it('answers close when no form is open', () => {
     const { sent, reply } = fakeApp()
     reply({ type: 'close' })
-    expect(sent).toEqual([{ type: 'closed', beacons: 0 }])
+    expect(sent).toEqual([{ type: 'closed', beacons: 0, saves: 0 }])
+  })
+
+  it('numbers what it saves and loads, and says on close how much there was', () => {
+    const { sent, reply, channel } = fakeApp()
+    const { unsent } = bridgeTransport(channel)
+    const link = { tenant: 'org', token: 'tok' }
+    const kept = { seq: 3, at: '2026-01-01T00:00:00Z', command: 'OpenForm', payload: {} } as const
+    const loaded: unknown[] = []
+
+    unsent.load(link).subscribe((commands) => loaded.push(commands))
+    unsent.save(link, { through: 2, commands: [kept], replace: false })
+    expect(sent).toEqual([
+      { type: 'unsent-load', n: 1, link },
+      { type: 'unsent', n: 2, link, through: 2, commands: [kept], replace: false },
+    ])
+    reply({ type: 'unsent', n: 9, commands: [] })
+    expect(loaded).toEqual([])
+    reply({ type: 'unsent', n: 1, commands: [kept] })
+    expect(loaded).toEqual([[kept]])
+
+    reply({ type: 'close' })
+    expect(sent.at(-1)).toEqual({ type: 'closed', beacons: 0, saves: 2 })
   })
 
   it('beacons the body as JSON', () => {

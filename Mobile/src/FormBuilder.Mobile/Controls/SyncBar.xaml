@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Grid
+    x:Class="FormBuilder.Mobile.Controls.SyncBar"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:offline="clr-namespace:FormBuilder.Mobile.Core.Offline;assembly=FormBuilder.Mobile.Core"
+    x:DataType="offline:SyncService"
+    ColumnDefinitions="*,48">
+
+    <VerticalStackLayout x:Name="Status" MinimumHeightRequest="48" Padding="0,4" VerticalOptions="Center" SemanticProperties.Hint="Opens the details of the sync">
+        <VerticalStackLayout.GestureRecognizers>
+            <TapGestureRecognizer Tapped="OnStatusTapped" />
+        </VerticalStackLayout.GestureRecognizers>
+        <Label
+            x:Name="PageTitle"
+            FontSize="18"
+            FontAutoScalingEnabled="False"
+            LineBreakMode="TailTruncation"
+            TextColor="{AppThemeBinding Light={StaticResource Black}, Dark={StaticResource SecondaryDarkText}}" />
+        <Label x:Name="StatusText" AutomationId="sync-status" Text="{Binding Text}" FontSize="12" LineBreakMode="TailTruncation" Style="{StaticResource Muted}">
+            <Label.Triggers>
+                <DataTrigger TargetType="Label" Binding="{Binding State}" Value="{x:Static offline:SyncState.Attention}">
+                    <Setter Property="TextColor" Value="{AppThemeBinding Light=#DC2626, Dark=#F87171}" />
+                </DataTrigger>
+            </Label.Triggers>
+        </Label>
+    </VerticalStackLayout>
+    <ImageButton
+        Grid.Column="1"
+        AutomationId="sync-button"
+        Source="{AppThemeBinding Light=sync_light.png, Dark=sync_dark.png}"
+        Command="{Binding SyncNowCommand}"
+        SemanticProperties.Description="Sync now"
+        BackgroundColor="Transparent"
+        Padding="12"
+        HeightRequest="48"
+        WidthRequest="48">
+        <ImageButton.Triggers>
+            <DataTrigger TargetType="ImageButton" Binding="{Binding IsSyncing}" Value="True">
+                <Setter Property="IsVisible" Value="False" />
+            </DataTrigger>
+        </ImageButton.Triggers>
+    </ImageButton>
+    <ActivityIndicator
+        Grid.Column="1"
+        IsRunning="{Binding IsSyncing}"
+        IsVisible="{Binding IsSyncing}"
+        SemanticProperties.Description="Syncing"
+        HeightRequest="24"
+        WidthRequest="24"
+        HorizontalOptions="Center"
+        VerticalOptions="Center" />
+</Grid>

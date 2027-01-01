@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="..\..\..\testdata\merge-commands.json" Link="testdata\merge-commands.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\FormBuilder.Mobile.Core\FormBuilder.Mobile.Core.csproj" />
   </ItemGroup>
 

@@ -1,5 +1,6 @@
 using FormBuilder.Mobile.Controls;
 using FormBuilder.Mobile.Core.Lists;
+using FormBuilder.Mobile.Core.Offline;
 using FormBuilder.Mobile.Services;
 
 namespace FormBuilder.Mobile.Pages;
@@ -10,6 +11,7 @@ public abstract class ListPage : ContentPage, IQueryAttributable
 	private bool _loaded;
 	private CollectionView? _rows;
 	private int _columns;
+	private SyncService? _sync;
 
 	protected void Use(ListViewModel model, CollectionView rows)
 	{
@@ -50,6 +52,8 @@ public abstract class ListPage : ContentPage, IQueryAttributable
 		base.OnAppearing();
 		Timeline.Mark("list page");
 		if (BindingContext is not ListViewModel model) return;
+		_sync ??= IPlatformApplication.Current?.Services.GetService<SyncService>();
+		_sync?.Refreshed += OnRefreshed;
 		if (_loaded)
 		{
 			model.ReturnCommand.Execute(null);
@@ -58,4 +62,12 @@ public abstract class ListPage : ContentPage, IQueryAttributable
 		_loaded = true;
 		model.LoadCommand.Execute(null);
 	}
+
+	protected override void OnDisappearing()
+	{
+		base.OnDisappearing();
+		_sync?.Refreshed -= OnRefreshed;
+	}
+
+	private void OnRefreshed() => Dispatcher.Dispatch(() => _ = (BindingContext as ListViewModel)?.SyncedAsync());
 }

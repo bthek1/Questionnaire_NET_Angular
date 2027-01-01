@@ -65,7 +65,7 @@ GET /api/forms?page=2&sort=-submittedAt&search=intake&status=submitted
 
 To add a list: a query class in `Api/ListQueries.cs` (properties, not record parameters: the OpenAPI generator throws on those), `Filter` and `Sort` next to it, then `OwnedBy` (or `PublicIn` on a public page) first, `.Filter(query).Sort(query).ToPageAsync(query, Dto.From)`. Every `Sort` ends with `CreatedAt` and `Id`, or rows with equal keys repeat across pages.
 
-`just list-bench` times the lists on 10,000 forms in a throwaway database. Last run, with a database per tenant: worst p95 31 ms (`/forms?pageSize=100`), target 50 ms, with no index beyond the keys.
+`just list-bench` times the lists on 10,000 forms in a throwaway database. Last run, with a database per tenant: worst p95 31 ms (`/forms?pageSize=100`), target 50 ms, with no index beyond the keys. The manifest for phones (`/public/offline`, about 6,700 open forms, 1.8 MB) has p95 48 ms, target 300 ms.
 
 ## Dependency injection
 
@@ -256,6 +256,14 @@ Each tenant has its own public page, `/o/<tenant id>/forms` in the app (issue #2
 - `EveryTenant` reads one tenant database after the other, without a connection pool, and leaves out a tenant whose database does not answer. The time grows with the number of tenants, by about 15 ms each on a laptop. At most 4 of these requests run at once, 50 wait, and the next ones get a 429.
 - A page reads the first `page * pageSize` rows of each tenant and merges them. The merge keeps the order of each database. Sorting again in .NET could repeat or lose a row between two pages, because it orders some text differently. A new sort field goes in `ListQueries.Sort` and in `PublicListsController.Order`.
 - Share links from before issue #22 (`/take/<token>`) do not name the tenant. `GET /api/share-links/{token}` finds it, and the app redirects. It answers 404 for an unknown token and for a private form alike.
+
+### Forms for phones without a connection
+
+The mobile app keeps every open public form (issue #32, [Docs/mobile.md](../Docs/mobile.md#forms-without-a-connection)). `Api/Controllers/OfflineController.cs` has two endpoints for it. Both only read, need no account, and return what `GET .../by-token/{token}` and `.../commands` give to anyone: no answers column, no private or submitted form, no name of a tenant, no raw visitor id.
+
+- `GET /api/public/offline` is the manifest, always complete, with an `ETag`. A form that is missing was submitted, deleted or made private. `unreadTenants` names the tenants whose database did not answer, so that a phone keeps their forms.
+- `POST /api/public/offline/content` takes at most 100 types and 100 forms, each with the last `seq` that the phone has. An answer holds about 4 MB, small logs first. `later` names what did not fit, and `complete: false` marks a log that goes on. The first item always fits, so a phone never asks in a circle.
+- A bug in a query looks like a database that does not answer: `EveryTenant` catches it, logs a warning and names the tenant in `unreadTenants`.
 
 ## Visitor access
 
@@ -575,6 +583,7 @@ How the harness works (`Infrastructure.cs`):
 | `SmtpEmailTests.cs` | `SmtpEmailTests` | emails through a Mailpit container: confirmation link that works, reset code and link, owner email to several users, one refused address, mail server down |
 | `TenantDatabaseTests.cs` | `TenantDatabaseTests` | a database per tenant, each test with its own catalog: two new tenants in two databases, two first requests of a new tenant at once on two instances (one row, one database, no public page before), 503 until ready on each of the 41 endpoints that read tenant data, on a command endpoint and on a controller action, trying again after a failure, two instances at once, `migrate` with a tenant that fails, the first request of a user from `create-user` |
 | `TenantUrlTests.cs` | `TenantUrlTests` | the 9 share-token endpoints answer 404 under the URL of another tenant, an unknown tenant, the public name is never an email address, old links find their tenant |
+| `OfflineEndpointTests.cs` | `OfflineEndpointTests` | the manifest and the content for phones: only open public forms, `ETag` and 304, a tenant that does not answer, the same definition and log as the endpoints of one form, sizes and parts, request checks |
 | `SharedFormTests.cs` | `SharedFormTests` | a visitor opens and submits any form from the list, the token leaves the list at the submit, a known token shows submitted answers only to the owner, only the owner opens a form by id, only the owner receives prior answers |
 | `PrivateFormTypeTests.cs` | `PrivateFormTypeTests` | public and private types, for a visitor and a user of another tenant: the 9 share-token endpoints, creating, options, lists, batteries with a private form, switching a type with existing, open and submitted forms, moving a form to a private type, bad values; colleagues fill in private forms |
 | `VisitorWriteTests.cs` | `VisitorWriteTests` | visitors create, rename and complete forms and batteries; owner of the result, no prior answers, type options, no delete, no type writes, owner rows cannot be renamed by token, the shared limit that does not block login |

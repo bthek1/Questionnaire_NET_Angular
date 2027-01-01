@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage
+    x:Class="FormBuilder.Mobile.Pages.KeptAnswersPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:controls="clr-namespace:FormBuilder.Mobile.Controls"
+    xmlns:offline="clr-namespace:FormBuilder.Mobile.Core.Offline;assembly=FormBuilder.Mobile.Core"
+    x:DataType="offline:KeptAnswersViewModel"
+    Title="Could not send">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="24" Style="{StaticResource Body}">
+            <Label Text="{Binding Title}" Style="{StaticResource SubHeadline}" />
+            <controls:ErrorLabel AutomationId="kept-reason" Text="{Binding Reason}" />
+            <Label Text="These answers are only on this phone:" Style="{StaticResource Muted}" />
+            <VerticalStackLayout Spacing="12" BindableLayout.ItemsSource="{Binding Answers}">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="offline:KeptAnswer">
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="{Binding Question}" FontSize="13" Style="{StaticResource Muted}" />
+                            <Label Text="{Binding Value}" />
+                        </VerticalStackLayout>
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+            <Button AutomationId="kept-open" Text="Open the form" Command="{Binding OpenCommand}" />
+            <Button AutomationId="kept-delete" Text="Delete these answers" Clicked="OnDelete" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

@@ -55,6 +55,32 @@ def test_a_link_opens_the_form(phone, server, form_of, running):
     phone.wait(lambda: server.log(form), what="The form did not start")
 
 
+def test_a_form_completed_offline_is_sent_later(phone, server, form_of, network):
+    """The store with its key in the keychain, a start without the server, and the outbox."""
+    form = form_of("Mobile check")
+    phone.restart()
+    phone.text("Up to date, ", seconds=60)
+    network(False)
+    phone.restart()
+    phone.text("These forms were saved on this phone", seconds=60)
+    phone.tap(f'label CONTAINS "{form["name"]}"')
+    phone.form_shown()
+    phone.question("Your name").send_keys("Offline\n")
+    phone.button("Complete")
+    phone.text("It will be sent when you are online.", seconds=60)
+    phone.text("1 form waiting")
+    phone.shot("ios-offline-saved")
+    # Only the encrypted file is left of it.
+    phone.restart()
+    phone.text("Waiting to send", seconds=60)
+    phone.shot("ios-offline-list")
+    assert not server.call("GET", f"/api/forms/{form['id']}")["submittedAt"]
+    network(True)
+    saved = submitted(phone, server, form)
+    assert saved["answers"] == {"name": "Offline"}
+    assert fold(server.log(form)) == saved["answers"]
+
+
 def sign_in(phone) -> None:
     phone.tab("Account")
     phone.wait(lambda: phone.shows("You are not signed in") or phone.shows(EMAIL))
@@ -156,6 +182,10 @@ def test_every_screen(phone, form_of, style):
         look("account")
         phone.tab("Forms").chosen("Your organisation")
         look("own-forms")
+        phone.tap('name == "sync-status"')
+        phone.text("Forms on this phone")
+        look("sync")
+        phone.back()
         phone.open_link(form)
         look("survey")
         phone.restart()

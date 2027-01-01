@@ -10,7 +10,7 @@ import {
 } from '@angular/core'
 import { HttpErrorResponse } from '@angular/common/http'
 import { rxResource } from '@angular/core/rxjs-interop'
-import { firstValueFrom, of } from 'rxjs'
+import { firstValueFrom, forkJoin, map, of } from 'rxjs'
 import { PublicService, type ShareLink } from '@/api/public.service'
 import { CommandBuffer } from '@/lib/command-buffer'
 import { SURVEY_TRANSPORT } from '@/lib/survey-transport'
@@ -192,7 +192,13 @@ export class RecordedSurvey {
   private readonly transport = inject(SURVEY_TRANSPORT)
   protected readonly stored = rxResource({
     params: () => this.link(),
-    stream: ({ params }) => (params ? this.api.listCommands(params) : of([])),
+    stream: ({ params }) =>
+      params
+        ? forkJoin([this.api.listCommands(params), this.transport.unsent.load(params)]).pipe(
+            // As after a pull: others may have added to the log since these were recorded.
+            map(([stored, unsent]) => mergeCommands(unsent, -1, stored)),
+          )
+        : of(mergeCommands([], -1, [])),
   })
   // A failed load leaves the stored seqs unknown; sending new ones could collide with them.
   // Set in onReady, not computed: the resource is torn down before the destroy hook records
@@ -211,6 +217,7 @@ export class RecordedSurvey {
         throw e
       }
       this.storedThrough = events.at(-1)!.seq
+      this.keep()
     },
     pull: () => this.pull(),
     beacon: (events) =>
@@ -322,8 +329,14 @@ export class RecordedSurvey {
     this.events.update((events) => [...events, event])
     if (!this.persist) return
     this.buffer.push(event)
+    this.keep([event])
     this.unsentSince ??= Date.now()
     this.syncIn(Math.min(SEND_MS.quiet, this.unsentSince + SEND_MS.max - Date.now()))
+  }
+
+  /** Saves what is unsent where it outlives this page, when there is such a place. */
+  private keep(commands: RespondentCommand[] = [], replace = false) {
+    this.transport.unsent.save(this.link()!, { through: this.storedThrough, commands, replace })
   }
 
   private syncIn(ms: number) {
@@ -396,6 +409,7 @@ export class RecordedSurvey {
     const merged = mergeCommands(this.events(), this.storedThrough, incoming)
     this.storedThrough = merged.storedThrough
     this.buffer.replace(merged.pending)
+    this.keep(merged.pending, true)
     this.events.set(merged.events)
     if (!merged.changed) return true
 
@@ -413,8 +427,14 @@ export class RecordedSurvey {
     this.persist = !!this.link() && this.stored.hasValue()
     // A reload: continue the stored log instead of starting a new one.
     if (this.events().length === 0 && this.stored.hasValue()) {
-      this.events.set(this.stored.value())
-      this.storedThrough = this.stored.value().at(-1)?.seq ?? -1
+      const { events, pending, storedThrough } = this.stored.value()
+      this.events.set(events)
+      this.storedThrough = storedThrough
+      if (pending.length) {
+        this.buffer.replace(pending)
+        this.keep(pending, true)
+        this.syncIn(SEND_MS.quiet)
+      }
     }
     if (this.events().length === 0) {
       this.record('StartForm', { ...step, formHash: formHash(this.surveyJson()) })

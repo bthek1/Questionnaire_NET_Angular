@@ -2,6 +2,7 @@
 
 import os
 import sys
+import urllib.request
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -65,6 +66,17 @@ def form_of(server: Server) -> Iterator[Callable[[str], dict]]:
     yield deploy
     for form in made:
         server.call("DELETE", f"/api/forms/{form['id']}")
+
+
+@pytest.fixture
+def network() -> Iterator[Callable[[bool], None]]:
+    """The simulator has no airplane mode: the proxy in front of the server plays dead (proxy.mjs)."""
+
+    def switch(on: bool) -> None:
+        urllib.request.urlopen(urllib.request.Request(f"{ORIGIN}/{'online' if on else 'offline'}", method="POST"), timeout=10)
+
+    yield switch
+    switch(True)
 
 
 @pytest.fixture

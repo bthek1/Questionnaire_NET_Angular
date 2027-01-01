@@ -5,6 +5,7 @@ using FormBuilder.Mobile.Core;
 using FormBuilder.Mobile.Core.Api;
 using FormBuilder.Mobile.Core.Bridge;
 using FormBuilder.Mobile.Core.Live;
+using FormBuilder.Mobile.Core.Offline;
 using FormBuilder.Mobile.Core.Session;
 
 namespace FormBuilder.Mobile.Tests;
@@ -46,6 +47,42 @@ public class LiveApiTests
         Assert.Equal(1, page!.Page);
         Assert.InRange(page.Items!.Count, 0, 5);
         Assert.All(page.Items, f => Assert.NotNull(f.TenantId));
+    }
+
+    // The goal of issue #32, phase 2: every form of the manifest opens without the server, with what
+    // the server itself answers for it.
+    [LiveApiFact]
+    public async Task After_one_download_every_open_public_form_is_on_the_phone()
+    {
+        var folder = Directory.CreateTempSubdirectory("live-").FullName;
+        try
+        {
+            var log = new List<string>();
+            using var store = new OfflineStore(Path.Combine(folder, "offline.db"), new MemoryStore(), log.Add);
+            var connections = new Connections(new CookieJar(new MemoryStore()), c => new AuthRoute(new SocketsHttpHandler { CookieContainer = c, UseCookies = true }));
+            var api = connections.Use(Server);
+            Assert.True(await new Downloader(connections, new MemorySettings(), new BuildInfo(Server.ToString(), true), store, log.Add).RunAsync(), string.Join('\n', log));
+
+            var manifest = (await api.Http.GetFromJsonAsync<OfflineManifest>("/api/public/offline"))!;
+            Assert.NotEmpty(manifest.Forms);
+            foreach (var form in manifest.Forms)
+            {
+                var link = new ShareLink(form.TenantId, form.Token);
+                var path = $"/api/tenants/{link.Tenant}/forms/by-token/{link.Token}";
+                var opened = await store.SavedFormAsync(Server.Origin, link);
+                Assert.True(opened is not null, $"{form}: {string.Join('\n', log)}");
+                var saved = JsonDocument.Parse(opened).RootElement;
+                var asked = await api.Http.GetFromJsonAsync<JsonElement>(path);
+                Assert.True(JsonElement.DeepEquals(asked.GetProperty("formType").GetProperty("formJson"), saved.GetProperty("formType").GetProperty("formJson")));
+                Assert.Equal(asked.GetProperty("name").GetString(), saved.GetProperty("name").GetString());
+                Assert.True(JsonElement.DeepEquals(await api.Http.GetFromJsonAsync<JsonElement>(path + "/commands"),
+                    JsonDocument.Parse((await store.SavedCommandsAsync(Server.Origin, link))!).RootElement));
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
     }
 
     [LiveApiFact]

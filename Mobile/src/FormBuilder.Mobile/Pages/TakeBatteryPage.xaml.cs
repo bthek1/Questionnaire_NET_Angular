@@ -3,6 +3,7 @@ using FormBuilder.Mobile.Core;
 using FormBuilder.Mobile.Core.Api;
 using FormBuilder.Mobile.Core.Batteries;
 using FormBuilder.Mobile.Core.Bridge;
+using FormBuilder.Mobile.Core.Offline;
 
 namespace FormBuilder.Mobile.Pages;
 
@@ -14,8 +15,8 @@ public partial class TakeBatteryPage : SurveyPage, IQueryAttributable
 	private readonly BatteryViewModel _model;
 	private bool _opened;
 
-	public TakeBatteryPage(BatteryViewModel model, Connections connections, ISettings settings, BuildInfo build, INavigator navigator)
-		: base(connections, settings, build, navigator)
+	public TakeBatteryPage(BatteryViewModel model, Connections connections, ISettings settings, BuildInfo build, INavigator navigator, Outbox outbox)
+		: base(connections, settings, build, navigator, outbox)
 	{
 		InitializeComponent();
 		BindingContext = _model = model;

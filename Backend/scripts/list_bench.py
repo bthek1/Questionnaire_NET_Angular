@@ -19,10 +19,14 @@ DB = "list_bench"
 API = "http://localhost:8020"
 RUNS = 40
 TARGET_MS = 50
+# Every open form of every tenant in one answer (issue #32).
+MANIFEST = "/public/offline"
+MANIFEST_TARGET_MS = 300
 console = Console()
 
 # 20 types with about 8 kB of questions, 1,000 batteries with 5 slots each, and 5,000 other
-# forms. A third is pending, a third in progress and a third submitted with a snapshot.
+# forms. A third is pending, a third in progress and a third submitted with a snapshot. Every
+# started form has a log of 10 commands.
 SEED = """
 INSERT INTO form_types (id, title, form_json, is_public, tenant_id, created_at, updated_at)
 SELECT gen_random_uuid(), 'Survey ' || t,
@@ -55,6 +59,11 @@ SELECT gen_random_uuid(), t.id, b.id, CASE WHEN b.id IS NULL THEN NULL ELSE (n -
 FROM generate_series(1, 10000) n
 JOIN (SELECT *, row_number() OVER () AS i FROM form_types) t ON t.i = 1 + n % 20
 LEFT JOIN (SELECT id, row_number() OVER () AS i FROM batteries) b ON n <= 5000 AND b.i = 1 + (n - 1) / 5;
+
+INSERT INTO command_log (id, tenant_id, at, command, entity, entity_id, action, label, changes_json, seq, client_at, payload_json)
+SELECT gen_random_uuid(), :'tenant', now(), 'ChangeAnswer', 'form', f.id, 'recorded', f.name, '{}', s, now(),
+       jsonb_build_object('name', 'q' || s, 'value', md5(s::text))
+FROM forms f, generate_series(0, 9) s WHERE f.started_at IS NOT NULL;
 VACUUM ANALYZE;
 """
 
@@ -111,8 +120,15 @@ def measure(owner: Session) -> None:
             slow += p95 > TARGET_MS
             table.add_row(caller, path, f"{statistics.median(times):.1f}",
                           f"[red]{p95:.1f}[/]" if p95 > TARGET_MS else f"{p95:.1f}", f"{runs[0][1] / 1000:.1f}")
+    for _ in range(5):
+        get(MANIFEST, None)
+    runs = [get(MANIFEST, None) for _ in range(RUNS)]
+    p95 = percentile([ms for ms, _ in runs], 0.95)
+    table.add_row("visitor", MANIFEST, f"{statistics.median(ms for ms, _ in runs):.1f}",
+                  f"[red]{p95:.1f}[/]" if p95 > MANIFEST_TARGET_MS else f"{p95:.1f}", f"{runs[0][1] / 1000:.1f}")
     console.print(table)
-    console.print(f"{slow} requests over {TARGET_MS} ms")
+    console.print(f"{MANIFEST}: p95 {p95:.0f} ms, target {MANIFEST_TARGET_MS} ms")
+    console.print(f"{slow} other requests over {TARGET_MS} ms")
 
 
 main()

@@ -98,19 +98,24 @@ The [speed commands](#commands-without-a-recipe) build a release package that lo
 
 A form opened slowly because its three requests waited for the web view, which takes 0.9 s to start. `SurveyBridge.Prefetch` now sends them at the tap, and the page gets the answers when it asks. The difference in the cold start is noise: nothing changed there, and most of it is the first request through the tunnel. The numbers of a real phone are still missing.
 
+With the sync at the start (issue #32) the medians are 2229 ms to the first list and 832 ms to the first question.
+
 ## The survey bridge
 
 Open on a row of the Forms tab pushes the Take page: a `HybridWebView` with the survey bundle (`Frontend/embed/`) and a `SurveyBridge` (Core) for that one form. The page and .NET talk in JSON raw messages, both ways:
 
 | Page to .NET | .NET to page | Purpose |
 |---|---|---|
-| `hello` | `open` with `{ tenant, token }`, or `null` for the sample, `slot` and `signedIn` | which form to show; again for each next form of a battery |
+| `hello` | `open` with `{ tenant, token }`, or `null` for the sample, `slot`, `signedIn` and `state` (`saved`, `review` or null) | which form to show; again for each next form of a battery |
 | `sign-in` | `signed-in` | a visitor did not find the form: open the sign-in screen, and load the form again after it |
-| `http` (`id`, `method`, `url`, `body`) | `http` (`id`, `status`, `body`) | every `HttpClient` request (`BridgeBackend`) |
+| `http` (`id`, `method`, `url`, `saves`, `body`) | `http` (`id`, `status`, `body`) | every `HttpClient` request (`BridgeBackend`). `saves`: how many `unsent` messages came before it |
+| none | `submit` (`state`) | what came of a completed form that waited: `sent`, `review`, or null when the server refused it |
 | `stream-open`, `stream-close` (`id`, `url`) | `signal` (`id`, `seq`, `submitted`), `stream-closed` | the live stream (`FormStream` in a browser) |
 | `beacon` (`url`, `body`) | none | the page-close send (a keepalive fetch in a browser) |
 | none | `hide`, `show` | the app went to the background or shows another screen, and came back |
-| `closed` (`beacons`) | `close` | the form's screen goes away: log `CloseForm` and send the last events |
+| `closed` (`beacons`, `saves`) | `close` | the form's screen goes away: log `CloseForm` and send the last events |
+| `unsent` (`n`, `link`, `through`, `commands`, `replace`) | none | save commands on the phone, and forget those up to `through`, which the server has |
+| `unsent-load` (`n`, `link`) | `unsent` (`n`, `commands`) | what an earlier visit could not send |
 | `part` (`id`, `index`, `count`, `text`) | none | a piece of a message over 1 MB |
 | `submitted`, `ready`, `completed` | none | for the app; `ready`: the first question can be answered |
 
@@ -121,6 +126,89 @@ The app's own events replace `visibilitychange` and `pagehide`. `TakePage` calls
 On Android a page-to-.NET message travels URL-encoded in a request header. Messages of 10 KB to 4 MB all arrived on the emulator (WebView 133, up to 0.9 s). A photo of 5 MB makes a longer one, so `tellNative` splits every message over 1 MB into `part` messages, and `SurveyBridge` puts them together in any order.
 
 The live stream goes through `EagerStream`. Android's HTTP handler wraps an answer in a `BufferedStream`, whose `ReadAsync` holds back its last bytes until more arrive. Without `EagerStream` a signal that crossed the 1 KB buffer of the SSE parser came up to 15 s late, with the next ping.
+
+## Unsent answers
+
+An answer is saved on the phone when it is given, and removed when the server has it. So it survives a lost connection, a closed form and a killed app (issue #32).
+
+| Part (`FormBuilder.Mobile.Core/Offline/`) | Role |
+|---|---|
+| `OfflineStore` | An SQLite file, `offline.db` in the app's data folder. Rows belong to a server address |
+| `Outbox` | Sends the unsent commands of forms that are not open: at start, on return to the app, when the network comes back and after a form closes. Without an answer it tries again after 2 s, 4 s and so on, up to 1 minute |
+| `CommandMerge` | The C# copy of `mergeCommands` in the web app. Both run `testdata/merge-commands.json` |
+
+- **One sender.** An open form sends its own commands (`CommandBuffer`). `SurveyBridge` holds the form in the outbox until its page is closed. The last events of a closing page go through the store, not as a beacon.
+- **Order.** Messages of the page can overtake each other, so the page numbers its `unsent` messages (`n`) and `SurveyBridge` saves them in that order. After 2 s without an answer to `close` it saves what it has.
+- **Opening again.** The page loads the unsent commands with the stored log and merges the two, as after a 409.
+- **Refused for good.** The commands stay on the phone, with the reason in the table `problems`: submitted by someone else, private or removed, too large. The outbox sends them last, and tries them again only after a new start of the app, a sign-in or opening the form: they can hold megabytes. The Sync page shows the reason. When no answer is among them (only `CloseForm`, say), they are dropped without a word: the person lost nothing.
+- **Encryption.** `SQLite3MC.PCLRaw.bundle` encrypts the file. The key is 32 random bytes in `SecureStorage`. SQLCipher's package (`SQLitePCLRaw.bundle_e_sqlcipher`) is marked as legacy on NuGet, and `Microsoft.Data.Sqlite` alone cannot encrypt. If the key is lost, the app starts a new file and keeps the old one as `offline.db.unreadable`.
+- **When the phone cannot save** (a full disk), the form works online as before, and its screen says "This phone cannot save your answers."
+- A new version of the tables is a new entry in `OfflineStore.Migrations`.
+
+### A form completed without a connection
+
+`SurveyBridge` sends a submit itself only when nothing of the form is unsent and the server is in reach. Else it saves the submit in the table `submits`, answers the page 202 with `{ "savedOnPhone": true }`, and gives the form back to the outbox. The outbox sends the commands, then the submit.
+
+| Outcome | When | What happens |
+|---|---|---|
+| Sent | The server took it, or an earlier try had arrived | An open page says "Thank you!" and a battery goes on. Nothing stays on the phone |
+| Review | Other people changed answers first | The phone drops its own `CompleteForm`, sends the answers, and asks the person to complete the form again. Someone who only opened the form or moved between pages changes nothing |
+| Refused | Submitted by someone else, private, removed or not valid | The Sync page lists it. The person can read the answers and delete them (`KeptAnswersPage`) |
+
+- **A lost response.** After a 409 the outbox looks at the last `CompleteForm` in the log. `mine` says that it came from this phone, by its visitor cookie, and then the submit counts as sent.
+- **No second complete.** A form that waits opens as "Saved on this phone", not as a survey.
+- **A battery** opens its next form only after the submit was sent, because only the server knows the battery.
+- A log that the server refuses as too large does not stop the submit, as on the web.
+
+## Sync status
+
+Every page has the state of the sync and the Sync button in its top bar (`Controls/SyncBar`). A tap on the state opens the Sync page: last sync, forms on the phone, space used, and what waits or needs attention.
+
+| Text | When |
+|---|---|
+| Not synced yet | Before the first sync |
+| Up to date, 14:05 | Nothing waits, and the last sync worked at that time |
+| Syncing 12 of 74 | Forms and definitions are loading, or the person pressed Sync |
+| Offline, 1 form waiting | The last request of the app got no answer |
+| 1 form waiting | The server is in reach, but does not have everything |
+| 1 form needs attention | Refused, or to be completed again |
+| Sync failed | The server answered with an error, or the phone cannot save. The Sync page has the reason |
+
+- **`SyncService`** runs the outbox, then the downloader. A call during a run joins it. It runs at start, on return to the app, when the network comes back, every 5 minutes, and after a failure in 2 s, 4 s and so on up to 5 minutes. Hidden, it does nothing.
+- **`ServerReach`** knows whether the server answers, from the requests of the app itself (`ReachHandler`). A phone can have Wi-Fi and still not reach the server. When it becomes lost, requests that are on their way give up after 5 s: one on a dead connection gets no error.
+- **One bar per page.** The style of every page sets `SyncBar.IsShown`, which gives it a bar of its own. A view can be in one place only, so one `Shell.TitleView` for all pages does not work. A new page needs nothing.
+- An automatic sync shows itself only when there is something to load. An answer that is sent within 1.5 s never shows as waiting.
+- **Lists.** A form with unsent work says "Waiting to send" or "Needs attention". After a sync the list loads again when it showed saved rows or an error, or when a waiting form was sent. Else it stays as it is, and keeps the reader's place. Batteries do not say it: their list does not name their forms.
+- **Screen readers** hear each new state once, and the result of the Sync button. "Syncing" is not announced.
+- With large text the bar keeps its height, so the state stays at 17 dp there. The Sync page shows it in the chosen size.
+
+## Forms without a connection
+
+The phone keeps every open public form of every organisation: its definition and its log (issue #32). With no connection, the Forms tab lists them, and each one opens and takes answers. Private forms, submitted forms and the Batteries tab need the server.
+
+| Part | Role |
+|---|---|
+| `GET /api/public/offline` | The manifest: each open public form with the newest `seq` of its log, and each definition with its version. It has an `ETag`, so a sync without changes is one request with an empty answer |
+| `POST /api/public/offline/content` | The definitions and commands that the phone misses, about 4 MB at a time, small ones first ([Backend/README.md](../Backend/README.md#forms-for-phones-without-a-connection)) |
+| `Offline/Downloader` | Compares the manifest with the phone and loads the difference. `SyncService` runs it. An interrupted run goes on where it was |
+| `Offline/SavedForms.cs` | The tables `types`, `forms`, `stored_commands` and `syncs` of `OfflineStore` |
+
+- **When the phone answers.** The server is out of reach when a request fails, a proxy answers 502, 503 or 504, or nothing comes for 5 s (`Reach.Patience`) and the form or list is saved. `SurveyBridge` then answers the form, its log and the prior answers (none). It never answers `?after=` or a write: the page tries those again, as after a lost connection.
+- **A saved log is an older state of the form.** It is always the first part of the server's log. New answers go on top of it, and merge after a 409 like those of any phone that was offline.
+- **Own answers stay visible.** What the server confirms moves from `unsent_commands` to `stored_commands`. An open form also saves each log that it loads.
+- **Removal.** A form that is missing from the manifest was submitted, deleted or made private, and goes. It stays while this phone has answers to send, or while its organisation is in `unreadTenants` (its database did not answer).
+- **A form opens only once its log was here in full.** The parts of a long log do not open.
+- The server can have a log with missing `seq` numbers, from before they were checked. Do not reject a log for a gap.
+
+A first sync of 1,000 forms of 100 types, on the emulator with a trimmed release build (2026-12-30, 3 runs). A stand-in server repeated real definitions and logs, so the time holds almost no server work and no mobile network:
+
+| Metric | Result |
+|---|---|
+| Requests | 11 (the manifest and 10 answers) |
+| Data before compression | 4.2 MB, 0.3 MB of it the manifest |
+| Time from the manifest to the last answer | 1.5 to 1.6 s |
+| Space used on the phone | 8.4 MB |
+| Memory of the app (PSS), highest sample | 225 MB during the sync, 139 MB on a start with nothing new |
 
 ## Files, signature and keyboard
 
@@ -199,6 +287,13 @@ uv run --no-project --with rich scripts/coverage.py test-results/coverage
 | `test_sign_up_private_form_restart_reset_sign_out` | a new account, still signed in after a restart, a private form of the own organisation completed, another organisation's private form "not found", confirm the email, sign out, reset the password with the emailed code, sign in; no password for accessibility services |
 | `test_sign_in_returns_to_the_private_form` | a visitor's link to a private form, wrong password, sign in, the form; signing out logs `CloseForm` first |
 | `test_an_own_battery_opens_from_the_list` | an own battery opens, and the picker leads to everyone's |
+| `test_every_public_form_opens_after_a_start_without_the_network` | a form that the phone never opened: the app starts in airplane mode, lists it, opens it with someone else's answer, and an answer given there is stored once the network is back |
+| `test_answers_survive_a_kill_while_offline` | answers given in airplane mode, the app killed, someone else's answer in between; all stored after the next start. `MOBILE_KILLS=20` for a longer run |
+| `test_a_form_closed_offline_is_sent_when_the_network_is_back` | the answer and `CloseForm` of a form left in airplane mode |
+| `test_forms_completed_offline_are_submitted_once` | two forms completed in airplane mode, the app killed after the first; both submitted once, `fold(log) == answers`, no gap |
+| `test_a_form_that_others_changed_is_completed_again` | someone else's answer first, the note on the form, completed again |
+| `test_answers_to_a_submitted_form_can_be_read_and_deleted` | someone else's submit first, the kept answers, deleted |
+| `test_every_status_shows` | each state on lists, forms and the Sync page, in light, dark and large text (`sync-*.png`) |
 | `test_every_screen_has_names_and_large_targets` | see [Accessibility and layouts](#accessibility-and-layouts) |
 | `test_turning_the_phone_keeps_the_answers` | landscape in the middle of a form, submit, the list in landscape |
 | `test_remove_animations_reaches_the_survey` | no history animation when Android's animations are off |
@@ -243,6 +338,7 @@ What differs from Android:
 | `test_a_link_opens_the_form` | a link to the running app, and one that starts it |
 | `test_signed_in_after_a_restart_until_signed_out` | cookies and keychain |
 | `test_a_photo_answers_a_file_question` | the photo picker, and the photo in the stored answers |
+| `test_a_form_completed_offline_is_sent_later` | the encrypted store and its key, a start without the server, the saved list, the submit. The simulator has no airplane mode, so `proxy.mjs` plays dead (`POST /offline`) |
 | `test_every_screen` | pictures of every screen in light and dark mode (`ios-*.png`, artifact `ios-checks`), and no button without a name |
 
 On a Mac: `just mobile-embed`, then in `Mobile/` `dotnet build src/FormBuilder.Mobile -f net11.0-ios -r iossimulator-arm64`, then `MOBILE_SIMULATOR=$(scripts/simulator.sh | tail -1) scripts/appium.sh`, with `just dev` running. A failed test leaves a picture and the tree of the screen (`.xml`) in `Mobile/test-results/`. WebDriverAgent listens on 8105, because its default, 8100, is AuthApi's port.

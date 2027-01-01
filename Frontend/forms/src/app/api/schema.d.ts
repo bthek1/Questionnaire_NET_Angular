@@ -356,6 +356,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/offline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetOfflineManifest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/offline/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["GetOfflineContent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/share-links/{token}": {
         parameters: {
             query?: never;
@@ -823,6 +855,72 @@ export interface components {
             };
         };
         JsonElement: Record<string, unknown>;
+        OfflineContentDto: {
+            types: components["schemas"]["OfflineTypeContentDto"][];
+            forms: components["schemas"]["OfflineFormContentDto"][];
+            later: string[];
+            unreadTenants: string[];
+        };
+        OfflineContentRequest: {
+            types: null | components["schemas"]["OfflineTypeRef"][];
+            forms: null | components["schemas"]["OfflineFormRef"][];
+        };
+        OfflineFormContentDto: {
+            /** Format: uuid */
+            token: string;
+            commands: components["schemas"]["RespondentCommandDto"][];
+            complete: boolean;
+        };
+        OfflineFormDto: {
+            /** Format: uuid */
+            token: string;
+            /** Format: uuid */
+            tenantId: string;
+            /** Format: uuid */
+            formTypeId: string;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: int32 */
+            seq: null | number;
+        };
+        OfflineFormRef: {
+            /** Format: uuid */
+            tenant: null | string;
+            /** Format: uuid */
+            token: null | string;
+            /** Format: int32 */
+            after?: null | number;
+        };
+        OfflineManifestDto: {
+            types: components["schemas"]["OfflineTypeDto"][];
+            forms: components["schemas"]["OfflineFormDto"][];
+            unreadTenants: string[];
+        };
+        OfflineTypeContentDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            version: string;
+            formJson: components["schemas"]["JsonElement"];
+        };
+        OfflineTypeDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tenantId: string;
+            title: string;
+            /** Format: date-time */
+            version: string;
+        };
+        OfflineTypeRef: {
+            /** Format: uuid */
+            tenant: null | string;
+            /** Format: uuid */
+            id: null | string;
+        };
         PagedDtoOfBatteryDto: {
             items: components["schemas"]["BatteryDto"][];
             /** Format: int32 */
@@ -2014,6 +2112,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FormCountDto"][];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetOfflineManifest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineManifestDto"];
+                };
+            };
+            /** @description Not Modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetOfflineContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineContentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineContentDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Too Many Requests */

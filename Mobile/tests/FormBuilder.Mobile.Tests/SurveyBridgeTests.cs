@@ -31,6 +31,12 @@ public class SurveyBridgeTests
             Bridge = new SurveyBridge(api, link ?? Link, m => { lock (Sent) Sent.Add(JsonDocument.Parse(m).RootElement); }, Log.Add);
         }
 
+        // Early requests can still be on their way.
+        public int Count(string path)
+        {
+            lock (Requests) return Requests.Count(r => r.Path == path);
+        }
+
         public string[] SentTypes => [.. Sent.Select(m => m.GetProperty("type").GetString()!)];
 
         public Task Page(object message) => Bridge.HandleAsync(JsonSerializer.Serialize(message));
@@ -86,10 +92,10 @@ public class SurveyBridgeTests
         h.Bridge.Open(next);
         var path = $"/api/tenants/{next.Tenant}/forms/by-token/{next.Token}";
         await h.Page(new { type = "http", id = 1, method = "GET", url = path });
-        Assert.Single(h.Requests, r => r.Path == path);
+        Assert.Equal(1, h.Count(path));
         h.Bridge.SignedIn();
         await h.Page(new { type = "http", id = 2, method = "GET", url = path });
-        Assert.Equal(2, h.Requests.Count(r => r.Path == path));
+        Assert.Equal(2, h.Count(path));
     }
 
     [Fact]
@@ -101,7 +107,7 @@ public class SurveyBridgeTests
         using var bridge = new SurveyBridge(api, null, sent.Add);
         await bridge.HandleAsync("""{"type":"hello"}""");
         await bridge.HandleAsync($$"""{"type":"http","id":1,"method":"GET","url":"{{Form}}"}""");
-        Assert.Equal("""{"type":"open","link":null,"slot":false,"signedIn":false}""", sent[0]);
+        Assert.Equal("""{"type":"open","link":null,"slot":false,"signedIn":false,"state":null}""", sent[0]);
         Assert.Contains("\"status\":403", sent[1]);
         Assert.Empty(handler.Paths);
     }

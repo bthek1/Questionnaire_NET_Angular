@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable
 
 from appium import webdriver
-from selenium.common.exceptions import StaleElementReferenceException, TimeoutException, WebDriverException
+from selenium.common.exceptions import StaleElementReferenceException, TimeoutException, NoSuchWindowException, WebDriverException
 from selenium.webdriver.common.actions.action_builder import ActionBuilder
 from selenium.webdriver.common.actions.pointer_input import PointerInput
 from selenium.webdriver.common.by import By
@@ -42,9 +42,13 @@ class Survey:
 
     def _visible_window(self) -> bool:
         for handle in self.driver.window_handles:
-            self.driver.switch_to.window(handle)
-            if self.js("return document.visibilityState === 'visible' && !!document.querySelector('app-embed')"):
-                return True
+            try:
+                self.driver.switch_to.window(handle)
+                if self.js("return document.visibilityState === 'visible' && !!document.querySelector('app-embed')"):
+                    return True
+            except NoSuchWindowException:
+                # It closed since the list was made.
+                continue
         return False
 
     def js(self, script: str, *args):

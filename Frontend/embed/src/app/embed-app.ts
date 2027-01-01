@@ -1,7 +1,7 @@
 import { Component, inject, signal } from '@angular/core'
 import type { ShareLink } from '@/api/public.service'
 import { SurveyRenderer } from '@/survey/survey-renderer'
-import { NativeChannel } from './native'
+import { NativeChannel, type SubmitState } from './native'
 import { TakeForm } from './take-form'
 
 /** What the app's "Survey check" tab shows: one fixed survey that stores nothing. */
@@ -58,7 +58,7 @@ function linkFromUrl(search: string): ShareLink | null {
       @default {
         <!-- A one-item loop gives each form of a battery, and one opened again, a fresh component. -->
         @for (l of [link()!]; track l) {
-          <app-take-form [link]="l" [slot]="slot()" [canSignIn]="canSignIn()" />
+          <app-take-form [link]="l" [slot]="slot()" [canSignIn]="canSignIn()" [state]="state()" />
         }
       }
     }
@@ -72,6 +72,7 @@ export class EmbedApp {
   protected readonly slot = signal(false)
   /** Only the app has a sign-in screen, and only a visitor needs it. */
   protected readonly canSignIn = signal(false)
+  protected readonly state = signal<SubmitState | null>(null)
   protected readonly view = signal<'wait' | 'sample' | 'form'>('wait')
 
   constructor() {
@@ -83,10 +84,15 @@ export class EmbedApp {
     this.channel.on((message) => {
       if (message.type === 'open') {
         this.canSignIn.set(!message.signedIn)
+        this.state.set(message.state ?? null)
         this.show(message.link, message.slot)
       } else if (message.type === 'signed-in') {
         this.canSignIn.set(false)
         this.link.update((link) => link && { ...link })
+      } else if (message.type === 'submit') {
+        this.state.set(message.state)
+        // Not sent: the form opens again, with what others changed.
+        if (message.state !== 'sent') this.link.update((link) => link && { ...link })
       }
     })
     this.channel.send({ type: 'hello' })
