@@ -182,7 +182,8 @@ def test_every_screen(phone, form_of, style):
         look("account")
         phone.tab("Forms").chosen("Your organisation")
         look("own-forms")
-        phone.tap('name == "sync-status"')
+        # iOS reads the title and the status as one button: "Forms, Up to date, 06:20".
+        phone.tap(f'type == "{BUTTON}" AND label BEGINSWITH "Forms, "')
         phone.text("Forms on this phone")
         look("sync")
         phone.back()

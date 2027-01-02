@@ -73,6 +73,13 @@ def driver() -> Iterator[webdriver.Remote]:
     session.quit()
 
 
+@pytest.fixture(autouse=True)
+def native(driver) -> None:
+    """Every test starts outside the web view. One that looks for a native text from inside it, after
+    the app was stopped, costs Appium its chromedriver: no later test gets into a web view again."""
+    driver.switch_to.context(NATIVE)
+
+
 @pytest.fixture(scope="session")
 def server() -> Server:
     return Server(ORIGIN)
